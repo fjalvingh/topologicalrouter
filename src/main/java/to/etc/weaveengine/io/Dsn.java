@@ -1,0 +1,1194 @@
+package to.etc.weaveengine.io;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.operation.buffer.BufferParameters;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Component;
+import to.etc.weaveengine.board.Obstacle;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pour;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+
+/**
+ * Specctra DSN reader and a minimal writer (io/dsn.py, design section 4).
+ *
+ * <p>Reads the sections the router needs: boundary, rules, keepouts, placement, library (images and
+ * padstacks), network and fixed wiring. v1 routes a single layer, so pads are taken from one signal
+ * layer.
+ *
+ * <p><b>S-expressions</b> are represented as the Python represents them: a list is a {@code
+ * List<Object>} whose elements are {@code String} atoms (quotes removed) and nested lists. The
+ * Python's {@code node[i]} is {@code node.get(i)}; where the Python would fail on a list where it
+ * expects a string (a TypeError), the Java fails with a ClassCastException, which {@link #readDsn}
+ * reports as an unreadable file just as the Python does.
+ *
+ * <p>Deviation: the Java board model holds an obstacle's shape as a {@code Polygon}. Where the
+ * Python makes an obstacle of a shape that is several polygons (a keepout drawn as a polygon that
+ * crosses itself, say), the Java makes one obstacle of each of them, in order, with the same net,
+ * layers and clearance. (None of the boards in {@code boards/} has one.)
+ */
+public final class Dsn {
+  private Dsn() {}
+
+  /** Millimetres per DSN unit. */
+  public static final Map<String, Double> UNIT_MM;
+
+  static {
+    Map<String, Double> m = new LinkedHashMap<>();
+    m.put("mm", 1.0);
+    m.put("um", 1e-3);
+    m.put("mil", 0.0254);
+    m.put("inch", 25.4);
+    m.put("cm", 10.0);
+    UNIT_MM = Collections.unmodifiableMap(m);
+  }
+
+  /** ``UNIT_MM[unit]`` (KeyError: NoSuchElementException). */
+  static double unitMm(String unit) {
+    Double v = UNIT_MM.get(unit);
+    if (v == null) {
+      throw new NoSuchElementException("'" + unit + "'");
+    }
+    return v;
+  }
+
+  // -- the s-expression -----------------------------------------------------------
+
+  private static final Pattern STRING_QUOTE =
+      Pattern.compile("\\(string_quote[\\s\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a"
+          + "\\u2028\\u2029\\u202f\\u205f\\u3000]+\"\\)");
+
+  /**
+   * Tiny s-expression reader. Returns nested lists of strings.
+   *
+   * <p>The Python finds its tokens with the pattern {@code [()]|(?:"(?:[^"\\]|\\.)*"|[^\s()"]+)+}
+   * and then takes the quotes off each quoted part; this does the same by hand (Java's regex
+   * engine recurses on long quoted strings). A token may join quoted and bare parts, as in the pin
+   * reference "Out-I"-1. A quote that is never closed is skipped, as the pattern skips it.
+   *
+   * <p>Where the text does not start with a list, the Python returns that first atom; the Java
+   * refuses it (IllegalArgumentException), which every caller treats as the Python treats the
+   * atom: as not a DSN (or not a KiCad board).
+   */
+  public static List<Object> parseSexpr(String text) {
+    text = STRING_QUOTE.matcher(text).replaceAll(""); // KiCad writes a bare quote here
+    List<List<Object>> stack = new ArrayList<>();
+    stack.add(new ArrayList<>());
+    int n = text.length();
+    int i = 0;
+    StringBuilder value = new StringBuilder();
+    while (i < n) {
+      char c = text.charAt(i);
+      if (c == '(') {
+        stack.add(new ArrayList<>());
+        i++;
+        continue;
+      }
+      if (c == ')') {
+        List<Object> done = stack.remove(stack.size() - 1);
+        if (stack.isEmpty()) {
+          throw new IllegalArgumentException("unbalanced ')' in DSN");
+        }
+        stack.get(stack.size() - 1).add(done);
+        i++;
+        continue;
+      }
+      int j = i;
+      value.setLength(0);
+      while (j < n) {
+        char d = text.charAt(j);
+        if (d == '"') {
+          int end = quoted(text, j);
+          if (end < 0) {
+            break;
+          }
+          value.append(text, j + 1, end - 1);
+          j = end;
+        } else if (d != '(' && d != ')' && !Py.isSpace(d)) {
+          int k = j;
+          while (k < n) {
+            char e = text.charAt(k);
+            if (e == '(' || e == ')' || e == '"' || Py.isSpace(e)) {
+              break;
+            }
+            k++;
+          }
+          value.append(text, j, k);
+          j = k;
+        } else {
+          break;
+        }
+      }
+      if (j > i) {
+        stack.get(stack.size() - 1).add(value.toString());
+        i = j;
+      } else {
+        i++; // (no token starts here)
+      }
+    }
+    if (stack.size() != 1 || stack.get(0).isEmpty()) {
+      throw new IllegalArgumentException("unbalanced parentheses in DSN");
+    }
+    Object first = stack.get(0).get(0);
+    if (!(first instanceof List)) {
+      throw new IllegalArgumentException("not an s-expression list");
+    }
+    @SuppressWarnings("unchecked")
+    List<Object> root = (List<Object>) first;
+    return root;
+  }
+
+  /**
+   * The end (one past the closing quote) of the quoted string {@code "(?:[^"\\]|\\.)*"} that
+   * starts at {@code start}, or -1 if there is none ({@code .} does not match a newline).
+   */
+  private static int quoted(String text, int start) {
+    int n = text.length();
+    int k = start + 1;
+    while (k < n) {
+      char c = text.charAt(k);
+      if (c == '"') {
+        return k + 1;
+      }
+      if (c == '\\') {
+        if (k + 1 < n && text.charAt(k + 1) != '\n') {
+          k += 2;
+          continue;
+        }
+        return -1;
+      }
+      k++;
+    }
+    return -1;
+  }
+
+  /** The lists in {@code node} whose first element is {@code name}. */
+  static List<List<Object>> children(List<?> node, String name) {
+    List<List<Object>> out = new ArrayList<>();
+    for (Object c : node) {
+      if (c instanceof List<?> l && !l.isEmpty() && name.equals(l.get(0))) {
+        out.add(asList(l));
+      }
+    }
+    return out;
+  }
+
+  /** The first list in {@code node} whose first element is {@code name}, or null. */
+  static List<Object> child(List<?> node, String name) {
+    for (Object c : node) {
+      if (c instanceof List<?> l && !l.isEmpty() && name.equals(l.get(0))) {
+        return asList(l);
+      }
+    }
+    return null;
+  }
+
+  @SuppressWarnings("unchecked")
+  static List<Object> asList(Object o) {
+    if (o instanceof List<?> l) {
+      return (List<Object>) l;
+    }
+    throw new ClassCastException("not a list: " + o);
+  }
+
+  /** An atom (a TypeError in the Python where it is a list). */
+  static String str(Object o) {
+    if (o instanceof String s) {
+      return s;
+    }
+    throw new ClassCastException("not a string: " + o);
+  }
+
+  // -- shapes ---------------------------------------------------------------------
+
+  /** What {@link #shape} gives: the geometry, its layer and, for a circle, its radius. */
+  record Shape(Geometry geom, String layer, Double radius) {}
+
+  /** The numbers of a descriptor from {@code from} on, lists left out, in mm. */
+  private static double[] numbers(List<Object> desc, int from, double scale, boolean skipLists) {
+    List<Double> out = new ArrayList<>();
+    for (int i = from; i < desc.size(); i++) {
+      Object x = desc.get(i);
+      if (skipLists && x instanceof List) {
+        continue;
+      }
+      out.add(Py.parseFloat(x) * scale);
+    }
+    double[] a = new double[out.size()];
+    for (int i = 0; i < a.length; i++) {
+      a[i] = out.get(i);
+    }
+    return a;
+  }
+
+  /** {@code list(zip(nums[1::2], nums[2::2]))}. */
+  private static List<double[]> pairs(double[] nums) {
+    List<double[]> pts = new ArrayList<>();
+    for (int i = 1; i + 1 < nums.length; i += 2) {
+      pts.add(new double[] {nums[i], nums[i + 1]});
+    }
+    return pts;
+  }
+
+  /** (geometry, layer, circle radius or None) for a DSN shape descriptor, in mm, or None. */
+  static Shape shape(Object descriptor, double scale) {
+    List<Object> desc = asList(descriptor);
+    Object kind = desc.get(0);
+    Object layerAtom = desc.get(1);
+    double[] nums = numbers(desc, 2, scale, true);
+    if (!SHAPE_KINDS.contains(kind)) {
+      return null;
+    }
+    String layer = str(layerAtom);
+    if ("circle".equals(kind)) {
+      double cx = nums.length >= 3 ? nums[1] : 0.0;
+      double cy = nums.length >= 3 ? nums[2] : 0.0;
+      return new Shape(Pad.circlePolygon(cx, cy, nums[0] / 2.0), layer, nums[0] / 2.0);
+    }
+    if ("rect".equals(kind)) {
+      return new Shape(
+          Geo.box(
+              Math.min(nums[0], nums[2]),
+              Math.min(nums[1], nums[3]),
+              Math.max(nums[0], nums[2]),
+              Math.max(nums[1], nums[3])),
+          layer,
+          null);
+    }
+    if ("polygon".equals(kind)) {
+      List<double[]> pts = pairs(nums);
+      return pts.size() >= 3 ? new Shape(Geo.buffer(Geo.polygon(pts), 0), layer, null) : null;
+    }
+    if ("path".equals(kind)) {
+      List<double[]> all = pairs(nums);
+      List<double[]> pts = new ArrayList<>();
+      for (int i = 0; i < all.size(); i++) {
+        double[] p = all.get(i);
+        if (i == 0 || p[0] != all.get(i - 1)[0] || p[1] != all.get(i - 1)[1]) {
+          pts.add(p);
+        }
+      }
+      double half = Math.max(nums[0], 1e-6) / 2.0;
+      if (pts.size() == 1) { // a round pad (KiCad writes an oval of equal sides so)
+        return new Shape(Pad.circlePolygon(pts.get(0)[0], pts.get(0)[1], half), layer, half);
+      }
+      // Its round ends and corners circumscribed, as circles are (circle_polygon):
+      // a polygon inside the true copper would let a trace come too close.
+      List<Geometry> parts = new ArrayList<>();
+      parts.add(
+          Geo.buffer(
+              line(pts),
+              half,
+              Geo.QUAD_SEGS,
+              BufferParameters.CAP_FLAT,
+              BufferParameters.JOIN_BEVEL,
+              5.0));
+      for (double[] p : pts) {
+        parts.add(Pad.circlePolygon(p[0], p[1], half));
+      }
+      return new Shape(Geo.union(parts), layer, null);
+    }
+    return null;
+  }
+
+  /** A LineString of the points (an empty one for none, as shapely makes). */
+  static LineString line(List<double[]> pts) {
+    if (pts.isEmpty()) {
+      return Geo.F.createLineString(new Coordinate[0]);
+    }
+    return Geo.line(pts);
+  }
+
+  /** A footprint outline element as a polyline in mm (footprint coordinates). */
+  static List<double[]> outline(List<Object> desc, double scale) {
+    Object kind = desc.get(0);
+    double[] nums = numbers(desc, 2, scale, true);
+    if ("path".equals(kind) || "polygon".equals(kind)) {
+      List<double[]> pts = pairs(nums);
+      if ("polygon".equals(kind) && !pts.isEmpty()) {
+        double[] a = pts.get(0);
+        double[] b = pts.get(pts.size() - 1);
+        if (a[0] != b[0] || a[1] != b[1]) {
+          pts.add(a);
+        }
+      }
+      return pts.size() >= 2 ? pts : null;
+    }
+    if ("rect".equals(kind)) {
+      double x0 = nums[0];
+      double y0 = nums[1];
+      double x1 = nums[2];
+      double y1 = nums[3];
+      return new ArrayList<>(
+          List.of(
+              new double[] {x0, y0},
+              new double[] {x1, y0},
+              new double[] {x1, y1},
+              new double[] {x0, y1},
+              new double[] {x0, y0}));
+    }
+    if ("circle".equals(kind)) {
+      double r = nums[0] / 2.0;
+      double cx = nums.length >= 3 ? nums[1] : 0.0;
+      double cy = nums.length >= 3 ? nums[2] : 0.0;
+      List<double[]> pts = new ArrayList<>();
+      for (int i = 0; i < 33; i++) {
+        pts.add(
+            new double[] {
+              cx + r * Math.cos(2 * Math.PI * i / 32), cy + r * Math.sin(2 * Math.PI * i / 32)
+            });
+      }
+      return pts;
+    }
+    return null;
+  }
+
+  /**
+   * Adds an obstacle of {@code shape}; a shape of several polygons is added as one obstacle each
+   * (see the class comment).
+   */
+  static void addObstacle(
+      Board board, Geometry shape, int net, Set<Integer> layers, double clearance, boolean copper) {
+    List<Polygon> parts = new ArrayList<>();
+    if (shape instanceof Polygon p) {
+      parts.add(p);
+    } else {
+      parts.addAll(Geo.polygons(shape));
+    }
+    for (Polygon p : parts) {
+      Obstacle o = new Obstacle(p, net, layers);
+      o.clearance = clearance;
+      o.copper = copper;
+      board.obstacles.add(o);
+    }
+  }
+
+  /** The geometry as a polygon: itself, or its convex hull. */
+  private static Polygon polygonOrHull(Geometry g) {
+    if (g instanceof Polygon p) {
+      return p;
+    }
+    Geometry hull = g.convexHull();
+    if (hull instanceof Polygon p) {
+      return p;
+    }
+    throw new ClassCastException("not a polygon: " + hull.getGeometryType());
+  }
+
+  // -- reading ----------------------------------------------------------------------
+
+  /** Reads a DSN, routing on all its signal layers. */
+  public static Design readDsn(String path) throws IOException {
+    return readDsn(path, null);
+  }
+
+  /**
+   * Reads a DSN. {@code layers} restricts routing to the named signal layers (default: all).
+   * Throws IllegalArgumentException, with a readable message, for anything that is not a usable
+   * DSN.
+   */
+  public static Design readDsn(String path, List<String> layers) throws IOException {
+    try {
+      return read(path, layers);
+    } catch (IllegalArgumentException error) {
+      throw error;
+    } catch (IndexOutOfBoundsException
+        | ClassCastException
+        | NullPointerException
+        | NoSuchElementException error) {
+      throw new IllegalArgumentException(
+          "not a readable Specctra DSN file: a required section is missing or malformed ("
+              + pythonName(error)
+              + ": "
+              + error.getMessage()
+              + ")",
+          error);
+    }
+  }
+
+  private static String pythonName(RuntimeException e) {
+    if (e instanceof IndexOutOfBoundsException) {
+      return "IndexError";
+    }
+    if (e instanceof NoSuchElementException) {
+      return "KeyError";
+    }
+    return "TypeError";
+  }
+
+  /** Which routed layers a list of DSN layer names is on. */
+  private static final class LayerSets {
+    final List<String> use;
+    final Map<String, Integer> index = new LinkedHashMap<>();
+    final Map<String, String> flip = new LinkedHashMap<>();
+
+    LayerSets(List<String> all, List<String> use) {
+      this.use = use;
+      for (int i = 0; i < use.size(); i++) {
+        index.put(use.get(i), i); // (the last of equal names wins, as in the Python's dict)
+      }
+      flip.put(all.get(0), all.get(all.size() - 1));
+      flip.put(all.get(all.size() - 1), all.get(0));
+    }
+
+    /** Layer indices for DSN layer names; null means all routed layers. */
+    Set<Integer> of(List<String> names, boolean back) {
+      Set<Integer> found = new TreeSet<>();
+      for (String name : names) {
+        if (name.equals("signal") || name.equals("pcb")) {
+          return null;
+        }
+        name = back ? flip.getOrDefault(name, name) : name;
+        Integer i = index.get(name);
+        if (i != null) {
+          found.add(i);
+        }
+      }
+      return found.size() == use.size() ? null : Collections.unmodifiableSet(found);
+    }
+  }
+
+  /** The (width, clearance) of a rule list (null where not given). */
+  private record RuleOf(Double width, Double clearance) {}
+
+  /** A net class: the list, and its rule. */
+  private record NetClass(List<Object> cls, Double width, Double clearance) {}
+
+  private static boolean truthy(Double v) {
+    return v != null && v != 0.0;
+  }
+
+  /** (width, clearance) of a rule list; typed clearances (smd_smd, ...) are ignored. */
+  private static RuleOf ruleOf(List<Object> node, double scale) {
+    Double width = null;
+    Double clearance = null;
+    for (List<Object> rule : children(node, "rule")) {
+      for (List<Object> w : children(rule, "width")) {
+        width = Py.parseFloat(w.get(1)) * scale;
+      }
+      List<List<Object>> cs = new ArrayList<>(children(rule, "clearance"));
+      cs.addAll(children(rule, "clear")); // some tools write "clear"
+      for (List<Object> c : cs) {
+        if (children(c, "type").isEmpty()) {
+          clearance = Py.parseFloat(c.get(1)) * scale;
+        }
+      }
+    }
+    return new RuleOf(width, clearance);
+  }
+
+  private static Design read(String path, List<String> layers) throws IOException {
+    List<Object> root = parseSexpr(Py.readText(Path.of(path)));
+    if (!str(root.get(0)).toLowerCase(java.util.Locale.ROOT).equals("pcb")) {
+      throw new IllegalArgumentException("not a Specctra DSN file");
+    }
+    String unit = "um";
+    int resolution = 10;
+    for (String key : new String[] {"resolution", "unit"}) {
+      List<Object> node = child(root, key);
+      if (node != null) {
+        unit = str(node.get(1));
+        if (key.equals("resolution")) {
+          resolution = (int) Py.parseFloat(node.get(2));
+        }
+      }
+    }
+    double scale = unitMm(unit.toLowerCase(java.util.Locale.ROOT));
+
+    List<Object> structure = child(root, "structure");
+    if (structure == null) {
+      throw new IllegalArgumentException("DSN has no structure section (layers and boundary)");
+    }
+    List<String> allLayers = new ArrayList<>();
+    for (List<Object> n : children(structure, "layer")) {
+      allLayers.add(str(n.get(1)));
+    }
+    if (allLayers.isEmpty()) {
+      throw new IllegalArgumentException("DSN has no signal layer");
+    }
+    List<String> use = layers == null || layers.isEmpty() ? allLayers : layers;
+    List<String> unknown = new ArrayList<>();
+    for (String name : use) {
+      if (!allLayers.contains(name)) {
+        unknown.add(name);
+      }
+    }
+    if (!unknown.isEmpty()) {
+      throw new IllegalArgumentException(
+          "layers " + pyList(unknown) + " not in design (has " + pyList(allLayers) + ")");
+    }
+    LayerSets layerSet = new LayerSets(allLayers, use);
+
+    // Boundary: the largest outline wins.
+    List<Geometry> outlines = new ArrayList<>();
+    for (List<Object> b : children(structure, "boundary")) {
+      for (Object d : b.subList(1, b.size())) {
+        if (d instanceof List<?>) {
+          List<Object> desc = asList(d);
+          double[] nums = numbers(desc, 2, scale, false);
+          if ("rect".equals(desc.get(0))) {
+            outlines.add(
+                Geo.box(
+                    Math.min(nums[0], nums[2]),
+                    Math.min(nums[1], nums[3]),
+                    Math.max(nums[0], nums[2]),
+                    Math.max(nums[1], nums[3])));
+          } else if ("path".equals(desc.get(0)) || "polygon".equals(desc.get(0))) {
+            List<double[]> pts = pairs(nums);
+            if (pts.size() >= 3) {
+              outlines.add(Geo.buffer(Geo.polygon(pts), 0));
+            }
+          }
+        }
+      }
+    }
+    if (outlines.isEmpty()) {
+      throw new IllegalArgumentException("DSN has no usable boundary");
+    }
+    Geometry outline = outlines.get(0);
+    for (Geometry o : outlines) {
+      if (o.getArea() > outline.getArea()) {
+        outline = o;
+      }
+    }
+    // A keepout on every layer at once ("signal") is how KiCad writes a cutout
+    // in the board (Edge.Cuts inside the outline); a keepout area it writes
+    // per layer. A cutout is board edge, and keeps the edge clearance.
+    List<Shape> keepouts = new ArrayList<>();
+    List<Shape> cutouts = new ArrayList<>();
+    for (List<Object> k : children(structure, "keepout")) {
+      for (Object desc : k.subList(1, k.size())) {
+        Shape got = desc instanceof List ? shape(desc, scale) : null;
+        if (got != null) {
+          (got.layer().equals("signal") || got.layer().equals("pcb") ? cutouts : keepouts)
+              .add(got);
+        }
+      }
+    }
+    if (!cutouts.isEmpty()) {
+      List<Geometry> cut = new ArrayList<>();
+      for (Shape g : cutouts) {
+        cut.add(g.geom());
+      }
+      outline = Geo.difference(outline, Geo.union(cut));
+    }
+    // (The Python keeps an outline of several polygons that has no cutout as it is; the Java
+    // board's outline is one polygon, so the largest is taken there too.)
+    if (!(outline instanceof Polygon)) {
+      outline = largest(outline);
+    }
+
+    RuleOf structureRule = ruleOf(structure, scale);
+    Double width = structureRule.width();
+    Double clearance = structureRule.clearance();
+    List<Object> network = child(root, "network");
+    if (network == null) {
+      network = List.of();
+    }
+    List<NetClass> classes = new ArrayList<>();
+    for (List<Object> cls : children(network, "class")) {
+      RuleOf r = ruleOf(cls, scale);
+      classes.add(new NetClass(cls, r.width(), r.clearance()));
+    }
+    // The class named kicad_default (or the first one) overrides the structure rule as the default.
+    for (NetClass c : classes) {
+      if (c.cls().size() > 1
+          && ("kicad_default".equals(c.cls().get(1)) || "default".equals(c.cls().get(1)))
+          && truthy(c.width())) {
+        width = c.width();
+      }
+    }
+    if (!truthy(width)) {
+      width = null;
+      for (NetClass c : classes) {
+        if (truthy(c.width()) && (width == null || c.width() < width)) {
+          width = c.width();
+        }
+      }
+    }
+    List<Double> clearances = new ArrayList<>();
+    if (truthy(clearance)) {
+      clearances.add(clearance);
+    }
+    for (NetClass c : classes) {
+      if (truthy(c.clearance())) {
+        clearances.add(c.clearance());
+      }
+    }
+    // A DSN need not carry rules (section 4): whatever is missing takes the built-in default.
+    Rules rules = new Rules();
+    Map<String, String> defaulted = new LinkedHashMap<>();
+    if (truthy(width)) {
+      rules.traceWidth = width;
+    } else {
+      defaulted.put("trace_width", "trace width " + Py.formatG(rules.traceWidth) + " mm");
+    }
+    if (!clearances.isEmpty()) {
+      rules.clearance = Collections.max(clearances);
+    } else {
+      defaulted.put("clearance", "clearance " + Py.formatG(rules.clearance) + " mm");
+    }
+    Board board = new Board((Polygon) outline, rules, new ArrayList<>(use));
+
+    // A KiCad board beside the DSN says more than its export does (io/Kicad); first, which rule
+    // areas let traces through.
+    Kicad.KicadBoard kicad = Kicad.readKicad(path);
+    List<double[]> openAreas = kicad != null ? kicad.openAreas : List.of();
+    int ignored = 0;
+    for (Shape k : keepouts) {
+      double[] b = Geo.bounds(k.geom());
+      boolean open = false;
+      for (double[] area : openAreas) {
+        boolean all = true;
+        for (int i = 0; i < 4; i++) {
+          if (!(Math.abs(b[i] - area[i]) < 0.01)) {
+            all = false;
+            break;
+          }
+        }
+        if (all) {
+          open = true;
+          break;
+        }
+      }
+      if (open) {
+        ignored++;
+        continue;
+      }
+      Set<Integer> on = layerSet.of(List.of(k.layer()), false);
+      if (on == null || !on.isEmpty()) {
+        addObstacle(board, k.geom(), -1, on, 0.0, false);
+      }
+    }
+
+    List<Object> library = child(root, "library");
+    if (library == null) {
+      library = List.of();
+    }
+    Map<String, List<Object>> padstacks = new LinkedHashMap<>();
+    for (List<Object> p : children(library, "padstack")) {
+      List<Object> shapes = new ArrayList<>();
+      for (List<Object> s : children(p, "shape")) {
+        shapes.add(s.get(1));
+      }
+      padstacks.put(str(p.get(1)), shapes);
+    }
+    Map<String, List<Object>> images = new LinkedHashMap<>();
+    for (List<Object> img : children(library, "image")) {
+      images.put(str(img.get(1)), img);
+    }
+
+    Design design =
+        new Design(
+            root.size() > 1 && root.get(1) instanceof String s ? s : "board",
+            board,
+            unit,
+            resolution);
+    design.defaulted = defaulted;
+    List<Object> via = child(structure, "via");
+    List<Double> circles = new ArrayList<>();
+    if (via != null && via.size() > 1 && padstacks.containsKey(via.get(1))) {
+      String viaName = str(via.get(1));
+      design.viaPadstack = viaName;
+      design.viaShapes = new ArrayList<>();
+      for (Object d : padstacks.get(viaName)) {
+        design.viaShapes.add(asList(d));
+      }
+      for (List<Object> d : design.viaShapes) {
+        if ("circle".equals(d.get(0)) && d.size() > 2) {
+          circles.add(Py.parseFloat(d.get(2)) * scale);
+        }
+      }
+      if (!circles.isEmpty()) {
+        board.rules.viaDiameter = Collections.max(circles);
+        Matcher m = VIA_NAME.matcher(viaName);
+        board.rules.viaDrill =
+            m.find()
+                ? Py.parseFloat(m.group(2)) / 1000.0
+                : board.rules.viaDiameter / 2.0;
+      }
+    }
+    if (circles.isEmpty()) {
+      design.viaPadstack = ""; // the writer makes a round one of the default size
+      design.viaShapes = new ArrayList<>();
+      defaulted.put("via_diameter", "via diameter " + Py.formatG(board.rules.viaDiameter) + " mm");
+      defaulted.put("via_drill", "via drill " + Py.formatG(board.rules.viaDrill) + " mm");
+    }
+
+    // Nets and their classes.
+    Map<String, Integer> pinNet = new LinkedHashMap<>();
+    for (List<Object> net : children(network, "net")) {
+      String netName = str(net.get(1));
+      Integer netId = design.netIds.get(netName);
+      if (netId == null) {
+        netId = design.netIds.size();
+        design.netIds.put(netName, netId);
+      }
+      List<Object> pins = child(net, "pins");
+      if (pins != null) {
+        for (Object pin : pins.subList(1, pins.size())) {
+          pinNet.put(str(pin), netId);
+        }
+      }
+    }
+    board.netNames = design.netNames();
+    for (NetClass c : classes) {
+      if (truthy(c.width()) && Math.abs(c.width() - width) > 1e-9) {
+        for (Object name : c.cls().subList(Math.min(2, c.cls().size()), c.cls().size())) {
+          if (name instanceof String s && design.netIds.containsKey(s)) {
+            board.rules.netWidth.put(design.netIds.get(s), c.width());
+          }
+        }
+      }
+    }
+
+    // Copper planes (zones in the CAD tool): which nets they connect is decided once the pads are
+    // known.
+    record Plane(int net, Shape shape) {}
+    List<Plane> planes = new ArrayList<>();
+    for (List<Object> plane : children(structure, "plane")) {
+      Object netName = plane.get(1);
+      if (netName instanceof String s && design.netIds.containsKey(s)) {
+        for (Object d : plane.subList(Math.min(2, plane.size()), plane.size())) {
+          if (d instanceof List) {
+            Shape got = shape(d, scale);
+            if (got != null) {
+              planes.add(new Plane(design.netIds.get(s), got));
+            }
+          }
+        }
+      }
+    }
+
+    // Pads from placed components.
+    List<Object> placement = child(root, "placement");
+    if (placement == null) {
+      placement = List.of();
+    }
+    for (List<Object> comp : children(placement, "component")) {
+      List<Object> image = images.get(comp.get(1) instanceof String s ? s : null);
+      for (List<Object> place : children(comp, "place")) {
+        String ref = str(place.get(1));
+        double px = Py.parseFloat(place.get(2));
+        double py = Py.parseFloat(place.get(3));
+        String side = str(place.get(4));
+        double rot = Py.parseFloat(place.get(5));
+        design.placements.add(new Design.Placement(str(comp.get(1)), ref, px, py, side, rot));
+        if (image == null) {
+          continue;
+        }
+        boolean back = side.equals("back");
+        List<Object> partNumber = child(place, "PN");
+        Component component = new Component(ref);
+        component.value = partNumber != null && partNumber.size() > 1 ? str(partNumber.get(1)) : "";
+        component.footprint = str(comp.get(1));
+        component.side = side;
+        component.x = px * scale;
+        component.y = py * scale;
+        component.rotation = rot;
+        board.components.add(component);
+
+        for (List<Object> outlineNode : children(image, "outline")) {
+          for (Object desc : outlineNode.subList(1, outlineNode.size())) {
+            List<double[]> line = desc instanceof List ? outline(asList(desc), scale) : null;
+            if (line != null && !line.isEmpty()) {
+              List<double[]> placed = new ArrayList<>();
+              for (double[] p : line) {
+                double x = p[0];
+                double y = p[1];
+                if (back) {
+                  x = -x;
+                }
+                double a = Math.toRadians(rot);
+                placed.add(
+                    new double[] {
+                      px * scale + x * Math.cos(a) - y * Math.sin(a),
+                      py * scale + x * Math.sin(a) + y * Math.cos(a)
+                    });
+              }
+              component.outlines.add(placed);
+            }
+          }
+        }
+        for (List<Object> pin : children(image, "pin")) {
+          List<Object> fields = new ArrayList<>();
+          for (Object x : pin.subList(1, pin.size())) {
+            if (!(x instanceof List)) {
+              fields.add(x);
+            }
+          }
+          String stack = str(fields.get(0));
+          String pinId = str(fields.get(1));
+          double x = Py.parseFloat(fields.get(2)) * scale;
+          double y = Py.parseFloat(fields.get(3)) * scale;
+          List<Object> rotate = child(pin, "rotate");
+          double pinRot = rotate != null ? Py.parseFloat(rotate.get(1)) : 0.0;
+          List<Shape> shapes = new ArrayList<>();
+          for (Object d : padstacks.getOrDefault(stack, List.of())) {
+            Shape g = shape(d, scale);
+            if (g != null) {
+              shapes.add(g);
+            }
+          }
+          List<String> names = new ArrayList<>();
+          for (Shape g : shapes) {
+            names.add(g.layer());
+          }
+          Set<Integer> on = layerSet.of(names, back);
+          if (shapes.isEmpty() || (on != null && on.isEmpty())) {
+            continue;
+          }
+          List<Geometry> geoms = new ArrayList<>();
+          boolean allRound = true;
+          for (Shape g : shapes) {
+            geoms.add(g.geom());
+            allRound &= g.radius() != null;
+          }
+          Geometry shape = Geo.union(geoms);
+          Double radius = allRound ? shapes.get(0).radius() : null;
+          shape =
+              onBoard(
+                  Geo.translate(Geo.affinityRotate(shape, pinRot, 0, 0), x, y),
+                  back,
+                  rot,
+                  px * scale,
+                  py * scale);
+          String name = ref + "-" + pinId;
+          component.pads.add(board.pads.size());
+          Pad pad =
+              new Pad(
+                  board.pads.size(), pinNet.getOrDefault(name, -1), polygonOrHull(shape), name, on);
+          pad.radius = radius;
+          board.pads.add(pad);
+        }
+        // The part's own keepouts: KiCad writes a hole without copper (NPTH) as one per layer.
+        for (List<Object> k : children(image, "keepout")) {
+          for (Object d : k.subList(1, k.size())) {
+            Shape got = d instanceof List ? shape(d, scale) : null;
+            if (got == null) {
+              continue;
+            }
+            Set<Integer> on = layerSet.of(List.of(got.layer()), back);
+            if (on == null || !on.isEmpty()) {
+              addObstacle(
+                  board,
+                  onBoard(got.geom(), back, rot, px * scale, py * scale),
+                  -1,
+                  on,
+                  0.0,
+                  false);
+            }
+          }
+        }
+      }
+    }
+
+    // Nets with a copper plane are connected by that plane, not by traces. Pours
+    // are not modelled, so those nets are left alone. KiCad writes every zone as
+    // a plane, teardrops too (zones since KiCad 7), so only a plane that spreads
+    // over two separate pads of its net (on any layer: one inside the board is
+    // reached through vias) and is larger than they are is taken for a pour. A
+    // teardrop touches one pad, or two that overlap (KiCad writes two pads of one
+    // number at one place as "U1-K9" and "U1-K9@1"), and is smaller than they are.
+    Map<Integer, List<Pad>> byNet = new LinkedHashMap<>();
+    for (Pad pad : board.pads) {
+      byNet.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(pad);
+    }
+    for (Plane plane : planes) {
+      Geometry shape = plane.shape().geom();
+      List<Geometry> touching = new ArrayList<>();
+      for (Pad pad : byNet.getOrDefault(plane.net(), List.of())) {
+        if (pad.shape.intersects(shape)) {
+          touching.add(pad.shape);
+        }
+      }
+      Geometry reached = Geo.union(touching);
+      int parts = reached.isEmpty() ? 0 : reached.getNumGeometries();
+      if (parts >= 2 && shape.getArea() > reached.getArea()) {
+        board.planeNets.add(plane.net());
+        int layer = board.layers.indexOf(plane.shape().layer());
+        if (layer >= 0) {
+          board.pours.add(new Pour(plane.net(), layer, shape));
+        }
+      }
+    }
+
+    if (kicad != null) {
+      String taken = Kicad.apply(design, kicad);
+      if (ignored > 0) {
+        taken +=
+            (taken.isEmpty() ? "" : ", ")
+                + ignored
+                + " keepouts that do not forbid traces (pour keepouts, placement areas) left out";
+      }
+      if (!taken.isEmpty()) {
+        String base = Path.of(path).getFileName().toString();
+        int dot = base.lastIndexOf('.');
+        String stem = dot > 0 ? base.substring(0, dot) : base;
+        design.kicad = "from " + stem + ".kicad_pcb/.kicad_pro: " + taken;
+      }
+    }
+
+    // Pre-existing copper that is marked fixed is an obstacle. The rest is
+    // routing some earlier run left behind (a saved, already-routed design):
+    // it is discarded and those connections are routed afresh. Keeping its
+    // vias while its traces are redone would only litter the board with walls.
+    List<Object> wiring = child(root, "wiring");
+    if (wiring == null) {
+      wiring = List.of();
+    }
+    int loose = 0;
+    for (Object item : wiring.subList(Math.min(1, wiring.size()), wiring.size())) {
+      if (item instanceof List<?> l
+          && ("wire".equals(l.get(0)) || "via".equals(l.get(0)))
+          && !fixed(asList(l))) {
+        loose++;
+      }
+    }
+    int unread = 0;
+    for (List<Object> w : children(wiring, "wire")) {
+      if (fixed(w) && !hasShape(w)) {
+        unread++;
+      }
+    }
+    if (loose > 0) {
+      design.droppedWiring =
+          loose + " existing traces and vias that are not marked fixed are discarded and routed"
+              + " afresh";
+    }
+    if (unread > 0) {
+      design.droppedWiring +=
+          (design.droppedWiring.isEmpty() ? "" : "; ")
+              + unread
+              + " fixed traces are in a form that is not read (polyline_path) and are ignored";
+    }
+    for (List<Object> wire : children(wiring, "wire")) {
+      if (!fixed(wire)) {
+        continue;
+      }
+      int netId = netOf(wire, design);
+      for (Object d : wire.subList(1, wire.size())) {
+        if (d instanceof List<?> desc && SHAPE_KINDS.contains(desc.get(0))) {
+          Shape got = shape(d, scale);
+          if (got != null) {
+            Set<Integer> on = layerSet.of(List.of(got.layer()), false);
+            if (on == null || !on.isEmpty()) {
+              addObstacle(board, got.geom(), netId, on, 0.0, false);
+            }
+          }
+        }
+      }
+    }
+    for (List<Object> v : children(wiring, "via")) {
+      if (!fixed(v)) {
+        continue;
+      }
+      int netId = netOf(v, design);
+      List<Geometry> parts = new ArrayList<>();
+      Object stackName = v.get(1);
+      for (Object d :
+          stackName instanceof String s ? padstacks.getOrDefault(s, List.of()) : List.of()) {
+        Shape g = shape(d, scale);
+        if (g != null) {
+          parts.add(g.geom());
+        }
+      }
+      if (!parts.isEmpty()) {
+        Geometry shape =
+            Geo.translate(
+                Geo.union(parts),
+                Py.parseFloat(v.get(2)) * scale,
+                Py.parseFloat(v.get(3)) * scale);
+        board.obstacles.add(new Obstacle(polygonOrHull(shape), netId, null));
+      }
+    }
+    return design;
+  }
+
+  private static final Pattern VIA_NAME =
+      Pattern.compile("_(\\d+(?:\\.\\d+)?):(\\d+(?:\\.\\d+)?)_um");
+
+  private static final Set<String> SHAPE_KINDS = Set.of("path", "polygon", "rect", "circle");
+
+  private static boolean hasShape(List<Object> wire) {
+    for (Object x : wire.subList(1, wire.size())) {
+      if (x instanceof List<?> l && SHAPE_KINDS.contains(l.get(0))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean fixed(List<Object> item) {
+    List<Object> kind = child(item, "type");
+    return kind != null
+        && kind.size() > 1
+        && ("protect".equals(kind.get(1))
+            || "fix".equals(kind.get(1))
+            || "shove_fixed".equals(kind.get(1)));
+  }
+
+  private static int netOf(List<Object> item, Design design) {
+    List<Object> net = child(item, "net");
+    return net != null ? design.netIds.getOrDefault(str(net.get(1)), -1) : -1;
+  }
+
+  /** A shape in the image's coordinates, on the board. */
+  private static Geometry onBoard(Geometry shape, boolean back, double rot, double x, double y) {
+    if (back) {
+      shape = Geo.affine(shape, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+    }
+    return Geo.translate(Geo.affinityRotate(shape, rot, 0, 0), x, y);
+  }
+
+  /** The polygon of largest area (the first of equal ones). */
+  private static Polygon largest(Geometry g) {
+    Polygon best = null;
+    for (int i = 0; i < g.getNumGeometries(); i++) {
+      if (g.getGeometryN(i) instanceof Polygon p
+          && (best == null || p.getArea() > best.getArea())) {
+        best = p;
+      }
+    }
+    if (best == null) {
+      throw new ClassCastException("the board outline is not a polygon");
+    }
+    return best;
+  }
+
+  /** Python's {@code str(list)} of strings. */
+  private static String pyList(List<String> names) {
+    List<String> q = new ArrayList<>();
+    for (String n : names) {
+      q.add("'" + n + "'");
+    }
+    return "[" + String.join(", ", q) + "]";
+  }
+
+  // -- writing ----------------------------------------------------------------------
+
+  /** {@link #writeDsn(Board, String, String, String)} named "board", on F.Cu. */
+  public static void writeDsn(Board board, String path) throws IOException {
+    writeDsn(board, path, "board", "F.Cu");
+  }
+
+  /**
+   * Writes a board as a single-layer DSN (every pad is its own component). Used by the benchmarks
+   * and the round-trip test.
+   */
+  public static void writeDsn(Board board, String path, String name, String layer)
+      throws IOException {
+    Rules rules = board.rules;
+    List<String> out = new ArrayList<>();
+    out.add("(pcb " + name);
+    out.add("  (parser (host_cad weaveengine))");
+    out.add("  (resolution um 10)");
+    out.add("  (unit um)");
+    out.add("  (structure");
+    out.add("    (layer " + layer + " (type signal))");
+    out.add("    (boundary (path pcb 0 " + coords(board.outline.getExteriorRing()) + "))");
+    for (int i = 0; i < board.outline.getNumInteriorRing(); i++) {
+      out.add(
+          "    (keepout \"\" (polygon signal 0 "
+              + coords(board.outline.getInteriorRingN(i))
+              + "))");
+    }
+    for (Obstacle obs : board.obstacles) {
+      out.add(
+          "    (keepout \"\" (polygon "
+              + layer
+              + " 0 "
+              + coords(obs.shape.getExteriorRing())
+              + "))");
+    }
+    out.add(
+        "    (rule (width " + u(rules.traceWidth) + ") (clearance " + u(rules.clearance) + "))");
+    out.add("  )");
+    out.add("  (placement");
+    for (Pad pad : board.pads) {
+      double[] c = pad.centre();
+      out.add(
+          "    (component IMG"
+              + pad.padId
+              + " (place P"
+              + pad.padId
+              + " "
+              + u(c[0])
+              + " "
+              + u(c[1])
+              + " front 0))");
+    }
+    out.add("  )");
+    out.add("  (library");
+    for (Pad pad : board.pads) {
+      out.add("    (image IMG" + pad.padId + " (pin PS" + pad.padId + " 1 0 0))");
+    }
+    for (Pad pad : board.pads) {
+      double[] c = pad.centre();
+      List<String> pts = new ArrayList<>();
+      for (Coordinate p : pad.shape.getExteriorRing().getCoordinates()) {
+        pts.add(u(p.x - c[0]) + " " + u(p.y - c[1]));
+      }
+      out.add(
+          "    (padstack PS"
+              + pad.padId
+              + " (shape (polygon "
+              + layer
+              + " 0 "
+              + String.join(" ", pts)
+              + ")) (attach off))");
+    }
+    out.add("  )");
+    out.add("  (network");
+    Map<Integer, List<Integer>> nets = new java.util.TreeMap<>(board.nets());
+    for (Map.Entry<Integer, List<Integer>> e : nets.entrySet()) {
+      String netName = board.netNames.getOrDefault(e.getKey(), "N" + e.getKey());
+      List<String> pins = new ArrayList<>();
+      for (int p : e.getValue()) {
+        pins.add("P" + p + "-1");
+      }
+      out.add("    (net \"" + netName + "\" (pins " + String.join(" ", pins) + "))");
+    }
+    out.add("  )");
+    out.add("  (wiring)");
+    out.add(")");
+    Files.writeString(
+        Path.of(path), String.join("\n", out) + "\n", StandardCharsets.UTF_8);
+  }
+
+  private static String coords(LineString ring) {
+    List<String> pts = new ArrayList<>();
+    for (Coordinate c : ring.getCoordinates()) {
+      pts.add(u(c.x) + " " + u(c.y));
+    }
+    return String.join(" ", pts);
+  }
+
+  /** mm as um, to four decimals, trailing zeros dropped. */
+  private static String u(double v) {
+    String s = Py.formatFixed(v * 1000, 4);
+    s = s.replaceAll("0+$", "");
+    if (s.endsWith(".")) {
+      s = s.substring(0, s.length() - 1);
+    }
+    return s;
+  }
+}

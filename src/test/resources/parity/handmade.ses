@@ -1,0 +1,31 @@
+(session "handmade"
+  (base_design "handmade")
+  (placement
+    (resolution um 10)
+  )
+  (was_is)
+  (routes
+    (resolution um 10)
+    (parser (host_cad weaveengine))
+    (library_out
+      (padstack "via"
+        (shape (circle F.Cu 6000 0 0))
+        (attach off)
+      )
+    )
+    (network_out
+      (net "Net-(R1-Pad2)"
+        (wire (path F.Cu 2000 20000 30000 180000 30000))
+        (wire (path F.Cu 2000 30000 30000 21779 32195))
+        (wire (path F.Cu 2000 30000 30000 21779 27805))
+        (wire (path F.Cu 2000 30000 30000 21792 31096))
+        (wire (path F.Cu 2000 30000 30000 21792 28904))
+        (wire (path F.Cu 2000 30000 30000 21796 30000))
+      )
+      (net "I_5µA"
+        (wire (path F.Cu 2000 20000 70000 100000 44000 180000 70000))
+        (via "via" 100000 44000)
+      )
+    )
+  )
+)

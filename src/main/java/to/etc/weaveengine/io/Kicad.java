@@ -1,0 +1,1358 @@
+package to.etc.weaveengine.io;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Polygon;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pour;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.geom.Spatial;
+
+/**
+ * What a KiCad board says that its Specctra export does not (io/kicad.py, design 4.1).
+ *
+ * <p>KiCad's DSN export carries the pads, the outline, the zones and the net classes, and leaves
+ * out much the board's own design rules check holds traces to: text and drawings on copper layers,
+ * the local clearances of parts and pads, the drill of every hole (so the hole clearance), what a
+ * rule area forbids (every one is written as a plain keepout), and the board's own minimums.
+ * (Drawings on the Margin layer, which KiCad's check holds to the edge clearance, are not taken as
+ * edge: boards draw there what is not an edge, closer to their own pads than that, and taken as
+ * edge those pads could not be reached. Only the vias and traces that join pads to planes keep
+ * clear of them, being optional: {@code Board.margin}.) When the board ({@code .kicad_pcb}) and
+ * project ({@code .kicad_pro}) of the same name lie beside the DSN, they are read for these.
+ *
+ * <p>Coordinates here are those of KiCad's DSN export: millimetres, y turned over.
+ *
+ * <p>The s-expressions are those of {@link Dsn#parseSexpr}. The STRtree queries return their hits
+ * in index order, where shapely gives them in its tree's order; that changes at most the order in
+ * which the pads a drawing touches are unioned.
+ */
+public final class Kicad {
+  private Kicad() {}
+
+  /** Segments of a drawn arc or circle. */
+  static final int ARC_STEPS = 16;
+
+  /**
+   * A circle's polygon is drawn round it, never inside (a 3.4 mm hole inside: 0.03 mm short).
+   */
+  static final double AROUND = 1.0 / Math.cos(Math.PI / ARC_STEPS);
+
+  /**
+   * Width of a character of KiCad's stroke font, of the font width (its widest, '>', and room
+   * about it).
+   */
+  static final double CHAR = 1.3;
+
+  /** Line spacing, of the font height. */
+  static final double LINE = 1.62;
+
+  /**
+   * mm: no trace is narrowed below this, whatever the rules allow (5 mil: what board makers make
+   * at their standard price).
+   */
+  static final double NARROWEST = 0.127;
+
+  /** Height of a line of text as KiCad's own check sees it, of the font height. */
+  static final double TALL = 1.8;
+
+  /** A solder-mask layer and the copper it covers. */
+  static final Map<String, String> MASKED;
+
+  static {
+    Map<String, String> m = new LinkedHashMap<>();
+    m.put("F.Mask", "F.Cu");
+    m.put("B.Mask", "B.Cu");
+    MASKED = Collections.unmodifiableMap(m);
+  }
+
+  /** A pad of the KiCad board. */
+  public static final class KicadPad {
+    public String ref;
+    public String number;
+    public double x;
+    public double y;
+
+    /** Copper layers it has copper on (canonical names; "*" = all). */
+    public Set<String> layers;
+
+    /** The smaller side of its hole (0: none). */
+    public double drill = 0.0;
+
+    public boolean plated = true;
+
+    /** The smaller side of the pad. */
+    public double size = 0.0;
+
+    /** Its local clearance, else its part's (0: none). */
+    public double clearance = 0.0;
+
+    /** The hole as a shape, if it has one. */
+    public Geometry hole;
+
+    /** A custom pad's copper, as placed and as placed mirrored (see {@link #apply}). */
+    public List<Polygon> outlines = List.of();
+
+    /**
+     * How far its solder-mask opening reaches past its copper, its own or its part's (null: the
+     * board's; -1: it has no opening).
+     */
+    public Double mask;
+
+    public KicadPad(String ref, String number, double x, double y, Set<String> layers) {
+      this.ref = ref;
+      this.number = number;
+      this.x = x;
+      this.y = y;
+      this.layers = layers;
+    }
+  }
+
+  /** Copper that is not a pad: its shape, canonical layer and what it is. */
+  public record Copper(Geometry shape, String layer, String what) {}
+
+  /**
+   * Solder mask left open on purpose: its shape, canonical copper layer, and whether the board's
+   * margin widens it.
+   */
+  public record Opening(Geometry shape, String layer, boolean widened) {}
+
+  /** A zone whose fill has its corners rounded or cut. */
+  public record Rounded(
+      String net, String layer, Geometry outline, double radius, boolean chamfered) {}
+
+  /** What the KiCad board and project give. */
+  public static final class KicadBoard {
+    /** Canonical copper layer name -> the name the DSN uses. */
+    public Map<String, String> layerNames = new LinkedHashMap<>();
+
+    /** Bounds of rule areas that let traces through. */
+    public List<double[]> openAreas = new ArrayList<>();
+
+    public List<KicadPad> pads = new ArrayList<>();
+
+    /** (shape, canonical layer, what it is) on copper layers. */
+    public List<Copper> copper = new ArrayList<>();
+
+    /** The project's minimums ({@link #projectRules}). */
+    public Map<String, Double> rules = new LinkedHashMap<>();
+
+    /** The board's solder-mask opening past a pad's copper. */
+    public double mask = 0.0;
+
+    /** Drawings on the Margin layer (lines, as drawn). */
+    public List<Geometry> margin = new ArrayList<>();
+
+    /** Solder mask left open on purpose. */
+    public List<Opening> openings = new ArrayList<>();
+
+    /** Zones whose fill has its corners rounded or cut. */
+    public List<Rounded> rounded = new ArrayList<>();
+  }
+
+  // -- the project ------------------------------------------------------------------
+
+  /** A .kicad_pro file as JSON (strict, as Python's json is, less its NaN). */
+  static JsonElement readJson(String path) throws IOException {
+    String text = Files.readString(Path.of(path), StandardCharsets.UTF_8);
+    JsonReader reader = new JsonReader(new StringReader(text));
+    reader.setStrictness(Strictness.STRICT);
+    JsonElement e = JsonParser.parseReader(reader);
+    if (reader.peek() != com.google.gson.stream.JsonToken.END_DOCUMENT) {
+      throw new JsonParseException("Extra data");
+    }
+    return e;
+  }
+
+  /** {@code json["board"]["design_settings"]["rules"]}. */
+  static JsonObject projectRulesNode(String path) throws IOException {
+    JsonElement root = readJson(path);
+    return root.getAsJsonObject()
+        .get("board")
+        .getAsJsonObject()
+        .get("design_settings")
+        .getAsJsonObject()
+        .get("rules")
+        .getAsJsonObject();
+  }
+
+  /** {@code float(rules.get(key) or 0.0)}. */
+  private static double getOrZero(JsonObject rules, String key) {
+    JsonElement v = rules.get(key);
+    if (v == null || v.isJsonNull()) {
+      return 0.0;
+    }
+    if (v.isJsonPrimitive()) {
+      JsonPrimitive p = v.getAsJsonPrimitive();
+      if (p.isBoolean()) {
+        return p.getAsBoolean() ? 1.0 : 0.0;
+      }
+      if (p.isNumber()) {
+        return p.getAsDouble();
+      }
+      String s = p.getAsString();
+      return s.isEmpty() ? 0.0 : Py.parseFloat(s);
+    }
+    if ((v.isJsonArray() && v.getAsJsonArray().isEmpty())
+        || (v.isJsonObject() && v.getAsJsonObject().isEmpty())) {
+      return 0.0;
+    }
+    throw new ClassCastException("float() argument must be a string or a real number");
+  }
+
+  /** Board-level minimums from a .kicad_pro file that a DSN does not carry (0: not set). */
+  public static Map<String, Double> projectRules(String path) throws IOException {
+    JsonObject rules = projectRulesNode(path);
+    Map<String, Double> out = new LinkedHashMap<>();
+    out.put("edge_clearance", getOrZero(rules, "min_copper_edge_clearance"));
+    out.put("hole_clearance", getOrZero(rules, "min_hole_clearance"));
+    out.put("min_clearance", getOrZero(rules, "min_clearance"));
+    out.put("min_track_width", getOrZero(rules, "min_track_width"));
+    out.put("via_annulus", getOrZero(rules, "min_via_annular_width"));
+    out.put("via_diameter", getOrZero(rules, "min_via_diameter"));
+    out.put("min_drill", getOrZero(rules, "min_through_hole_diameter"));
+    return out;
+  }
+
+  /** {@code os.path.splitext(path)[0]}. */
+  static String stem(String path) {
+    int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf(java.io.File.separatorChar));
+    int dot = path.lastIndexOf('.');
+    if (dot <= slash + 1) {
+      return path;
+    }
+    // (a name of dots only, or starting with its only dot, has no extension)
+    String base = path.substring(slash + 1);
+    int lead = 0;
+    while (lead < base.length() && base.charAt(lead) == '.') {
+      lead++;
+    }
+    if (dot - slash - 1 < lead) {
+      return path;
+    }
+    return path.substring(0, dot);
+  }
+
+  /** The board and project beside {@code dsnPath} (same name), or null if there is no board. */
+  public static KicadBoard readKicad(String dsnPath) {
+    String stem = stem(dsnPath);
+    if (!Files.exists(Path.of(stem + ".kicad_pcb"))) {
+      return null;
+    }
+    List<Object> root;
+    try {
+      root = Dsn.parseSexpr(Py.readText(Path.of(stem + ".kicad_pcb")));
+    } catch (IOException | IllegalArgumentException | IndexOutOfBoundsException e) {
+      return null;
+    }
+    if (root.isEmpty() || !"kicad_pcb".equals(root.get(0))) {
+      return null;
+    }
+    KicadBoard out = new KicadBoard();
+    if (Files.exists(Path.of(stem + ".kicad_pro"))) {
+      try {
+        out.rules = projectRules(stem + ".kicad_pro");
+      } catch (IOException
+          | RuntimeException e) { // (OSError, ValueError, KeyError, TypeError)
+        // left without
+      }
+    }
+    for (List<Object> layer : children(child(root, "layers"), null)) {
+      if (layer.size() >= 3 && layer.get(1) instanceof String name && name.endsWith(".Cu")) {
+        out.layerNames.put(
+            name, layer.size() > 3 && layer.get(3) instanceof String s ? s : name);
+      }
+    }
+    List<Object> setup = child(root, "setup");
+    List<Object> margin = setup != null ? child(setup, "pad_to_mask_clearance") : null;
+    out.mask =
+        margin != null && margin.size() > 1 && isNumber(margin.get(1))
+            ? Py.parseFloat(margin.get(1))
+            : 0.0;
+    for (Object x : root.subList(1, root.size())) {
+      if (!(x instanceof List<?>)) {
+        continue;
+      }
+      List<Object> item = Dsn.asList(x);
+      String kind = Dsn.str(item.get(0));
+      if (kind.equals("zone")) {
+        ruleArea(item, out);
+      } else if (kind.equals("footprint") || kind.equals("module")) {
+        footprint(item, out);
+      } else if (kind.equals("gr_text") || kind.equals("gr_text_box")) {
+        text(item, place(0.0, 0.0, 0.0), out, kind, 0.0, "");
+      } else if (kind.startsWith("gr_")) {
+        drawing(item, place(0.0, 0.0, 0.0), out, kind, "");
+      }
+    }
+    return out;
+  }
+
+  /**
+   * A copper zone whose fill has its corners rounded or cut ({@code smoothing}): the DSN gives
+   * only its outline, which reaches further into each corner.
+   */
+  private static void zone(List<Object> item, KicadBoard out) {
+    List<Object> fill = child(item, "fill");
+    List<Object> smoothing = fill != null ? child(fill, "smoothing") : null;
+    List<Object> radius = fill != null ? child(fill, "radius") : null;
+    if (smoothing == null
+        || smoothing.size() < 2
+        || "none".equals(smoothing.get(1))
+        || radius == null
+        || !isNumber(radius.get(1))
+        || Py.parseFloat(radius.get(1)) <= 0) {
+      return;
+    }
+    List<Object> net = child(item, "net_name");
+    if (net == null) {
+      net = child(item, "net");
+    }
+    String name =
+        net != null && net.size() > 1 && net.get(1) instanceof String s && !isNumber(s) ? s : "";
+    for (List<Object> polygon : children(item, "polygon")) {
+      List<double[]> pts = new ArrayList<>();
+      for (List<Object> xy : children(child(polygon, "pts"), "xy")) {
+        pts.add(new double[] {Py.parseFloat(xy.get(1)), -Py.parseFloat(xy.get(2))});
+      }
+      if (pts.size() >= 3) {
+        for (String layer : layers(item)) {
+          if (layer.endsWith(".Cu")) {
+            out.rounded.add(
+                new Rounded(
+                    name,
+                    layer,
+                    Geo.buffer(Geo.polygon(pts), 0),
+                    Py.parseFloat(radius.get(1)),
+                    "chamfer".equals(smoothing.get(1))));
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * {@code shape} with each corner rounded to {@code radius} (or cut back by it), as KiCad smooths
+   * a zone's fill: never by more than half of either side, so a small zone is rounded less, not
+   * lost.
+   */
+  static Geometry smoothed(Geometry shape, double radius, boolean chamfer) {
+    List<Geometry> parts = new ArrayList<>();
+    for (int g = 0; g < shape.getNumGeometries(); g++) {
+      Polygon p = (Polygon) shape.getGeometryN(g);
+      List<org.locationtech.jts.geom.LinearRing> holes = new ArrayList<>();
+      for (int h = 0; h < p.getNumInteriorRing(); h++) {
+        holes.add(Geo.ring(ring(p.getInteriorRingN(h), radius, chamfer)));
+      }
+      Polygon q =
+          Geo.F.createPolygon(
+              Geo.ring(ring(p.getExteriorRing(), radius, chamfer)),
+              holes.toArray(new org.locationtech.jts.geom.LinearRing[0]));
+      parts.add(Geo.buffer(q, 0));
+    }
+    return Geo.union(parts);
+  }
+
+  private static List<double[]> ring(LineString coords, double radius, boolean chamfer) {
+    Coordinate[] cs = coords.getCoordinates();
+    List<double[]> pts = new ArrayList<>();
+    for (int i = 0; i < cs.length - 1; i++) {
+      pts.add(new double[] {cs[i].x, cs[i].y});
+    }
+    List<double[]> out = new ArrayList<>();
+    int n = pts.size();
+    for (int i = 0; i < n; i++) {
+      double[] c = pts.get(i);
+      double[] p = pts.get(Math.floorMod(i - 1, n));
+      double[] q = pts.get((i + 1) % n);
+      double ax = p[0] - c[0];
+      double ay = p[1] - c[1];
+      double bx = q[0] - c[0];
+      double by = q[1] - c[1];
+      double la = Geo.hypot(ax, ay);
+      double lb = Geo.hypot(bx, by);
+      double cos = la > 1e-9 && lb > 1e-9 ? (ax * bx + ay * by) / (la * lb) : -1.0;
+      if (cos <= -1.0 + 1e-9) { // (no corner)
+        out.add(c);
+        continue;
+      }
+      ax /= la;
+      ay /= la;
+      bx /= lb;
+      by /= lb;
+      if (chamfer) {
+        double d = Math.min(radius, Math.min(la / 2.0, lb / 2.0));
+        out.add(new double[] {c[0] + ax * d, c[1] + ay * d});
+        out.add(new double[] {c[0] + bx * d, c[1] + by * d});
+        continue;
+      }
+      double half = Math.acos(Math.max(-1.0, Math.min(1.0, cos))) / 2.0;
+      double r =
+          Math.min(radius, Math.min(0.5 * la * Math.tan(half), 0.5 * lb * Math.tan(half)));
+      double d = r / Math.tan(half); // vertex to where the arc starts
+      double h = r / Math.sin(half); // and to its centre
+      double ux = ax + bx;
+      double uy = ay + by;
+      double lu = Geo.hypot(ux, uy);
+      double ox = c[0] + ux / lu * h;
+      double oy = c[1] + uy / lu * h;
+      double start = Py.atan2(c[1] + ay * d - oy, c[0] + ax * d - ox);
+      double sweep =
+          Py.mod(Py.atan2(c[1] + by * d - oy, c[0] + bx * d - ox) - start + Math.PI, 2.0 * Math.PI)
+              - Math.PI;
+      int steps = Math.max(2, (int) Math.ceil(Math.abs(sweep) / (Math.PI / 16.0)));
+      for (int k = 0; k <= steps; k++) {
+        out.add(
+            new double[] {
+              ox + r * Math.cos(start + sweep * k / steps),
+              oy + r * Math.sin(start + sweep * k / steps)
+            });
+      }
+    }
+    return out;
+  }
+
+  // -- the s-expression ---------------------------------------------------------------
+
+  /** The first list after the head of {@code node} named {@code name} (null for no node). */
+  private static List<Object> child(List<Object> node, String name) {
+    if (node == null) {
+      return null;
+    }
+    for (Object x : node.subList(Math.min(1, node.size()), node.size())) {
+      if (x instanceof List<?> l && !l.isEmpty() && name.equals(l.get(0))) {
+        return Dsn.asList(l);
+      }
+    }
+    return null;
+  }
+
+  /** The lists after the head of {@code node} named {@code name} (all of them for null). */
+  private static List<List<Object>> children(List<Object> node, String name) {
+    List<List<Object>> out = new ArrayList<>();
+    if (node == null) {
+      return out;
+    }
+    for (Object x : node.subList(Math.min(1, node.size()), node.size())) {
+      if (x instanceof List<?> l && !l.isEmpty() && (name == null || name.equals(l.get(0)))) {
+        out.add(Dsn.asList(l));
+      }
+    }
+    return out;
+  }
+
+  /** {@code [float(v) for v in node[1:1 + n]] if node else []}. */
+  private static List<Double> numbers(List<Object> node, int n) {
+    List<Double> out = new ArrayList<>();
+    if (node == null || node.isEmpty()) {
+      return out;
+    }
+    for (Object v : node.subList(1, Math.min(node.size(), 1 + n))) {
+      out.add(Py.parseFloat(v));
+    }
+    return out;
+  }
+
+  private static List<String> layers(List<Object> item) {
+    List<Object> one = child(item, "layer");
+    if (one != null) {
+      return List.of(Dsn.str(one.get(1)));
+    }
+    List<Object> many = child(item, "layers");
+    List<String> out = new ArrayList<>();
+    if (many != null) {
+      for (Object x : many.subList(1, many.size())) {
+        if (x instanceof String s) {
+          out.add(s);
+        }
+      }
+    }
+    return out;
+  }
+
+  // -- placing a part's own coordinates on the board ---------------------------------
+
+  /** From a footprint's own coordinates to the board's (DSN) ones. */
+  @FunctionalInterface
+  interface Place {
+    double[] at(double u, double v);
+  }
+
+  /**
+   * A function from a footprint's own coordinates (KiCad's, y down) to the DSN's (y up): turned by
+   * {@code angle} degrees and moved to x y. A part on the back is stored in the file already
+   * turned over.
+   */
+  private static Place place(double x, double y, double angle) {
+    double a = Math.toRadians(angle);
+    double c = Math.cos(a);
+    double s = Math.sin(a);
+    return (u, v) -> new double[] {x + u * c + v * s, -(y - u * s + v * c)};
+  }
+
+  private static double at(List<Double> values, int i) {
+    return i < values.size() ? values.get(i) : 0.0;
+  }
+
+  private static void footprint(List<Object> item, KicadBoard out) {
+    List<Double> at = numbers(child(item, "at"), 3);
+    double fx = at(at, 0);
+    double fy = at(at, 1);
+    double angle = at(at, 2);
+    Place place = place(fx, fy, angle);
+    String ref = "";
+    for (List<Object> prop : children(item, "property")) {
+      if (prop.size() > 2 && "Reference".equals(prop.get(1))) {
+        ref = Dsn.str(prop.get(2));
+      }
+    }
+    for (List<Object> text : children(item, "fp_text")) {
+      if (text.size() > 2 && "reference".equals(text.get(1))) {
+        ref = Dsn.str(text.get(2));
+      }
+    }
+    double own = localClearance(item);
+    Double mask = maskMargin(item);
+    for (List<Object> pad : children(item, "pad")) {
+      pad(pad, place, angle, ref, own, out);
+      boolean opening = false;
+      for (String l : layers(pad)) {
+        opening |= l.endsWith(".Mask");
+      }
+      Double own2 = maskMargin(pad);
+      out.pads.get(out.pads.size() - 1).mask =
+          !opening ? Double.valueOf(-1.0) : own2 != null ? own2 : mask;
+    }
+    for (Object o : item.subList(1, item.size())) {
+      if (!(o instanceof List<?>)) {
+        continue;
+      }
+      List<Object> x = Dsn.asList(o);
+      Object head = x.get(0);
+      if ("fp_text".equals(head)
+          || "fp_text_box".equals(head)
+          || ("property".equals(head) && child(x, "layer") != null)) {
+        text(x, place, out, (String) head, angle, ref);
+      } else if (Dsn.str(head).startsWith("fp_")) {
+        drawing(x, place, out, (String) head, ref);
+      }
+    }
+  }
+
+  private static Double maskMargin(List<Object> item) {
+    List<Object> node = child(item, "solder_mask_margin");
+    return node != null && node.size() > 1 && isNumber(node.get(1))
+        ? Py.parseFloat(node.get(1))
+        : null;
+  }
+
+  private static double localClearance(List<Object> item) {
+    for (String name : new String[] {"clearance", "local_clearance"}) {
+      List<Object> node = child(item, name);
+      if (node != null && node.size() > 1) {
+        return Py.parseFloat(node.get(1));
+      }
+    }
+    return 0.0;
+  }
+
+  private static void pad(
+      List<Object> item, Place place, double fpAngle, String ref, double own, KicadBoard out) {
+    String number = item.size() > 1 && item.get(1) instanceof String s ? s : "";
+    Object kind = item.size() > 2 ? item.get(2) : "";
+    List<Double> at = numbers(child(item, "at"), 3);
+    double px = at(at, 0);
+    double py = at(at, 1);
+    double[] xy = place.at(px, py);
+    double x = xy[0];
+    double y = xy[1];
+    List<Double> size = numbers(child(item, "size"), 2);
+    Set<String> layers = new LinkedHashSet<>();
+    List<String> itemLayers = layers(item);
+    for (String name : itemLayers) {
+      if (name.equals("*.Cu") || name.equals("F&B.Cu")) {
+        layers.add("*");
+      } else if (name.endsWith(".Cu")) {
+        layers.add(name);
+      }
+    }
+    KicadPad pad = new KicadPad(ref, number, x, y, layers);
+    pad.plated = !"np_thru_hole".equals(kind);
+    pad.size = size.isEmpty() ? 0.0 : Collections.min(size);
+    double local = localClearance(item);
+    pad.clearance = local != 0.0 ? local : own;
+    List<String> bared = new ArrayList<>();
+    for (String l : itemLayers) {
+      if (MASKED.containsKey(l)) {
+        bared.add(MASKED.get(l));
+      }
+    }
+    if (bared.isEmpty() && (itemLayers.contains("*.Mask") || itemLayers.contains("F&B.Mask"))) {
+      bared.addAll(MASKED.values());
+    }
+    double turn = at.size() > 2 ? at.get(2) : 0.0;
+    if (layers.isEmpty() && !bared.isEmpty() && size.size() == 2) {
+      // a pad of mask only: copper bared where there is no pad
+      double w = size.get(0);
+      double h = size.get(1);
+      Object shape = item.size() > 3 ? item.get(3) : "rect";
+      Geometry opening;
+      if ("circle".equals(shape) || ("oval".equals(shape) && Math.abs(w - h) < 1e-9)) {
+        opening = Geo.buffer(Geo.point(x, y), w / 2.0 * AROUND, ARC_STEPS / 4);
+      } else {
+        double c = Math.cos(Math.toRadians(turn));
+        double s = Math.sin(Math.toRadians(turn));
+        Place corner = (u, v) -> new double[] {x + u * c + v * s, y + u * s - v * c};
+        opening =
+            Geo.polygon(
+                List.of(
+                    corner.at(-w / 2, -h / 2),
+                    corner.at(w / 2, -h / 2),
+                    corner.at(w / 2, h / 2),
+                    corner.at(-w / 2, h / 2)));
+      }
+      Double margin = maskMargin(item);
+      opening = margin != null && margin != 0.0 ? Geo.buffer(opening, margin) : opening;
+      for (String layer : bared) {
+        out.openings.add(new Opening(opening, layer, margin == null));
+      }
+    }
+    if (item.size() > 3 && "custom".equals(item.get(3))) {
+      List<Polygon> outlines = new ArrayList<>();
+      for (boolean mirrored : new boolean[] {false, true}) {
+        Polygon o = custom(item, x, y, turn, size, mirrored);
+        if (o != null) {
+          outlines.add(o);
+        }
+      }
+      pad.outlines = outlines;
+    }
+    List<Object> drill = child(item, "drill");
+    if (drill != null && ("thru_hole".equals(kind) || "np_thru_hole".equals(kind))) {
+      List<Double> values = new ArrayList<>();
+      for (Object v : drill.subList(1, drill.size())) {
+        if (v instanceof String s && isNumber(s)) {
+          values.add(Py.parseFloat(s));
+        }
+      }
+      boolean oval = drill.subList(1, drill.size()).contains("oval");
+      if (!values.isEmpty()) {
+        double w = values.get(0);
+        double h = oval && values.size() > 1 ? values.get(1) : values.get(0);
+        pad.drill = Math.min(w, h);
+        List<Double> offset = numbers(child(drill, "offset"), 2);
+        double[] hxy =
+            place.at(
+                px + (!offset.isEmpty() ? offset.get(0) : 0.0),
+                py + (!offset.isEmpty() ? offset.get(1) : 0.0));
+        // An oval hole is a slot (a stadium: a line with round ends), not an ellipse, which falls
+        // inside it.
+        double[] run =
+            w >= h
+                ? new double[] {Math.abs(w - h) / 2.0, 0.0}
+                : new double[] {0.0, Math.abs(w - h) / 2.0};
+        Geometry hole =
+            oval && Math.abs(w - h) > 1e-9
+                ? Geo.buffer(
+                    Geo.line(new double[] {-run[0], -run[1]}, run),
+                    Math.min(w, h) / 2.0 * AROUND,
+                    ARC_STEPS / 4)
+                : Geo.buffer(Geo.point(0, 0), w / 2.0 * AROUND, ARC_STEPS / 4);
+        // (the pad's angle in the file includes its part's)
+        pad.hole = Geo.translate(Geo.affinityRotate(hole, turn), hxy[0], hxy[1]);
+      }
+    }
+    out.pads.add(pad);
+  }
+
+  /**
+   * A custom pad's copper: its anchor and its primitives, turned by the pad's angle (which includes
+   * its part's) and put at (x, y) in the board's coordinates (y up); {@code mirrored}, the same
+   * flipped about the pad's axis. Null if it is not one piece.
+   */
+  private static Polygon custom(
+      List<Object> item, double x, double y, double turn, List<Double> size, boolean mirrored) {
+    double c = Math.cos(Math.toRadians(turn));
+    double s = Math.sin(Math.toRadians(turn));
+    double flip = mirrored ? 1.0 : -1.0; // the file's y is down
+    Place place = (u, v) -> new double[] {x + u * c - flip * v * s, y + u * s + flip * v * c};
+    List<Object> options = child(item, "options");
+    List<Object> anchor = options != null ? child(options, "anchor") : null;
+    double w = at(size, 0);
+    double h = at(size, 1);
+    List<Geometry> parts = new ArrayList<>();
+    if (anchor != null && anchor.size() > 1 && "rect".equals(anchor.get(1))) {
+      parts.add(
+          Geo.polygon(
+              List.of(
+                  place.at(-w / 2, -h / 2),
+                  place.at(w / 2, -h / 2),
+                  place.at(w / 2, h / 2),
+                  place.at(-w / 2, h / 2))));
+    } else if (w > 0) {
+      parts.add(Geo.buffer(Geo.point(x, y), w / 2.0 * AROUND, ARC_STEPS / 4));
+    }
+    List<Object> primitives = child(item, "primitives");
+    if (primitives != null) {
+      for (Object o : primitives.subList(1, primitives.size())) {
+        if (o instanceof List<?> l && Dsn.str(l.get(0)).startsWith("gr_")) {
+          Geometry shape = shape(Dsn.asList(l), place, (String) l.get(0));
+          if (shape != null) {
+            parts.add(shape);
+          }
+        }
+      }
+    }
+    Geometry shape = parts.isEmpty() ? null : Geo.union(parts);
+    return shape instanceof Polygon p && !p.isEmpty() ? p : null;
+  }
+
+  /** {@code float(text)} would succeed (a list is not a number). */
+  private static boolean isNumber(Object text) {
+    return text instanceof String s && Py.isFloat(s);
+  }
+
+  // -- what is drawn and written on copper -------------------------------------------
+
+  private static double width(List<Object> item) {
+    List<Object> stroke = child(item, "stroke");
+    List<Object> node = stroke != null ? child(stroke, "width") : child(item, "width");
+    return node != null && node.size() > 1 ? Py.parseFloat(node.get(1)) : 0.0;
+  }
+
+  private static boolean filled(List<Object> item) {
+    List<Object> fill = child(item, "fill");
+    if (fill == null || fill.size() <= 1) {
+      return false;
+    }
+    Object f = fill.get(1);
+    return "solid".equals(f) || "yes".equals(f) || "true".equals(f);
+  }
+
+  /** Points along the circle through three points, from start to end through mid. */
+  private static List<double[]> arc(double[] start, double[] mid, double[] end) {
+    double ax = start[0];
+    double ay = start[1];
+    double bx = mid[0];
+    double by = mid[1];
+    double cx = end[0];
+    double cy = end[1];
+    double d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if (Math.abs(d) < 1e-12) {
+      return new ArrayList<>(List.of(start, end));
+    }
+    double ux =
+        ((ax * ax + ay * ay) * (by - cy)
+                + (bx * bx + by * by) * (cy - ay)
+                + (cx * cx + cy * cy) * (ay - by))
+            / d;
+    double uy =
+        ((ax * ax + ay * ay) * (cx - bx)
+                + (bx * bx + by * by) * (ax - cx)
+                + (cx * cx + cy * cy) * (bx - ax))
+            / d;
+    double r = Geo.hypot(ax - ux, ay - uy);
+    double t0 = Py.atan2(start[1] - uy, start[0] - ux);
+    double t1 = Py.atan2(end[1] - uy, end[0] - ux);
+    double tm = Py.atan2(mid[1] - uy, mid[0] - ux);
+    double span = Py.mod(t1 - t0, 2 * Math.PI);
+    if (Py.mod(tm - t0, 2 * Math.PI) > span) { // mid is the other way round
+      span -= 2 * Math.PI;
+    }
+    List<double[]> out = new ArrayList<>();
+    for (int i = 0; i <= ARC_STEPS; i++) {
+      out.add(
+          new double[] {
+            ux + r * Math.cos(t0 + span * i / ARC_STEPS),
+            uy + r * Math.sin(t0 + span * i / ARC_STEPS)
+          });
+    }
+    return out;
+  }
+
+  private static void drawing(
+      List<Object> item, Place place, KicadBoard out, String kind, String ref) {
+    List<String> names = layers(item);
+    List<String> copper = new ArrayList<>();
+    List<String> bared = new ArrayList<>();
+    for (String l : names) {
+      if (l.endsWith(".Cu")) {
+        copper.add(l);
+      }
+      if (MASKED.containsKey(l)) {
+        bared.add(MASKED.get(l));
+      }
+    }
+    if (names.contains("Margin")) {
+      Geometry shape = shape(item, place, kind);
+      if (shape != null) {
+        out.margin.add(shape instanceof Polygon ? shape.getBoundary() : shape);
+      }
+    }
+    if (copper.isEmpty() && bared.isEmpty()) {
+      return;
+    }
+    Geometry shape = shape(item, place, kind);
+    if (shape == null) {
+      return;
+    }
+    for (String layer : bared) {
+      out.openings.add(new Opening(shape, layer, false));
+    }
+    String what = !ref.isEmpty() ? "a drawing of " + ref : "a drawing";
+    for (String layer : copper) {
+      out.copper.add(new Copper(shape, layer, what));
+    }
+  }
+
+  /** {@code place(*_numbers(node, 2)) if node else None}. */
+  private static double[] pt(List<Object> node, Place place) {
+    if (node == null || node.isEmpty()) {
+      return null;
+    }
+    List<Double> xy = numbers(node, 2);
+    if (xy.size() != 2) {
+      throw new ClassCastException("a point needs two coordinates");
+    }
+    return place.at(xy.get(0), xy.get(1));
+  }
+
+  private static double[] need(double[] p) {
+    if (p == null) {
+      throw new NullPointerException("a point is missing");
+    }
+    return p;
+  }
+
+  /**
+   * The copper of a drawn line, rectangle, circle, arc or polygon ({@code fp_}, {@code gr_}, or a
+   * custom pad's primitive), placed by {@code place}; null if empty.
+   */
+  private static Geometry shape(List<Object> item, Place place, String kind) {
+    double width = width(item);
+    Geometry shape = null;
+    boolean solid = filled(item);
+    String name = kind.length() > 3 ? kind.substring(3) : "";
+    switch (name) {
+      case "line" ->
+          shape =
+              Geo.line(
+                  need(pt(child(item, "start"), place)), need(pt(child(item, "end"), place)));
+      case "rect" -> { // (its corners placed one by one: a turned part turns it)
+        List<Double> a = numbers(child(item, "start"), 2);
+        List<Double> b = numbers(child(item, "end"), 2);
+        if (a.size() != 2 || b.size() != 2) {
+          throw new IllegalArgumentException("not enough values to unpack");
+        }
+        double x0 = a.get(0);
+        double y0 = a.get(1);
+        double x1 = b.get(0);
+        double y1 = b.get(1);
+        shape =
+            Geo.buffer(
+                Geo.polygon(
+                    List.of(
+                        place.at(x0, y0), place.at(x1, y0), place.at(x1, y1), place.at(x0, y1))),
+                0);
+      }
+      case "circle" -> {
+        double[] c = need(pt(child(item, "center"), place));
+        double[] e = need(pt(child(item, "end"), place));
+        shape =
+            Geo.buffer(
+                Geo.point(c[0], c[1]),
+                Geo.hypot(c[0] - e[0], c[1] - e[1]) * AROUND,
+                ARC_STEPS / 4);
+      }
+      case "arc" -> {
+        double[] start = pt(child(item, "start"), place);
+        double[] mid = pt(child(item, "mid"), place);
+        double[] end = pt(child(item, "end"), place);
+        if (start != null && mid != null && end != null) {
+          shape = Geo.line(arc(start, mid, end));
+        }
+      }
+      case "poly", "curve" -> {
+        List<double[]> pts = new ArrayList<>();
+        List<Object> ptsNode = child(item, "pts");
+        if (ptsNode != null) {
+          for (Object o : ptsNode.subList(1, ptsNode.size())) {
+            if (o instanceof List<?> l && "xy".equals(l.get(0))) {
+              pts.add(need(pt(Dsn.asList(l), place)));
+            } else if (o instanceof List<?> l && "arc".equals(l.get(0))) {
+              List<Object> node = Dsn.asList(l);
+              pts.addAll(
+                  arc(
+                      need(pt(child(node, "start"), place)),
+                      need(pt(child(node, "mid"), place)),
+                      need(pt(child(node, "end"), place))));
+            }
+          }
+        }
+        if (pts.size() >= 3 && name.equals("poly")) {
+          shape = Geo.buffer(Geo.polygon(pts), 0);
+          // a polygon on copper is filled unless it says not
+          solid = solid || child(item, "fill") == null;
+        } else if (pts.size() >= 2) {
+          shape = Geo.line(pts);
+        }
+      }
+      default -> {}
+    }
+    if (shape == null || shape.isEmpty()) {
+      return null;
+    }
+    if (shape instanceof Polygon p && !solid) {
+      shape = p.getExteriorRing();
+    }
+    return !(shape instanceof Polygon && width <= 0)
+        ? Geo.buffer(shape, Math.max(width, 1e-3) / 2.0, 4)
+        : shape;
+  }
+
+  private static final Set<String> TEXT_KINDS =
+      Set.of("reference", "value", "user", "Reference", "Value");
+
+  /**
+   * Text on a copper layer, as the box it fills (KiCad's stroke font is not modelled: a box a
+   * little larger than the letters).
+   */
+  private static void text(
+      List<Object> item, Place place, KicadBoard out, String kind, double fpAngle, String ref) {
+    List<String> layers = new ArrayList<>();
+    for (String l : layers(item)) {
+      if (l.endsWith(".Cu")) {
+        layers.add(l);
+      }
+    }
+    List<Object> rest = item.subList(1, item.size());
+    if (layers.isEmpty() || child(item, "hide") != null || rest.contains("hide")) {
+      return;
+    }
+    List<Object> effects = child(item, "effects");
+    if (effects != null
+        && (effects.subList(1, effects.size()).contains("hide")
+            || child(effects, "hide") != null)) {
+      return;
+    }
+    String text = "";
+    for (Object x : rest) {
+      if (x instanceof String s && !TEXT_KINDS.contains(s) && !isNumber(s)) {
+        text = s;
+        break;
+      }
+    }
+    if (kind.equals("property") || kind.equals("fp_text")) {
+      // (fp_text reference "R1"): its kind first
+      text = item.size() > 2 && item.get(2) instanceof String s ? s : "";
+    } else if (kind.equals("gr_text") || kind.equals("gr_text_box") || kind.equals("fp_text_box")) {
+      // its text first, which may be a number ("4")
+      text = item.size() > 1 && item.get(1) instanceof String s ? s : "";
+    }
+    if (Py.strip(text).isEmpty()) {
+      return;
+    }
+    List<Object> font = effects != null ? child(effects, "font") : null;
+    List<Double> size = font != null ? numbers(child(font, "size"), 2) : List.of();
+    double height = size.size() > 0 ? size.get(0) : 1.0;
+    double width = size.size() > 1 ? size.get(1) : 1.0;
+    List<Object> thickness = font != null ? child(font, "thickness") : null;
+    double thick = thickness != null ? Py.parseFloat(thickness.get(1)) : 0.15 * height;
+    String[] lines = text.contains("\\n") ? text.split("\\\\n", -1) : text.split("\n", -1);
+    int longest = 0;
+    for (String line : lines) {
+      longest = Math.max(longest, line.codePointCount(0, line.length()));
+    }
+    double w = longest * CHAR * width + 2.0 * thick;
+    double h = (lines.length - 1) * LINE * height + TALL * height + 2.0 * thick;
+    List<Object> justify = effects != null ? child(effects, "justify") : null;
+    Set<Object> flags = justify != null ? Set.copyOf(justify.subList(1, justify.size())) : Set.of();
+    boolean leftOrRight = flags.contains("left") || flags.contains("right");
+    double left = !leftOrRight ? -w / 2.0 : (flags.contains("left") ? 0.0 : -w);
+    if (flags.contains("mirror")) {
+      left = -w - left;
+    }
+    boolean topOrBottom = flags.contains("top") || flags.contains("bottom");
+    double bottom = !topOrBottom ? -h / 2.0 : (flags.contains("top") ? -h : 0.0);
+    List<Double> at = numbers(child(item, "at"), 3);
+    double tx = at(at, 0);
+    double ty = at(at, 1);
+    double angle = at.size() > 2 ? at.get(2) : 0.0;
+    Geometry shape = Geo.box(left, bottom, left + w, bottom + h); // around the anchor, y up
+    shape = Geo.affinityRotate(shape, angle, 0, 0); // (the angle in the file includes a part's)
+    double[] xy = place.at(tx, ty);
+    shape = Geo.translate(shape, xy[0], xy[1]);
+    int cut = text.offsetByCodePoints(0, Math.min(20, text.codePointCount(0, text.length())));
+    String what = "text '" + text.substring(0, cut) + "'" + (!ref.isEmpty() ? " of " + ref : "");
+    for (String layer : layers) {
+      out.copper.add(new Copper(shape, layer, what));
+    }
+  }
+
+  private static void ruleArea(List<Object> item, KicadBoard out) {
+    List<Object> keepout = child(item, "keepout");
+    if (keepout == null) {
+      zone(item, out);
+      return; // a copper zone, not a rule area
+    }
+    for (List<Object> rule : children(keepout, "tracks")) {
+      if (rule.size() > 1 && "not_allowed".equals(rule.get(1))) {
+        return; // it does keep traces out
+      }
+    }
+    for (List<Object> polygon : children(item, "polygon")) {
+      List<double[]> pts = new ArrayList<>();
+      for (List<Object> xy : children(child(polygon, "pts"), "xy")) {
+        pts.add(new double[] {Py.parseFloat(xy.get(1)), -Py.parseFloat(xy.get(2))});
+      }
+      if (!pts.isEmpty()) {
+        double[] b = {
+          Double.POSITIVE_INFINITY,
+          Double.POSITIVE_INFINITY,
+          Double.NEGATIVE_INFINITY,
+          Double.NEGATIVE_INFINITY
+        };
+        for (double[] p : pts) {
+          b[0] = Math.min(b[0], p[0]);
+          b[1] = Math.min(b[1], p[1]);
+          b[2] = Math.max(b[2], p[0]);
+          b[3] = Math.max(b[3], p[1]);
+        }
+        out.openAreas.add(b);
+      }
+    }
+  }
+
+  // -- putting it into the design ----------------------------------------------------
+
+  private record Key(String ref, String number) {}
+
+  /** {@code pad.name.split("@")[0].rpartition("-")}: (ref, number). */
+  private static Key keyOf(String name) {
+    int at = name.indexOf('@');
+    String s = at >= 0 ? name.substring(0, at) : name;
+    int dash = s.lastIndexOf('-');
+    return dash < 0 ? new Key("", s) : new Key(s.substring(0, dash), s.substring(dash + 1));
+  }
+
+  /**
+   * Puts into {@code design} (as {@link Dsn#readDsn} made it) what {@code kicad} adds: the board's
+   * minimum clearance, vias as large as its minimum ring and drill, the hole clearance (from vias,
+   * from pads whose ring is narrow, and from holes on layers their pad has no copper on), local
+   * clearances, text and drawings on copper. Returns a line saying what was taken, or "" if
+   * nothing was.
+   */
+  public static String apply(Design design, KicadBoard kicad) {
+    Board board = design.board;
+    Rules rules = board.rules;
+    Map<String, Double> r = kicad.rules;
+    List<String> said = new ArrayList<>();
+    Map<String, Integer> index = new LinkedHashMap<>();
+    for (int i = 0; i < board.layers.size(); i++) {
+      index.put(board.layers.get(i), i);
+    }
+    java.util.function.Function<String, Integer> on =
+        canonical -> index.get(kicad.layerNames.getOrDefault(canonical, canonical));
+    rules.minWidth = Math.max(r.getOrDefault("min_track_width", 0.0), NARROWEST);
+    if (r.getOrDefault("min_clearance", 0.0) > rules.clearance + 1e-9) {
+      rules.clearance = r.get("min_clearance");
+      said.add("the board's minimum clearance, " + Py.formatG(rules.clearance) + " mm");
+    }
+    double drill = Math.max(rules.viaDrill, r.getOrDefault("min_drill", 0.0));
+    double diameter =
+        Math.max(
+            rules.viaDiameter + drill - rules.viaDrill,
+            Math.max(
+                drill + 2.0 * r.getOrDefault("via_annulus", 0.0),
+                r.getOrDefault("via_diameter", 0.0)));
+    if (diameter > rules.viaDiameter + 1e-9 || drill > rules.viaDrill + 1e-9) {
+      rules.viaDiameter = diameter;
+      rules.viaDrill = drill;
+      design.viaShapes = new ArrayList<>();
+      design.viaPadstack =
+          "Via[0-"
+              + (board.layers.size() - 1)
+              + "]_"
+              + Py.roundToLong(diameter * 1000)
+              + ":"
+              + Py.roundToLong(drill * 1000)
+              + "_um";
+      said.add(
+          "vias of "
+              + Py.formatG(diameter)
+              + "/"
+              + Py.formatG(drill)
+              + " mm, the board's minimum ring and drill");
+    }
+    double hole = r.getOrDefault("hole_clearance", 0.0);
+    if (hole > (rules.viaDiameter - rules.viaDrill) / 2.0 + 1e-9) {
+      rules.viaClearance = hole - (rules.viaDiameter - rules.viaDrill) / 2.0;
+    }
+    // Custom pads: their own copper. A DSN gives only its convex hull, which can
+    // cover another pad (a reversible part's jumpers, bent round each other's pins).
+    Map<Key, List<KicadPad>> customs = new LinkedHashMap<>();
+    for (KicadPad kp : kicad.pads) {
+      if (!kp.outlines.isEmpty()) {
+        customs.computeIfAbsent(new Key(kp.ref, kp.number), k -> new ArrayList<>()).add(kp);
+      }
+    }
+    int shaped = 0;
+    if (!customs.isEmpty()) {
+      for (Pad pad : board.pads) {
+        double bestOff = 0;
+        Polygon bestOutline = null;
+        KicadPad bestPad = null;
+        for (KicadPad kp : customs.getOrDefault(keyOf(pad.name), List.of())) {
+          // (as placed and mirrored: the one whose hull is the DSN's)
+          for (Polygon outline : kp.outlines) {
+            double off =
+                Geo.symDifference(outline.convexHull(), pad.shape).getArea()
+                    / Math.max(pad.shape.getArea(), 1e-9);
+            if (off < 0.05 && (bestOutline == null || off < bestOff)) {
+              bestOff = off;
+              bestOutline = outline;
+              bestPad = kp;
+            }
+          }
+        }
+        if (bestOutline != null && bestOutline.getArea() < pad.shape.getArea() * 0.98) {
+          pad.shape = bestOutline;
+          pad.anchor = new double[] {bestPad.x, bestPad.y};
+          shaped++;
+        }
+      }
+    }
+    if (shaped > 0) {
+      said.add("the shapes of " + shaped + " custom pads (a DSN has only their outline's hull)");
+    }
+    // Pads: their local clearance, and what the hole clearance asks where the ring is narrow.
+    Map<Key, List<KicadPad>> found = new LinkedHashMap<>();
+    for (KicadPad kp : kicad.pads) {
+      found.computeIfAbsent(new Key(kp.ref, kp.number), k -> new ArrayList<>()).add(kp);
+    }
+    int local = 0;
+    int narrow = 0;
+    int masked = 0;
+    for (Pad pad : board.pads) {
+      List<KicadPad> mine = found.get(keyOf(pad.name));
+      if (mine == null || mine.isEmpty()) {
+        continue;
+      }
+      double[] c = pad.centre();
+      double cx = c[0];
+      double cy = c[1];
+      KicadPad kp = null;
+      double best = 0;
+      for (KicadPad p : mine) {
+        double d = (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy);
+        if (kp == null || d < best) {
+          kp = p;
+          best = d;
+        }
+      }
+      if (best > 4.0) {
+        continue;
+      }
+      double need = kp.clearance;
+      if (kp.clearance > rules.clearance + 1e-9) {
+        local++;
+      }
+      // Foreign copper inside a pad's solder-mask opening is bared beside it: KiCad's "solder
+      // mask bridge".
+      double opening = kp.mask == null ? kicad.mask : kp.mask;
+      if (opening > rules.clearance - rules.margin + 1e-9) {
+        masked++;
+        need = Math.max(need, opening);
+      }
+      if (kp.drill != 0.0 && kp.plated && hole > (kp.size - kp.drill) / 2.0 + 1e-9) {
+        if (hole - (kp.size - kp.drill) / 2.0 > rules.clearance + 1e-9) {
+          narrow++;
+        }
+        need = Math.max(need, hole - (kp.size - kp.drill) / 2.0);
+      }
+      pad.clearance = Math.max(pad.clearance, need);
+    }
+    if (local > 0) {
+      said.add("local clearances on " + local + " pads");
+    }
+    if (masked > 0) {
+      said.add("solder-mask openings wider than the clearance on " + masked + " pads");
+    }
+    // Holes where no copper of their pad is: on every layer for one without plating, else on the
+    // layers it lacks.
+    int holes = 0;
+    Set<Integer> every = new TreeSet<>();
+    for (int i = 0; i < board.layers.size(); i++) {
+      every.add(i);
+    }
+    for (KicadPad kp : kicad.pads) {
+      if (kp.hole == null) {
+        continue;
+      }
+      Set<Integer> has = new TreeSet<>();
+      if (kp.layers.contains("*")) {
+        has.addAll(every);
+      } else {
+        for (String l : kp.layers) {
+          Integer i = on.apply(l);
+          if (i != null) {
+            has.add(i);
+          }
+        }
+      }
+      Set<Integer> bare = new TreeSet<>(every);
+      if (kp.plated) {
+        bare.removeAll(has);
+      }
+      if (!bare.isEmpty()) {
+        // (a local clearance of the pad holds its hole too: a mounting hole's 1.55 mm, against the
+        // board's 0.15)
+        Dsn.addObstacle(
+            board,
+            kp.hole,
+            -1,
+            bare.equals(every) ? null : bare,
+            Math.max(hole, kp.clearance),
+            true);
+        holes++;
+      }
+    }
+    List<String> kept = new ArrayList<>();
+    if (rules.viaClearance != 0.0) {
+      kept.add("vias");
+    }
+    if (narrow > 0) {
+      kept.add(narrow + " pads with a narrow ring");
+    }
+    if (holes > 0) {
+      kept.add(holes + " holes");
+    }
+    if (!kept.isEmpty() && hole > 0) {
+      said.add(
+          "the hole clearance, " + Py.formatG(hole) + " mm, kept from " + String.join(", ", kept));
+    } else if (holes > 0) {
+      said.add(holes + " holes kept clear");
+    }
+    // Copper that is not a pad: its net is that of the pads it touches. One that joins two nets is
+    // a net tie, of no net to KiCad: every trace keeps clear of the part of it outside those pads.
+    List<Pad> pads = new ArrayList<>(board.pads);
+    List<Polygon> padShapes = new ArrayList<>();
+    for (Pad p : pads) {
+      padShapes.add(p.shape);
+    }
+    Spatial.Tree tree = pads.isEmpty() ? null : new Spatial.Tree(padShapes);
+    int drawn = 0;
+    for (Copper cu : kicad.copper) {
+      Geometry shape = cu.shape();
+      Integer i = on.apply(cu.layer());
+      if (i == null) {
+        continue;
+      }
+      List<Pad> touched = new ArrayList<>();
+      if (tree != null) {
+        for (int j : tree.intersects(shape)) {
+          if (pads.get(j).layers == null || pads.get(j).layers.contains(i)) {
+            touched.add(pads.get(j));
+          }
+        }
+      }
+      Set<Integer> nets = new LinkedHashSet<>();
+      for (Pad p : touched) {
+        nets.add(p.netId);
+      }
+      if (nets.size() > 1) {
+        List<Geometry> ts = new ArrayList<>();
+        for (Pad p : touched) {
+          ts.add(p.shape);
+        }
+        shape = Geo.difference(shape, Geo.union(ts));
+        if (shape.isEmpty()) {
+          continue;
+        }
+      }
+      int net = nets.size() == 1 ? nets.iterator().next() : -1;
+      Dsn.addObstacle(board, shape, net, Set.of(i), 0.0, true);
+      drawn++;
+    }
+    if (drawn > 0) {
+      said.add(drawn + " texts and drawings on copper");
+    }
+    // Solder mask left open on purpose (drawn on a mask layer, or a pad of mask only): a trace of
+    // another net there would be bared beside what is there (KiCad's "solder mask bridge").
+    // Copper of the one net it already bares may.
+    int opened = 0;
+    for (Opening op : kicad.openings) {
+      Geometry shape = op.shape();
+      Integer i = on.apply(op.layer());
+      if (i == null || shape.isEmpty()) {
+        continue;
+      }
+      if (op.widened() && kicad.mask > 0) {
+        shape = Geo.buffer(shape, kicad.mask);
+      }
+      Set<Integer> nets = new LinkedHashSet<>();
+      if (tree != null) {
+        for (int j : tree.intersects(shape)) {
+          if (pads.get(j).layers == null || pads.get(j).layers.contains(i)) {
+            nets.add(pads.get(j).netId);
+          }
+        }
+      }
+      if (nets.size() > 1) {
+        continue;
+      }
+      int net = !nets.isEmpty() ? nets.iterator().next() : -1;
+      Dsn.addObstacle(board, shape, net, Set.of(i), 0.0, net >= 0);
+      opened++;
+    }
+    if (opened > 0) {
+      said.add(opened + " openings in the solder mask");
+    }
+    board.margin = new ArrayList<>(kicad.margin);
+    // A pour whose fill has rounded corners has no copper in the corners of its outline
+    // (plan.Fanout).
+    for (int k = 0; k < board.pours.size(); k++) {
+      Pour pour = board.pours.get(k);
+      for (Rounded rd : kicad.rounded) {
+        Integer layer = on.apply(rd.layer());
+        Integer netId = design.netIds.get(rd.net());
+        if (layer != null
+            && layer == pour.layer()
+            && netId != null
+            && netId == pour.net()
+            && Geo.symDifference(rd.outline(), pour.outline()).getArea()
+                < 0.01 * pour.outline().getArea()) {
+          Geometry smooth = smoothed(pour.outline(), rd.radius(), rd.chamfered());
+          if (!smooth.isEmpty()) {
+            board.pours.set(k, new Pour(pour.net(), pour.layer(), smooth));
+          }
+          break;
+        }
+      }
+    }
+    return String.join(", ", said);
+  }
+}

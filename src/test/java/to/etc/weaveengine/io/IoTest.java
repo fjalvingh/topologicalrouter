@@ -1,0 +1,984 @@
+package to.etc.weaveengine.io;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.BiFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.Point;
+import to.etc.weaveengine.bench.Generators;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Obstacle;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+
+/**
+ * Port of tests/test_io.py (the parts that need no router, CLI or app).
+ *
+ * <p>Not ported, because what they need is not ported yet:
+ *
+ * <ul>
+ *   <li>{@code test_cli_writes_ses_and_svg}: the CLI ({@code cli.main}) and the router.
+ *   <li>{@code test_session_measured_independently}: the CLI and the router. (What it checks of
+ *       {@code Check.measure} is covered by {@link #sessionParity}, on a hand-made routing.)
+ *   <li>{@code test_session_names_are_quoted}: the CLI and the router. (Quoting, no components and
+ *       no zero-length segments are checked by {@link #sessionParity}.)
+ *   <li>{@code test_kicad_project_rules}, second half: the CLI (routing with the project's edge
+ *       clearance). Its first half is {@link #kicadProjectRules}.
+ *   <li>{@code test_missing_rules_take_defaults}, the part on {@code Settings.apply_rules}:
+ *       settings.py. The rest is {@link #missingRulesTakeDefaults}.
+ *   <li>{@code test_cli_routes_a_dsn_without_rules}: the CLI and the router.
+ *   <li>{@code test_rules_the_board_gives_and_does_not}: settings.py ({@code detected_rules},
+ *       {@code undetected}, {@code Settings}).
+ *   <li>{@code test_the_version_is_the_package_s}: the Python package's version (pyproject.toml).
+ *   <li>{@code test_an_unreachable_pad_is_told_why}: the CLI ({@code unreachable_note}, {@code
+ *       why_buried}).
+ * </ul>
+ *
+ * <p>{@code test_a_net_name_beyond_ascii_comes_back_as_written} routes with the router in the
+ * Python; here the session is written from a hand-made routing ({@link #aNetNameBeyondAscii}).
+ */
+class IoTest {
+  static final String KICAD_STYLE =
+      """
+      (pcb demo.dsn
+        (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "KiCad's Pcbnew"))
+        (resolution um 10)
+        (unit um)
+        (structure
+          (layer F.Cu (type signal) (property (index 0)))
+          (layer B.Cu (type signal) (property (index 1)))
+          (boundary (path pcb 0  0 0  20000 0  20000 -10000  0 -10000  0 0))
+          (keepout "" (rect F.Cu 9000 -6000 11000 -4000))
+          (via "Via[0-1]_800:400_um")
+          (rule (width 250) (clearance 200.1) (clearance 50 (type smd_smd)))
+        )
+        (placement
+          (component R_0805 (place R1 5000 -5000 front 0 (PN 10k)) (place R2 15000 -5000 front 90))
+          (component TP (place TP1 10000 -8000 back 0))
+        )
+        (library
+          (image R_0805 (pin Rect[T]Pad_1000x1300_um 1 -900 0) (pin Rect[T]Pad_1000x1300_um 2 900 0))
+          (image TP (pin Round[A]Pad_1500_um 1 0 0))
+          (padstack Round[A]Pad_1500_um (shape (circle F.Cu 1500)) (shape (circle B.Cu 1500)) (attach off))
+          (padstack Rect[T]Pad_1000x1300_um (shape (rect F.Cu -500 -650 500 650)) (attach off))
+        )
+        (network
+          (net "Net-(R1-Pad2)" (pins R1-2 R2-1))
+          (net GND (pins R1-1 TP1-1 R2-2))
+          (class kicad_default "" GND "Net-(R1-Pad2)" (circuit (use_via Via[0-1]_800:400_um)) (rule (width 250) (clearance 200.1)))
+        )
+        (wiring)
+      )
+      """;
+
+  @TempDir Path tmp;
+
+  private Design load(String name, String text) throws Exception {
+    Path path = tmp.resolve(name);
+    Files.writeString(path, text, StandardCharsets.UTF_8);
+    return Dsn.readDsn(path.toString());
+  }
+
+  private static double r3(double v) {
+    return Math.rint(v * 1000) / 1000.0;
+  }
+
+  private static Map<String, Pad> byName(Board board) {
+    Map<String, Pad> out = new LinkedHashMap<>();
+    for (Pad p : board.pads) {
+      out.put(p.name, p);
+    }
+    return out;
+  }
+
+  @Test
+  void sexprReader() {
+    assertEquals(
+        List.of("a", List.of("b", "c d", "1"), "e"), Dsn.parseSexpr("(a (b \"c d\" 1) e)"));
+  }
+
+  @Test
+  void readKicadStyleDsn() throws Exception {
+    Design design = load("demo.dsn", KICAD_STYLE);
+    Board board = design.board;
+    assertEquals(List.of("F.Cu", "B.Cu"), board.layers);
+    assertTrue(
+        design.viaPadstack.equals("Via[0-1]_800:400_um") || design.viaPadstack.isEmpty());
+    assertTrue(Math.abs(board.rules.traceWidth - 0.25) < 1e-9);
+    assertTrue(Math.abs(board.rules.clearance - 0.2001) < 1e-9);
+    assertArrayEquals(new double[] {0.0, -10.0, 20.0, 0.0}, Geo.bounds(board.outline));
+    Map<String, Pad> pads = byName(board);
+    assertEquals(Set.of("R1-1", "R1-2", "R2-1", "R2-2", "TP1-1"), pads.keySet());
+    assertEquals(4.1, r3(pads.get("R1-1").centre()[0]));
+    assertEquals(-5.0, r3(pads.get("R1-1").centre()[1]));
+    assertEquals(15.0, r3(pads.get("R2-2").centre()[0])); // rotated 90 degrees
+    assertEquals(-4.1, r3(pads.get("R2-2").centre()[1]));
+    double[] b = Geo.bounds(pads.get("R2-2").shape);
+    assertEquals(1.3, r3(b[2] - b[0]));
+    assertEquals(1.0, r3(b[3] - b[1]));
+    int net = design.netIds.get("Net-(R1-Pad2)");
+    assertEquals(net, pads.get("R1-2").netId);
+    assertEquals(net, pads.get("R2-1").netId);
+    assertEquals(3, board.nets().get(design.netIds.get("GND")).size());
+    assertEquals(1, board.obstacles.size());
+    // SMD pads are on the front only; the through-hole test point (placed on the back) is on both.
+    assertEquals(Set.of(0), pads.get("R1-1").layers);
+    assertNull(pads.get("TP1-1").layers);
+    assertEquals(0.75, pads.get("TP1-1").radius);
+    assertNull(pads.get("R1-1").radius);
+    Design back = Dsn.readDsn(tmp.resolve("demo.dsn").toString(), List.of("B.Cu"));
+    assertEquals(Set.of("TP1-1"), byName(back.board).keySet());
+  }
+
+  @Test
+  void dsnRoundTrip() throws Exception {
+    Board board = Generators.channel(6, 8);
+    board.addKeepout(
+        List.of(new double[] {1, 1}, new double[] {2, 1}, new double[] {2, 2}, new double[] {1, 2}),
+        null);
+    String path = tmp.resolve("board.dsn").toString();
+    Dsn.writeDsn(board, path);
+    Board again = Dsn.readDsn(path).board;
+    assertTrue(Math.abs(again.rules.traceWidth - board.rules.traceWidth) < 1e-9);
+    assertTrue(Geo.symDifference(again.outline, board.outline).getArea() < 1e-6);
+    assertEquals(1, again.obstacles.size());
+    Map<String, Pad> names = byName(again);
+    for (Pad pad : board.pads) {
+      Pad twin = names.get("P" + pad.padId + "-1");
+      assertTrue(Geo.symDifference(pad.shape, twin.shape).getArea() < 1e-6);
+    }
+    BiFunction<Board, BiFunction<Board, Integer, String>, Set<Set<String>>> partner =
+        (b, key) -> {
+          Set<Set<String>> out = new HashSet<>();
+          for (List<Integer> ps : b.nets().values()) {
+            Set<String> s = new HashSet<>();
+            for (int p : ps) {
+              s.add(key.apply(b, p));
+            }
+            out.add(s);
+          }
+          return out;
+        };
+    Set<Set<String>> original = partner.apply(board, (b, p) -> "P" + p + "-1");
+    Set<Set<String>> reread = partner.apply(again, (b, p) -> b.pad(p).name);
+    assertEquals(original, reread);
+  }
+
+  /** A hand-made routing (the router is not ported yet). */
+  record Routing(
+      Board board,
+      Map<Integer, List<double[]>> polylines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, Integer> wireLayer,
+      List<Pad> vias,
+      Map<Integer, List<List<double[]>>> teardrops)
+      implements Ses.Routed {}
+
+  /**
+   * KiCad writes UTF-8 (net names like "I_5µA" or "Ω_SENSE" are common). Read and written as UTF-8
+   * whatever the platform's own encoding (cp1252 on Windows), the name reaches the SES as it was.
+   */
+  @Test
+  void aNetNameBeyondAscii() throws Exception {
+    Design design =
+        load("b.dsn", KICAD_STYLE.replace("\"Net-(R1-Pad2)\"", "\"I_5µA→Ω\""));
+    assertTrue(design.netIds.containsKey("I_5µA→Ω"));
+    Map<String, Pad> pads = byName(design.board);
+    int net = design.netIds.get("I_5µA→Ω");
+    Routing routing =
+        new Routing(
+            design.board,
+            Map.of(0, List.of(pads.get("R1-2").centre(), pads.get("R2-1").centre())),
+            Map.of(0, net),
+            Map.of(0, 0),
+            List.of(),
+            Map.of());
+    Path ses = tmp.resolve("b.ses");
+    Ses.writeSes(design, routing, ses.toString());
+    assertTrue(Files.readString(ses, StandardCharsets.UTF_8).contains("I_5µA→Ω"));
+  }
+
+  /**
+   * KiCad writes every zone as a plane, teardrops too (zones since KiCad 7). A net is left to its
+   * pour only if the plane spreads over two of its pads and is larger than they are; a teardrop at
+   * one pad leaves the net to be routed.
+   */
+  @Test
+  void aPourIsLeftToItselfAndATeardropIsNot() throws Exception {
+    String teardrop = "(plane GND (polygon F.Cu 0  4500 -5600  5200 -5000  4500 -4400))";
+    String pour = "(plane GND (polygon B.Cu 0  0 0  20000 0  20000 -10000  0 -10000))";
+    Map<String, Boolean> found = new LinkedHashMap<>();
+    String[][] cases = {{"teardrop", teardrop}, {"pour", pour}, {"both", teardrop + " " + pour}};
+    for (String[] c : cases) {
+      Design design =
+          load(
+              c[0] + ".dsn",
+              KICAD_STYLE.replace(
+                  "    (via \"Via[0-1]_800:400_um\")",
+                  "    " + c[1] + "\n    (via \"Via[0-1]_800:400_um\")"));
+      found.put(c[0], design.board.planeNets.contains(design.netIds.get("GND")));
+    }
+    assertEquals(Map.of("teardrop", false, "pour", true, "both", true), found);
+  }
+
+  /** KiCad writes a pin of a reference containing '-' as "Out-I"-1. */
+  @Test
+  void joinedQuotedPinReferences() {
+    assertEquals(
+        List.of("pins", "Out-I-1", "D6-11-2", "D7-1", "/In 4"),
+        Dsn.parseSexpr("(pins \"Out-I\"-1 \"D6-11\"-2 D7-1 \"/In 4\")"));
+  }
+
+  @Test
+  void netClassWidthsAndTypedClearance() throws Exception {
+    String text =
+        KICAD_STYLE
+            .replace(
+                "(class kicad_default \"\" GND \"Net-(R1-Pad2)\"",
+                "(class kicad_default \"\" \"Net-(R1-Pad2)\"")
+            .replace(
+                "  (wiring)",
+                "    (class Power GND (rule (width 500) (clearance 200.1)))\n  (wiring)");
+    // the extra class has to sit inside (network ...): move the closing parenthesis
+    text =
+        text.replace(
+                "(rule (width 250) (clearance 200.1)))\n  )\n    (class Power",
+                "(rule (width 250) (clearance 200.1)))\n    (class Power")
+            .replace("(clearance 200.1)))\n  (wiring)", "(clearance 200.1)))\n  )\n  (wiring)");
+    Design design = load("classes.dsn", text);
+    Rules rules = design.board.rules;
+    int gnd = design.netIds.get("GND");
+    assertEquals(Map.of(gnd, 0.5), rules.netWidth);
+    assertEquals(0.5, rules.width(gnd));
+    assertEquals(0.25, rules.width(design.netIds.get("Net-(R1-Pad2)")));
+    assertTrue(Math.abs(rules.clearance - 0.2001) < 1e-9); // the 50 um smd_smd clearance is ignored
+    assertEquals(0.25, rules.baseWidth());
+    assertTrue(Math.abs(rules.extra(gnd) - 0.125) < 1e-9);
+  }
+
+  /** The first half of test_kicad_project_rules (the second needs the CLI). */
+  @Test
+  void kicadProjectRules() throws Exception {
+    Path pro = tmp.resolve("b.kicad_pro");
+    Files.writeString(
+        pro,
+        "{\"board\": {\"design_settings\": {\"rules\": {\"min_copper_edge_clearance\": 0.5,"
+            + " \"min_hole_clearance\": 0.25}}}}",
+        StandardCharsets.UTF_8);
+    assertEquals(
+        Map.of(
+            "edge_clearance", 0.5, "hole_clearance", 0.25, "min_clearance", 0.0, "min_track_width",
+            0.0),
+        Check.kicadProjectRules(pro.toString()));
+  }
+
+  /** Part outlines, references and values come from the DSN, for display and selection. */
+  @Test
+  void componentsOutlinesAndValuesAreRead() throws Exception {
+    String text =
+        KICAD_STYLE.replace(
+            "(image R_0805 (pin",
+            "(image R_0805 (outline (path signal 100 -1000 -500 1000 -500)) (outline (rect signal"
+                + " -1000 -500 1000 500)) (pin");
+    Board board = load("parts.dsn", text).board;
+    Map<String, to.etc.weaveengine.board.Component> parts = new LinkedHashMap<>();
+    for (var c : board.components) {
+      parts.put(c.reference, c);
+    }
+    assertEquals(Set.of("R1", "R2", "TP1"), parts.keySet());
+    var r1 = parts.get("R1");
+    var r2 = parts.get("R2");
+    assertEquals("10k", r1.value);
+    assertEquals("", r2.value);
+    assertEquals("R_0805", r1.footprint);
+    assertEquals("front", r1.side);
+    List<String> names = new ArrayList<>();
+    for (int i : r1.pads) {
+      names.add(board.pads.get(i).name);
+    }
+    assertEquals(List.of("R1-1", "R1-2"), names);
+    // 2 x 1 mm about (5, -5)
+    assertArrayEquals(new double[] {4.0, -5.5, 6.0, -4.5}, round3(r1.bounds()));
+    // the same, turned 90 degrees
+    assertArrayEquals(new double[] {14.5, -6.0, 15.5, -4.0}, round3(r2.bounds()));
+    assertEquals(2, r1.outlines.size());
+    assertTrue(parts.get("TP1").outlines.isEmpty());
+  }
+
+  private static double[] round3(double[] v) {
+    double[] out = new double[v.length];
+    for (int i = 0; i < v.length; i++) {
+      out[i] = r3(v[i]);
+    }
+    return out;
+  }
+
+  /** {@code text} with every (name ...) list removed. */
+  static String without(String text, String name) {
+    StringBuilder out = new StringBuilder();
+    Pattern p = Pattern.compile("\\(" + name + "\\s");
+    int i = 0;
+    while (true) {
+      Matcher found = p.matcher(text);
+      if (!found.find(i)) {
+        break;
+      }
+      int start = found.start();
+      int depth = 0;
+      int j = start;
+      while (true) {
+        char c = text.charAt(j);
+        depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+        j++;
+        if (depth == 0) {
+          break;
+        }
+      }
+      out.append(text, i, start);
+      i = j;
+    }
+    return out + text.substring(i);
+  }
+
+  /**
+   * A DSN need not carry rules (design section 4); each missing value is defaulted on its own and
+   * reported. (The part on Settings is not ported: settings.py is not.)
+   */
+  @Test
+  void missingRulesTakeDefaults() throws Exception {
+    // KICAD_STYLE names a via padstack its library does not define: the via size is defaulted.
+    assertEquals(
+        Set.of("via_diameter", "via_drill"), load("board.dsn", KICAD_STYLE).defaulted.keySet());
+    String complete =
+        KICAD_STYLE.replaceFirst(
+            Pattern.quote("    (padstack Round"),
+            Matcher.quoteReplacement(
+                "    (padstack \"Via[0-1]_800:400_um\" (shape (circle F.Cu 800)) "
+                    + "(shape (circle B.Cu 800)) (attach off))\n    (padstack Round"));
+    Design full = load("board.dsn", complete);
+    assertTrue(full.defaulted.isEmpty());
+    assertEquals(0.8, full.board.rules.viaDiameter);
+    assertEquals(0.4, full.board.rules.viaDrill);
+    Design bare = load("board.dsn", without(without(KICAD_STYLE, "rule"), "via"));
+    Rules rules = bare.board.rules;
+    assertEquals(0.2, rules.traceWidth);
+    assertEquals(0.2, rules.clearance);
+    assertEquals(0.6, rules.viaDiameter);
+    assertEquals(0.3, rules.viaDrill);
+    assertEquals(
+        Set.of("trace_width", "clearance", "via_diameter", "via_drill"), bare.defaulted.keySet());
+    assertEquals(full.board.pads.size(), bare.board.pads.size());
+    // (the messages, as the Python words them)
+    assertEquals("trace width 0.2 mm", bare.defaulted.get("trace_width"));
+    assertEquals("clearance 0.2 mm", bare.defaulted.get("clearance"));
+    assertEquals("via diameter 0.6 mm", bare.defaulted.get("via_diameter"));
+    assertEquals("via drill 0.3 mm", bare.defaulted.get("via_drill"));
+    Design widthOnly = load("board.dsn", without(complete, "clearance"));
+    assertEquals(Set.of("clearance"), widthOnly.defaulted.keySet());
+    assertEquals(full.board.rules.traceWidth, widthOnly.board.rules.traceWidth);
+    Design clearanceOnly = load("board.dsn", without(complete, "width"));
+    assertEquals(Set.of("trace_width"), clearanceOnly.defaulted.keySet());
+    assertEquals(full.board.rules.clearance, clearanceOnly.board.rules.clearance);
+    // What cannot be assumed is still refused, readably.
+    for (String name : new String[] {"boundary", "layer", "structure"}) {
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class, () -> load("board.dsn", without(KICAD_STYLE, name)));
+      assertTrue(e.getMessage().contains("DSN has no"), e.getMessage());
+    }
+  }
+
+  static final String KICAD_CUTOUT =
+      """
+      (pcb cut.dsn
+        (resolution um 10)
+        (unit um)
+        (structure
+          (layer F.Cu (type signal)) (layer B.Cu (type signal))
+          (boundary (path pcb 0  0 0  30000 0  30000 -20000  0 -20000  0 0))
+          (keepout "" (polygon signal 0  13000 -8000  17000 -8000  17000 -12000  13000 -12000  13000 -8000))
+          (rule (width 200) (clearance 200))
+        )
+        (placement
+          (component J (place J1 5000 -10000 front 0) (place J2 25000 -10000 back 90))
+        )
+        (library
+          (image J (pin Oval[A]Pad_1700x1700_um 1 0 0) (pin Oval[A]Pad_1700x1700_um 2 0 -2540)
+            (keepout "" (circle F.Cu 1600 2540 0)) (keepout "" (circle B.Cu 1600 2540 0)))
+          (padstack Oval[A]Pad_1700x1700_um (shape (path F.Cu 1700 0 0 0 0)) (shape (path B.Cu 1700 0 0 0 0)) (attach off))
+        )
+        (network (net A (pins J1-1 J2-1)) (net B (pins J1-2 J2-2)))
+        (wiring)
+      )
+      """;
+
+  /**
+   * KiCad writes a cutout in the board as a keepout on every layer ("signal"), a hole without
+   * copper as a keepout of the part on each layer, and a round pad as an oval of equal sides (a
+   * path of no length).
+   */
+  @Test
+  void cutoutsHolesAndRoundPaths() throws Exception {
+    Board board = load("cut.dsn", KICAD_CUTOUT).board;
+    assertEquals(1, board.outline.getNumInteriorRing()); // board edge, not a keepout
+    assertTrue(Math.abs(board.outline.getArea() - (600 - 16)) < 1e-6);
+    List<String> holes = new ArrayList<>();
+    for (Obstacle o : board.obstacles) {
+      double[] c = Geo.centroid(o.shape);
+      holes.add(r3(c[0]) + " " + r3(c[1]) + " " + new TreeSet<>(o.layers));
+    }
+    holes.sort(null);
+    // placed, rotated, flipped
+    assertEquals(
+        List.of("25.0 -12.54 [0]", "25.0 -12.54 [1]", "7.54 -10.0 [0]", "7.54 -10.0 [1]"), holes);
+    Pad pad = byName(board).get("J1-1");
+    assertEquals(0.85, pad.radius);
+    assertTrue(
+        Geo.buffer(pad.shape, 1e-9)
+            .contains(Geo.buffer(Geo.point(pad.centre()[0], pad.centre()[1]), 0.85, 64)));
+    Dsn.writeDsn(board, tmp.resolve("again.dsn").toString());
+    assertEquals(
+        1, Dsn.readDsn(tmp.resolve("again.dsn").toString()).board.outline.getNumInteriorRing());
+  }
+
+  /**
+   * KiCad's DSN export writes a custom pad as the convex hull of its copper. A bent one (a
+   * reversible part's jumper strip, round another pin) then covers copper it does not: the board
+   * beside the DSN gives its real shape, and its anchor is where traces join it (its centroid is
+   * off its copper).
+   */
+  @Test
+  void aCustomPadIsItsOwnCopperNotTheHullTheDsnGives() throws Exception {
+    Geometry strip =
+        Geo.union(
+            List.of(
+                Geo.buffer(Geo.point(0, 0), 0.125),
+                Geo.buffer(
+                    Geo.line(new double[] {0, 0}, new double[] {2, 0}, new double[] {2, -2}),
+                    0.125))); // y up, mm
+    List<String> hullPts = new ArrayList<>();
+    for (Coordinate c : strip.convexHull().getCoordinates()) {
+      hullPts.add(Py.roundToLong(c.x * 1000) + " " + Py.roundToLong(c.y * 1000));
+    }
+    String dsn =
+        """
+        (pcb strip.dsn
+          (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "KiCad's Pcbnew"))
+          (resolution um 10)
+          (unit um)
+          (structure
+            (layer F.Cu (type signal) (property (index 0)))
+            (layer B.Cu (type signal) (property (index 1)))
+            (boundary (path pcb 0  0 0  20000 0  20000 -10000  0 -10000  0 0))
+            (via "Via[0-1]_600:300_um")
+            (rule (width 200) (clearance 200))
+          )
+          (placement
+            (component J (place J1 8000 -3000 front 0))
+            (component TP (place TP1 16000 -3000 front 0) (place TP2 4000 -8000 front 0))
+          )
+          (library
+            (image J (pin Cust[T]Strip 1 0 0) (pin Round[T]Pad_600_um 2 1000 -1000))
+            (image TP (pin Round[T]Pad_600_um 1 0 0))
+            (padstack Cust[T]Strip (shape (polygon F.Cu 0  HULL)) (attach off))
+            (padstack Round[T]Pad_600_um (shape (circle F.Cu 600)) (attach off))
+          )
+          (network
+            (net A (pins J1-1 TP1-1))
+            (net B (pins J1-2 TP2-1))
+          )
+          (wiring)
+        )
+        """
+            .replace("HULL", String.join(" ", hullPts));
+    String pcb =
+        """
+        (kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (footprint "J" (layer "F.Cu") (at 8 3)
+            (property "Reference" "J1" (at 0 0 0) (layer "F.SilkS"))
+            (pad "1" smd custom (at 0 0) (size 0.25 0.25) (layers "F.Cu") (net 1 "A")
+              (options (clearance outline) (anchor circle))
+              (primitives (gr_line (start 0 0) (end 2 0) (width 0.25)) (gr_line (start 2 0) (end 2 2) (width 0.25))))
+            (pad "2" smd circle (at 1 1) (size 0.6 0.6) (layers "F.Cu") (net 2 "B")))
+        )
+        """;
+    Map<String, Map<String, Pad>> found = new LinkedHashMap<>();
+    Map<String, Design> designs = new LinkedHashMap<>();
+    for (String name : new String[] {"alone", "beside"}) {
+      Path folder = Files.createDirectory(tmp.resolve(name));
+      Files.writeString(folder.resolve("strip.dsn"), dsn, StandardCharsets.UTF_8);
+      if (name.equals("beside")) {
+        Files.writeString(folder.resolve("strip.kicad_pcb"), pcb, StandardCharsets.UTF_8);
+      }
+      Design design = Dsn.readDsn(folder.resolve("strip.dsn").toString());
+      designs.put(name, design);
+      found.put(name, byName(design.board));
+    }
+    Pad hulled = found.get("alone").get("J1-1");
+    Pad real = found.get("beside").get("J1-1");
+    // the hull covers the other pin
+    assertTrue(hulled.shape.intersects(found.get("alone").get("J1-2").shape));
+    // the strip itself
+    assertTrue(Math.abs(real.shape.getArea() - strip.getArea()) < 0.01 * strip.getArea());
+    // well clear of it
+    assertTrue(real.shape.distance(found.get("beside").get("J1-2").shape) > 0.5);
+    assertEquals(8.0, real.centre()[0], 1e-9); // joined at its anchor, on its copper
+    assertEquals(-3.0, real.centre()[1], 1e-9);
+    Point centre = Geo.point(real.centre()[0], real.centre()[1]);
+    assertTrue(real.shape.contains(centre));
+    // (as the Python has it)
+    assertEquals(
+        "from strip.kicad_pcb/.kicad_pro: the shapes of 1 custom pads (a DSN has only their"
+            + " outline's hull)",
+        designs.get("beside").kicad);
+    assertEquals(1.0451457670920805, real.shape.getArea(), 1e-12);
+    assertEquals(27, real.shape.getNumPoints());
+  }
+
+  /** A DSN beside a KiCad board of the same name, which the reader takes in. */
+  private Design withBoard(String name, String pcb) throws Exception {
+    String dsn = KICAD_STYLE.replace("(pcb demo.dsn", "(pcb " + name + ".dsn");
+    Files.writeString(tmp.resolve(name + ".dsn"), dsn, StandardCharsets.UTF_8);
+    Files.writeString(tmp.resolve(name + ".kicad_pcb"), pcb, StandardCharsets.UTF_8);
+    return Dsn.readDsn(tmp.resolve(name + ".dsn").toString());
+  }
+
+  /** What the Python makes of the obstacles: net, layers, clearance, copper, area, vertices. */
+  private static List<String> obstacles(Board board) {
+    List<String> out = new ArrayList<>();
+    for (Obstacle o : board.obstacles) {
+      out.add(
+          o.netId
+              + " "
+              + (o.layers == null ? "None" : new TreeSet<>(o.layers).toString())
+              + " "
+              + Py.round(o.clearance, 6)
+              + " "
+              + o.copper
+              + " "
+              + Py.round(o.shape.getArea(), 9)
+              + " "
+              + o.shape.getNumPoints());
+    }
+    return out;
+  }
+
+  /**
+   * A hole is drawn as a polygon round its circle, not inside it: inside, a 3.4 mm switch hole came
+   * 0.03 mm short, and traces passed it at 0.21 mm against a hole clearance of 0.25.
+   */
+  @Test
+  void aHoleIsKeptClearOfAllOfItsCircle() throws Exception {
+    String pcb =
+        """
+        (kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (footprint "SW" (layer "F.Cu") (at 10 3)
+            (property "Reference" "SW1" (at 0 0 0) (layer "F.SilkS"))
+            (pad "" np_thru_hole circle (at 0 0) (size 3.4 3.4) (drill 3.4) (layers "*.Cu" "*.Mask"))
+            (pad "" np_thru_hole oval (at 5 0) (size 1.5 2) (drill oval 1.5 2) (layers "*.Cu" "*.Mask")))
+        )
+        """;
+    Design design = withBoard("hole", pcb);
+    Point at = Geo.point(10, -3);
+    List<Obstacle> holes = new ArrayList<>();
+    for (Obstacle o : design.board.obstacles) {
+      if (o.copper && o.shape.distance(at) < 1e-9) {
+        holes.add(o);
+      }
+    }
+    assertFalse(holes.isEmpty());
+    for (int a = 0; a < 629; a++) {
+      Point p = Geo.point(10 + 1.7 * Math.cos(a / 100.0), -3 + 1.7 * Math.sin(a / 100.0));
+      assertTrue(holes.get(0).shape.covers(p));
+    }
+    // An oval hole is a slot, a line with round ends, wider at its corners than an ellipse would
+    // be.
+    Point slotAt = Geo.point(15, -3);
+    List<Obstacle> slots = new ArrayList<>();
+    for (Obstacle o : design.board.obstacles) {
+      if (o.copper && o.shape.distance(slotAt) < 1e-9) {
+        slots.add(o);
+      }
+    }
+    assertFalse(slots.isEmpty());
+    for (int a = 0; a < 315; a++) {
+      for (int s : new int[] {1, -1}) {
+        Point p =
+            Geo.point(
+                15 + 0.75 * Math.cos(a / 100.0),
+                -3 + s * (0.25 + 0.75 * Math.abs(Math.sin(a / 100.0))));
+        assertTrue(slots.get(0).shape.covers(p));
+      }
+    }
+    // (as the Python has it)
+    assertEquals("from hole.kicad_pcb/.kicad_pro: 2 holes kept clear", design.kicad);
+    assertEquals(
+        List.of(
+            "-1 [0] 0.0 false 4.0 5",
+            "-1 None 0.0 true 9.197707868 17",
+            "-1 None 0.0 true 2.554904675 19"),
+        obstacles(design.board));
+    assertEquals(0.127, design.board.rules.minWidth);
+  }
+
+  /**
+   * A pin number written on copper ("4") is copper all the same, and a mounting hole's local
+   * clearance holds its hole, not the board's.
+   */
+  @Test
+  void copperTextThatIsANumberAndAMountingHolesOwnClearance() throws Exception {
+    String pcb =
+        """
+        (kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (gr_text "4" (at 3 2 0) (layer "F.Cu") (effects (font (size 0.8 0.8) (thickness 0.2))))
+          (footprint "MH" (layer "F.Cu") (at 16 8)
+            (property "Reference" "MH1" (at 0 0 0) (layer "F.SilkS"))
+            (pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask") (clearance 1.55)))
+        )
+        """;
+    Design design = withBoard("text", pcb);
+    List<Obstacle> texts = new ArrayList<>();
+    List<Obstacle> holes = new ArrayList<>();
+    for (Obstacle o : design.board.obstacles) {
+      if (o.copper && o.shape.contains(Geo.point(3, -2))) {
+        texts.add(o);
+      }
+      if (o.copper && o.shape.contains(Geo.point(16, -8))) {
+        holes.add(o);
+      }
+    }
+    assertFalse(texts.isEmpty());
+    assertFalse(holes.isEmpty());
+    assertEquals(1.55, holes.get(0).clearance, 1e-9);
+    // (as the Python has it)
+    assertEquals(
+        "from text.kicad_pcb/.kicad_pro: 1 holes kept clear, 1 texts and drawings on copper",
+        design.kicad);
+    assertEquals(
+        List.of(
+            "-1 [0] 0.0 false 4.0 5",
+            "-1 None 1.55 true 7.160845226 17",
+            "-1 [0] 0.0 true 2.6496 5"),
+        obstacles(design.board));
+  }
+
+  /**
+   * A trace inside another net's solder-mask opening is bared beside it (KiCad's solder mask
+   * bridge): a pad whose opening reaches past the clearance asks that of foreign copper, and mask
+   * left open on purpose (drawn on a mask layer) keeps traces out on the copper below.
+   */
+  @Test
+  void solderMaskOpeningsAreKeptClearOfOtherNets() throws Exception {
+    String pcb =
+        """
+        (kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (setup (pad_to_mask_clearance 0.3))
+          (gr_rect (start 1 1) (end 3 2) (layer "F.Mask") (fill yes))
+          (footprint "R_0805" (layer "F.Cu") (at 5 5)
+            (property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at -0.9 0) (size 1 1.3) (layers "F.Cu" "F.Mask"))
+            (pad "2" smd rect (at 0.9 0) (size 1 1.3) (layers "F.Cu" "F.Mask") (solder_mask_margin 0.05)))
+        )
+        """;
+    Design design = withBoard("mask", pcb);
+    Map<String, Pad> pads = byName(design.board);
+    // the board's opening, wider than the 0.2 clearance
+    assertEquals(0.3, pads.get("R1-1").clearance, 1e-9);
+    assertEquals(0.0, pads.get("R1-2").clearance); // its own, narrower: the clearance holds
+    List<Obstacle> opened = new ArrayList<>();
+    for (Obstacle o : design.board.obstacles) {
+      if (o.shape.contains(Geo.point(2, -1.5))) {
+        opened.add(o);
+      }
+    }
+    assertFalse(opened.isEmpty());
+    assertEquals(-1, opened.get(0).netId);
+    assertFalse(opened.get(0).copper);
+    assertEquals(Set.of(0), opened.get(0).layers);
+    // (as the Python has it)
+    assertEquals(
+        "from mask.kicad_pcb/.kicad_pro: solder-mask openings wider than the clearance on 1 pads,"
+            + " 1 openings in the solder mask",
+        design.kicad);
+    assertEquals(
+        List.of("-1 [0] 0.0 false 4.0 5", "-1 [0] 0.0 false 2.0 5"), obstacles(design.board));
+  }
+
+  /**
+   * Copper joining pads of two nets (a net tie) is of no net to KiCad: every trace keeps clear of
+   * it, its pads apart.
+   */
+  @Test
+  void aNetTieIsCopperOfNoNetBetweenItsPads() throws Exception {
+    String pcb =
+        """
+        (kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (footprint "R_0805" (layer "F.Cu") (at 5 5)
+            (property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))
+            (net_tie_pad_groups "1, 2")
+            (fp_poly (pts (xy -0.9 -0.1) (xy 0.9 -0.1) (xy 0.9 0.1) (xy -0.9 0.1)) (stroke (width 0)) (fill yes) (layer "F.Cu")))
+        )
+        """;
+    Design design = withBoard("tie", pcb);
+    List<Obstacle> ties = new ArrayList<>();
+    for (Obstacle o : design.board.obstacles) {
+      if (o.copper && o.shape.contains(Geo.point(5, -5))) {
+        ties.add(o);
+      }
+    }
+    assertFalse(ties.isEmpty());
+    assertEquals(-1, ties.get(0).netId);
+    for (Pad p : design.board.pads) {
+      assertTrue(Geo.intersection(ties.get(0).shape, p.shape).getArea() < 1e-9);
+    }
+    // (as the Python has it)
+    assertEquals("from tie.kicad_pcb/.kicad_pro: 1 texts and drawings on copper", design.kicad);
+    assertEquals(
+        List.of("-1 [0] 0.0 false 4.0 5", "-1 [0] 0.0 true 0.16 5"), obstacles(design.board));
+  }
+
+  /**
+   * The fill of a zone smoothed with a fillet does not reach the corners of its outline, which is
+   * all a DSN gives.
+   */
+  @Test
+  void aZoneWhoseFillHasRoundedCorners() throws Exception {
+    String pcb =
+        """
+        (kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (zone (net 1) (net_name "GND") (layer "F.Cu") (min_thickness 0.25)
+            (fill yes (smoothing fillet) (radius 2))
+            (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10))))
+          (zone (net 1) (net_name "GND") (layer "B.Cu") (fill yes)
+            (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10))))
+        )
+        """;
+    Files.writeString(tmp.resolve("zone.kicad_pcb"), pcb, StandardCharsets.UTF_8);
+    List<Kicad.Rounded> rounded = Kicad.readKicad(tmp.resolve("zone.kicad_pcb").toString()).rounded;
+    assertEquals(1, rounded.size());
+    Kicad.Rounded r = rounded.get(0);
+    assertEquals("GND", r.net());
+    assertEquals("F.Cu", r.layer());
+    assertEquals(2.0, r.radius());
+    assertFalse(r.chamfered());
+    assertTrue(r.outline().contains(Geo.point(0.5, -0.5)));
+  }
+
+  /**
+   * Each corner rounded to the radius, or cut back by it; never by more than half of a side, so a
+   * zone narrower than its radius (lumen-mobo: 2.5 mm, radius 2) is rounded less instead of lost.
+   */
+  @Test
+  void aZoneIsSmoothedAsKicadSmoothsIt() {
+    Geometry square = Kicad.smoothed(Geo.box(0, 0, 10, 10), 2.0, false);
+    // (arcs drawn as chords)
+    assertTrue(Math.abs(square.getArea() - (100 - (4 - Math.PI) * 4)) < 0.1);
+    assertFalse(square.contains(Geo.point(0.3, 0.3)));
+    assertTrue(square.contains(Geo.point(2, 0.1)));
+    Geometry cut = Kicad.smoothed(Geo.box(0, 0, 10, 10), 2.0, true);
+    assertTrue(Math.abs(cut.getArea() - (100 - 4 * 2)) < 1e-6);
+    Geometry narrow = Kicad.smoothed(Geo.box(0, 0, 2.5, 4), 2.0, false);
+    // each corner at half the short side
+    assertTrue(Math.abs(narrow.getArea() - (10 - (4 - Math.PI) * 1.25 * 1.25)) < 0.1);
+    assertFalse(narrow.contains(Geo.point(0.1, 3.9)));
+    assertTrue(narrow.contains(Geo.point(1.25, 3.9)));
+    // (as the Python has it)
+    assertEquals(96.48578060903222, square.getArea(), 1e-9);
+    assertEquals(37, square.getNumPoints());
+    assertEquals(92.0, cut.getArea(), 1e-9);
+    assertEquals(9, cut.getNumPoints());
+    assertEquals(8.627258050403206, narrow.getArea(), 1e-9);
+    assertEquals(36, narrow.getNumPoints());
+  }
+
+  // -- not in test_io.py: the writers and the check against the Python -------------------
+
+  /** The board tools/dump_session.py builds. */
+  static Board handmadeBoard() {
+    Board b = Board.rectangle(20.0, 10.0, new Rules(0.2, 0.2), null);
+    b.pads.add(Pad.circle(0, 2, 3, 0.4, 0));
+    b.pads.add(Pad.circle(1, 18, 3, 0.4, 0));
+    b.pads.add(Pad.circle(2, 2, 7, 0.4, 1));
+    b.pads.add(Pad.rect(3, 18, 7, 0.8, 0.6, 1));
+    b.addKeepout(
+        List.of(
+            new double[] {9, 8}, new double[] {11, 8}, new double[] {11, 9}, new double[] {9, 9}),
+        null);
+    b.netNames = new LinkedHashMap<>(Map.of(0, "Net-(R1-Pad2)", 1, "I_5µA"));
+    return b;
+  }
+
+  private static double[] point(JsonElement e) {
+    JsonArray a = e.getAsJsonArray();
+    return new double[] {a.get(0).getAsDouble(), a.get(1).getAsDouble()};
+  }
+
+  private static List<double[]> points(JsonElement e) {
+    List<double[]> out = new ArrayList<>();
+    for (JsonElement p : e.getAsJsonArray()) {
+      JsonArray a = p.getAsJsonArray();
+      out.add(new double[] {a.get(0).getAsDouble(), a.get(1).getAsDouble()});
+    }
+    return out;
+  }
+
+  /**
+   * The DSN writer, the SES writer (with teardrops, a via and a wire that rounds to nothing) and
+   * the session check give what the Python's give for the same board and routing
+   * (tools/dump_session.py).
+   */
+  @Test
+  void sessionParity() throws Exception {
+    Path parity = Path.of("src/test/resources/parity");
+    Path dsn = tmp.resolve("handmade.dsn");
+    Dsn.writeDsn(handmadeBoard(), dsn.toString(), "handmade", "F.Cu");
+    assertEquals(
+        Files.readString(parity.resolve("handmade.dsn"), StandardCharsets.UTF_8),
+        Files.readString(dsn, StandardCharsets.UTF_8));
+
+    Design design = Dsn.readDsn(parity.resolve("handmade.dsn").toString());
+    JsonObject routing =
+        JsonParser.parseString(
+                Files.readString(parity.resolve("handmade.routing.json"), StandardCharsets.UTF_8))
+            .getAsJsonObject();
+    Map<Integer, List<double[]>> polylines = new LinkedHashMap<>();
+    routing.getAsJsonObject("polylines").entrySet()
+        .forEach(e -> polylines.put(Integer.parseInt(e.getKey()), points(e.getValue())));
+    Map<Integer, Integer> wireNet = new LinkedHashMap<>();
+    routing.getAsJsonObject("wire_net").entrySet()
+        .forEach(e -> wireNet.put(Integer.parseInt(e.getKey()), e.getValue().getAsInt()));
+    Map<Integer, Integer> wireLayer = new LinkedHashMap<>();
+    routing.getAsJsonObject("wire_layer").entrySet()
+        .forEach(e -> wireLayer.put(Integer.parseInt(e.getKey()), e.getValue().getAsInt()));
+    List<Pad> vias = new ArrayList<>();
+    JsonArray viaList = routing.getAsJsonArray("vias");
+    for (int i = 0; i < viaList.size(); i++) {
+      JsonArray v = viaList.get(i).getAsJsonArray();
+      vias.add(
+          Pad.circle(
+              100 + i,
+              v.get(0).getAsDouble(),
+              v.get(1).getAsDouble(),
+              design.board.rules.viaDiameter / 2.0,
+              v.get(2).getAsInt(),
+              "",
+              null,
+              true));
+    }
+    Map<Integer, List<List<double[]>>> teardrops = new LinkedHashMap<>();
+    routing.getAsJsonObject("teardrops").entrySet()
+        .forEach(
+            e -> {
+              List<List<double[]>> polys = new ArrayList<>();
+              e.getValue().getAsJsonArray().forEach(p -> polys.add(points(p)));
+              teardrops.put(Integer.parseInt(e.getKey()), polys);
+            });
+    Path ses = tmp.resolve("handmade.ses");
+    Routing routed = new Routing(design.board, polylines, wireNet, wireLayer, vias, teardrops);
+    Ses.writeSes(design, routed, ses.toString());
+    String written = Files.readString(ses, StandardCharsets.UTF_8);
+    assertEquals(
+        Files.readString(parity.resolve("handmade.ses"), StandardCharsets.UTF_8), written);
+    // (no components listed, names quoted)
+    assertTrue(written.contains("(net \"I_5µA\""));
+    assertFalse(written.contains("(component"));
+
+    JsonObject want =
+        JsonParser.parseString(
+                Files.readString(parity.resolve("handmade.measure.json"), StandardCharsets.UTF_8))
+            .getAsJsonObject();
+    List<Ses.Track> tracks = Ses.teardropTracks(teardrops.get(0).get(0), 0.2);
+    JsonArray wantTracks = want.getAsJsonArray("tracks");
+    assertEquals(wantTracks.size(), tracks.size());
+    for (int i = 0; i < tracks.size(); i++) {
+      JsonArray t = wantTracks.get(i).getAsJsonArray();
+      assertEquals(t.get(0).getAsDouble(), tracks.get(i).width());
+      assertArrayEquals(point(t.get(1)), tracks.get(i).start(), 1e-12);
+      assertArrayEquals(point(t.get(2)), tracks.get(i).end(), 1e-12);
+    }
+
+    Check.Measured m = Check.measure(design, parity.resolve("handmade.ses").toString());
+    assertEquals(want.get("required_clearance").getAsDouble(), m.requiredClearance);
+    assertEquals(want.get("required_edge").getAsDouble(), m.requiredEdge);
+    assertEquals(want.get("track_to_pad").getAsDouble(), m.trackToPad, 1e-12);
+    assertEquals(want.get("track_to_keepout").getAsDouble(), m.trackToKeepout, 1e-12);
+    assertEquals(want.get("track_to_track").getAsDouble(), m.trackToTrack, 1e-12);
+    assertEquals(want.get("track_to_edge").getAsDouble(), m.trackToEdge, 1e-12);
+    assertEquals(want.get("crossings").getAsInt(), m.crossings);
+    assertEquals(want.get("traces").getAsInt(), m.traces);
+    assertEquals(want.get("vias").getAsInt(), m.vias);
+    assertTrue(m.wrongWidth.isEmpty());
+    Map<String, List<Double>> widths = new LinkedHashMap<>();
+    m.widths.forEach((k, v) -> widths.put(k, new ArrayList<>(new TreeSet<>(v))));
+    Map<String, List<Double>> wantWidths = new LinkedHashMap<>();
+    want.getAsJsonObject("widths").entrySet()
+        .forEach(
+            e -> {
+              List<Double> ws = new ArrayList<>();
+              e.getValue().getAsJsonArray().forEach(x -> ws.add(x.getAsDouble()));
+              wantWidths.put(e.getKey(), ws);
+            });
+    assertEquals(wantWidths, widths);
+    assertEquals(want.get("ok").getAsBoolean(), m.ok());
+    assertEquals(
+        want.get("strict").getAsBoolean(),
+        Check.measure(design, parity.resolve("handmade.ses").toString(), 0.3, null).ok());
+    // A stricter rule than the board was routed for is reported as a violation.
+    assertFalse(Check.measure(design, parity.resolve("handmade.ses").toString(), null, 5.0).ok());
+    assertEquals(2, Check.readSession(parity.resolve("handmade.ses").toString()).wires().stream()
+        .map(Check.Wire::net).distinct().count());
+  }
+
+  /** Python's number formats and float(), as the readers and writers use them. */
+  @Test
+  void pythonNumbers() {
+    assertEquals("0.2", Py.formatG(0.2));
+    assertEquals("0.2001", Py.formatG(0.2001));
+    assertEquals("1e-05", Py.formatG(1e-5));
+    assertEquals("1.23457e+06", Py.formatG(1234567));
+    assertEquals("100", Py.formatG(100.0));
+    assertEquals("-0", Py.formatG(-0.0));
+    assertEquals("-0.0000", Py.formatFixed(-0.00001, 4));
+    assertEquals("2.5000", Py.formatFixed(2.5, 4));
+    assertEquals(1.5, Py.parseFloat(" 1_5e-1 "));
+    assertEquals(Double.NEGATIVE_INFINITY, Py.parseFloat("-inf"));
+    assertThrows(NumberFormatException.class, () -> Py.parseFloat("1f"));
+    assertThrows(NumberFormatException.class, () -> Py.parseFloat("0x10"));
+    assertEquals(0.123456, Py.round(0.1234565, 6));
+    assertEquals(2, Py.roundToLong(2.5));
+    assertEquals(1.0, Py.mod(-1.0, 2.0));
+    // correctly rounded, as glibc's (fdlibm's, Java's, is an ulp off here: -1.570796326794897)
+    assertEquals(-1.5707963267948968, Py.atan2(-1.2499999999999998, -2.220446049250313e-16));
+  }
+}

@@ -1,10 +1,12 @@
 package to.etc.weaveengine.geom;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateList;
 import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -18,6 +20,8 @@ import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.geom.util.GeometryTransformer;
 import org.locationtech.jts.operation.buffer.BufferOp;
 import org.locationtech.jts.operation.buffer.BufferParameters;
+import org.locationtech.jts.operation.overlayng.OverlayNG;
+import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 import org.locationtech.jts.precision.GeometryPrecisionReducer;
 
 /**
@@ -192,6 +196,93 @@ public final class Geo {
   /** shapely ``affinity.scale(g, sx, sy, origin=(x, y))``. */
   public static Geometry scale(Geometry g, double sx, double sy, double x, double y) {
     return AffineTransformation.scaleInstance(sx, sy, x, y).transform(g);
+  }
+
+  /**
+   * shapely ``affinity.affine_transform(g, [a, b, d, e, xoff, yoff])``: {@code x' = a * x + b * y +
+   * xoff}, {@code y' = d * x + e * y + yoff}, evaluated in that order (as shapely does).
+   */
+  public static Geometry affine(
+      Geometry g, double a, double b, double d, double e, double xoff, double yoff) {
+    if (g.isEmpty()) {
+      return g;
+    }
+    return new AffineTransformation(a, b, xoff, d, e, yoff).transform(g);
+  }
+
+  /**
+   * shapely ``affinity.rotate(g, degrees, origin=(x0, y0))`` exactly: the angle converted as {@code
+   * degrees * pi / 180}, a cosine or sine below 2.5e-16 taken as 0 (so a quarter turn is exact),
+   * and shapely's matrix. {@link #rotate} differs from it in the last bits.
+   */
+  public static Geometry affinityRotate(Geometry g, double degrees, double x0, double y0) {
+    if (g.isEmpty()) {
+      return g;
+    }
+    double angle = degrees * Math.PI / 180.0;
+    double cosp = Math.cos(angle);
+    double sinp = Math.sin(angle);
+    if (Math.abs(cosp) < 2.5e-16) {
+      cosp = 0.0;
+    }
+    if (Math.abs(sinp) < 2.5e-16) {
+      sinp = 0.0;
+    }
+    return affine(
+        g,
+        cosp,
+        -sinp,
+        sinp,
+        cosp,
+        x0 - x0 * cosp + y0 * sinp,
+        y0 - x0 * sinp - y0 * cosp);
+  }
+
+  /** shapely ``affinity.rotate(g, degrees)``: about the centre of its bounding box. */
+  public static Geometry affinityRotate(Geometry g, double degrees) {
+    if (g.isEmpty()) {
+      return g;
+    }
+    Envelope e = g.getEnvelopeInternal();
+    return affinityRotate(
+        g, degrees, (e.getMinX() + e.getMaxX()) / 2.0, (e.getMinY() + e.getMaxY()) / 2.0);
+  }
+
+  /**
+   * shapely ``unary_union`` / ``union_all`` of a list: the geometries as one collection, unioned
+   * with OverlayNG (what GEOS 3.9 and later use; JTS's {@code Geometry.union} still uses the old
+   * overlay unless told otherwise).
+   */
+  public static Geometry union(Collection<? extends Geometry> geoms) {
+    return OverlayNGRobust.union(
+        F.createGeometryCollection(geoms.toArray(new Geometry[0])));
+  }
+
+  /** shapely ``a.difference(b)`` (OverlayNG, as GEOS). */
+  public static Geometry difference(Geometry a, Geometry b) {
+    return OverlayNGRobust.overlay(a, b, OverlayNG.DIFFERENCE);
+  }
+
+  /** shapely ``a.intersection(b)`` (OverlayNG, as GEOS). */
+  public static Geometry intersection(Geometry a, Geometry b) {
+    return OverlayNGRobust.overlay(a, b, OverlayNG.INTERSECTION);
+  }
+
+  /** shapely ``a.symmetric_difference(b)`` (OverlayNG, as GEOS). */
+  public static Geometry symDifference(Geometry a, Geometry b) {
+    return OverlayNGRobust.overlay(a, b, OverlayNG.SYMDIFFERENCE);
+  }
+
+  /**
+   * shapely ``g.bounds``: {minx, miny, maxx, maxy}, all NaN for an empty geometry (JTS gives a
+   * null envelope there).
+   */
+  public static double[] bounds(Geometry g) {
+    if (g.isEmpty()) {
+      return new double[] {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+    }
+    Envelope e = g.getEnvelopeInternal();
+    return new double[] {e.getMinX(), e.getMinY(), e.getMaxX(), e.getMaxY()};
   }
 
   /** The polygons of a geometry (``getattr(g, "geoms", [g])`` filtered to polygons). */
