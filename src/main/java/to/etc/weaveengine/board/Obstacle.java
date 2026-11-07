@@ -1,0 +1,38 @@
+package to.etc.weaveengine.board;
+
+import java.util.Set;
+import org.locationtech.jts.geom.Polygon;
+
+/** Keepout or fixed copper (board.py ``Obstacle``). {@code netId} -1 means it belongs to no net. */
+public final class Obstacle {
+  public Polygon shape;
+  public int netId = -1;
+  public Set<Integer> layers;
+
+  /** What it asks of foreign copper beyond the rule ({@link Rules#apart}). */
+  public double clearance = 0.0;
+
+  /** Copper of no net (text, a logo): kept at the clearance, not only out of. */
+  public boolean copper;
+
+  public Obstacle(Polygon shape) {
+    this.shape = shape;
+  }
+
+  public Obstacle(Polygon shape, int netId, Set<Integer> layers) {
+    this.shape = shape;
+    this.netId = netId;
+    this.layers = layers == null ? null : Set.copyOf(layers);
+  }
+
+  public Obstacle copy() {
+    Obstacle o = new Obstacle(shape, netId, layers);
+    o.clearance = clearance;
+    o.copper = copper;
+    return o;
+  }
+
+  public boolean on(int layer) {
+    return layers == null || layers.contains(layer);
+  }
+}

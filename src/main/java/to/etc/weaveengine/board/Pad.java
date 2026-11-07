@@ -1,0 +1,117 @@
+package to.etc.weaveengine.board;
+
+import java.util.Set;
+import org.locationtech.jts.geom.Polygon;
+import to.etc.weaveengine.geom.Geo;
+
+/** A pad or a via (board.py ``Pad``). */
+public final class Pad {
+  public int padId;
+
+  /** -1 = not connected. */
+  public int netId;
+
+  public Polygon shape;
+  public String name = "";
+
+  /** Layer indices; null = every layer (through-hole). */
+  public Set<Integer> layers;
+
+  /** Set for circular pads (teardrops); null otherwise. */
+  public Double radius;
+
+  public boolean isVia;
+
+  /** What it asks of foreign copper beyond the rule ({@link Rules#apart}). */
+  public double clearance = 0.0;
+
+  /** A via put beside a pad to join it to its net's plane ({@code plan.Fanout}). */
+  public boolean fanout;
+
+  /** Where traces join it, if not its centroid (which a bent custom pad's is not on). */
+  public double[] anchor;
+
+  public Pad(int padId, int netId, Polygon shape) {
+    this.padId = padId;
+    this.netId = netId;
+    this.shape = shape;
+  }
+
+  public Pad(int padId, int netId, Polygon shape, String name, Set<Integer> layers) {
+    this(padId, netId, shape);
+    this.name = name;
+    this.layers = layers == null ? null : Set.copyOf(layers);
+  }
+
+  /** A copy with the same fields (dataclasses.replace). */
+  public Pad copy() {
+    Pad p = new Pad(padId, netId, shape, name, layers);
+    p.radius = radius;
+    p.isVia = isVia;
+    p.clearance = clearance;
+    p.fanout = fanout;
+    p.anchor = anchor == null ? null : anchor.clone();
+    return p;
+  }
+
+  public double[] centre() {
+    if (anchor != null) {
+      return anchor;
+    }
+    return Geo.centroid(shape);
+  }
+
+  public boolean on(int layer) {
+    return layers == null || layers.contains(layer);
+  }
+
+  public static Pad circle(
+      int padId,
+      double x,
+      double y,
+      double radius,
+      int netId,
+      String name,
+      Set<Integer> layers,
+      boolean isVia) {
+    Pad p = new Pad(padId, netId, circlePolygon(x, y, radius), name, layers);
+    p.radius = radius;
+    p.isVia = isVia;
+    return p;
+  }
+
+  public static Pad circle(int padId, double x, double y, double radius, int netId) {
+    return circle(padId, x, y, radius, netId, "", null, false);
+  }
+
+  public static Pad rect(
+      int padId,
+      double x,
+      double y,
+      double w,
+      double h,
+      int netId,
+      double rotation,
+      String name,
+      Set<Integer> layers) {
+    Polygon shape = Geo.box(x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0);
+    if (rotation != 0.0) {
+      shape = (Polygon) Geo.rotate(shape, rotation, x, y);
+    }
+    return new Pad(padId, netId, shape, name, layers);
+  }
+
+  public static Pad rect(int padId, double x, double y, double w, double h, int netId) {
+    return rect(padId, x, y, w, h, netId, 0.0, "", null);
+  }
+
+  /** 16-gon circumscribing the true circle, so polygon clearance is conservative. */
+  public static Polygon circlePolygon(double x, double y, double radius) {
+    return (Polygon) Geo.buffer(Geo.point(x, y), radius / Math.cos(Math.PI / 16.0), 4);
+  }
+
+  @Override
+  public String toString() {
+    return "Pad(" + padId + ", net " + netId + ", " + name + ")";
+  }
+}

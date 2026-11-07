@@ -1,0 +1,58 @@
+plugins {
+    id 'application'
+}
+
+group = 'to.etc'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+dependencies {
+    // Geometry (the port of shapely: GEOS is the C++ port of JTS).
+    implementation 'org.locationtech.jts:jts-core:1.20.0'
+    // Constrained Delaunay triangulation (the port of Shewchuk's Triangle).
+    implementation 'org.tinfour:TinfourCore:2.2.0'
+    // Settings files and test fixtures.
+    implementation 'com.google.code.gson:gson:2.13.2'
+
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application {
+    mainClass = 'to.etc.weaveengine.Main'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xlint:all,-serial,-this-escape']
+}
+
+test {
+    useJUnitPlatform {
+        if (!project.hasProperty('includeSlowTests')) {
+            excludeTags 'slow'
+        }
+    }
+    maxHeapSize = '4g'
+    systemProperty 'java.awt.headless', 'true'
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
+
+tasks.register('testSlow', Test) {
+    useJUnitPlatform { includeTags 'slow' }
+    maxHeapSize = '4g'
+    systemProperty 'java.awt.headless', 'true'
+}

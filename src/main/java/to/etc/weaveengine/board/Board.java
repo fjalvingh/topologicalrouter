@@ -1,0 +1,101 @@
+package to.etc.weaveengine.board;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.Polygon;
+import to.etc.weaveengine.geom.Geo;
+
+/** Internal board model (board.py ``Board``, design section 4). Units are millimetres. */
+public final class Board {
+  public Polygon outline;
+  public Rules rules = new Rules();
+  public List<Pad> pads = new ArrayList<>();
+  public List<Obstacle> obstacles = new ArrayList<>();
+  public Map<Integer, String> netNames = new LinkedHashMap<>();
+  public List<String> layers = new ArrayList<>(List.of("F.Cu"));
+
+  /** Nets connected by a copper plane: not routed as traces. */
+  public Set<Integer> planeNets = new LinkedHashSet<>();
+
+  /** Each of those planes ({@code plan.Fanout}). */
+  public List<Pour> pours = new ArrayList<>();
+
+  /** Drawings on KiCad's Margin layer: kept clear of by {@code plan.Fanout} only. */
+  public List<Geometry> margin = new ArrayList<>();
+
+  public List<Component> components = new ArrayList<>();
+
+  public Board(Polygon outline) {
+    this.outline = outline;
+  }
+
+  public Board(Polygon outline, Rules rules, List<String> layers) {
+    this.outline = outline;
+    this.rules = rules == null ? new Rules() : rules;
+    if (layers != null) {
+      this.layers = new ArrayList<>(layers);
+    }
+  }
+
+  public static Board rectangle(double width, double height) {
+    return rectangle(width, height, null, null);
+  }
+
+  public static Board rectangle(double width, double height, Rules rules, List<String> layers) {
+    return new Board(Geo.box(0.0, 0.0, width, height), rules, layers);
+  }
+
+  public void addKeepout(List<double[]> vertices, Set<Integer> layers) {
+    obstacles.add(new Obstacle(Geo.polygon(vertices), -1, layers));
+  }
+
+  public Pad pad(int padId) {
+    Pad found = null;
+    for (Pad p : pads) {
+      if (p.padId == padId) {
+        found = p; // (the Python's dict keeps the last of equal ids)
+      }
+    }
+    if (found == null) {
+      throw new java.util.NoSuchElementException("no pad " + padId);
+    }
+    return found;
+  }
+
+  public List<Pad> padsOn(int layer) {
+    List<Pad> out = new ArrayList<>();
+    for (Pad p : pads) {
+      if (p.on(layer)) {
+        out.add(p);
+      }
+    }
+    return out;
+  }
+
+  public List<Obstacle> obstaclesOn(int layer) {
+    List<Obstacle> out = new ArrayList<>();
+    for (Obstacle o : obstacles) {
+      if (o.on(layer)) {
+        out.add(o);
+      }
+    }
+    return out;
+  }
+
+  /** net id -> pad ids, for nets with at least two pads (in the order the nets first appear). */
+  public Map<Integer, List<Integer>> nets() {
+    Map<Integer, List<Integer>> nets = new LinkedHashMap<>();
+    for (Pad p : pads) {
+      if (p.netId >= 0) {
+        nets.computeIfAbsent(p.netId, k -> new ArrayList<>()).add(p.padId);
+      }
+    }
+    nets.entrySet().removeIf(e -> e.getValue().size() < 2 || planeNets.contains(e.getKey()));
+    return nets;
+  }
+}

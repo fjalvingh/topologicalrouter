@@ -1,0 +1,590 @@
+package to.etc.weaveengine.topo;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import org.locationtech.jts.geom.Geometry;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.geom.Capacity;
+import to.etc.weaveengine.geom.Exits;
+import to.etc.weaveengine.geom.FreeSpace;
+import to.etc.weaveengine.geom.Inflate;
+import to.etc.weaveengine.geom.Triangulate;
+
+/**
+ * The planar map (topo/planar_map.py, design section 6).
+ *
+ * <p>Built once. The only thing that changes it afterwards is the creation of via sites ({@code
+ * topo.Sites}, design section 12.2), which appends to it ({@link #appendRoom}).
+ *
+ * <p>The Python keeps each table twice, as a numpy array and as a list for the hot loops; here each
+ * is one flat array, with room to grow: {@code numVertices}, {@code numEdges} and {@code
+ * numTriangles} say how much of it is in use. Per triangle 3 entries ({@code triV[3*t+k]}), per edge
+ * 2 ({@code edgeV[2*e+i]}), per vertex 1. A table is replaced by a larger one when the map grows, so
+ * code must not hold on to an array across the creation of a site.
+ */
+public final class PlanarMap {
+  public static final int GATE = 0;
+  public static final int WALL_EDGE = 1;
+  public static final int TERMINAL = 2;
+
+  public int numVertices;
+  public int numEdges;
+  public int numTriangles;
+
+  /** [T][3] vertex ids, CCW. */
+  public int[] triV;
+
+  /** [T][3] neighbour across the edge opposite local vertex i (-1 = wall). */
+  public int[] triN;
+
+  /** [T][3] edge id of the edge opposite local vertex i. */
+  public int[] triE;
+
+  /** [T][2] centroid. */
+  public double[] triCen;
+
+  public double[] vx;
+  public double[] vy;
+
+  /** [V] obstacle id (0 = outline, -1 = free). */
+  public int[] vObs;
+
+  /** [E][2] endpoints (u, v), u &lt; v. */
+  public int[] edgeV;
+
+  /** [E][2] incident triangles; boundary edges hold theirs in column 0. */
+  public int[] edgeT;
+
+  public double[] edgeLen;
+
+  /** [E][2]. */
+  public double[] edgeMid;
+
+  public int[] edgeCap;
+
+  /** 0 = gate, 1 = wall, 2 = pad terminal. */
+  public int[] edgeKind;
+
+  /** Owning pad id for terminals, else -1. */
+  public int[] edgeOwner;
+
+  /** [E] width estimate behind edgeCap. */
+  public double[] edgeWidth;
+
+  public Map<Integer, double[]> padCentre = new LinkedHashMap<>();
+  public Map<Integer, Integer> padNet = new LinkedHashMap<>();
+
+  /** Boundary neighbours of a vertex: {previous, next}. */
+  public Map<Integer, int[]> vNbr = new LinkedHashMap<>();
+
+  public FreeSpace freeSpace;
+
+  /** Base trace width + clearance. */
+  public double pitch = 1.0;
+
+  public int layer;
+
+  // ---- derived (the Python's __post_init__) ----
+
+  /** Pad id -> its terminal edges, in edge order. */
+  public Map<Integer, List<Integer>> padEdges = new LinkedHashMap<>();
+
+  /** Heuristic radius per pad. */
+  public Map<Integer, Double> padRadius = new LinkedHashMap<>();
+
+  /** Obstacle group per pad. */
+  public Map<Integer, Integer> padObs = new LinkedHashMap<>();
+
+  /** Terminal edges touching each vertex (used by realisation keep-away). */
+  public Map<Integer, List<Integer>> vertexTerminals = new LinkedHashMap<>();
+
+  /** Via sites by pad id ({@code topo.Sites}). */
+  public Map<Integer, Site> sites = new LinkedHashMap<>();
+
+  /** The site each hole vertex belongs to (the Python's {@code _site_of_vertex}). */
+  public Map<Integer, Site> siteOfVertex = new LinkedHashMap<>();
+
+  /**
+   * Pad edge -> the part of it {from, to} (mm from its u end) a trace may leave through ({@link
+   * Exits}).
+   */
+  public Map<Integer, double[]> exitWindow = new LinkedHashMap<>();
+
+  // ---- transitions (design section 3, rule 3) ----
+
+  /** Fields per transition in {@link #tr}. */
+  public static final int TR = 6;
+
+  /** Per half-edge: how many transitions (0 to 2). */
+  public int[] trN;
+
+  /**
+   * Per half-edge, its (up to two) transitions side by side: {@code tr[(2*h + j) * TR + f]}: exit
+   * edge b, next half-edge (-1 at a boundary), triangle, corner local index, corner is u-end of e
+   * (1/0), corner is u-end of b (1/0).
+   */
+  public int[] tr;
+
+  /** Midpoint-to-midpoint length of each transition, {@code trLen[2*h + j]}. */
+  public double[] trLen;
+
+  /** Edges changed since the transitions were last brought up to date. */
+  public Set<Integer> stale = new HashSet<>();
+
+  /** Triangles changed since the grid for locating points was filled. */
+  public boolean moved = true;
+
+  /** Counts the changes made to the map since it was built. */
+  public int changes;
+
+  /** Per edge: {@code changes} when it, or a triangle at it, last changed. */
+  public long[] edgeChanged;
+
+  /**
+   * Caches other modules attach to the map (the Python's {@code pmap.__dict__["_name"]}), by that
+   * name.
+   */
+  public final Map<String, Object> attached = new LinkedHashMap<>();
+
+  private PlanarMap() {}
+
+  // ---- accessors in the Python's terms ----
+
+  public int edgeU(int e) {
+    return edgeV[2 * e];
+  }
+
+  public int edgeVv(int e) {
+    return edgeV[2 * e + 1];
+  }
+
+  public int triVertex(int t, int k) {
+    return triV[3 * t + k];
+  }
+
+  public int triEdge(int t, int k) {
+    return triE[3 * t + k];
+  }
+
+  /** The local index of edge e in triangle t ({@code tri_e_list[t].index(e)}), or -1. */
+  public int localEdge(int t, int e) {
+    for (int k = 0; k < 3; k++) {
+      if (triE[3 * t + k] == e) {
+        return k;
+      }
+    }
+    return -1;
+  }
+
+  /** The local index of vertex v in triangle t, or -1. */
+  public int localVertex(int t, int v) {
+    for (int k = 0; k < 3; k++) {
+      if (triV[3 * t + k] == v) {
+        return k;
+      }
+    }
+    return -1;
+  }
+
+  // ---- building ----
+
+  /** Builds the map of one layer of a board. */
+  public static PlanarMap build(Board board, int layer) {
+    return build(board, layer, Triangulate::triangulate);
+  }
+
+  /** Builds the map with a triangulation of one's choice (a fixture made by the Python). */
+  public static PlanarMap build(
+      Board board, int layer, Function<FreeSpace, Triangulate.Result> triangulator) {
+    FreeSpace fs = Inflate.preprocess(board, layer);
+    Triangulate.Result tri = triangulator.apply(fs);
+    Map<Integer, double[]> centres = new LinkedHashMap<>();
+    Map<Integer, Integer> nets = new LinkedHashMap<>();
+    for (Pad p : board.padsOn(layer)) {
+      centres.put(p.padId, p.centre());
+      nets.put(p.padId, p.netId);
+    }
+    PlanarMap pmap =
+        fromTriangles(
+            tri.verts(), tri.tris(), tri.vObs(), tri.segs(), board.rules.pitch(), fs.obsGeom(),
+            centres, nets, layer, tri.vNbr(), fs);
+    // A pad edge from which no trace can legally leave is a wall (13.1, step 4).
+    Exits.Windows w = Exits.exitWindows(board, layer, pmap);
+    if (!w.dead().isEmpty()) {
+      for (int e : w.dead()) {
+        pmap.edgeKind[e] = WALL_EDGE;
+        pmap.edgeOwner[e] = -1;
+        pmap.edgeCap[e] = 0;
+      }
+      pmap.derive();
+    }
+    pmap.exitWindow = w.windows();
+    return pmap;
+  }
+
+  /** Assemble the section 6.2 tables from a triangle soup and its boundary classification. */
+  public static PlanarMap fromTriangles(
+      double[][] verts,
+      int[][] tris,
+      int[] vObs,
+      Map<Long, Integer> segs,
+      double pitch,
+      Map<Integer, Geometry> obsGeom,
+      Map<Integer, double[]> padCentre,
+      Map<Integer, Integer> padNet,
+      int layer,
+      Map<Integer, int[]> vNbr,
+      FreeSpace freeSpace) {
+    int nt = tris.length;
+    Map<Long, Integer> edgeId = new LinkedHashMap<>();
+    List<int[]> edgeT = new ArrayList<>();
+    int[] triE = new int[3 * nt];
+    for (int t = 0; t < nt; t++) {
+      int[] tri = tris[t];
+      for (int k = 0; k < 3; k++) {
+        int a = tri[(k + 1) % 3];
+        int b = tri[(k + 2) % 3];
+        long key = Triangulate.key(a, b);
+        Integer e = edgeId.get(key);
+        if (e == null) {
+          e = edgeT.size();
+          edgeId.put(key, e);
+          edgeT.add(new int[] {t, -1});
+        } else {
+          edgeT.get(e)[1] = t;
+        }
+        triE[3 * t + k] = e;
+      }
+    }
+    int ne = edgeT.size();
+    int[] edgeV = new int[2 * ne];
+    int i = 0;
+    for (long key : edgeId.keySet()) {
+      edgeV[2 * i] = Triangulate.keyU(key);
+      edgeV[2 * i + 1] = Triangulate.keyV(key);
+      i++;
+    }
+    int[] edgeTa = new int[2 * ne];
+    for (int e = 0; e < ne; e++) {
+      edgeTa[2 * e] = edgeT.get(e)[0];
+      edgeTa[2 * e + 1] = edgeT.get(e)[1];
+    }
+    int[] triN = new int[3 * nt];
+    for (int t = 0; t < nt; t++) {
+      for (int k = 0; k < 3; k++) {
+        int[] ab = edgeT.get(triE[3 * t + k]);
+        triN[3 * t + k] = ab[0] == t ? ab[1] : ab[0];
+      }
+    }
+    int[] edgeKind = new int[ne];
+    int[] edgeOwner = new int[ne];
+    Arrays.fill(edgeOwner, -1);
+    for (var entry : edgeId.entrySet()) {
+      int e = entry.getValue();
+      if (edgeT.get(e)[1] < 0) {
+        int owner = segs.getOrDefault(entry.getKey(), Inflate.WALL);
+        if (owner == Inflate.WALL) {
+          edgeKind[e] = WALL_EDGE;
+        } else {
+          edgeKind[e] = TERMINAL;
+          edgeOwner[e] = owner;
+        }
+      }
+    }
+    double[] edgeLen = new double[ne];
+    double[] edgeMid = new double[2 * ne];
+    for (int e = 0; e < ne; e++) {
+      double[] pu = verts[edgeV[2 * e]];
+      double[] pv = verts[edgeV[2 * e + 1]];
+      edgeLen[e] = Math.hypot(pv[0] - pu[0], pv[1] - pu[1]);
+      edgeMid[2 * e] = (pu[0] + pv[0]) / 2.0;
+      edgeMid[2 * e + 1] = (pu[1] + pv[1]) / 2.0;
+    }
+    int[][] edgeV2 = new int[ne][];
+    for (int e = 0; e < ne; e++) {
+      edgeV2[e] = new int[] {edgeV[2 * e], edgeV[2 * e + 1]};
+    }
+    double[] width =
+        obsGeom == null
+            ? edgeLen.clone()
+            : Capacity.edgeWidth(verts, edgeV2, edgeLen, edgeKind, vObs, obsGeom);
+    int[] edgeCap = Capacity.capacityFromWidth(width, edgeKind, pitch);
+
+    PlanarMap m = new PlanarMap();
+    m.numVertices = verts.length;
+    m.numEdges = ne;
+    m.numTriangles = nt;
+    m.triV = new int[3 * nt];
+    for (int t = 0; t < nt; t++) {
+      System.arraycopy(tris[t], 0, m.triV, 3 * t, 3);
+    }
+    m.triN = triN;
+    m.triE = triE;
+    m.vx = new double[verts.length];
+    m.vy = new double[verts.length];
+    for (int v = 0; v < verts.length; v++) {
+      m.vx[v] = verts[v][0];
+      m.vy[v] = verts[v][1];
+    }
+    m.vObs = vObs.clone();
+    m.edgeV = edgeV;
+    m.edgeT = edgeTa;
+    m.edgeLen = edgeLen;
+    m.edgeMid = edgeMid;
+    m.edgeCap = edgeCap;
+    m.edgeKind = edgeKind;
+    m.edgeOwner = edgeOwner;
+    m.edgeWidth = width;
+    m.pitch = pitch;
+    m.layer = layer;
+    if (padCentre != null) {
+      m.padCentre = new LinkedHashMap<>(padCentre);
+    }
+    if (padNet != null) {
+      m.padNet = new LinkedHashMap<>(padNet);
+    }
+    if (vNbr != null) {
+      m.vNbr = new LinkedHashMap<>(vNbr);
+    }
+    m.freeSpace = freeSpace;
+    m.derive();
+    return m;
+  }
+
+  /** The Python's {@code __post_init__}: everything derived from the tables, worked out anew. */
+  public void derive() {
+    triCen = new double[2 * triV.length / 3];
+    for (int t = 0; t < numTriangles; t++) {
+      setCentroid(t);
+    }
+    padEdges = new LinkedHashMap<>();
+    for (int e = 0; e < numEdges; e++) {
+      if (edgeKind[e] == TERMINAL) {
+        padEdges.computeIfAbsent(edgeOwner[e], k -> new ArrayList<>()).add(e);
+      }
+    }
+    // Heuristic radius and obstacle group per pad.
+    padRadius = new LinkedHashMap<>();
+    padObs = new LinkedHashMap<>();
+    for (var entry : padEdges.entrySet()) {
+      int pad = entry.getKey();
+      List<Integer> edges = entry.getValue();
+      double[] c = padCentre.get(pad);
+      if (c == null) {
+        int e0 = edges.get(0);
+        c = new double[] {edgeMid[2 * e0], edgeMid[2 * e0 + 1]};
+        padCentre.put(pad, c);
+      }
+      double r = Double.NEGATIVE_INFINITY;
+      for (int e : edges) {
+        for (int j = 0; j < 2; j++) {
+          int v = edgeV[2 * e + j];
+          r = Math.max(r, Math.hypot(vx[v] - c[0], vy[v] - c[1]));
+        }
+      }
+      padRadius.put(pad, r);
+      padObs.put(pad, vObs[edgeV[2 * edges.get(0)]]);
+    }
+    vertexTerminals = new LinkedHashMap<>();
+    for (List<Integer> edges : padEdges.values()) {
+      for (int e : edges) {
+        for (int j = 0; j < 2; j++) {
+          vertexTerminals.computeIfAbsent(edgeV[2 * e + j], k -> new ArrayList<>()).add(e);
+        }
+      }
+    }
+    sites = new LinkedHashMap<>();
+    buildTransitions();
+  }
+
+  /** The centroid of triangle t into {@link #triCen}. */
+  public void setCentroid(int t) {
+    int a = triV[3 * t];
+    int b = triV[3 * t + 1];
+    int c = triV[3 * t + 2];
+    // (numpy's mean: the sum, then divided)
+    triCen[2 * t] = (vx[a] + vx[b] + vx[c]) / 3.0;
+    triCen[2 * t + 1] = (vy[a] + vy[b] + vy[c]) / 3.0;
+  }
+
+  /**
+   * Per-half-edge successor tuples (design section 3, rule 3).
+   *
+   * <p>Half-edge {@code h = 2*e + side} means "just crossed e into edgeT[e][side]".
+   */
+  private void buildTransitions() {
+    int room = edgeV.length; // 2 per edge: the half-edges
+    trN = new int[room];
+    tr = new int[room * 2 * TR];
+    trLen = new double[room * 2];
+    for (int h = 0; h < 2 * numEdges; h++) {
+      transitions(h);
+    }
+    stale = new HashSet<>();
+    moved = true;
+    changes = 0;
+    edgeChanged = new long[edgeV.length / 2];
+  }
+
+  /**
+   * Brings the transitions up to date with the edges changed since ({@code stale}: a via site
+   * coming or going changes a dozen edges several times over, and nothing reads the transitions in
+   * between).
+   */
+  public void catchUp() {
+    if (stale.isEmpty()) {
+      return;
+    }
+    for (int e : stale) {
+      transitions(2 * e);
+      transitions(2 * e + 1);
+    }
+    stale.clear();
+  }
+
+  /** The successor tuples of one half-edge, from the tables as they stand, into {@link #tr}. */
+  public void transitions(int h) {
+    int e = h >> 1;
+    int side = h & 1;
+    int t = edgeT[2 * e + side];
+    trN[h] = 0;
+    if (t < 0) {
+      return;
+    }
+    int entryLocal = localEdge(t, e);
+    int n = 0;
+    for (int outLocal = 0; outLocal < 3; outLocal++) {
+      int b = triE[3 * t + outLocal];
+      if (outLocal == entryLocal || edgeKind[b] == WALL_EDGE) {
+        continue;
+      }
+      int k = 3 - entryLocal - outLocal;
+      int c = triV[3 * t + k];
+      int nxt;
+      if (edgeT[2 * b + 1] < 0) {
+        nxt = -1;
+      } else {
+        nxt = 2 * b + (edgeT[2 * b] == t ? 1 : 0);
+      }
+      double length = Math.hypot(edgeMid[2 * b] - edgeMid[2 * e], edgeMid[2 * b + 1] - edgeMid[2 * e + 1]);
+      int o = (2 * h + n) * TR;
+      tr[o] = b;
+      tr[o + 1] = nxt;
+      tr[o + 2] = t;
+      tr[o + 3] = k;
+      tr[o + 4] = c == edgeV[2 * e] ? 1 : 0;
+      tr[o + 5] = c == edgeV[2 * b] ? 1 : 0;
+      trLen[2 * h + n] = length;
+      n++;
+    }
+    trN[h] = n;
+  }
+
+  public int sharedVertex(int e1, int e2) {
+    int a = edgeV[2 * e1];
+    int b = edgeV[2 * e1 + 1];
+    if (a == edgeV[2 * e2] || a == edgeV[2 * e2 + 1]) {
+      return a;
+    }
+    if (b == edgeV[2 * e2] || b == edgeV[2 * e2 + 1]) {
+      return b;
+    }
+    return -1;
+  }
+
+  public int commonTriangle(int e1, int e2) {
+    for (int j = 0; j < 2; j++) {
+      int t = edgeT[2 * e1 + j];
+      if (t >= 0 && localEdge(t, e2) >= 0) {
+        return t;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Room for {@code nv} more vertices, {@code ne} more edges and {@code nt} more triangles, which
+   * are then in use with empty contents (as topo/sites.py makes them: vertex (0, 0) of no obstacle,
+   * edge (0, 0) a wall of no triangle, triangle (0, 0, 0)). Returns {v0, e0, t0}: the first new
+   * vertex, edge and triangle.
+   */
+  public int[] appendRoom(int nv, int ne, int nt) {
+    int v0 = numVertices;
+    int e0 = numEdges;
+    int t0 = numTriangles;
+    if (v0 + nv > vx.length) {
+      int cap = Math.max(v0 + nv, vx.length + vx.length / 4 + 64);
+      vx = Arrays.copyOf(vx, cap);
+      vy = Arrays.copyOf(vy, cap);
+      vObs = Arrays.copyOf(vObs, cap);
+    }
+    if (e0 + ne > edgeLen.length) {
+      int cap = Math.max(e0 + ne, edgeLen.length + edgeLen.length / 4 + 256);
+      edgeV = Arrays.copyOf(edgeV, 2 * cap);
+      edgeT = Arrays.copyOf(edgeT, 2 * cap);
+      edgeLen = Arrays.copyOf(edgeLen, cap);
+      edgeMid = Arrays.copyOf(edgeMid, 2 * cap);
+      edgeCap = Arrays.copyOf(edgeCap, cap);
+      edgeKind = Arrays.copyOf(edgeKind, cap);
+      edgeOwner = Arrays.copyOf(edgeOwner, cap);
+      edgeWidth = Arrays.copyOf(edgeWidth, cap);
+      edgeChanged = Arrays.copyOf(edgeChanged, cap);
+      trN = Arrays.copyOf(trN, 2 * cap);
+      tr = Arrays.copyOf(tr, 2 * cap * 2 * TR);
+      trLen = Arrays.copyOf(trLen, 2 * cap * 2);
+    }
+    if (t0 + nt > triV.length / 3) {
+      int cap = Math.max(t0 + nt, triV.length / 3 + triV.length / 12 + 128);
+      triV = Arrays.copyOf(triV, 3 * cap);
+      triE = Arrays.copyOf(triE, 3 * cap);
+      triN = Arrays.copyOf(triN, 3 * cap);
+      triCen = Arrays.copyOf(triCen, 2 * cap);
+    }
+    for (int v = v0; v < v0 + nv; v++) {
+      vx[v] = 0.0;
+      vy[v] = 0.0;
+      vObs[v] = -1;
+    }
+    for (int e = e0; e < e0 + ne; e++) {
+      edgeV[2 * e] = 0;
+      edgeV[2 * e + 1] = 0;
+      edgeT[2 * e] = -1;
+      edgeT[2 * e + 1] = -1;
+      edgeLen[e] = 0.0;
+      edgeMid[2 * e] = 0.0;
+      edgeMid[2 * e + 1] = 0.0;
+      edgeCap[e] = 0;
+      edgeKind[e] = WALL_EDGE;
+      edgeOwner[e] = -1;
+      edgeWidth[e] = 0.0;
+      edgeChanged[e] = 0;
+      trN[2 * e] = 0;
+      trN[2 * e + 1] = 0;
+    }
+    for (int t = t0; t < t0 + nt; t++) {
+      for (int k = 0; k < 3; k++) {
+        triV[3 * t + k] = 0;
+        triE[3 * t + k] = 0;
+        triN[3 * t + k] = 0;
+      }
+      triCen[2 * t] = 0.0;
+      triCen[2 * t + 1] = 0.0;
+    }
+    numVertices = v0 + nv;
+    numEdges = e0 + ne;
+    numTriangles = t0 + nt;
+    return new int[] {v0, e0, t0};
+  }
+
+  /** The room the tables have for edges (the kernel's workspace is sized by it). */
+  public int edgeRoom() {
+    return edgeLen.length;
+  }
+}
