@@ -241,6 +241,72 @@ public final class Triangulate {
     return new Result(pslg.verts(), tris, pslg.vObs(), pslg.segs(), pslg.vNbr());
   }
 
+  /**
+   * A triangulation made elsewhere, given as the Python's map has it: its vertices (in its order,
+   * which follows the order and start points of its rings, and so may differ from {@link
+   * #collectPslg}'s) and the triangles it kept (counter-clockwise). What the vertices are (obstacle,
+   * boundary segments, boundary neighbours) is taken from this free space's PSLG, each vertex
+   * matched to the given one nearest to it (within {@code tol}). The given coordinates are used.
+   */
+  public static Result fromKept(FreeSpace fs, double[][] verts, int[][] tris, double tol) {
+    Pslg pslg = collectPslg(fs);
+    double[][] mine = pslg.verts();
+    if (mine.length != verts.length) {
+      throw new IllegalArgumentException(
+          "the triangulation has " + verts.length + " vertices, the free space " + mine.length);
+    }
+    Integer[] byX = new Integer[verts.length];
+    for (int i = 0; i < byX.length; i++) {
+      byX[i] = i;
+    }
+    Arrays.sort(byX, Comparator.comparingDouble(i -> verts[i][0]));
+    double[] xs = new double[byX.length];
+    for (int i = 0; i < byX.length; i++) {
+      xs[i] = verts[byX[i]][0];
+    }
+    int[] to = new int[mine.length];
+    boolean[] taken = new boolean[verts.length];
+    for (int j = 0; j < mine.length; j++) {
+      int lo = Arrays.binarySearch(xs, mine[j][0] - tol);
+      lo = lo < 0 ? -lo - 1 : lo;
+      while (lo > 0 && xs[lo - 1] >= mine[j][0] - tol) {
+        lo--;
+      }
+      int best = -1;
+      double bestD = tol;
+      for (int k = lo; k < xs.length && xs[k] <= mine[j][0] + tol; k++) {
+        double[] q = verts[byX[k]];
+        double d = Math.hypot(q[0] - mine[j][0], q[1] - mine[j][1]);
+        if (d <= bestD) {
+          bestD = d;
+          best = byX[k];
+        }
+      }
+      if (best < 0 || taken[best]) {
+        throw new IllegalArgumentException("no vertex of the triangulation at vertex " + j + " of the free space");
+      }
+      taken[best] = true;
+      to[j] = best;
+    }
+    int[] vObs = new int[verts.length];
+    for (int j = 0; j < mine.length; j++) {
+      vObs[to[j]] = pslg.vObs()[j];
+    }
+    Map<Long, Integer> segs = new LinkedHashMap<>();
+    for (var e : pslg.segs().entrySet()) {
+      segs.put(key(to[keyU(e.getKey())], to[keyV(e.getKey())]), e.getValue());
+    }
+    java.util.TreeMap<Integer, int[]> nbr = new java.util.TreeMap<>();
+    for (var e : pslg.vNbr().entrySet()) {
+      nbr.put(to[e.getKey()], new int[] {to[e.getValue()[0]], to[e.getValue()[1]]});
+    }
+    int[][] kept = new int[tris.length][];
+    for (int t = 0; t < tris.length; t++) {
+      kept[t] = tris[t].clone();
+    }
+    return new Result(verts, kept, vObs, segs, new LinkedHashMap<>(nbr));
+  }
+
   /** Triangulation checks from design 17.1. Returns a list of problems (empty = OK). */
   public static List<String> checkTriangulation(FreeSpace fs, double[][] verts, int[][] tris, Map<Long, Integer> segs) {
     List<String> problems = new ArrayList<>();

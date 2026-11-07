@@ -3,10 +3,12 @@ package to.etc.weaveengine.topo;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.board.Board;
@@ -15,6 +17,7 @@ import to.etc.weaveengine.geom.Capacity;
 import to.etc.weaveengine.geom.Exits;
 import to.etc.weaveengine.geom.FreeSpace;
 import to.etc.weaveengine.geom.Inflate;
+import to.etc.weaveengine.geom.PyMath;
 import to.etc.weaveengine.geom.Triangulate;
 
 /**
@@ -153,7 +156,115 @@ public final class PlanarMap {
    */
   public final Map<String, Object> attached = new LinkedHashMap<>();
 
+  /**
+   * Everything {@code topo.Sites} did to the map since it was built ({@code Sites.log}; the
+   * Python's {@code _site_log}).
+   */
+  public List<Sites.LogEntry> siteLog = new ArrayList<>();
+
+  /** Slots of the tables that hold no site at present ({@code Sites.freeSlots}; {@code _free_slots}). */
+  public List<Sites.Slot> freeSlots = new ArrayList<>();
+
+  /**
+   * Wires whose paths a change to the map has rewritten since this was last emptied (the Python's
+   * {@code _moved_wires}; py: set order, here in order of id).
+   */
+  public Set<Integer> movedWires = new TreeSet<>();
+
   private PlanarMap() {}
+
+  /**
+   * A fully independent copy (for a worker thread, which changes its own copy: the Python forks).
+   * Tables are cloned, maps and lists copied, and the sites copied with them: the copy's {@link
+   * #sites}, {@link #siteOfVertex} and log point at its own {@link Site} objects. The free space's
+   * geometries are shared (they are not changed; only its map of obstacle boundaries is, and that
+   * is copied). Caches ({@link #attached}) are not copied: they are worked out again.
+   */
+  public PlanarMap copy() {
+    PlanarMap m = new PlanarMap();
+    m.numVertices = numVertices;
+    m.numEdges = numEdges;
+    m.numTriangles = numTriangles;
+    m.triV = triV.clone();
+    m.triN = triN.clone();
+    m.triE = triE.clone();
+    m.triCen = triCen.clone();
+    m.vx = vx.clone();
+    m.vy = vy.clone();
+    m.vObs = vObs.clone();
+    m.edgeV = edgeV.clone();
+    m.edgeT = edgeT.clone();
+    m.edgeLen = edgeLen.clone();
+    m.edgeMid = edgeMid.clone();
+    m.edgeCap = edgeCap.clone();
+    m.edgeKind = edgeKind.clone();
+    m.edgeOwner = edgeOwner.clone();
+    m.edgeWidth = edgeWidth.clone();
+    m.padCentre = copyArrays(padCentre);
+    m.padNet = new LinkedHashMap<>(padNet);
+    m.vNbr = new LinkedHashMap<>();
+    for (var e : vNbr.entrySet()) {
+      m.vNbr.put(e.getKey(), e.getValue().clone());
+    }
+    if (freeSpace != null) {
+      m.freeSpace =
+          new FreeSpace(freeSpace.free(), freeSpace.rings(), freeSpace.ringObs(), freeSpace.ringOwner(),
+              new LinkedHashMap<>(freeSpace.obsGeom()), freeSpace.inflatedPads());
+    }
+    m.pitch = pitch;
+    m.layer = layer;
+    m.padEdges = copyLists(padEdges);
+    m.padRadius = new LinkedHashMap<>(padRadius);
+    m.padObs = new LinkedHashMap<>(padObs);
+    m.vertexTerminals = copyLists(vertexTerminals);
+    m.exitWindow = copyArrays(exitWindow);
+    m.trN = trN.clone();
+    m.tr = tr.clone();
+    m.trLen = trLen.clone();
+    m.stale = new HashSet<>(stale);
+    m.moved = moved;
+    m.changes = changes;
+    m.edgeChanged = edgeChanged.clone();
+    // The sites, each once, wherever they are referred to.
+    Map<Site, Site> twin = new IdentityHashMap<>();
+    Function<Site, Site> of = s -> twin.computeIfAbsent(s, Site::copy);
+    m.sites = new LinkedHashMap<>();
+    for (var e : sites.entrySet()) {
+      m.sites.put(e.getKey(), of.apply(e.getValue()));
+    }
+    m.siteOfVertex = new LinkedHashMap<>();
+    for (var e : siteOfVertex.entrySet()) {
+      m.siteOfVertex.put(e.getKey(), of.apply(e.getValue()));
+    }
+    m.siteLog = new ArrayList<>(siteLog.size());
+    for (Sites.LogEntry entry : siteLog) {
+      if (entry instanceof Sites.DeleteEntry d) {
+        entry =
+            new Sites.DeleteEntry(of.apply(d.site()), d.slot(), d.spokes(), d.holeXy(), d.edges(), d.tris(),
+                d.outer(), d.nbrs(), d.claimed(), d.gained());
+      }
+      m.siteLog.add(entry); // (entries are not changed once logged)
+    }
+    m.freeSlots = new ArrayList<>(freeSlots);
+    m.movedWires = new TreeSet<>(movedWires);
+    return m;
+  }
+
+  private static <K> Map<K, double[]> copyArrays(Map<K, double[]> in) {
+    Map<K, double[]> out = new LinkedHashMap<>();
+    for (var e : in.entrySet()) {
+      out.put(e.getKey(), e.getValue().clone());
+    }
+    return out;
+  }
+
+  private static <K> Map<K, List<Integer>> copyLists(Map<K, List<Integer>> in) {
+    Map<K, List<Integer>> out = new LinkedHashMap<>();
+    for (var e : in.entrySet()) {
+      out.put(e.getKey(), new ArrayList<>(e.getValue()));
+    }
+    return out;
+  }
 
   // ---- accessors in the Python's terms ----
 
@@ -303,7 +414,7 @@ public final class PlanarMap {
     for (int e = 0; e < ne; e++) {
       double[] pu = verts[edgeV[2 * e]];
       double[] pv = verts[edgeV[2 * e + 1]];
-      edgeLen[e] = Math.hypot(pv[0] - pu[0], pv[1] - pu[1]);
+      edgeLen[e] = PyMath.npHypot(pv[0] - pu[0], pv[1] - pu[1]);
       edgeMid[2 * e] = (pu[0] + pv[0]) / 2.0;
       edgeMid[2 * e + 1] = (pu[1] + pv[1]) / 2.0;
     }
@@ -386,7 +497,7 @@ public final class PlanarMap {
       for (int e : edges) {
         for (int j = 0; j < 2; j++) {
           int v = edgeV[2 * e + j];
-          r = Math.max(r, Math.hypot(vx[v] - c[0], vy[v] - c[1]));
+          r = Math.max(r, PyMath.hypot(vx[v] - c[0], vy[v] - c[1]));
         }
       }
       padRadius.put(pad, r);
@@ -473,7 +584,7 @@ public final class PlanarMap {
       } else {
         nxt = 2 * b + (edgeT[2 * b] == t ? 1 : 0);
       }
-      double length = Math.hypot(edgeMid[2 * b] - edgeMid[2 * e], edgeMid[2 * b + 1] - edgeMid[2 * e + 1]);
+      double length = PyMath.hypot(edgeMid[2 * b] - edgeMid[2 * e], edgeMid[2 * b + 1] - edgeMid[2 * e + 1]);
       int o = (2 * h + n) * TR;
       tr[o] = b;
       tr[o + 1] = nxt;

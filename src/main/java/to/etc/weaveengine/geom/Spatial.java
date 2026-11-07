@@ -101,4 +101,40 @@ public final class Spatial {
       return best;
     }
   }
+
+  /**
+   * scipy {@code cKDTree(pts).query(pts, k=2)[0][:, 1]}: for each point the distance to the
+   * nearest other point (0 where two points coincide), measured as cKDTree does, the square root of
+   * the sum of the squared differences. Exact (a sweep in x).
+   */
+  public static double[] nearestOther(double[][] pts) {
+    int n = pts.length;
+    Integer[] order = new Integer[n];
+    for (int i = 0; i < n; i++) {
+      order[i] = i;
+    }
+    Arrays.sort(order, (a, b) -> Double.compare(pts[a][0], pts[b][0]));
+    double[] out = new double[n];
+    Arrays.fill(out, Double.POSITIVE_INFINITY);
+    for (int oi = 0; oi < n; oi++) {
+      int i = order[oi];
+      double best = Double.POSITIVE_INFINITY;
+      for (int dir = -1; dir <= 1; dir += 2) {
+        for (int oj = oi + dir; oj >= 0 && oj < n; oj += dir) {
+          int j = order[oj];
+          double dx = pts[j][0] - pts[i][0];
+          if (dx * dx > best * best) {
+            break;
+          }
+          double dy = pts[j][1] - pts[i][1];
+          double d = Math.sqrt(dx * dx + dy * dy);
+          if (d < best) {
+            best = d;
+          }
+        }
+      }
+      out[i] = best;
+    }
+    return out;
+  }
 }

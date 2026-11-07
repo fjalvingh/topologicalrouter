@@ -1,5 +1,6 @@
 package to.etc.weaveengine.topo;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -62,6 +63,16 @@ public final class Site {
     this.spokes = spokes;
     this.hole = hole;
     this.tris = tris;
+  }
+
+  /** An independent copy (for a copy of the map, {@link PlanarMap#copy}). */
+  public Site copy() {
+    Site s =
+        new Site(pad, centre.clone(), obstacle, outer.clone(), outerEdges.clone(), verts.clone(),
+            new ArrayList<>(spokes), hole.clone(), tris.clone());
+    s.net = net;
+    s.keep = keep;
+    return s;
   }
 
   public boolean active() {

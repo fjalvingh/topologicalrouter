@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.util.IntList;
 
 /**
@@ -63,6 +64,12 @@ public final class TopoState {
   /** Caches other modules attach to the state (the Python's {@code state.__dict__["_name"]}). */
   public final Map<String, Object> attached = new LinkedHashMap<>();
 
+  /**
+   * Notes of what changes to the map did to the state ({@code Sites.journal}; the Python's {@code
+   * _journal}). null until asked for: only then are notes kept.
+   */
+  public List<Sites.Note> journal;
+
   public TopoState(PlanarMap planarMap) {
     this.map = planarMap;
     int ne = planarMap.numEdges;
@@ -80,6 +87,41 @@ public final class TopoState {
     load = new double[ne];
     hist = new double[ne];
     stamp = new long[ne];
+  }
+
+  private TopoState(PlanarMap planarMap, boolean empty) {
+    this.map = planarMap;
+  }
+
+  /**
+   * A fully independent copy, bound to {@code mapCopy} (a {@link PlanarMap#copy} of this state's
+   * map). Caches ({@link #attached}) are not copied.
+   */
+  public TopoState copy(PlanarMap mapCopy) {
+    TopoState s = new TopoState(mapCopy, true);
+    s.gateOrder = new ArrayList<>(gateOrder.size());
+    for (IntList row : gateOrder) {
+      s.gateOrder.add(new IntList(row));
+    }
+    s.corner = corner.clone();
+    s.count = count.clone();
+    s.wirePath = new LinkedHashMap<>();
+    for (var e : wirePath.entrySet()) {
+      s.wirePath.put(e.getKey(), new ArrayList<>(e.getValue()));
+    }
+    s.cap = cap.clone();
+    s.load = load.clone();
+    s.weight = new HashMap<>(weight);
+    s.net = new HashMap<>(net);
+    s.byNet = new HashMap<>();
+    for (var e : byNet.entrySet()) {
+      s.byNet.put(e.getKey(), new TreeSet<>(e.getValue()));
+    }
+    s.hist = hist.clone();
+    s.epoch = epoch;
+    s.stamp = stamp.clone();
+    s.journal = journal == null ? null : new ArrayList<>(journal); // (notes are not changed once made)
+    return s;
   }
 
   private double capOf(int e) {
@@ -155,11 +197,11 @@ public final class TopoState {
         runs.set(0, 0.0);
       }
     }
-    double sum = 0.0;
+    Py.Sum sum = new Py.Sum(); // (Python's sum(): compensated)
     for (double r : runs) {
-      sum += r;
+      sum.add(r);
     }
-    return sum;
+    return sum.value();
   }
 
   /**
@@ -409,7 +451,11 @@ public final class TopoState {
     return invariantErrors(20);
   }
 
-  private List<Integer> near(int edgeId, int cornerV, int cnt) {
+  /**
+   * The first {@code cnt} wires of an edge, counted from its end {@code cornerV} (the Python's
+   * {@code _near}).
+   */
+  public List<Integer> near(int edgeId, int cornerV, int cnt) {
     IntList order = gateOrder.get(edgeId);
     List<Integer> out = new ArrayList<>();
     int n = order.size();

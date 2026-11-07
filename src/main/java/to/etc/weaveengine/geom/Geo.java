@@ -40,11 +40,12 @@ public final class Geo {
   private Geo() {}
 
   /**
-   * Python's {@code math.hypot} / numpy's {@code np.hypot}. Java's {@code Math.hypot} is as exact as
-   * they are (within an ulp), so results agree; a faster {@code sqrt(x*x + y*y)} would not, always.
+   * Python's {@code math.hypot} / {@code math.dist}, bit for bit ({@link PyMath#hypot}). Where the
+   * Python calls {@code np.hypot} (or numba-compiled code calls a hypot), use {@link
+   * PyMath#npHypot}. Java's {@code Math.hypot} gives another last bit in about one case in eight.
    */
   public static double hypot(double x, double y) {
-    return Math.hypot(x, y);
+    return PyMath.hypot(x, y);
   }
 
   public static Point point(double x, double y) {

@@ -1,0 +1,517 @@
+package to.etc.weaveengine.realize;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Point;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Obstacle;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.geom.Spatial;
+import to.etc.weaveengine.io.Ses;
+
+/**
+ * Teardrops where a trace meets a pad or via (realize/teardrop.py; post-processing, M8).
+ *
+ * <p>A teardrop is a list of six points: [pad centre, pad point, track left, track right, pad
+ * point, tip]. The first five are the outline, the sixth is the centre of the track where the
+ * teardrop starts.
+ */
+public final class Teardrop {
+  /** Teardrop length beyond the pad edge, in pad half-widths. */
+  public static final double LENGTH = 1.0;
+
+  /** Teardrop width at the pad, as a fraction of the pad's width. */
+  public static final double WIDTH = 0.9;
+
+  /** mm: a big pad does not get a teardrop that reaches across the board. */
+  public static final double MAX_LENGTH = 1.0;
+
+  /** mm. */
+  public static final double MAX_WIDTH = 2.0;
+
+  /** A teardrop keeps this many clearances from foreign copper, or is left out. */
+  public static final double BREATHING = 1.5;
+
+  private Teardrop() {}
+
+  /** Point at arc length {@code dist} from the start of the polyline, or null if it is shorter. */
+  static double[] pointAt(List<double[]> line, double dist) {
+    for (int i = 0; i + 1 < line.size(); i++) {
+      double ax = line.get(i)[0];
+      double ay = line.get(i)[1];
+      double bx = line.get(i + 1)[0];
+      double by = line.get(i + 1)[1];
+      double seg = Geo.hypot(bx - ax, by - ay);
+      if (dist <= seg) {
+        double f = seg != 0.0 ? dist / seg : 0.0;
+        return new double[] {ax + f * (bx - ax), ay + f * (by - ay)};
+      }
+      dist -= seg;
+    }
+    return null;
+  }
+
+  private static double dist(double[] a, double[] b) {
+    return Geo.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+
+  /**
+   * Point where the tangent from {@code t} touches the circle (tip, r), on the side of {@code
+   * towards}.
+   */
+  static double[] tangent(double[] t, double[] tip, double r, double[] towards) {
+    double dx = tip[0] - t[0];
+    double dy = tip[1] - t[1];
+    double d = Geo.hypot(dx, dy);
+    if (d <= r) {
+      return towards;
+    }
+    double a = Math.asin(r / d);
+    double[] best = null;
+    for (double sign : new double[] {1.0, -1.0}) {
+      double ca = Math.cos(sign * a);
+      double sa = Math.sin(sign * a);
+      double length = Math.sqrt(d * d - r * r);
+      double[] q = {
+        t[0] + (dx * ca - dy * sa) / d * length, t[1] + (dx * sa + dy * ca) / d * length
+      };
+      if (best == null || dist(q, towards) < dist(best, towards)) {
+        best = q;
+      }
+    }
+    return best;
+  }
+
+  /** Centre of the track where the teardrop starts (stored as the outline's sixth entry). */
+  public static double[] tipOf(List<double[]> poly, double halfWidth) {
+    return poly.get(5);
+  }
+
+  /** {@link #tipOf(List, double)} with no half width. */
+  public static double[] tipOf(List<double[]> poly) {
+    return tipOf(poly, 0.0);
+  }
+
+  /** Teardrop from the track point {@code p} to the tangent points on a circular pad. */
+  static List<double[]> round(
+      double[] centre, double radius, double[] p, double halfWidth, double maxWidth) {
+    double cx = centre[0];
+    double cy = centre[1];
+    double ux = p[0] - cx;
+    double uy = p[1] - cy;
+    double dist = Geo.hypot(ux, uy);
+    double r = Relax.pyMin(WIDTH * radius, maxWidth / 2.0);
+    if (dist <= r || halfWidth >= r) {
+      return null;
+    }
+    ux = ux / dist;
+    uy = uy / dist;
+    double nx = -uy;
+    double ny = ux;
+    double cosA = r / dist;
+    double sinA = Math.sqrt(1.0 - cosA * cosA);
+    double[] t1 = {cx + r * (cosA * ux + sinA * nx), cy + r * (cosA * uy + sinA * ny)};
+    double[] t2 = {cx + r * (cosA * ux - sinA * nx), cy + r * (cosA * uy - sinA * ny)};
+    // The sides are tangent to the track's round end at p, so that traces of the track's width
+    // fanned out from p stay inside the teardrop.
+    List<double[]> out = new ArrayList<>(6);
+    out.add(centre);
+    out.add(t1);
+    out.add(tangent(t1, p, halfWidth, new double[] {p[0] + halfWidth * nx, p[1] + halfWidth * ny}));
+    out.add(tangent(t2, p, halfWidth, new double[] {p[0] - halfWidth * nx, p[1] - halfWidth * ny}));
+    out.add(t2);
+    out.add(p.clone());
+    return out;
+  }
+
+  static List<double[]> polygonal(
+      double[] centre, List<double[]> outline, double[] p, double halfWidth, double maxWidth) {
+    return polygonal(centre, outline, p, halfWidth, maxWidth, WIDTH);
+  }
+
+  /**
+   * Teardrop from the track point {@code p} to the two corners of a (convex) pad that bound it as
+   * seen from {@code p}. The pad is shrunk to WIDTH first so the teardrop stays inside the pad's
+   * own footprint at the pad end.
+   */
+  static List<double[]> polygonal(
+      double[] centre,
+      List<double[]> outline,
+      double[] p,
+      double halfWidth,
+      double maxWidth,
+      double shrink) {
+    double cx = centre[0];
+    double cy = centre[1];
+    double ux = cx - p[0];
+    double uy = cy - p[1];
+    double dist = Geo.hypot(ux, uy);
+    if (dist < 1e-9) {
+      return null;
+    }
+    double bestLa = 0.0;
+    double[] bestL = null;
+    double bestRa = 0.0;
+    double[] bestR = null;
+    for (double[] c : outline) {
+      double x = cx + shrink * (c[0] - cx);
+      double y = cy + shrink * (c[1] - cy);
+      double ang =
+          Math.atan2(ux * (y - p[1]) - uy * (x - p[0]), ux * (x - p[0]) + uy * (y - p[1]));
+      if (bestL == null || ang > bestLa) {
+        bestLa = ang;
+        bestL = new double[] {x, y};
+      }
+      if (bestR == null || ang < bestRa) {
+        bestRa = ang;
+        bestR = new double[] {x, y};
+      }
+    }
+    if (bestLa <= 0 || bestRa >= 0) {
+      return null; // the track point is inside the pad
+    }
+    // Seen from p towards the pad, positive angles are on the left: that is -n for n = rot90(p - c).
+    double nx = uy / dist;
+    double ny = -ux / dist;
+    double[] left = {p[0] - halfWidth * nx, p[1] - halfWidth * ny};
+    double[] right = {p[0] + halfWidth * nx, p[1] + halfWidth * ny};
+    double width = dist(bestL, bestR);
+    if (width <= 2 * halfWidth) {
+      return null;
+    }
+    if (width > maxWidth + 1e-9 && shrink > 1e-3) {
+      // Too wide for a large pad: attach to a smaller copy of the pad instead.
+      return polygonal(centre, outline, p, halfWidth, maxWidth, shrink * maxWidth / width * 0.999);
+    }
+    List<double[]> out = new ArrayList<>(6);
+    out.add(centre);
+    out.add(bestL);
+    out.add(tangent(bestL, p, halfWidth, left));
+    out.add(tangent(bestR, p, halfWidth, right));
+    out.add(bestR);
+    out.add(p.clone());
+    return out;
+  }
+
+  /**
+   * The copper of teardrops as the session file draws them: each outline and the fan of traces
+   * that fills it ({@link Ses#teardropTracks}), whose round ends can reach past the outline where
+   * the trace bends as the teardrop begins.
+   */
+  static Geometry written(List<List<double[]>> polys, double width) {
+    List<Geometry> parts = new ArrayList<>();
+    for (List<double[]> poly : polys) {
+      parts.add(Geo.polygon(poly.subList(0, 5)));
+    }
+    for (Geometry part : parts) {
+      if (!part.isValid()) { // (an outline that crosses itself: refused as it was, ``fits``)
+        return part;
+      }
+    }
+    for (List<double[]> poly : polys) {
+      for (Ses.Track t : Ses.teardropTracks(poly, width)) {
+        parts.add(Geo.buffer(Geo.line(t.start(), t.end()), t.width() / 2.0, 4));
+      }
+    }
+    return Geo.union(parts);
+  }
+
+  public static Map<Integer, List<List<double[]>>> teardrops(
+      Board board,
+      Map<Integer, List<double[]>> polylines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, int[]> wirePads,
+      int layer) {
+    return teardrops(board, polylines, wireNet, wirePads, layer, MAX_LENGTH, MAX_WIDTH, BREATHING);
+  }
+
+  private record Copper(Geometry shape, int net, double beyond) {}
+
+  private record End(Pad pad, List<double[]> pts, double reach, double size) {}
+
+  /**
+   * wire id -> teardrops, each [pad centre, pad point, track left, track right, pad point, tip]:
+   * the first five are the outline, the sixth is the centre of the track where the teardrop starts.
+   * ({@code wirePads}: wire id -> its two pads.)
+   *
+   * <p>Between two pads too close for a teardrop each, the two are made together: each takes half
+   * of the trace, and they meet in one line across it, their "track left" and "track right", so
+   * that the pair is an hourglass with no notch at its waist.
+   *
+   * <p>Round pads get tangent lines to the pad circle; other convex pads get lines to the two pad
+   * corners that bound the pad as seen from the trace. Pads that are not convex get none.
+   *
+   * <p>Teardrops are added after routing, so they never take space a trace could have used. Each
+   * is limited to {@code maxLength} beyond the pad and {@code maxWidth} across, and what it adds to
+   * the pad keeps {@code breathing} clearances from foreign copper and traces if it can. Where
+   * things are cramped it is shortened; then it keeps the plain clearance, like a trace; then it is
+   * made narrower; and only then left out. It always keeps the full clearance from the board edge.
+   */
+  public static Map<Integer, List<List<double[]>>> teardrops(
+      Board board,
+      Map<Integer, List<double[]>> polylines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, int[]> wirePads,
+      int layer,
+      double maxLength,
+      double maxWidth,
+      double breathing) {
+    Rules rules = board.rules;
+    double roomy = rules.clearance * Relax.pyMax(1.0, breathing);
+    Map<Integer, Pad> pads = new LinkedHashMap<>();
+    for (Pad p : board.padsOn(layer)) {
+      pads.put(p.padId, p);
+    }
+    // (with what each asks beyond the rule's clearance: Rules.apart)
+    List<Copper> copper = new ArrayList<>();
+    for (Pad p : pads.values()) {
+      copper.add(new Copper(p.shape, p.netId, rules.apart(p.clearance) - rules.clearance));
+    }
+    for (Obstacle o : board.obstaclesOn(layer)) {
+      copper.add(new Copper(o.shape, o.netId, rules.apart(o.clearance) - rules.clearance));
+    }
+    double beyond = 0.0;
+    for (int i = 0; i < copper.size(); i++) {
+      beyond = i == 0 ? copper.get(i).beyond() : Relax.pyMax(beyond, copper.get(i).beyond());
+    }
+    List<Integer> ids = new ArrayList<>(polylines.keySet());
+    List<LineString> lines = new ArrayList<>();
+    for (int w : ids) {
+      lines.add(Geo.line(polylines.get(w)));
+    }
+    List<Geometry> shapes = new ArrayList<>();
+    for (Copper c : copper) {
+      shapes.add(c.shape());
+    }
+    Spatial.Tree treeC = copper.isEmpty() ? null : new Spatial.Tree(shapes);
+    Spatial.Tree treeW = lines.isEmpty() ? null : new Spatial.Tree(lines);
+    double edge = rules.outlineInset() - rules.baseWidth() / 2.0;
+    // max(rules.net_width.values(), default=rules.trace_width)
+    double widestNet = rules.traceWidth;
+    boolean firstWidth = true;
+    for (double v : rules.netWidth.values()) {
+      widestNet = firstWidth ? v : Relax.pyMax(widestNet, v);
+      firstWidth = false;
+    }
+    Geometry boundary = board.outline.getBoundary();
+    Map<Integer, List<List<double[]>>> out = new LinkedHashMap<>();
+    for (var entry : polylines.entrySet()) {
+      int w = entry.getKey();
+      List<double[]> line = entry.getValue();
+      int net = wireNet.get(w);
+      if (rules.netDrawn.containsKey(net)) {
+        continue; // routed with part of its margin given up: none to spare for a teardrop
+      }
+      double half = rules.width(net) / 2.0;
+      // Each end: its pad, the trace seen from it, how far along the trace the pad reaches, the
+      // pad's size.
+      List<End> ends = new ArrayList<>(2);
+      List<double[]> back = new ArrayList<>(line);
+      Collections.reverse(back);
+      int[] padIds = wirePads.get(w);
+      for (int s = 0; s < 2; s++) {
+        List<double[]> pts = s == 0 ? line : back;
+        Pad pad = pads.get(padIds[s]);
+        if (pad == null) {
+          ends.add(new End(null, pts, 0.0, 0.0));
+        } else if (pad.radius != null) {
+          ends.add(new End(pad, pts, pad.radius, pad.radius));
+        } else if (pad.shape.convexHull().getArea() > pad.shape.getArea() * 1.01) {
+          // Not convex (a custom pad, say an L joining a pin to a jumper): the lines to its
+          // bounding corners can run over what is not the pad.
+          ends.add(new End(null, pts, 0.0, 0.0));
+        } else {
+          // Where the trace leaves the pad, and half the pad's smaller dimension (its inscribed
+          // radius).
+          Geometry leave = Geo.intersection(Geo.line(pts), pad.shape.getExteriorRing());
+          double[] c = pad.centre();
+          Point pc = Geo.point(c[0], c[1]);
+          double reach = 0.0;
+          if (!leave.isEmpty()) {
+            for (int g = 0; g < leave.getNumGeometries(); g++) {
+              double dd = pc.distance(leave.getGeometryN(g));
+              reach = g == 0 ? dd : Relax.pyMax(reach, dd);
+            }
+          }
+          ends.add(
+              new End(
+                  leave.isEmpty() ? null : pad,
+                  pts,
+                  reach,
+                  pad.shape.getExteriorRing().distance(pc)));
+        }
+      }
+      Fits fits =
+          new Fits(
+              board, boundary, edge, treeC, copper, net, beyond, treeW, ids, lines, wireNet, rules,
+              widestNet);
+
+      // Of the trace between its two pads each end's teardrop may take half: on a trace shorter
+      // than two teardrops they would otherwise reach past each other, each with its point inside
+      // the other's pad.
+      double length = 0.0;
+      for (int i = 0; i + 1 < line.size(); i++) {
+        length += dist(line.get(i), line.get(i + 1));
+      }
+      double share = (length - ends.get(0).reach() - ends.get(1).reach()) / 2.0;
+      Pad padA = ends.get(0).pad();
+      Pad padB = ends.get(1).pad();
+      double sizeA = ends.get(0).size();
+      double sizeB = ends.get(1).size();
+      if (padA != null
+          && padB != null
+          && share > 0.0
+          && Relax.pyMin(LENGTH * sizeA, maxLength) + Relax.pyMin(LENGTH * sizeB, maxLength)
+              > 2.0 * share) {
+        // No room for two teardrops: each takes half of the trace, and they are made together, so
+        // that they meet in one line across the trace, as wide as the trace. (Each made by itself
+        // ends in sides tangent to the trace's round end, and two such ends cross and leave a
+        // notch either side.)
+        double[] mid = pointAt(ends.get(0).pts(), ends.get(0).reach() + share);
+        double[][] tries = {
+          {maxWidth, roomy},
+          {maxWidth, rules.clearance},
+          {Relax.pyMin(maxWidth, 2.0 * Relax.pyMin(sizeA, sizeB)) / 2.0, rules.clearance}
+        };
+        for (double[] tr : tries) {
+          double widest = tr[0];
+          double room = tr[1];
+          List<double[]> one = mid != null ? shaped(padA, mid, widest, half) : null;
+          List<double[]> two = mid != null ? shaped(padB, mid, widest, half) : null;
+          if (one == null || two == null) {
+            continue;
+          }
+          double[] ca = padA.centre();
+          double[] cb = padB.centre();
+          double dx = cb[0] - ca[0];
+          double dy = cb[1] - ca[1];
+          double n = Geo.hypot(dx, dy);
+          if (n == 0.0) {
+            n = 1.0;
+          }
+          double[] left = {mid[0] - half * dy / n, mid[1] + half * dx / n};
+          double[] right = {mid[0] + half * dy / n, mid[1] - half * dx / n};
+          List<List<double[]>> halves = new ArrayList<>();
+          for (List<double[]> poly : List.of(one, two)) {
+            // which of its two points on the pad is on which side of the trace
+            double[] a = poly.get(1);
+            double[] b = poly.get(4);
+            if (dx * (a[1] - mid[1]) - dy * (a[0] - mid[0])
+                < dx * (b[1] - mid[1]) - dy * (b[0] - mid[0])) {
+              double[] t = a;
+              a = b;
+              b = t;
+            }
+            halves.add(new ArrayList<>(List.of(poly.get(0), a, left, right, b, mid.clone())));
+          }
+          if (fits.test(written(halves, rules.drawn(net)), List.of(padA, padB), room)) {
+            out.put(w, halves);
+            break;
+          }
+        }
+        if (out.containsKey(w)) {
+          continue;
+        }
+      }
+      for (End end : ends) {
+        if (end.pad() == null || share <= half) {
+          continue;
+        }
+        // As large as there is room for, and a small one rather than none: shorter, then with no
+        // more than the clearance every trace keeps, then narrower.
+        double[][] tries = {
+          {LENGTH, maxWidth, roomy},
+          {LENGTH / 2.0, maxWidth, roomy},
+          {LENGTH / 2.0, maxWidth, rules.clearance},
+          {LENGTH / 2.0, Relax.pyMin(maxWidth, 2.0 * end.size()) / 2.0, rules.clearance}
+        };
+        for (double[] tr : tries) {
+          double[] p =
+              pointAt(
+                  end.pts(),
+                  end.reach() + Relax.pyMin(Relax.pyMin(tr[0] * end.size(), maxLength), share));
+          List<double[]> poly = p != null ? shaped(end.pad(), p, tr[1], half) : null;
+          if (poly != null
+              && fits.test(written(List.of(poly), rules.drawn(net)), List.of(end.pad()), tr[2])) {
+            out.computeIfAbsent(w, k -> new ArrayList<>()).add(poly);
+            break;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The teardrop of {@code pad} with its point at p, or null. */
+  private static List<double[]> shaped(Pad pad, double[] p, double widest, double half) {
+    if (pad.radius != null) {
+      return round(pad.centre(), pad.radius, p, half, widest);
+    }
+    Coordinate[] cs = pad.shape.getExteriorRing().getCoordinates();
+    List<double[]> outline = new ArrayList<>(cs.length - 1);
+    for (int i = 0; i < cs.length - 1; i++) {
+      outline.add(new double[] {cs[i].x, cs[i].y});
+    }
+    return polygonal(pad.centre(), outline, p, half, widest);
+  }
+
+  /** The Python's {@code fits} closure of one wire. */
+  private record Fits(
+      Board board,
+      Geometry boundary,
+      double edge,
+      Spatial.Tree treeC,
+      List<Copper> copper,
+      int net,
+      double beyond,
+      Spatial.Tree treeW,
+      List<Integer> ids,
+      List<LineString> lines,
+      Map<Integer, Integer> wireNet,
+      Rules rules,
+      double widestNet) {
+    /**
+     * Whether the copper {@code shape} adds to the pads {@code own} is on the board and keeps
+     * {@code room} from foreign copper and traces. What has to keep its distance is what is added:
+     * the part over a pad is the pad's, which stands where it stands. (Tested whole, a via at the
+     * least clearance from a neighbour lost every teardrop on that side.)
+     */
+    boolean test(Geometry shape, List<Pad> own, double room) {
+      if (!shape.isValid()
+          || !board.outline.contains(shape)
+          || shape.distance(boundary) < edge - 1e-6) {
+        return false;
+      }
+      Geometry added = shape;
+      for (Pad pad : own) {
+        added = Geo.difference(added, pad.shape);
+      }
+      if (added.isEmpty()) {
+        return false;
+      }
+      if (treeC != null) {
+        for (int c : treeC.dwithin(added, room + beyond - 1e-6)) {
+          if (copper.get(c).net() != net
+              && added.distance(copper.get(c).shape()) < room + copper.get(c).beyond() - 1e-6) {
+            return false;
+          }
+        }
+      }
+      for (int j : treeW.dwithin(added, room + widestNet)) {
+        int other = wireNet.get(ids.get(j));
+        if (other != net && added.distance(lines.get(j)) < room + rules.width(other) / 2.0 - 1e-6) {
+          return false;
+        }
+      }
+      return true;
+    }
+  }
+}
