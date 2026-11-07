@@ -29,6 +29,16 @@ public final class Barrier {
   /** Forest of welds, with their elements. */
   public final Map<Integer, List<Link>> adj = new LinkedHashMap<>();
 
+  /** An independent copy (the elements, gate paths and gate ids, are shared: never changed). */
+  public Barrier copy() {
+    Barrier b = new Barrier();
+    b.parent.putAll(parent);
+    for (var e : adj.entrySet()) {
+      b.adj.put(e.getKey(), new ArrayList<>(e.getValue()));
+    }
+    return b;
+  }
+
   public int find(int x) {
     int root = x;
     while (parent.computeIfAbsent(root, k -> k) != root) {

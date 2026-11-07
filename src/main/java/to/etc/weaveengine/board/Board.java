@@ -42,6 +42,24 @@ public final class Board {
     }
   }
 
+  /**
+   * {@code copy.copy(board)}: a new board with the same outline, rules and lists (the lists
+   * themselves shared, as in the Python: replace one, do not change it).
+   */
+  public Board shallowCopy() {
+    Board b = new Board(outline);
+    b.rules = rules;
+    b.pads = pads;
+    b.obstacles = obstacles;
+    b.netNames = netNames;
+    b.layers = layers;
+    b.planeNets = planeNets;
+    b.pours = pours;
+    b.margin = margin;
+    b.components = components;
+    return b;
+  }
+
   public static Board rectangle(double width, double height) {
     return rectangle(width, height, null, null);
   }

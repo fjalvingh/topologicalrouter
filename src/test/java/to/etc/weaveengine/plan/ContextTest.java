@@ -1,0 +1,551 @@
+package to.etc.weaveengine.plan;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Obstacle;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.plan.Candidates.Candidate;
+import to.etc.weaveengine.realize.Relax.Realized;
+import to.etc.weaveengine.topo.CostParams;
+import to.etc.weaveengine.topo.PlanarMap;
+import to.etc.weaveengine.topo.Search;
+import to.etc.weaveengine.topo.Search.Route;
+import to.etc.weaveengine.topo.Site;
+import to.etc.weaveengine.topo.Sites;
+import to.etc.weaveengine.topo.Step;
+import to.etc.weaveengine.topo.TopoState;
+
+/**
+ * The tests of tests/test_router.py and tests/test_own_copper.py that need no router: on the
+ * context, the decomposition, a via plan that does not fit, lifting and putting back, a shared via,
+ * and the search that rides on its net's trace. A board "routed" here runs the plan phases and the
+ * geometry as {@code router._route_once} does when the check finds nothing (it asserts that).
+ */
+class ContextTest {
+  static List<Layer> layers(Board board) {
+    List<Layer> out = new ArrayList<>();
+    for (int i = 0; i < board.layers.size(); i++) {
+      out.add(new Layer(i, board.layers.get(i), PlanarMap.build(board, i)));
+    }
+    return out;
+  }
+
+  static Context context(Board board, Options options) {
+    List<Layer> layers = layers(board);
+    Context.Decomposed d = Context.decompose(board, layers);
+    return new Context(
+        board, layers, d.pairs(), CostParams.forMap(layers.get(0).pmap), options, 0, 1, null, null);
+  }
+
+  /**
+   * The board routed (tests/test_own_copper.py {@code routed}), as the context the phases worked
+   * in.
+   */
+  static Context routed(Board board) {
+    Options options = new Options();
+    options.portfolio = 1;
+    options.slide = false;
+    Context ctx = context(board, options);
+    Map<Integer, List<Candidate>> cands = Candidates.generateAll(ctx);
+    Commit.commitAll(ctx, cands, Select.select(ctx, cands));
+    Ripup.negotiate(ctx);
+    Ripup.settle(ctx, Set.of(), true);
+    Realized r = PlanRun.realize(ctx);
+    assertTrue(r.violations().isEmpty(), "the check finds nothing: no repair round would run");
+    return ctx;
+  }
+
+  @Test
+  void multiPinNetUsesASpanningTree() {
+    Board board = Board.rectangle(30, 30, new Rules(0.2, 0.2), null);
+    double[][] at = {{5, 5}, {25, 5}, {25, 25}, {5, 25}, {15, 15}};
+    for (int i = 0; i < at.length; i++) {
+      board.pads.add(Pad.circle(i, at[i][0], at[i][1], 0.6, 0));
+    }
+    board.pads.add(Pad.circle(5, 15, 5, 0.6, 1));
+    board.pads.add(Pad.circle(6, 15, 25, 0.6, 1));
+    Context.Decomposed d = Context.decompose(board, layers(board));
+    assertTrue(d.buried().isEmpty());
+    assertEquals(5, d.pairs().size()); // 4 edges for the 5-pin net, 1 for the 2-pin net
+  }
+
+  @Test
+  void padsWhoseCopperTouchesAreJoinedAlready() {
+    Board board = Board.rectangle(20, 10, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.rect(0, 5, 5, 1.0, 1.0, 0));
+    board.pads.add(Pad.rect(1, 5.6, 5, 1.0, 1.0, 0));
+    board.pads.add(Pad.circle(2, 15, 5, 0.5, 0));
+    Context.Decomposed d = Context.decompose(board, layers(board));
+    assertTrue(d.buried().isEmpty());
+    assertEquals(1, d.pairs().size());
+    assertNotEquals(Set.of(0, 1), Set.of(d.pairs().get(0).a(), d.pairs().get(0).b()));
+  }
+
+  @Test
+  void aPadNoTraceCanReachIsBuried() {
+    Board board = Board.rectangle(30, 10, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.rect(0, 3, 5, 1, 1, 0));
+    board.pads.add(Pad.rect(1, 27, 5, 1, 1, 0));
+    board.pads.add(Pad.rect(2, 15, 5, 1, 1, 0));
+    board.obstacles.add(new Obstacle(Geo.box(13, 3, 17, 7)));
+    Context.Decomposed d = Context.decompose(board, layers(board));
+    assertEquals(List.of(2), d.buried());
+    assertEquals(1, d.pairs().size());
+  }
+
+  @Test
+  void spanningTreeIsScipysKruskal() {
+    // Equal weights: scipy keeps the entries in row-major order of a stable sort.
+    double[][] m = {{0, 1, 1, 2}, {1, 0, 1, 1}, {1, 1, 0, 1}, {2, 1, 1, 0}};
+    List<int[]> tree = Context.minimumSpanningTree(m);
+    assertEquals(
+        List.of("[0, 1]", "[0, 2]", "[1, 3]"), tree.stream().map(Arrays::toString).toList());
+  }
+
+  /**
+   * A route through vias goes in whole or not at all; ripping it takes its pieces and vias out
+   * together.
+   */
+  @Test
+  void aViaPlanThatDoesNotFitLeavesNoTrace() {
+    Board board = PlanBoards.crossingBoard(4);
+    Options options = new Options();
+    options.portfolio = 1;
+    Context ctx = context(board, options);
+    int tried = 0;
+    for (Connection conn : new ArrayList<>(ctx.conns.values())) {
+      Plan path = Paths.find(ctx, conn, Paths.how().hardCap(true));
+      assertNotNull(path);
+      if (!path.vias().isEmpty() && tried == 0) {
+        tried++;
+        List<Object[]> before = new ArrayList<>();
+        for (Layer l : ctx.layers) {
+          before.add(
+              new Object[] {
+                l.state.snapshot(),
+                Sites.log(l.pmap).size(),
+                new TreeSet<>(l.pmap.sites.keySet()),
+                l.pmap.numEdges
+              });
+        }
+        // (The Python makes sites.legalise fail; here the plan is refused once it is in, its vias
+        // settled: more to take out again.)
+        int[] asked = new int[1];
+        assertFalse(ctx.commit(conn, path, pieces -> asked[0]++ < 0));
+        assertEquals(1, asked[0]);
+        assertTrue(
+            ctx.unrouted.contains(conn.wireId) && conn.pieces.length == 0 && ctx.conns.size() == 4);
+        for (int i = 0; i < ctx.layers.size(); i++) {
+          Layer layer = ctx.layers.get(i);
+          TopoState.Snapshot snap = (TopoState.Snapshot) before.get(i)[0];
+          int edges = (Integer) before.get(i)[3];
+          TopoState.Snapshot now = layer.state.snapshot();
+          assertEquals(snap.paths(), now.paths());
+          for (int e = 0; e < now.order().size(); e++) {
+            if (e < edges) {
+              assertArrayEquals(snap.order().get(e), now.order().get(e));
+            } else {
+              assertEquals(0, now.order().get(e).length);
+            }
+          }
+          assertArrayEquals(snap.corner(), Arrays.copyOf(now.corner(), snap.corner().length));
+          assertEquals(before.get(i)[1], Sites.log(layer.pmap).size());
+          assertEquals(before.get(i)[2], new TreeSet<>(layer.pmap.sites.keySet()));
+          assertTrue(layer.state.invariantErrors().isEmpty());
+        }
+      }
+      assertTrue(ctx.commit(conn, path));
+      for (Layer layer : ctx.layers) {
+        assertTrue(layer.state.invariantErrors().isEmpty());
+      }
+    }
+    assertTrue(tried > 0 && ctx.unrouted.isEmpty());
+    // Ripping a connection through vias takes its pieces and its vias out together.
+    Connection split =
+        ctx.conns.values().stream().filter(c -> c.pieces.length > 0).findFirst().orElseThrow();
+    int[] pieces = split.pieces;
+    int[] pads = split.sites;
+    ctx.rip(pieces[1]);
+    assertTrue(ctx.unrouted.contains(split.wireId));
+    for (int w : pieces) {
+      assertFalse(ctx.conns.containsKey(w));
+    }
+    for (int pad : pads) {
+      for (Layer layer : ctx.layers) {
+        assertFalse(layer.pmap.sites.containsKey(pad));
+      }
+    }
+    for (Layer layer : ctx.layers) {
+      assertTrue(layer.state.invariantErrors().isEmpty());
+    }
+  }
+
+  private static void assertArrayEquals(int[] a, int[] b) {
+    assertEquals(Arrays.toString(a), Arrays.toString(b));
+  }
+
+  /** All that a connection's coming and going touches (test_router.py {@code everything}). */
+  private static List<Object> everything(Context ctx, List<int[]> sizes) {
+    List<Object> out = new ArrayList<>();
+    for (int i = 0; i < ctx.layers.size(); i++) {
+      Layer l = ctx.layers.get(i);
+      int edges = sizes.get(i)[0];
+      int tris = sizes.get(i)[1];
+      l.pmap.catchUp();
+      TopoState.Snapshot snap = l.state.snapshot();
+      for (int e = edges; e < snap.order().size(); e++) {
+        assertEquals(0, snap.order().get(e).length);
+      }
+      for (int k = 3 * tris; k < snap.corner().length; k++) {
+        assertEquals(0, snap.corner()[k]);
+      }
+      List<String> orders = new ArrayList<>();
+      for (int e = 0; e < edges; e++) {
+        orders.add(Arrays.toString(snap.order().get(e)));
+      }
+      out.add(orders);
+      out.add(Arrays.toString(Arrays.copyOf(snap.corner(), 3 * tris)));
+      List<String> wires = new ArrayList<>();
+      for (var e : l.state.wirePath.entrySet()) {
+        StringBuilder sb = new StringBuilder(e.getKey() + ":");
+        for (Step s :
+            e.getValue()) { // (a step's stored place is the one it was put in at: left out)
+          sb.append(s.edge())
+              .append('/')
+              .append(s.tri())
+              .append('/')
+              .append(s.corner())
+              .append(' ');
+        }
+        wires.add(sb.toString());
+      }
+      out.add(new ArrayList<>(new TreeSet<>(wires))); // (dicts: compared whatever their order)
+      List<Double> cap = new ArrayList<>();
+      List<Double> load = new ArrayList<>();
+      List<Double> len = new ArrayList<>();
+      for (int e = 0; e < edges; e++) {
+        cap.add(Math.rint(l.state.cap[e] * 1e9) / 1e9);
+        load.add(Math.rint(l.state.load[e] * 1e9) / 1e9);
+        len.add(Math.rint(l.pmap.edgeLen[e] * 1e9) / 1e9);
+      }
+      out.add(cap);
+      out.add(load);
+      out.add(len);
+      out.add(Arrays.toString(Arrays.copyOf(l.pmap.triV, 3 * tris)));
+      out.add(Arrays.toString(Arrays.copyOf(l.pmap.edgeV, 2 * edges)));
+      out.add(Arrays.toString(Arrays.copyOf(l.pmap.edgeT, 2 * edges)));
+      out.add(Arrays.toString(Arrays.copyOf(l.pmap.trN, 2 * edges)));
+      List<String> tr = new ArrayList<>();
+      for (int h = 0; h < 2 * edges; h++) {
+        for (int j = 0; j < l.pmap.trN[h]; j++) {
+          tr.add(
+              Arrays.toString(
+                  Arrays.copyOfRange(
+                      l.pmap.tr, (2 * h + j) * PlanarMap.TR, (2 * h + j + 1) * PlanarMap.TR)));
+        }
+      }
+      out.add(tr);
+      List<String> sites = new ArrayList<>();
+      for (var e : l.pmap.sites.entrySet()) {
+        Site s = e.getValue();
+        sites.add(
+            e.getKey()
+                + ":"
+                + Arrays.toString(s.centre)
+                + "/"
+                + s.net
+                + "/"
+                + s.keep
+                + "/"
+                + new TreeSet<>(s.spokes));
+      }
+      out.add(new ArrayList<>(new TreeSet<>(sites)));
+      List<String> paths = new ArrayList<>();
+      for (var e : l.paths.entrySet()) {
+        paths.add(e.getKey() + ":" + Arrays.toString(e.getValue().gates));
+      }
+      out.add(new ArrayList<>(new TreeSet<>(paths)));
+    }
+    List<String> conns = new ArrayList<>();
+    for (var e : ctx.conns.entrySet()) {
+      Connection c = e.getValue();
+      conns.add(
+          e.getKey()
+              + ":"
+              + c.layer
+              + "/"
+              + Arrays.toString(c.pieces)
+              + "/"
+              + Arrays.toString(c.sites)
+              + "/"
+              + c.parent
+              + "/"
+              + c.src
+              + "/"
+              + c.dst);
+    }
+    out.add(new ArrayList<>(new TreeSet<>(conns)));
+    out.add(new ArrayList<>(ctx.unrouted));
+    return out;
+  }
+
+  /** Names the first part of {@link #everything} that differs. */
+  private static void assertSameAs(List<Object> want, List<Object> got, String what) {
+    assertEquals(want.size(), got.size());
+    for (int i = 0; i < want.size(); i++) {
+      Object a = want.get(i);
+      Object b = got.get(i);
+      if (a instanceof List<?> la && b instanceof List<?> lb && la.size() == lb.size()) {
+        for (int k = 0; k < la.size(); k++) {
+          assertEquals(la.get(k), lb.get(k), what + ": part " + i + " entry " + k);
+        }
+      }
+      assertEquals(a, b, what + ": part " + i);
+    }
+  }
+
+  /**
+   * Phase 4 tries another plan for a connection through vias and, if it is no better, has
+   * everything as it was.
+   */
+  @Test
+  void aConnectionLiftedIsPutBackExactly() {
+    Context ctx = routed(PlanBoards.crossingBoard(6));
+    List<Connection> through = new ArrayList<>();
+    for (Connection c : ctx.conns.values()) {
+      if (c.parent == null && c.sites.length > 0) {
+        through.add(c);
+      }
+    }
+    assertTrue(through.size() >= 2);
+    List<int[]> sizes = new ArrayList<>();
+    for (Layer l : ctx.layers) {
+      sizes.add(new int[] {l.pmap.numEdges, l.pmap.numTriangles});
+    }
+    List<Object> before = everything(ctx, sizes);
+    int tried = 0;
+    for (Connection conn : through) {
+      // Lifted and put straight back.
+      Context.Lifted saved = ctx.lift(conn);
+      assertTrue(!conn.routed() && !everything(ctx, sizes).equals(before));
+      ctx.putBack(conn, saved);
+      assertSameAs(before, everything(ctx, sizes), "put back");
+      // Searching while it is out changes nothing either; nor does a plan put in and refused once
+      // it is in.
+      saved = ctx.lift(conn);
+      Plan plan = Paths.find(ctx, conn, Paths.how().hardCap(true).congestion(false));
+      List<Integer> asked = new ArrayList<>();
+      assertNotNull(plan);
+      assertFalse(ctx.commit(conn, plan, pieces -> asked.add(pieces.size()) && false));
+      tried += asked.isEmpty() ? 0 : 1;
+      ctx.putBack(conn, saved);
+      assertSameAs(before, everything(ctx, sizes), "refused and put back");
+    }
+    assertTrue(tried >= 2); // the plans did go in, with their vias, before they were refused
+    for (Layer layer : ctx.layers) {
+      assertTrue(layer.state.checkInvariants());
+    }
+  }
+
+  @Test
+  void aSharedViaStaysWhileATraceIsOnIt() {
+    Context ctx = routed(PlanBoards.oneFrontTwoBack());
+    Map<Integer, Site> site = ctx.layers.get(0).pmap.sites;
+    assertEquals(1, site.size());
+    int pad = site.keySet().iterator().next();
+    List<Connection> users = new ArrayList<>();
+    for (Connection c : ctx.conns.values()) {
+      if (c.parent == null && Arrays.stream(c.sites).anyMatch(p -> p == pad)) {
+        users.add(c);
+      }
+    }
+    assertEquals(2, users.size());
+    Context.Lifted saved = ctx.lift(users.get(0));
+    assertTrue(
+        site.containsKey(pad) && site.get(pad).active()); // the other connection's traces end on it
+    for (Layer layer : ctx.layers) {
+      assertTrue(layer.state.checkInvariants());
+    }
+    ctx.putBack(users.get(0), saved);
+    assertTrue(users.get(0).routed());
+    for (Layer layer : ctx.layers) {
+      assertTrue(layer.state.checkInvariants());
+    }
+    for (Connection conn : users) {
+      ctx.rip(conn.wireId);
+    }
+    assertTrue(site.isEmpty()); // gone with the last
+    for (Layer layer : ctx.layers) {
+      assertTrue(layer.state.wirePath.isEmpty());
+    }
+  }
+
+  /**
+   * A connection through a pad of its net may leave the pad beside the piece it came by. Lifted and
+   * put back, every gate has its wires in the order it had.
+   */
+  @Test
+  void piecesThatShareAGateArePutBackAsTheyWere() {
+    Context ctx = routed(PlanBoards.padAtTheWall());
+    Connection whole =
+        ctx.conns.values().stream().filter(c -> c.pieces.length == 2).findFirst().orElseThrow();
+    List<Object> before = orders(ctx);
+    for (Connection conn : new ArrayList<>(ctx.conns.values())) {
+      if (conn.parent != null) {
+        continue;
+      }
+      Context.Lifted saved = ctx.lift(conn);
+      assertNotEquals(before, orders(ctx));
+      ctx.putBack(conn, saved);
+      assertEquals(before, orders(ctx));
+      for (Layer layer : ctx.layers) {
+        assertTrue(layer.state.checkInvariants());
+      }
+    }
+    assertTrue(whole.routed());
+  }
+
+  private static List<Object> orders(Context ctx) {
+    List<Object> out = new ArrayList<>();
+    for (Layer layer : ctx.layers) {
+      List<String> rows = new ArrayList<>();
+      for (var row : layer.state.gateOrder) {
+        rows.add(row.toString());
+      }
+      out.add(rows);
+      List<Double> load = new ArrayList<>();
+      for (int e = 0; e < layer.state.load.length; e++) {
+        load.add(Math.rint(layer.state.load[e] * 1e9) / 1e9);
+      }
+      out.add(load);
+    }
+    return out;
+  }
+
+  /**
+   * Beside a trace of its net a wire is nearly free, and the search's estimate of what is left has
+   * to know that: taken as a full length, it turns the search away from every way that first goes
+   * further from the goal.
+   */
+  @Test
+  void aSearchTakesTheDetourThatLeadsToItsNetsTrace() {
+    Board board = PlanBoards.wallBoard();
+    PlanarMap pmap = PlanarMap.build(board, 0);
+    TopoState state = new TopoState(pmap);
+    // straight along the far side of the wall
+    state.insert(1, Search.route(pmap, state, 1, 3, Search.options().net(0)).steps, 1.0, 0);
+    Route alone = Search.route(pmap, state, 0, 1);
+    Route found = Search.route(pmap, state, 0, 1, Search.options().net(0));
+    // Round the wall's end and all the way back is new trace twice the wall's length. Round the end
+    // and then with the trace that is there, it is half that.
+    assertTrue(alone.cost > 72);
+    assertEquals(alone.cost, alone.length, 1e-6 * alone.cost);
+    Set<Integer> mine = new HashSet<>();
+    for (Step s : state.wirePath.get(1)) {
+      mine.add(s.edge());
+    }
+    int shared = 0;
+    for (int g : found.gates()) {
+      if (mine.contains(g)) {
+        shared++;
+      }
+    }
+    assertTrue(found.cost < 0.6 * alone.cost && shared > 5);
+    assertTrue(found.length > 72); // as long a way, most of it not new
+  }
+
+  /**
+   * A copy is independent: what goes into it leaves the original as it was, and the other way
+   * round.
+   */
+  @Test
+  void aCopyIsIndependent() {
+    Options options = new Options();
+    options.portfolio = 1;
+    Context ctx = context(PlanBoards.crossingBoard(4), options);
+    Context copy = ctx.copy();
+    for (Connection conn : new ArrayList<>(copy.conns.values())) {
+      assertTrue(Paths.place(copy, conn, Paths.find(copy, conn, Paths.how().hardCap(true))));
+    }
+    assertTrue(copy.unrouted.isEmpty() && !copy.layers.get(0).pmap.sites.isEmpty());
+    assertEquals(4, ctx.unrouted.size());
+    for (Layer l : ctx.layers) {
+      assertTrue(l.state.wirePath.isEmpty() && l.pmap.sites.isEmpty() && l.paths.isEmpty());
+    }
+    for (Connection c : ctx.conns.values()) {
+      assertTrue(!c.routed() && c.parent == null);
+    }
+    assertEquals(4, ctx.conns.size());
+    // The original, routed the same way, comes out the same as its copy did.
+    for (Connection conn : new ArrayList<>(ctx.conns.values())) {
+      assertTrue(Paths.place(ctx, conn, Paths.find(ctx, conn, Paths.how().hardCap(true))));
+    }
+    for (int i = 0; i < ctx.layers.size(); i++) {
+      assertEquals(copy.layers.get(i).state.wirePath, ctx.layers.get(i).state.wirePath);
+    }
+  }
+
+  /** Progress and the picture of the routing go to the sinks; a variant no longer wanted stops. */
+  @Test
+  void progressAndSnapshotsAreSentAndAStopStops() {
+    List<Map<String, Object>> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+    List<String> phases = new ArrayList<>();
+    Options options = new Options();
+    options.portfolio = 1;
+    Board board = PlanBoards.crossingBoard(4);
+    List<Layer> layers = layers(board);
+    Context ctx =
+        new Context(
+            board,
+            layers,
+            Context.decompose(board, layers).pairs(),
+            null,
+            options,
+            0,
+            1,
+            (phase, done, total) -> phases.add(phase),
+            events::add);
+    Map<Integer, List<Candidate>> cands = Candidates.generateAll(ctx);
+    Commit.commitAll(ctx, cands, Select.select(ctx, cands));
+    assertTrue(phases.contains("commit"));
+    Map<String, Object> progress = events.get(0);
+    assertEquals("progress", progress.get("type"));
+    assertEquals("commit", progress.get("phase"));
+    assertEquals(1, progress.get("pass"));
+    assertEquals(0, progress.get("variant"));
+    Map<String, Object> snap = events.get(1);
+    assertEquals("snapshot", snap.get("type")); // the first report sends a picture at once
+    assertEquals(false, snap.get("final"));
+    assertEquals(4, snap.get("total"));
+    ctx.emitSnapshot(true, null);
+    snap = events.get(events.size() - 1);
+    assertEquals(4, snap.get("routed"));
+    assertEquals(0, ((List<?>) snap.get("open")).size());
+    assertEquals(ctx.layers.get(0).pmap.sites.size(), ((List<?>) snap.get("vias")).size());
+    List<?> wires = (List<?>) snap.get("wires");
+    assertEquals(ctx.layers.get(0).paths.size() + ctx.layers.get(1).paths.size(), wires.size());
+    assertTrue(((Events.Wire) wires.get(0)).points().size() >= 2);
+    assertEquals(
+        Map.of("F.Cu", ctx.layers.get(0).paths.size(), "B.Cu", ctx.layers.get(1).paths.size()),
+        snap.get("per_layer"));
+    ctx.stop = to.etc.weaveengine.Parallel.stopFlag();
+    ctx.stop.set();
+    org.junit.jupiter.api.Assertions.assertThrows(
+        to.etc.weaveengine.Parallel.Stopped.class, () -> ctx.report("rip-up"));
+  }
+}

@@ -1,0 +1,823 @@
+package to.etc.weaveengine.plan;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.topo.CostParams;
+import to.etc.weaveengine.topo.Search;
+import to.etc.weaveengine.topo.Search.Route;
+import to.etc.weaveengine.topo.Site;
+import to.etc.weaveengine.topo.Step;
+import to.etc.weaveengine.topo.TopoState;
+
+/** Phase 3: negotiated rip-up and reroute, and Phase 4 refinement (plan/ripup.py, section 10). */
+public final class Ripup {
+  private Ripup() {}
+
+  public static final int STALL_LIMIT = 8;
+  public static final int QUIET_STALL_LIMIT = 3;
+
+  /**
+   * A connection this many times longer than it would be alone on the board is in a detour ({@link
+   * #untangle}).
+   */
+  public static final double DETOUR = 1.25;
+
+  /** Wires moved out of the way of one detour, at most. */
+  public static final int MOST_MOVED = 12;
+
+  /** Tests: after each undone try, compare everything with before (WEAVEENGINE_CHECK_UNDO). */
+  public static boolean checkUndo =
+      System.getenv("WEAVEENGINE_CHECK_UNDO") != null
+          && !System.getenv("WEAVEENGINE_CHECK_UNDO").isEmpty();
+
+  /** The key of a routing's quality while negotiating: violations, then length. */
+  private record Key(int violations, double length) implements Comparable<Key> {
+    @Override
+    public int compareTo(Key o) {
+      return violations != o.violations
+          ? Integer.compare(violations, o.violations)
+          : Double.compare(length, o.length);
+    }
+  }
+
+  private static Key key(Context ctx) {
+    return new Key(ctx.violations(), ctx.estimatedLength());
+  }
+
+  private record Over(Layer layer, int e) {}
+
+  private static List<Over> overflowed(Context ctx) {
+    List<Over> over = new ArrayList<>();
+    for (Layer layer : ctx.layers) {
+      for (int e : layer.state.overflowedGates()) {
+        over.add(new Over(layer, e));
+      }
+    }
+    return over;
+  }
+
+  public static void negotiate(Context ctx) {
+    negotiate(ctx, null);
+  }
+
+  /**
+   * Loop until zero overflow and zero unrouted, or the iteration limit. The best solution seen
+   * (fewest violations, then shortest) is kept.
+   */
+  public static void negotiate(Context ctx, Integer maxRounds) {
+    CostParams params = ctx.params;
+    int most0 = maxRounds == null ? params.maxRounds : maxRounds;
+    Key bestKey = null;
+    Context.Snapshot bestSnap = null;
+    int stall = 0;
+    int firstViolations = Math.max(1, ctx.violations());
+
+    for (int iteration = 0; iteration < most0 + 1; iteration++) {
+      Key k = key(ctx);
+      if (bestKey == null || k.compareTo(bestKey) < 0) {
+        bestKey = k;
+        bestSnap = ctx.snapshot();
+        stall = 0;
+      } else {
+        stall++;
+      }
+      List<Over> over = overflowed(ctx);
+      List<Integer> openConns = new ArrayList<>();
+      for (int w : ctx.unrouted) {
+        if (!ctx.conns.get(w).dead) {
+          openConns.add(w);
+        }
+      }
+      // Once nothing is over-full, a round only changes which connections are the open ones: if
+      // that has stopped helping, it will not start again.
+      int limit = over.isEmpty() ? QUIET_STALL_LIMIT : STALL_LIMIT;
+      if ((over.isEmpty() && openConns.isEmpty()) || stall >= limit || ctx.rounds >= most0) {
+        break;
+      }
+      ctx.rounds++;
+      // For the estimate of the time left: the rounds still to run, this one included, if none of
+      // them improves on the best; and at most.
+      int most = most0 - ctx.rounds + 1;
+      Map<String, Object> more = new LinkedHashMap<>();
+      more.put("round", ctx.rounds);
+      more.put("quiet", Math.min(limit - stall, most));
+      more.put("most", most);
+      ctx.report(
+          "rip-up",
+          firstViolations - Math.min(firstViolations, bestKey.violations()),
+          firstViolations,
+          more);
+
+      // 1. Raise prices, up to the cap.
+      params.presFac = Math.min(params.presCap(), params.presFac * params.presGrowth);
+      for (Over o : over) {
+        o.layer().state.hist[o.e()] += params.histInc * o.layer().state.overflow(o.e());
+      }
+
+      // 2. Rip-up set: wires on over-capacity gates, plus the blocking set of the cheapest relaxed
+      //    path of each unrouted connection (8.5).
+      Set<Integer> rip = new HashSet<>();
+      for (Over o : over) {
+        for (int w : o.layer().state.gateOrder.get(o.e()).toArray()) {
+          rip.add(w);
+        }
+      }
+      for (int w : openConns) {
+        Connection conn = ctx.conns.get(w);
+        Plan r = Paths.find(ctx, conn, Paths.how().mode("relaxed"));
+        if (r == null) {
+          conn.dead = true;
+        } else {
+          rip.addAll(r.blocking());
+        }
+      }
+      Set<Integer> whole = new TreeSet<>(); // a connection through vias goes as a whole
+      for (int w : rip) {
+        whole.add(ctx.conns.get(w).whole());
+      }
+      for (int w : whole) {
+        ctx.rip(w);
+      }
+
+      // 3. Barrier is append-only: rebuild from what is left.
+      ctx.rebuildBarrier();
+
+      // 4. Reroute: connections that were stuck go first, then the ripped ones.
+      List<Integer> todo = new ArrayList<>();
+      for (int w : ctx.unrouted) { // (py: set order, which is that of the ids here)
+        if (!ctx.conns.get(w).dead) {
+          todo.add(w);
+        }
+      }
+      todo.sort(
+          (a, b) -> {
+            boolean ra = whole.contains(a);
+            boolean rb = whole.contains(b);
+            if (ra != rb) {
+              return ra ? 1 : -1;
+            }
+            Connection ca = ctx.conns.get(a);
+            Connection cb = ctx.conns.get(b);
+            if (ca.fails != cb.fails) {
+              return Integer.compare(cb.fails, ca.fails);
+            }
+            return Double.compare(ca.airLen, cb.airLen);
+          });
+      Candidates.routeBatch(
+          ctx,
+          todo,
+          (w, r) -> {
+            Connection conn = ctx.conns.get(w);
+            if (!Paths.place(ctx, conn, r)) {
+              conn.fails++;
+            }
+          });
+    }
+    if (bestSnap != null && key(ctx).compareTo(bestKey) > 0) {
+      ctx.restore(bestSnap);
+    }
+  }
+
+  /**
+   * Final guarantee: no gate over capacity. Rips the worst offenders, then places whatever is
+   * unrouted that fits without creating overflow.
+   */
+  public static void legalise(Context ctx) {
+    while (true) {
+      Map<Integer, Integer> count = new LinkedHashMap<>();
+      for (Layer layer : ctx.layers) {
+        for (int e : layer.state.overflowedGates()) {
+          for (int w : layer.state.gateOrder.get(e).toArray()) {
+            count.merge(ctx.conns.get(w).whole(), 1, Integer::sum);
+          }
+        }
+      }
+      if (count.isEmpty()) {
+        break;
+      }
+      int worst = -1;
+      for (var e : count.entrySet()) {
+        if (worst < 0
+            || e.getValue() > count.get(worst)
+            || (e.getValue().equals(count.get(worst)) && e.getKey() > worst)) {
+          worst = e.getKey();
+        }
+      }
+      ctx.rip(worst);
+    }
+    ctx.rebuildBarrier();
+    fill(ctx);
+  }
+
+  public static int fill(Context ctx) {
+    return fill(ctx, Set.of());
+  }
+
+  /**
+   * Places every open connection that fits with no gate over capacity, shortest first, until a pass
+   * places none (one placed can be what another was waiting for: its vias are new places to change
+   * layer). Nothing is ripped up, so this only ever adds. Returns the number placed.
+   *
+   * <p>Negotiation does not do this: there an over-full gate is cheaper than a via (9), so that it
+   * settles which connections share a layer, and an open connection that could go round by vias
+   * keeps asking for the gate instead.
+   */
+  public static int fill(Context ctx, Set<Integer> hold) {
+    int placed = 0;
+    while (true) {
+      int before = ctx.unrouted.size();
+      List<Integer> open = new ArrayList<>();
+      for (int w : ctx.unrouted) {
+        if (!hold.contains(w)) {
+          open.add(w);
+        }
+      }
+      open.sort(
+          (a, b) -> {
+            int c = Double.compare(ctx.conns.get(a).airLen, ctx.conns.get(b).airLen);
+            return c != 0 ? c : Integer.compare(a, b);
+          });
+      for (int w : open) {
+        Connection conn = ctx.conns.get(w);
+        Paths.place(
+            ctx, conn, Paths.find(ctx, conn, Paths.how().hardCap(true)), Paths.how().hardCap(true));
+      }
+      if (ctx.unrouted.size() == before) {
+        return placed;
+      }
+      placed += before - ctx.unrouted.size();
+    }
+  }
+
+  public static void settle(Context ctx) {
+    settle(ctx, Set.of(), false);
+  }
+
+  /**
+   * From whatever negotiation left to a legal routing with nothing more to add: no gate over
+   * capacity, routes shortened (Phase 4), and every open connection that fits placed. Shorter
+   * routes leave room, so filling and shortening alternate while filling places anything. With
+   * {@code vias}, each connection through vias is then planned again, the others being in their
+   * final places. The connections in {@code hold} are left exactly as they are.
+   */
+  public static void settle(Context ctx, Set<Integer> hold, boolean vias) {
+    legalise(ctx);
+    if (ctx.options.refine) {
+      ctx.report("refinement");
+      refine(ctx, 2, hold);
+      while (fill(ctx, hold) != 0) {
+        refine(ctx, 2, hold);
+      }
+      // Detours before vias: undoing one moves wires and puts them back where they now fit,
+      // through a via if need be, and what it frees lets others place. Planned last, the vias see
+      // the routing as it will stay.
+      if (ctx.options.untangle && untangle(ctx, hold, 3) != 0) {
+        refine(ctx, 2, hold);
+        fill(ctx, hold);
+      }
+      for (int i = 0; i < (vias ? 3 : 0); i++) { // (what is filled after may go through vias again)
+        if (replan(ctx, 3, hold) == 0) {
+          break;
+        }
+        refine(ctx, 2, hold);
+        fill(ctx, hold);
+      }
+    }
+  }
+
+  /**
+   * What each connection's route would be on the board with nothing else on it: its length through
+   * the middles of its gates on an empty state, the least over the layers it can use (a connection
+   * that must change layer: infinite). Worked out once per run; the board does not change.
+   */
+  public static Map<Integer, Double> alone(Context ctx) {
+    Map<Integer, Double> kept = ctx.alone;
+    if (kept == null) {
+      List<TopoState> empty = new ArrayList<>();
+      for (Layer layer : ctx.layers) {
+        empty.add(new TopoState(layer.pmap));
+      }
+      kept = new LinkedHashMap<>();
+      for (var e : ctx.conns.entrySet()) {
+        Connection c = e.getValue();
+        if (c.parent == null) {
+          double least = Double.POSITIVE_INFINITY;
+          for (int li : c.layers) {
+            Route r =
+                Search.route(
+                    ctx.layers.get(li).pmap,
+                    empty.get(li),
+                    c.src,
+                    c.dst,
+                    Search.options()
+                        .params(ctx.params)
+                        .congestion(false)
+                        .weight(c.weight)
+                        .net(c.netId));
+            if (r != null && r.length < least) {
+              least = r.length;
+            }
+          }
+          kept.put(e.getKey(), least);
+        }
+      }
+      ctx.alone = kept;
+    }
+    return kept;
+  }
+
+  private record Try(int w, Set<Integer> move) {}
+
+  /**
+   * Detours undone by moving what is in the way (design 11a).
+   *
+   * <p>Most of the copper a routing has beyond what its connections would take alone on the board
+   * is in a few long detours, and what forces each of them is a handful of other wires: crossing
+   * its short way, or filling a gate on it. Refinement moves one connection at a time, with
+   * everything else where it is, so it never finds these. Here, longest detour first: the cheapest
+   * way for the connection with crossings allowed and capacity ignored names what is in the way;
+   * those wires are taken out with it, it is put in by its short way, and they are put back
+   * wherever they now fit ({@link #fill}). The result is kept if nothing is left open that was not,
+   * no gate is over-full, and the copper (vias at their worth, as {@link #replan} counts them) is
+   * less by a pitch; otherwise the board is restored exactly. Returns the number kept.
+   */
+  public static int untangle(Context ctx, Set<Integer> hold, int sweeps) {
+    double pitch = ctx.layers.get(0).pmap.pitch;
+    double worth = viaWorth(ctx);
+    Map<Integer, Double> lone = alone(ctx);
+    int kept = 0;
+    Set<Try> failed = new HashSet<>();
+    for (int sweep = 0; sweep < sweeps; sweep++) {
+      Map<Integer, Double> was = ctx.copper();
+      List<Integer> detours = new ArrayList<>();
+      for (var e : was.entrySet()) {
+        int w = e.getKey();
+        if (!hold.contains(w)
+            && e.getValue()
+                > DETOUR * lone.getOrDefault(w, Double.POSITIVE_INFINITY) + 2.0 * pitch) {
+          detours.add(w);
+        }
+      }
+      detours.sort((a, b) -> Double.compare(lone.get(a) - was.get(a), lone.get(b) - was.get(b)));
+      int changed = 0;
+      for (int w : detours) {
+        Connection conn = ctx.conns.get(w);
+        if (!conn.routed()) {
+          continue;
+        }
+        Context.Lifted saved = ctx.lift(conn);
+        Plan shortWay = Paths.find(ctx, conn, Paths.how().mode("relaxed").congestion(false));
+        ctx.putBack(conn, saved);
+        if (shortWay == null || was.get(w) - shortWay.length() < 2.0 * pitch) {
+          continue; // its short way is not much shorter than the way it has: nothing to win
+        }
+        Set<Integer> move = new TreeSet<>();
+        for (int x : shortWay.blocking()) {
+          move.add(ctx.conns.get(x).whole());
+        }
+        for (Route r :
+            shortWay.routes) { // and what fills the gates of the short way that have no room for it
+          TopoState state = ctx.layers.get(r.layer).state;
+          for (int g : r.gates()) {
+            if (!state.fits(g, conn.weight)) {
+              for (int x : state.gateOrder.get(g).toArray()) {
+                move.add(ctx.conns.get(x).whole());
+              }
+            }
+          }
+        }
+        move.remove(w);
+        boolean held = false;
+        for (int x : move) {
+          if (hold.contains(x)) {
+            held = true;
+          }
+        }
+        if (move.isEmpty()
+            || move.size() > MOST_MOVED
+            || held
+            || failed.contains(new Try(w, move))) {
+          continue; // (the same try, refused already in this call: it would be refused again but
+                    // for chance)
+        }
+        Set<Integer> nets = new TreeSet<>(); // (py: set order)
+        nets.add(conn.netId);
+        for (int x : move) {
+          nets.add(ctx.conns.get(x).netId);
+        }
+        for (int x : ctx.unrouted) {
+          nets.add(ctx.conns.get(x).netId);
+        }
+        double before = total(ctx, nets, worth);
+        Set<Integer> openBefore = new HashSet<>(ctx.unrouted);
+        Map<Long, Integer> overBefore = over(ctx);
+        Context.Snapshot check = checkUndo ? ctx.snapshot() : null;
+        // Lifted, not ripped, and what goes in recorded: a try that does not pay is undone exactly,
+        // by taking out what it put in and putting back what it lifted, last first.
+        List<Connection> lifting = new ArrayList<>();
+        lifting.add(conn);
+        for (int x : move) {
+          lifting.add(ctx.conns.get(x));
+        }
+        List<Object[]> lifted = new ArrayList<>();
+        for (Connection c : lifting) {
+          if (c.routed()) {
+            lifted.add(new Object[] {c, ctx.lift(c)});
+          }
+        }
+        ctx.record();
+        Plan plan = Paths.find(ctx, conn, Paths.how().hardCap(true).congestion(false));
+        if (plan != null && ctx.commit(conn, plan)) {
+          // What was moved goes back where it now fits, shortest first; the first that does not
+          // fit ends the try (it would be left open).
+          List<Integer> back = new ArrayList<>(move);
+          back.sort(
+              (a, b) -> {
+                int c = Double.compare(ctx.conns.get(a).airLen, ctx.conns.get(b).airLen);
+                return c != 0 ? c : Integer.compare(a, b);
+              });
+          for (int x : back) {
+            Connection cx = ctx.conns.get(x);
+            if (!Paths.place(
+                ctx,
+                cx,
+                Paths.find(ctx, cx, Paths.how().hardCap(true)),
+                Paths.how().hardCap(true))) {
+              break;
+            }
+          }
+        }
+        Map<Long, Integer> after = over(ctx);
+        boolean noWorse = true; // (no gate over-full that was not, or more)
+        for (var e : after.entrySet()) {
+          if (e.getValue() > overBefore.getOrDefault(e.getKey(), 0)) {
+            noWorse = false;
+          }
+        }
+        if (conn.routed()
+            && openBefore.containsAll(ctx.unrouted)
+            && total(ctx, nets, worth) < before - pitch
+            && noWorse) {
+          ctx.trail = null;
+          changed++;
+        } else {
+          failed.add(new Try(w, Set.copyOf(move)));
+          ctx.undo();
+          for (int i = lifted.size() - 1; i >= 0; i--) {
+            ctx.putBack((Connection) lifted.get(i)[0], (Context.Lifted) lifted.get(i)[1]);
+          }
+          if (check != null) {
+            same(ctx, check);
+          }
+        }
+      }
+      ctx.rebuildBarrier();
+      kept += changed;
+      if (changed == 0) {
+        break;
+      }
+    }
+    return kept;
+  }
+
+  /**
+   * The copper of these nets (a trace's copper depends only on its own net's wires beside it), and
+   * every via at its worth.
+   */
+  private static double total(Context ctx, Collection<Integer> nets, double worth) {
+    Py.Sum copper = new Py.Sum();
+    for (Layer layer : ctx.layers) {
+      for (int net : nets) {
+        for (int w : layer.state.byNet.getOrDefault(net, Set.of())) {
+          copper.add(Context.wireCopper(layer, w));
+        }
+      }
+    }
+    int active = 0;
+    for (Site s : ctx.layers.get(0).pmap.sites.values()) {
+      if (s.active()) {
+        active++;
+      }
+    }
+    return copper.value() + worth * active;
+  }
+
+  /** Over-full gates, and by how much (repair after the check can leave some for rip-up). */
+  private static Map<Long, Integer> over(Context ctx) {
+    Map<Long, Integer> out = new HashMap<>();
+    for (Layer layer : ctx.layers) {
+      for (int e : layer.state.overflowedGates()) {
+        out.put(((long) layer.index << 32) | e, layer.state.overflow(e));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Throws if the routing is not exactly as in {@code snap} ({@link #checkUndo}). The state's
+   * tables may have grown since, for via sites made and taken out again (they never shrink): the
+   * rows beyond have to be empty.
+   */
+  static void same(Context ctx, Context.Snapshot snap) {
+    Context.Snapshot now = ctx.snapshot();
+    for (int li = 0; li < now.states().size(); li++) {
+      TopoState.Snapshot a = now.states().get(li);
+      TopoState.Snapshot b = snap.states().get(li);
+      int n = Math.min(a.order().size(), b.order().size());
+      for (int e = 0; e < Math.max(a.order().size(), b.order().size()); e++) {
+        int[] x = e < a.order().size() ? a.order().get(e) : new int[0];
+        int[] y = e < b.order().size() ? b.order().get(e) : new int[0];
+        if (e < n ? !java.util.Arrays.equals(x, y) : x.length + y.length > 0) {
+          throw new AssertionError("state differs after undo: layer " + li + " gate " + e);
+        }
+      }
+      int nc = Math.min(a.corner().length, b.corner().length);
+      for (int i = 0; i < Math.max(a.corner().length, b.corner().length); i++) {
+        int x = i < a.corner().length ? a.corner()[i] : 0;
+        int y = i < b.corner().length ? b.corner()[i] : 0;
+        if (i < nc ? x != y : x != 0 || y != 0) {
+          throw new AssertionError("corner counts differ after undo: layer " + li + " at " + i);
+        }
+      }
+      int nl = Math.min(a.load().length, b.load().length);
+      for (int i = 0; i < Math.max(a.load().length, b.load().length); i++) {
+        double x = i < a.load().length ? a.load()[i] : 0.0;
+        double y = i < b.load().length ? b.load()[i] : 0.0;
+        if (i < nl
+            ? Math.abs(x - y) > 1e-9
+            : x != 0.0 || y != 0.0) { // (sums of weights, added and taken off)
+          throw new AssertionError("load differs after undo: layer " + li + " gate " + i);
+        }
+      }
+      // A wire's steps keep the place it had on each gate when it went in, which a wire put back
+      // (putBack) has afresh; where it is, is in the gates' orders above.
+      if (!stepsWithoutSlots(a.paths()).equals(stepsWithoutSlots(b.paths()))
+          || !a.weight().equals(b.weight())
+          || !a.nets().equals(b.nets())) {
+        throw new AssertionError("wires differ after undo: layer " + li);
+      }
+    }
+    boolean viasSame = now.vias().equals(snap.vias());
+    boolean piecesSame = now.pieces().keySet().equals(snap.pieces().keySet());
+    for (var e : now.pieces().entrySet()) {
+      Context.InPieces p = snap.pieces().get(e.getKey());
+      if (p == null
+          || !java.util.Arrays.equals(p.pieces(), e.getValue().pieces())
+          || !java.util.Arrays.equals(p.sites(), e.getValue().sites())) {
+        piecesSame = false;
+      }
+    }
+    if (!viasSame
+        || !piecesSame
+        || now.nextWire() != snap.nextWire()
+        || now.nextPad() != snap.nextPad()) {
+      throw new AssertionError("vias or pieces differ after undo");
+    }
+  }
+
+  private static Map<Integer, List<List<Integer>>> stepsWithoutSlots(
+      Map<Integer, List<Step>> paths) {
+    Map<Integer, List<List<Integer>>> out = new HashMap<>();
+    for (var e : paths.entrySet()) {
+      List<List<Integer>> steps = new ArrayList<>();
+      for (Step s : e.getValue()) {
+        steps.add(List.of(s.edge(), s.tri(), s.corner()));
+      }
+      out.put(e.getKey(), steps);
+    }
+    return out;
+  }
+
+  public static int refine(Context ctx) {
+    return refine(ctx, 2, Set.of());
+  }
+
+  /**
+   * Phase 4 (topology refinement): take each connection out and put it back by the cheapest legal
+   * route, longest detours first. A connection only moves when that leaves less copper ({@link
+   * Context#copper}: what it shares with its net is not its own), so the total never grows. Returns
+   * the number moved. Connections through vias are left to {@link #replan}.
+   */
+  public static int refine(Context ctx, int passes, Set<Integer> hold) {
+    int moved = 0;
+    for (int pass = 0; pass < passes; pass++) {
+      Map<Integer, Double> was = ctx.copper();
+      List<Integer> plain = new ArrayList<>();
+      for (int w : was.keySet()) {
+        if (ctx.conns.get(w).sites.length == 0 && !hold.contains(w)) {
+          plain.add(w);
+        }
+      }
+      plain.sort(
+          (a, b) ->
+              Double.compare(
+                  ctx.conns.get(a).airLen - was.get(a), ctx.conns.get(b).airLen - was.get(b)));
+      int changed = 0;
+      for (int w : plain) {
+        if (replan(ctx, ctx.conns.get(w), was.get(w), 0, 1e-6)) {
+          changed++;
+        }
+      }
+      moved += changed;
+      if (changed == 0) {
+        break;
+      }
+    }
+    ctx.rebuildBarrier();
+    return moved;
+  }
+
+  public static int replan(Context ctx) {
+    return replan(ctx, 3, Set.of());
+  }
+
+  /**
+   * Plans each connection through vias again as a whole, vias and all, longest detours first: where
+   * it changes layer was decided under the prices of the moment it was routed, often long before
+   * the board looked as it does now. One that moves leaves room for another, so this is done again
+   * while any does. Returns the number of times a connection came out better.
+   */
+  public static int replan(Context ctx, int passes, Set<Integer> hold) {
+    int moved = 0;
+    for (int pass = 0; pass < passes; pass++) {
+      Map<Integer, Double> was = ctx.copper();
+      List<Integer> through = new ArrayList<>();
+      for (int w : was.keySet()) {
+        if (ctx.conns.get(w).sites.length > 0 && !hold.contains(w)) {
+          through.add(w);
+        }
+      }
+      through.sort(
+          (a, b) ->
+              Double.compare(
+                  ctx.conns.get(a).airLen - was.get(a), ctx.conns.get(b).airLen - was.get(b)));
+      int changed = 0;
+      for (int w : through) {
+        // better by a pitch at least: less is not worth moving a via for
+        Connection c = ctx.conns.get(w);
+        if (replan(ctx, c, was.get(w), c.sites.length, ctx.layers.get(0).pmap.pitch)) {
+          changed++;
+        }
+      }
+      moved += changed;
+      if (changed == 0) {
+        break;
+      }
+    }
+    return moved;
+  }
+
+  /**
+   * What a via is worth in length of trace when a routing is tidied: the track it takes away, which
+   * is the width it keeps clear, on every layer. A route is better without a via if that makes it
+   * no more than this much longer. (Not the price of a via while the board is negotiated (9): that
+   * one decides who gets a layer, and would trade a via for a detour of many times its size.)
+   */
+  public static double viaWorth(Context ctx) {
+    Rules rules = ctx.board.rules;
+    return ctx.layers.size() * (rules.viaDiameter + 2.0 * rules.clearance + rules.baseWidth());
+  }
+
+  /**
+   * A plan's copper as {@link Context#copper} will measure it once it is in: what the search
+   * charged for it, less its vias, and the way to each via (the way on from it the search has
+   * counted).
+   */
+  static double planned(Context ctx, Plan plan, double worth) {
+    double total = plan.cost - worth * plan.vias().size();
+    for (int i = 0; i < Math.min(plan.joints.size(), plan.routes.size()); i++) {
+      Plan.Joint joint = plan.joints.get(i);
+      Route before = plan.routes.get(i);
+      if (joint.isVia()) {
+        double[] mid = ctx.layers.get(before.layer).pmap.edgeMid;
+        int e = before.steps.get(before.steps.size() - 1).edge();
+        total += Geo.hypot(mid[2 * e] - joint.x(), mid[2 * e + 1] - joint.y());
+      }
+    }
+    return total;
+  }
+
+  /**
+   * How many vias these pieces of a connection have to themselves: no trace of another connection
+   * ends on them.
+   */
+  static int ownVias(Context ctx, List<Connection> pieces) {
+    Map<Integer, Site> site = ctx.layers.get(0).pmap.sites;
+    Set<Integer> mine = new HashSet<>();
+    for (Connection p : pieces) {
+      mine.add(p.wireId);
+    }
+    Set<Integer> ends = new HashSet<>();
+    for (int i = 0; i < pieces.size() - 1; i++) {
+      ends.add(pieces.get(i).dst);
+    }
+    int n = 0;
+    for (int pad : ends) {
+      if (!site.containsKey(pad)) {
+        continue;
+      }
+      boolean own = true;
+      for (Layer layer : ctx.layers) {
+        for (int e : layer.pmap.sites.get(pad).hole) {
+          for (int w : layer.state.gateOrder.get(e).toArray()) {
+            if (!mine.contains(w)) {
+              own = false;
+            }
+          }
+        }
+      }
+      if (own) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  /**
+   * Plans one connection again, with at most {@code most} new vias (as many as it goes through now,
+   * its own or its net's: it is given no more), and keeps the new plan if, once it is in, the
+   * connection is better off by {@code margin}: less copper, counting each via it has to itself at
+   * {@link #viaWorth}. So a via goes where a trace would do, a via of its own comes where the way
+   * round by one of its net's is longer than a via is worth, and a trace of its own goes where its
+   * net's copper would do. The connection is lifted for this; if no plan is better, or none fits,
+   * it is put back exactly.
+   */
+  static boolean replan(Context ctx, Connection conn, double was0, int most, double margin) {
+    double worth = viaWorth(ctx);
+    List<Connection> current = new ArrayList<>();
+    for (int w : conn.pieces) {
+      current.add(ctx.conns.get(w));
+    }
+    double was = was0 + worth * ownVias(ctx, current) - margin;
+    // As good as any route could be: the straight line, with the via its pads force. (Only for a
+    // net of two pads: one of more may do better still, since beside its own copper a trace is
+    // free.)
+    if (ctx.pairs.contains(conn.netId)
+        && conn.airLen + (conn.layers.length > 0 ? 0.0 : worth) >= was) {
+      return false;
+    }
+    final double bar = was;
+    // Asked by commit with the plan in: is it what it promised, and is no gate over-full?
+    java.util.function.Predicate<List<Connection>> better =
+        pieces -> {
+          Py.Sum copper = new Py.Sum();
+          for (Connection piece : pieces) {
+            copper.add(Context.wireCopper(ctx.layers.get(piece.layer), piece.wireId));
+          }
+          if (!(copper.value() + worth * ownVias(ctx, pieces) < bar)) {
+            return false;
+          }
+          for (Layer layer : ctx.layers) {
+            if (!layer.state.overflowedGates().isEmpty()) {
+              return false;
+            }
+          }
+          return true;
+        };
+    Context.Lifted saved = ctx.lift(conn);
+    // With the fewest vias first: the search's cheapest plan is not always the one that does best
+    // once it is in, and a plan without a via is the one wanted.
+    for (int vias = 0; vias <= most; vias++) {
+      List<double[]> struck = new ArrayList<>();
+      boolean through = true;
+      for (int i = 0;
+          i < 3;
+          i++) { // what does not fit as planned is struck out, and the plan made again
+                 // (Paths.place)
+        Plan plan =
+            Paths.find(
+                ctx,
+                conn,
+                Paths.how()
+                    .bound(was)
+                    .struck(new ArrayList<>(struck))
+                    .hardCap(true)
+                    .congestion(false)
+                    .maxVias(vias)
+                    .viaCost(worth)
+                    .through(through));
+        if (plan == null || !(planned(ctx, plan, worth) + worth * plan.vias().size() < was)) {
+          break; // (a search's cost is never more than the copper it stands for, so the bound loses
+                 // nothing)
+        }
+        if (ctx.commit(conn, plan, plan.joints.isEmpty() ? null : better)) {
+          return true;
+        }
+        struck.addAll(plan.vias());
+        through = through && !plan.vias().isEmpty();
+      }
+    }
+    ctx.putBack(conn, saved);
+    return false;
+  }
+}

@@ -140,6 +140,9 @@ Python (`tools/dump_pslg.py`) can be loaded instead (`Triangulate.fromFixture`).
 - **Tuples in hot loops** become `int[]` / `double[]` or small records.
 - **Errors.** `ValueError` -> `IllegalArgumentException`, `RuntimeError` ->
   `IllegalStateException`, a file that cannot be read -> `IOException`.
+- **Tests that compare dicts.** A Python test's `==` of two dicts ignores their order (the
+  `everything()` of test_router.py, after a connection is lifted and put back, its wires come
+  last in `wire_path`); its port must compare them as maps, not as lists.
 - **Comments.** The Python's comments and docstrings explain why the code is
   as it is; keep them (as Javadoc on methods), adjusted to the Java names.
   Keep the references to the design document's sections.
@@ -168,8 +171,9 @@ anything: their results are put together in the order the work was handed out.
   as the last key of a routing's quality.
 - Pairs the Python returns become records or small arrays: `RelaxKernel.heading` writes to a
   scratch array, `RelaxKernel.reach` packs (n, m) in a long; the report dict is `Relax.Report`.
-- Not covered by a parity test yet: anything with via sites (round vias as one disc, via
-  keep-offs, clamped ends at a via), since sites cannot be made in Java yet.
+- Via sites (round vias as one disc, via keep-offs, clamped ends at a via) are covered by
+  `plan.PlanParityTest`: the geometry of the boards it routes through vias, before and after
+  sliding them, is the Python's to 1e-9 (the last bit of some coordinates differs).
 
 ## Topology (`topo`)
 
@@ -216,6 +220,67 @@ anything: their results are put together in the order the work was handed out.
   `SitesTest.randomOperationsKeepTheInvariants` (10,000 random operations, on
   the Python's map) ends with exactly the Python's counts.
 
+## Planning (`plan`)
+
+- Names. `path.py` is `Paths` (its functions `find`, `place`, `locate`; their keyword arguments
+  are `Paths.How`), its class `Path` is `Plan` (java.nio has a `Path`) with `Plan.Joint` for a
+  joint (a pad id, or the point of a via to be made: the Python's int or tuple), and `Legal` is a
+  file of its own. `context.py` is `Context`, `Connection`, `Layer`, `Options`;
+  `candidates.py` `Candidates` (`Candidates.Candidate`); `commit.py` `Commit.commitAll`;
+  `select.py` `Select.select`; `ripup.py` `Ripup`; `slide.py` `Slide`. `route_batch`, a
+  generator, takes the commit as a callback. `Context.snapshot` and `lift` return records
+  (`Context.Snapshot`, `Context.Lifted`), not dicts.
+- **Workers are threads** (design 22). `Context.copy()` is a fork: every layer's map and state
+  (`PlanarMap.copy`, `TopoState.copy`, `Barrier.copy`), the demand map, the airwire index, the gate
+  paths, the connections, the unrouted set and the parameters are copied; the board, the options,
+  `Legal` (made once, `exactly` synchronized) and the cache of `Ripup.alone` are shared, and so are
+  the sinks of progress and events, which must therefore be thread-safe. Every `Parallel.run` of
+  the package (`generateAll`, `routeBatch`, the batches of `commitAll`) passes `Context::copy`,
+  since a search changes its map (transitions brought up to date, caches in `attached`). A `Plan`
+  made in a worker holds in `first` the searches of the worker's copy; they are read (`find` from
+  them again, after a refused commit) only before anything has been put in, when the copy is the
+  original's twin, as the Python's pickled `Reach` carries a copy of the forked worker's map.
+- The thread pool in which `candidates.py` searches the layers of one connection side by side is
+  not ported: the layers are searched one after another (each search touches only its layer, so
+  the results are the same).
+- **Events.** `plan.Events` (`void send(Map<String, Object>)`) is the Python's `ctx.events`, with
+  the keys and values of the Python (session.py lists them); a snapshot's `wires` are
+  `Events.Wire` records, `open` pad-centre pairs (`double[2][2]`), `vias` centres. `plan.Progress`
+  is `ctx.progress`. `Context.report` throws `Parallel.Stopped` once `stop` is set. The picture's
+  polylines are thinned with JTS's `DouglasPeuckerSimplifier` (shapely's `simplify` without
+  preserving topology); they are for drawing only.
+- `commit`'s `ValueError` is a private `Refused`, and `IllegalArgumentException`, which is what
+  `Sites.create`, `leave`, `arrive` and `TopoState.insert` throw where the Python raises
+  `ValueError`.
+- Set orders. `Context.unrouted` is a `TreeSet`: the Python's set iterates in order of id while
+  its table is larger than the largest id, which holds from `set(conns)` on until `restore`
+  rebuilds it; the order matters only to ties in rip-up's order of rerouting (`todo`). The wires
+  sites moved (`PlanarMap.movedWires`) enter `Layer.paths` in order of id; the order of `paths`
+  (it is the order the barrier is welded in) came out the Python's on every board of the parity
+  test. The touching pads of `spanningPairs` and the nets whose copper `untangle` adds up are
+  taken in order (py: set order).
+- scipy's `minimum_spanning_tree` is `Context.minimumSpanningTree`: its Kruskal (entries in
+  row-major order, stably sorted by weight, union by rank, paths compressed), kept entries in
+  row-major order, so ties go as in scipy.
+- `slide._wanted`'s `line.interpolate(line.project(point))` is GEOS's `LengthIndexedLine`
+  arithmetic written out (projection factor, then the fraction along the segment).
+- `WEAVEENGINE_CHECK_UNDO` is read into `Ripup.checkUndo` (a test may set it).
+- Added elsewhere for it: `topo.Barrier.copy` (for `Layer.copy`) and `board.Board.shallowCopy`
+  (`copy.copy(board)`, for `Context.boardWithVias`).
+- Parity (`plan.PlanParityTest`, fixture from `tools/dump_plan.py`): on ten synthetic boards
+  (crossing connections that need vias, on 4 and 6 pairs; `smd_two_layer` at 6 and 10; nets of
+  four and five pads; a random grid; an escape array that takes 26 rounds of rip-up; a channel;
+  and the via-sharing and pad-at-the-wall boards of test_own_copper.py) and two runs with three
+  connections placed at a time, the maps built from the Python's triangulation, the
+  decomposition, every candidate (score, cost, length, gates), the selection, the commit,
+  rip-up, settling (refinement, filling, undoing detours, planning vias again), the geometry and
+  sliding the vias decide the same: every connection's layer, pieces and vias, every wire's steps
+  and the order of the gate paths, the via sites and their centres, what is open, every metric
+  and every progress event. Costs and lengths are bit-identical; only edge capacities (from
+  `geom.Capacity`'s widths, JTS against GEOS) and some realised coordinates differ in the last
+  bit. The same runs with 1 and 4 workers are identical (also in batches of three), and with
+  `checkUndo` every undone try of `untangle` leaves the routing exactly as it was.
+
 ## Status
 
 See the table at the end of this file, kept up to date as packages are ported.
@@ -241,3 +306,29 @@ See the table at the end of this file, kept up to date as packages are ported.
 | `topo/runs.py` | `topo.Runs` | yes | `topo.RunsTest` (all of test_runs.py) |
 | (copies for worker threads) | `PlanarMap.copy`, `TopoState.copy`, `Site.copy` | yes | `topo.CopyTest` |
 | scipy `distance_transform_edt`, `cKDTree.query(k=2)`; `math.hypot`, `np.hypot` | `geom.Edt`, `geom.Spatial.nearestOther`; `geom.PyMath` | yes | `geom.PyMathTest` |
+| `plan/path.py` | `plan.Paths`, `plan.Plan` (`Path`), `plan.Legal` | yes | `plan.PlanParityTest`, `plan.ContextTest` |
+| `plan/context.py` | `plan.Context`, `plan.Connection`, `plan.Layer`, `plan.Options`; `plan.Events`, `plan.Progress` (the sinks) | yes (+ `Context.copy` for worker threads) | `plan.PlanParityTest`, `plan.ContextTest` (the tests of test_router.py and test_own_copper.py that need no router; see below) |
+| `plan/candidates.py` | `plan.Candidates` | yes (the layers of a connection searched one after another, not in a thread pool) | `plan.PlanParityTest` |
+| `plan/select.py` | `plan.Select` | yes | `plan.PlanParityTest` |
+| `plan/commit.py` | `plan.Commit` | yes | `plan.PlanParityTest` (also in batches of three) |
+| `plan/ripup.py` | `plan.Ripup` | yes | `plan.PlanParityTest` (with `checkUndo` too) |
+| `plan/slide.py` | `plan.Slide` | yes | `plan.PlanParityTest` |
+| `plan/fanout.py` | `plan.Fanout` | yes (earlier) | |
+
+Tests of test_router.py and test_own_copper.py, in `plan.ContextTest` (no router needed):
+
+- `test_a_via_plan_that_does_not_fit_leaves_no_trace` (the plan is refused by `within` once its
+  vias are settled, where the Python makes `sites.legalise` fail: more to take out again);
+- `test_a_search_takes_the_detour_that_leads_to_its_nets_trace`;
+- the decomposition halves of `test_multi_pin_net_uses_a_spanning_tree`,
+  `test_pads_whose_copper_touches_are_joined_already` and
+  `test_a_pad_no_trace_can_reach_leaves_its_connection_open_and_counted`;
+- `test_a_connection_lifted_is_put_back_exactly`, `test_a_shared_via_stays_while_a_trace_is_on_it`
+  and `test_pieces_that_share_a_gate_are_put_back_as_they_were`, on a board routed by the plan
+  phases and the geometry: what `router._route_once` does when the check finds nothing (the test
+  asserts that it does not).
+
+Deferred to the port of router.py: every other test of test_router.py (they call `route_board`),
+and of test_own_copper.py `test_a_connection_joins_its_nets_trace_instead_of_running_beside_it`,
+`test_a_trace_runs_through_a_pad_of_its_net_that_is_in_its_way`,
+`test_connections_of_a_net_share_a_via` and `test_a_through_hole_pad_of_the_net_is_the_layer_change`.

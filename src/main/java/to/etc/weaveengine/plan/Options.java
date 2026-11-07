@@ -1,0 +1,80 @@
+package to.etc.weaveengine.plan;
+
+/** Feature switches for the section 17.3 experiments (plan/context.py {@code Options}). */
+public final class Options {
+  /** Phase 1 (E2). */
+  public boolean globalSelection = true;
+
+  /** Phase 2 ordering; false = shortest first (E1). */
+  public boolean regretOrder = true;
+
+  /** Airwire-crossing and closure costs (E3). */
+  public boolean lookahead = true;
+
+  /** Demand map (E4). */
+  public boolean demand = true;
+
+  /** Phase 3 (E5). */
+  public boolean ripup = true;
+
+  /** Phase 4: reroute each wire once, keep it if shorter. */
+  public boolean refine = true;
+
+  /** Routes may change layer through vias (12.3). */
+  public boolean vias = true;
+
+  /** Move each via to where its traces run straighter (13.3). */
+  public boolean slide = true;
+
+  /** Round sharp corners where the design rules leave room. */
+  public boolean smooth = true;
+
+  /** Undo long detours by moving the wires in their way ({@link Ripup#untangle}). */
+  public boolean untangle = true;
+
+  /** Narrower traces for nets whose pads their width cannot reach ({@code router.reach}). */
+  public boolean narrow = true;
+
+  /** A via beside each pad its net's plane does not reach ({@link Fanout}). */
+  public boolean fanout = true;
+
+  /** Teardrops where traces meet pads and vias. */
+  public boolean teardrops = true;
+
+  /** mm beyond the pad. */
+  public double teardropMaxLength = 1.0;
+
+  /** mm across. */
+  public double teardropMaxWidth = 2.0;
+
+  /** Clearances a teardrop keeps from foreign copper, else it is left out. */
+  public double teardropBreathing = 1.5;
+
+  /** Routing variants raced per pass; 0 = one per worker (at most 8), 1 = off. */
+  public int portfolio = 0;
+
+  public Options() {}
+
+  /** A copy ({@code dataclasses.replace(options)}). */
+  public Options copy() {
+    Options o = new Options();
+    o.globalSelection = globalSelection;
+    o.regretOrder = regretOrder;
+    o.lookahead = lookahead;
+    o.demand = demand;
+    o.ripup = ripup;
+    o.refine = refine;
+    o.vias = vias;
+    o.slide = slide;
+    o.smooth = smooth;
+    o.untangle = untangle;
+    o.narrow = narrow;
+    o.fanout = fanout;
+    o.teardrops = teardrops;
+    o.teardropMaxLength = teardropMaxLength;
+    o.teardropMaxWidth = teardropMaxWidth;
+    o.teardropBreathing = teardropBreathing;
+    o.portfolio = portfolio;
+    return o;
+  }
+}

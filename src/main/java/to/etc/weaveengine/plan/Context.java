@@ -1,0 +1,1558 @@
+package to.etc.weaveengine.plan;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Predicate;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.simplify.DouglasPeuckerSimplifier;
+import to.etc.weaveengine.Parallel;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.geom.PyMath;
+import to.etc.weaveengine.geom.Spatial;
+import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.topo.Barrier;
+import to.etc.weaveengine.topo.CostParams;
+import to.etc.weaveengine.topo.Kernel;
+import to.etc.weaveengine.topo.PlanarMap;
+import to.etc.weaveengine.topo.Runs;
+import to.etc.weaveengine.topo.Runs.GatePath;
+import to.etc.weaveengine.topo.Search;
+import to.etc.weaveengine.topo.Search.Route;
+import to.etc.weaveengine.topo.Site;
+import to.etc.weaveengine.topo.Sites;
+import to.etc.weaveengine.topo.Step;
+import to.etc.weaveengine.topo.TopoState;
+import to.etc.weaveengine.util.IntList;
+
+/**
+ * Shared routing context: layers, connections, demand map, airwire index, barrier (Phase 0)
+ * (plan/context.py).
+ *
+ * <p>Workers are threads: a worker that is to search on its own gets a {@link #copy()}, which is to
+ * the Python's forked worker what a fork is, a snapshot it may change freely.
+ */
+public final class Context {
+  /** mm: how far a drawn trace may be from the real one. */
+  public static final double DRAWN = 0.004;
+
+  /** Of a pitch: the same for the rough picture while routing. */
+  public static final double ROUGH = 0.5;
+
+  /** null = all cores; 1 = this thread only. */
+  public Integer workers;
+
+  public Progress progress;
+
+  /** Live events for a front end (see {@link Events}). */
+  public Events events;
+
+  /** Which raced variant this context is (0 = the plain one). */
+  public int variant;
+
+  /** Set when this variant's result is no longer wanted. */
+  public Parallel.StopFlag stop;
+
+  public int passIndex = 1;
+  private double lastSnapshot = Double.NEGATIVE_INFINITY;
+
+  public Board board;
+  public List<Layer> layers;
+  public CostParams params;
+  public Options options;
+  public long seed;
+  public Map<Integer, Connection> conns = new LinkedHashMap<>();
+
+  /** Nets of two pads: a trace of theirs has no copper of its net to share. */
+  public Set<Integer> pairs;
+
+  /** (py: a set; here in order of id, which is the Python's order while it holds every id) */
+  public TreeSet<Integer> unrouted;
+
+  public int rounds;
+
+  /** Ids of the pieces of connections through vias; never reused. */
+  public int nextWire;
+
+  /** Pad ids of via sites. */
+  public int nextPad;
+
+  /** Where a via may be: made once, shared by the copies. */
+  private final LegalHolder legal;
+
+  /** While recording ({@link #record}): how to take out each commit, in order. */
+  public List<Runnable> trail;
+
+  /** {@link Ripup#alone}, once worked out (shared by the copies: the board does not change). */
+  Map<Integer, Double> alone;
+
+  /** A net's connections: (net, pad, pad). */
+  public record NetPair(int net, int a, int b) {}
+
+  /** What {@link #spanningPairs} gives: two pads to join and how far apart they are. */
+  public record PadPair(int a, int b, double dist) {}
+
+  /** What {@link #decompose} gives. */
+  public record Decomposed(List<NetPair> pairs, List<Integer> buried) {}
+
+  private static final class LegalHolder {
+    private Legal legal;
+
+    synchronized Legal get(Context ctx) {
+      if (legal == null) {
+        legal = new Legal(ctx);
+      }
+      return legal;
+    }
+  }
+
+  public Context(Board board, List<Layer> layers, List<NetPair> pairs) {
+    this(board, layers, pairs, null, null, 0, null, null, null);
+  }
+
+  public Context(
+      Board board,
+      List<Layer> layers,
+      List<NetPair> pairs,
+      CostParams params,
+      Options options,
+      long seed,
+      Integer workers,
+      Progress progress,
+      Events events) {
+    this.workers = workers;
+    this.progress = progress;
+    this.events = events;
+    this.board = board;
+    this.layers = layers;
+    this.params = params != null ? params : CostParams.forMap(layers.get(0).pmap);
+    this.options = options != null ? options : new Options();
+    this.seed = seed;
+    this.legal = new LegalHolder();
+    Rules rules = board.rules;
+    Map<Integer, double[]> centre = new HashMap<>();
+    for (Pad p : board.pads) {
+      centre.put(p.padId, p.centre());
+    }
+    int i = 1;
+    for (NetPair np : pairs) {
+      Connection c = new Connection(i, np.net(), np.a(), np.b());
+      double[] a = centre.get(np.a());
+      double[] b = centre.get(np.b());
+      c.airLen = Geo.hypot(a[0] - b[0], a[1] - b[1]);
+      c.weight = 1.0 + 2.0 * rules.extra(np.net()) / rules.pitch();
+      IntList on = new IntList();
+      for (Layer l : layers) {
+        if (l.pmap.padEdges.containsKey(np.a()) && l.pmap.padEdges.containsKey(np.b())) {
+          on.add(l.index);
+        }
+      }
+      c.layers = on.toArray();
+      conns.put(i, c);
+      i++;
+    }
+    Map<Integer, Integer> count = new HashMap<>();
+    for (Connection c : conns.values()) {
+      count.merge(c.netId, 1, Integer::sum);
+    }
+    Set<Integer> two = new HashSet<>();
+    for (var e : count.entrySet()) {
+      if (e.getValue() == 1) {
+        two.add(e.getKey());
+      }
+    }
+    this.pairs = Set.copyOf(two);
+    this.unrouted = new TreeSet<>(conns.keySet());
+    this.nextWire = conns.size() + 1;
+    int maxPad = -1;
+    for (Pad p : board.pads) {
+      maxPad = Math.max(maxPad, p.padId);
+    }
+    this.nextPad = maxPad + 1;
+    setup();
+  }
+
+  private Context(Context o) {
+    this.legal = o.legal;
+  }
+
+  /**
+   * A copy that may be changed without touching this one: every layer's map and state, the
+   * connections, the unrouted set, the parameters. What is only read is shared: the board, the
+   * options, where a via may be, the sinks of progress and events (which must therefore be
+   * thread-safe). For a worker thread, as a fork is for the Python's worker.
+   */
+  public Context copy() {
+    Context c = new Context(this);
+    c.workers = workers;
+    c.progress = progress;
+    c.events = events;
+    c.variant = variant;
+    c.stop = stop;
+    c.passIndex = passIndex;
+    c.lastSnapshot = lastSnapshot;
+    c.board = board;
+    c.layers = new ArrayList<>(layers.size());
+    for (Layer l : layers) {
+      c.layers.add(l.copy());
+    }
+    c.params = params.copy();
+    c.options = options;
+    c.seed = seed;
+    c.conns = new LinkedHashMap<>();
+    for (var e : conns.entrySet()) {
+      c.conns.put(e.getKey(), e.getValue().copy());
+    }
+    c.pairs = pairs;
+    c.unrouted = new TreeSet<>(unrouted);
+    c.rounds = rounds;
+    c.nextWire = nextWire;
+    c.nextPad = nextPad;
+    c.trail = null; // (a copy records nothing of what went in before it)
+    c.alone = alone;
+    return c;
+  }
+
+  // ---- spanning pairs, decomposition ----
+
+  /**
+   * Minimum spanning tree over pad positions (section 11). Pads whose copper touches ({@code
+   * touching}, pairs of indices into {@code pads}) are joined already: the tree is over the groups
+   * they make, each pair of groups joined at its nearest two pads, and no connection is made inside
+   * a group.
+   */
+  public static List<PadPair> spanningPairs(
+      List<Integer> pads, Map<Integer, double[]> centre, Collection<int[]> touching) {
+    int n = pads.size();
+    double[][] dist = new double[n][n];
+    for (int i = 0; i < n; i++) {
+      double[] p = centre.get(pads.get(i));
+      for (int j = 0; j < n; j++) {
+        double[] q = centre.get(pads.get(j));
+        dist[i][j] = PyMath.npHypot(p[0] - q[0], p[1] - q[1]);
+      }
+    }
+    int[] group = new int[n];
+    for (int i = 0; i < n; i++) {
+      group[i] = i;
+    }
+    List<int[]> joined = new ArrayList<>(touching);
+    joined.sort(
+        (x, y) ->
+            x[0] != y[0]
+                ? Integer.compare(x[0], y[0])
+                : Integer.compare(x[1], y[1])); // (py: set order)
+    for (int[] t : joined) {
+      group[root(group, t[0])] = root(group, t[1]);
+    }
+    TreeSet<Integer> roots = new TreeSet<>();
+    for (int i = 0; i < n; i++) {
+      roots.add(root(group, i));
+    }
+    Map<Integer, Integer> label = new HashMap<>();
+    for (int r : roots) {
+      label.put(r, label.size());
+    }
+    int[] g = new int[n];
+    for (int i = 0; i < n; i++) {
+      g[i] = label.get(root(group, i));
+    }
+    int k = label.size();
+    double[][] between = new double[k][k];
+    for (double[] row : between) {
+      Arrays.fill(row, Double.POSITIVE_INFINITY);
+    }
+    for (int i = 0; i < n; i++) {
+      for (int j = 0; j < n; j++) {
+        between[g[i]][g[j]] = Math.min(between[g[i]][g[j]], dist[i][j]);
+      }
+    }
+    for (int a = 0; a < k; a++) {
+      for (int b = 0; b < k; b++) {
+        if (a == b) {
+          between[a][b] = 0.0;
+        } else if (between[a][b] <= 0.0) {
+          // (no weight is no edge to scipy; a pad on each side of the board at one place)
+          between[a][b] = 1e-6;
+        }
+      }
+    }
+    List<PadPair> out = new ArrayList<>();
+    for (int[] edge : minimumSpanningTree(between)) {
+      int a = edge[0];
+      int b = edge[1];
+      IntList ia = new IntList();
+      IntList ib = new IntList();
+      for (int i = 0; i < n; i++) {
+        if (g[i] == a) {
+          ia.add(i);
+        }
+        if (g[i] == b) {
+          ib.add(i);
+        }
+      }
+      int bx = 0;
+      int by = 0;
+      double least = Double.NaN;
+      for (int x = 0; x < ia.size(); x++) {
+        for (int y = 0; y < ib.size(); y++) {
+          double d = dist[ia.get(x)][ib.get(y)];
+          if (Double.isNaN(least) || d < least) { // (np.argmin: the first of the least)
+            least = d;
+            bx = x;
+            by = y;
+          }
+        }
+      }
+      int i = Math.min(ia.get(bx), ib.get(by));
+      int j = Math.max(ia.get(bx), ib.get(by));
+      out.add(new PadPair(pads.get(i), pads.get(j), dist[i][j]));
+    }
+    out.sort(
+        (x, y) ->
+            x.a() != y.a()
+                ? Integer.compare(x.a(), y.a())
+                : x.b() != y.b()
+                    ? Integer.compare(x.b(), y.b())
+                    : Double.compare(x.dist(), y.dist()));
+    return out;
+  }
+
+  private static int root(int[] group, int i) {
+    while (group[i] != i) {
+      group[i] = group[group[i]];
+      i = group[i];
+    }
+    return i;
+  }
+
+  /**
+   * scipy's {@code minimum_spanning_tree} of a dense matrix (0 and infinity: no edge), as its
+   * Kruskal does it: the entries in row-major order, stably sorted by weight, each kept if it joins
+   * two trees (union by rank, paths compressed). Returns the kept entries (row, column) in
+   * row-major order, as {@code tree.tocoo()} lists them.
+   */
+  static List<int[]> minimumSpanningTree(double[][] m) {
+    int n = m.length;
+    List<int[]> entries = new ArrayList<>();
+    List<Double> data = new ArrayList<>();
+    for (int i = 0; i < n; i++) {
+      for (int j = 0; j < n; j++) {
+        double v = m[i][j];
+        if (v != 0.0 && !Double.isInfinite(v)) {
+          entries.add(new int[] {i, j});
+          data.add(v);
+        }
+      }
+    }
+    Integer[] order = new Integer[entries.size()];
+    for (int i = 0; i < order.length; i++) {
+      order[i] = i;
+    }
+    Arrays.sort(order, (x, y) -> Double.compare(data.get(x), data.get(y))); // (stable)
+    int[] pred = new int[n];
+    int[] rank = new int[n];
+    for (int i = 0; i < n; i++) {
+      pred[i] = i;
+    }
+    boolean[] kept = new boolean[entries.size()];
+    int inTree = 0;
+    for (int q = 0; q < order.length && inTree < n - 1; q++) {
+      int j = order[q];
+      int v1 = entries.get(j)[0];
+      int v2 = entries.get(j)[1];
+      int r1 = v1;
+      while (pred[r1] != r1) {
+        r1 = pred[r1];
+      }
+      int r2 = v2;
+      while (pred[r2] != r2) {
+        r2 = pred[r2];
+      }
+      while (pred[v1] != r1) { // compress both paths
+        int next = pred[v1];
+        pred[v1] = r1;
+        v1 = next;
+      }
+      while (pred[v2] != r2) {
+        int next = pred[v2];
+        pred[v2] = r2;
+        v2 = next;
+      }
+      if (r1 != r2) {
+        inTree++;
+        kept[j] = true;
+        if (rank[r1] > rank[r2]) {
+          pred[r2] = r1;
+        } else if (rank[r1] < rank[r2]) {
+          pred[r1] = r2;
+        } else {
+          pred[r2] = r1;
+          rank[r1]++;
+        }
+      }
+    }
+    List<int[]> out = new ArrayList<>();
+    for (int j = 0; j < entries.size(); j++) {
+      if (kept[j]) {
+        out.add(entries.get(j));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Index pairs of the pads whose copper meets on some layer (one piece of a custom pad and
+   * another, a pad drawn twice, front and back of one pin).
+   */
+  static List<int[]> touching(List<Pad> pads) {
+    List<Geometry> shapes = new ArrayList<>();
+    for (Pad p : pads) {
+      shapes.add(p.shape);
+    }
+    Spatial.Tree tree = new Spatial.Tree(shapes);
+    List<int[]> out = new ArrayList<>();
+    for (int i = 0; i < pads.size(); i++) {
+      for (int j : tree.intersects(shapes.get(i))) {
+        if (i < j && sharesLayer(pads.get(i), pads.get(j))) {
+          out.add(new int[] {i, j});
+        }
+      }
+    }
+    return out;
+  }
+
+  private static boolean sharesLayer(Pad a, Pad b) {
+    if (a.layers == null || b.layers == null) {
+      return true;
+    }
+    for (int l : a.layers) {
+      if (b.layers.contains(l)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Multi-pin nets -> 2-pin connections (net, pad, pad). Also returns pads that cannot be reached
+   * on any layer, other than through copper of their own net that they touch.
+   */
+  public static Decomposed decompose(Board board, List<Layer> layers) {
+    Set<Integer> reachable = new HashSet<>();
+    for (Layer layer : layers) {
+      reachable.addAll(layer.pmap.padEdges.keySet());
+    }
+    Map<Integer, double[]> centre = new HashMap<>();
+    Map<Integer, Pad> byId = new HashMap<>();
+    for (Pad p : board.pads) {
+      centre.put(p.padId, p.centre());
+      byId.put(p.padId, p);
+    }
+    List<NetPair> pairs = new ArrayList<>();
+    List<Integer> buried = new ArrayList<>();
+    for (var e : new TreeMap<>(board.nets()).entrySet()) {
+      int netId = e.getKey();
+      List<Integer> pads = e.getValue();
+      List<int[]> touching = List.of();
+      if (pads.size() >= 2) {
+        List<Pad> ps = new ArrayList<>();
+        for (int p : pads) {
+          ps.add(byId.get(p));
+        }
+        touching = touching(ps);
+      }
+      // A pad no trace reaches is joined all the same if its copper meets a pad that one does.
+      for (int round = 0; round < pads.size(); round++) {
+        Set<Integer> more = new HashSet<>();
+        for (int[] t : touching) {
+          if (reachable.contains(pads.get(t[0])) || reachable.contains(pads.get(t[1]))) {
+            for (int k : t) {
+              if (!reachable.contains(pads.get(k))) {
+                more.add(pads.get(k));
+              }
+            }
+          }
+        }
+        if (more.isEmpty()) {
+          break;
+        }
+        reachable.addAll(more);
+      }
+      for (int p : pads) {
+        if (!reachable.contains(p)) {
+          buried.add(p);
+        }
+      }
+      List<Integer> keep = new ArrayList<>();
+      for (int k = 0; k < pads.size(); k++) {
+        if (reachable.contains(pads.get(k))) {
+          keep.add(k);
+        }
+      }
+      Map<Integer, Integer> index = new HashMap<>();
+      for (int k : keep) {
+        index.put(k, index.size());
+      }
+      if (keep.size() >= 2) {
+        List<int[]> near = new ArrayList<>();
+        for (int[] t : touching) {
+          if (index.containsKey(t[0]) && index.containsKey(t[1])) {
+            near.add(new int[] {index.get(t[0]), index.get(t[1])});
+          }
+        }
+        List<Integer> kept = new ArrayList<>();
+        for (int k : keep) {
+          kept.add(pads.get(k));
+        }
+        for (PadPair pp : spanningPairs(kept, centre, near)) {
+          pairs.add(new NetPair(netId, pp.a(), pp.b()));
+        }
+      }
+    }
+    return new Decomposed(pairs, buried);
+  }
+
+  // ---- vias (12.3) ----
+
+  public boolean vias() {
+    return options.vias && layers.size() > 1;
+  }
+
+  /** Where a via may be ({@link Legal}); worked out once. */
+  public Legal legal() {
+    return legal.get(this);
+  }
+
+  public double[] padCentre(int pad) {
+    for (Layer layer : layers) {
+      double[] c = layer.pmap.padCentre.get(pad);
+      if (c != null) {
+        return c;
+      }
+    }
+    throw new IllegalArgumentException("no pad " + pad); // (KeyError)
+  }
+
+  /** The board with the vias as pads (for realisation, DRC and output). */
+  public Board boardWithVias() {
+    Board b = board.shallowCopy();
+    Set<Integer> have = new HashSet<>();
+    for (Pad p : board.pads) {
+      have.add(p.padId);
+    }
+    List<Pad> pads = new ArrayList<>(board.pads);
+    for (Pad p : Sites.viaPads(layers.get(0).pmap, board.rules)) {
+      if (!have.contains(p.padId)) {
+        pads.add(p);
+      }
+    }
+    b.pads = pads;
+    return b;
+  }
+
+  public boolean moveVia(int pad, double[] point) {
+    return moveVia(pad, point, false);
+  }
+
+  /**
+   * Moves a via to {@code point} on every layer (13.3): nothing about any wire changes but where it
+   * will be drawn. Returns false, with nothing changed, if the via may not stand there (fixed
+   * copper, the board edge, another via) or a map refuses the move ({@link Sites#move}). {@code
+   * sure}: no test, to put a via back where it was.
+   */
+  public boolean moveVia(int pad, double[] point, boolean sure) {
+    Rules rules = board.rules;
+    if (!sure) {
+      if (!legal().exactly(point[0], point[1])) {
+        return false;
+      }
+      double spacing = rules.viaDiameter + rules.clearance + 0.02;
+      List<double[]> others = new ArrayList<>();
+      for (Site s : layers.get(0).pmap.sites.values()) {
+        if (s.active() && s.pad != pad) {
+          others.add(s.centre);
+        }
+      }
+      for (Pad p : board.pads) {
+        if (p.isVia) {
+          others.add(p.centre());
+        }
+      }
+      for (double[] c : others) {
+        if (Geo.hypot(point[0] - c[0], point[1] - c[1]) < spacing) {
+          return false;
+        }
+      }
+    }
+    List<int[]> marks = mark();
+    for (int n = 0; n < layers.size(); n++) {
+      Layer layer = layers.get(n);
+      if (!Sites.move(layer.pmap, layer.state, layer.pmap.sites.get(pad), point, sure)) {
+        for (int k = 0; k < n; k++) {
+          Layer done = layers.get(k);
+          Sites.undo(done.pmap, done.state, marks.get(k)[0], marks.get(k)[1]);
+        }
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** How far each layer's log and journal have got. */
+  private List<int[]> mark() {
+    List<int[]> out = new ArrayList<>();
+    for (Layer l : layers) {
+      out.add(new int[] {Sites.log(l.pmap).size(), Sites.journal(l.state).size()});
+    }
+    return out;
+  }
+
+  private void backTo(List<int[]> marks) {
+    for (int i = 0; i < layers.size(); i++) {
+      Layer l = layers.get(i);
+      Sites.undo(l.pmap, l.state, marks.get(i)[0], marks.get(i)[1]);
+    }
+  }
+
+  /**
+   * After via sites came or went: sizes of the per-gate tables, and the stored gate paths of the
+   * wires the change moved.
+   */
+  private void mapsChanged() {
+    for (Layer layer : layers) {
+      if (layer.demand.length < layer.pmap.numEdges) {
+        layer.demand = Arrays.copyOf(layer.demand, layer.pmap.numEdges);
+      }
+      List<Integer> moved = new ArrayList<>(layer.pmap.movedWires); // (py: set order)
+      layer.pmap.movedWires.clear();
+      for (int w : moved) {
+        List<Step> steps = layer.state.wirePath.get(w);
+        if (steps != null) {
+          layer.paths.put(w, Runs.pathFromSteps(layer.pmap, steps));
+        }
+      }
+    }
+  }
+
+  /** Phase 0: airwire paths and the demand map (9.2). */
+  private void setup() {
+    for (Connection c : conns.values()) {
+      for (int li : c.layers) {
+        Layer layer = layers.get(li);
+        PlanarMap pmap = layer.pmap;
+        GatePath air = Runs.airwirePath(pmap, pmap.padCentre.get(c.src), pmap.padCentre.get(c.dst));
+        c.airwire.put(li, air);
+        for (int g : air.gates) {
+          layer.airIndex.computeIfAbsent(g, k -> new TreeSet<>()).add(c.wireId);
+        }
+        if (options.demand) {
+          // Plain shortest path, congestion off. A connection that may use several layers spreads
+          // its demand over them.
+          Route r =
+              Search.route(
+                  pmap,
+                  layer.state,
+                  c.src,
+                  c.dst,
+                  Search.options().params(params).congestion(false).weight(c.weight).net(c.netId));
+          Set<Integer> gates = new TreeSet<>();
+          if (r != null) {
+            for (int g : r.gates()) {
+              gates.add(g);
+            }
+          }
+          c.demandGates.put(li, Set.copyOf(gates));
+          for (int g : gates) {
+            layer.demand[g] += c.weight / c.layers.length;
+          }
+        }
+      }
+    }
+  }
+
+  // ---- bookkeeping shared by Phase 2 and 3 ----
+
+  /**
+   * Enters the connection among those still to be routed, or takes it out: the unrouted set, the
+   * demand map (9.2) and the airwire index (9.4).
+   */
+  void waiting(Connection conn, boolean waiting) {
+    if (waiting) {
+      unrouted.add(conn.wireId);
+    } else {
+      unrouted.remove(conn.wireId);
+    }
+    double sign = waiting ? 1.0 : -1.0;
+    for (var e : conn.demandGates.entrySet()) {
+      double[] demand = layers.get(e.getKey()).demand;
+      for (int g : e.getValue()) {
+        demand[g] += sign * conn.weight / conn.layers.length;
+      }
+    }
+    for (var e : conn.airwire.entrySet()) {
+      Map<Integer, Set<Integer>> index = layers.get(e.getKey()).airIndex;
+      for (int g : e.getValue().gates) {
+        if (waiting) {
+          index.get(g).add(conn.wireId);
+        } else {
+          index.get(g).remove(conn.wireId);
+        }
+      }
+    }
+  }
+
+  /** Puts one wire into a layer's state. */
+  private void lay(Connection conn, int li, List<Step> steps) {
+    Layer layer = layers.get(li);
+    layer.state.insert(conn.wireId, steps, conn.weight, conn.netId);
+    conn.layer = li;
+  }
+
+  /** Records a wire that is in its layer's state for good. */
+  private void laid(Connection conn) {
+    Layer layer = layers.get(conn.layer);
+    GatePath path = Runs.pathFromSteps(layer.pmap, layer.state.wirePath.get(conn.wireId));
+    layer.paths.put(conn.wireId, path);
+    weld(layer, conn, path);
+  }
+
+  /** A plan does not fit after all (the Python's ValueError inside {@code commit}). */
+  private static final class Refused extends RuntimeException {
+    Refused(String why) {
+      super(why, null, false, false);
+    }
+  }
+
+  /** Routes the connection on one layer as the search found it. */
+  public boolean commit(Connection conn, Route how) {
+    return commit(conn, new Plan(List.of(how), List.of(), how.cost, null), null);
+  }
+
+  public boolean commit(Connection conn, Plan how) {
+    return commit(conn, how, null);
+  }
+
+  /**
+   * Routes the connection as {@code how} says: a {@link Plan}, which may be in pieces joined at new
+   * vias and at pads and vias its net already has. The new vias' sites are made in the maps of
+   * every layer and the pieces put in as planned.
+   *
+   * <p>Returns false, with nothing changed, if a via turns out not to fit where it was planned: a
+   * trace may over-fill a gate for the rip-up to sort out, but a via is copper that has to fit
+   * among the wires beside it. {@code within}: asked, with the pieces in and the vias settled,
+   * whether the result will do; if it says no, that too leaves nothing changed.
+   */
+  public boolean commit(Connection conn, Plan how, Predicate<List<Connection>> within) {
+    List<Route> routes = how.routes;
+    List<Plan.Joint> joints = how.joints;
+    int nextsWire = nextWire;
+    int nextsPad = nextPad;
+    if (joints.isEmpty()) {
+      lay(conn, routes.get(0).layer, routes.get(0).steps);
+      laid(conn);
+      waiting(conn, false);
+      if (trail != null) {
+        trail.add(
+            () -> {
+              Layer layer = layers.get(conn.layer);
+              layer.state.remove(conn.wireId);
+              layer.paths.remove(conn.wireId);
+              conn.layer = null;
+              waiting(conn, true);
+            });
+      }
+      return true;
+    }
+    double keep = Sites.keepOff(board.rules);
+    boolean[] isNew =
+        new boolean[joints.size()]; // per joint: a via to be made (else copper that is there)
+    int[] pads = new int[joints.size() + 2];
+    pads[0] = conn.src;
+    int made0 = 0;
+    for (int n = 0; n < joints.size(); n++) {
+      isNew[n] = joints.get(n).isVia();
+      pads[n + 1] = isNew[n] ? nextPad + made0 : joints.get(n).pad();
+      if (isNew[n]) {
+        made0++;
+      }
+    }
+    int newCount = made0;
+    pads[pads.length - 1] = conn.dst;
+    List<Connection> pieces = new ArrayList<>();
+    for (int n = 0; n < routes.size(); n++) {
+      Connection p = new Connection(nextWire + n, conn.netId, pads[n], pads[n + 1]);
+      p.weight = conn.weight;
+      p.parent = conn.wireId;
+      pieces.add(p);
+    }
+    Map<Integer, List<int[]>> before =
+        new HashMap<>(); // per new via, the mark before its site was made
+    Map<Integer, List<Site>> made = new LinkedHashMap<>(); // per new via, its site on each layer
+    List<Set<Integer>> split =
+        new ArrayList<>(); // triangles that have had a site put in them, per layer
+    List<Set<Integer>> used = new ArrayList<>(); // gates the pieces so far cross, per layer
+    for (int i = 0; i < layers.size(); i++) {
+      split.add(new HashSet<>());
+      used.add(new HashSet<>());
+    }
+    List<Connection> laid = new ArrayList<>();
+    List<int[]> settled = null;
+    try {
+      for (int n = 0; n < routes.size(); n++) {
+        Route r = routes.get(n);
+        if (n < joints.size() && isNew[n]) { // the via this piece ends on: its site, on every layer
+          double[] point = joints.get(n).point();
+          int[] where = new int[layers.size()];
+          int least = Integer.MAX_VALUE;
+          for (int i = 0; i < layers.size(); i++) {
+            where[i] = Paths.locate(layers.get(i).pmap, point[0], point[1]);
+            least = Math.min(least, where[i]);
+          }
+          if (least < 0 || !legal().exactly(point[0], point[1])) {
+            throw new Refused("no via there");
+          }
+          before.put(n, mark());
+          List<Site> here = new ArrayList<>();
+          for (int i = 0; i < layers.size(); i++) {
+            Layer l = layers.get(i);
+            here.add(
+                Sites.create(
+                    l.pmap, l.state, where[i], point, pads[n + 1], Sites.SITE_RADIUS, false));
+          }
+          for (int i = 0; i < layers.size(); i++) {
+            Layer l = layers.get(i);
+            Sites.setNet(l.pmap, l.state, here.get(i), conn.netId, keep);
+            split.get(l.index).add(where[i]);
+          }
+          made.put(n, here);
+        }
+        Layer layer = layers.get(r.layer);
+        List<Step> steps = new ArrayList<>(r.steps);
+        for (Step step : steps) {
+          if (split.get(r.layer).contains(step.tri())) {
+            throw new Refused("the plan passes a triangle one of its own vias went into");
+          }
+        }
+        int[] gates = r.gates();
+        boolean common = false;
+        for (int g : gates) {
+          if (used.get(r.layer).contains(g)) {
+            common = true;
+            break;
+          }
+        }
+        if (common) {
+          // Each piece was planned as if the others were not there, so its places on the gates it
+          // has in common with them are not known. Between copper that is there it is found
+          // again, in those gates, beside the pieces that are in.
+          if (made.containsKey(n - 1) || made.containsKey(n)) {
+            throw new Refused("two pieces at a new via use a gate in common");
+          }
+          Set<Integer> corridor = new HashSet<>();
+          for (int g : gates) {
+            corridor.add(g);
+          }
+          Route again =
+              Search.route(
+                  layer.pmap,
+                  layer.state,
+                  pads[n],
+                  pads[n + 1],
+                  Search.options()
+                      .params(params)
+                      .mode("corridor")
+                      .corridor(corridor)
+                      .weight(conn.weight)
+                      .net(conn.netId));
+          if (again == null) {
+            throw new Refused("the pieces do not fit together");
+          }
+          steps = new ArrayList<>(again.steps);
+        }
+        for (int g : gates) {
+          used.get(r.layer).add(g);
+        }
+        if (made.containsKey(n - 1)) {
+          List<Step> out =
+              Sites.leave(layer.pmap, layer.state, made.get(n - 1).get(r.layer), steps.get(0));
+          steps.remove(0);
+          steps.addAll(0, out);
+        }
+        if (made.containsKey(n)) {
+          steps.addAll(
+              Sites.arrive(
+                  layer.pmap, layer.state, made.get(n).get(r.layer), steps.get(steps.size() - 1)));
+        }
+        lay(pieces.get(n), r.layer, steps);
+        laid.add(pieces.get(n));
+      }
+      settled = mark();
+      for (List<Site> here : made.values()) {
+        for (int i = 0; i < layers.size(); i++) {
+          Layer l = layers.get(i);
+          Sites.legalise(l.pmap, l.state, here.get(i));
+        }
+      }
+      for (List<Site> here : made.values()) {
+        for (int i = 0; i < layers.size(); i++) {
+          Layer l = layers.get(i);
+          for (int e : here.get(i).spokes) {
+            if (l.state.overflow(e) != 0) {
+              throw new Refused("a gate beside the via would be over-full");
+            }
+          }
+        }
+      }
+      if (within != null && !within.test(pieces)) {
+        throw new Refused("not what was asked for");
+      }
+    } catch (Refused | IllegalArgumentException ex) {
+      // Take everything out again, in the reverse of the order it went in: the settling of the
+      // sites' edges, then each piece and the site made for it.
+      unlay(settled, laid, before, routes.size());
+      mapsChanged();
+      return false;
+    }
+    mapsChanged();
+    nextWire += pieces.size();
+    nextPad += newCount;
+    for (Connection piece : pieces) {
+      double[] a = padCentre(piece.src);
+      double[] b = padCentre(piece.dst);
+      piece.airLen = Geo.hypot(a[0] - b[0], a[1] - b[1]);
+      conns.put(piece.wireId, piece);
+      laid(piece);
+    }
+    // The vias it ends pieces on, made for it or there already: they stay while any trace is on
+    // them.
+    int[] ids = new int[pieces.size()];
+    for (int i = 0; i < ids.length; i++) {
+      ids[i] = pieces.get(i).wireId;
+    }
+    IntList on = new IntList();
+    for (int i = 1; i < pads.length - 1; i++) {
+      if (layers.get(0).pmap.sites.containsKey(pads[i])) {
+        on.add(pads[i]);
+      }
+    }
+    conn.pieces = ids;
+    conn.sites = on.toArray();
+    waiting(conn, false);
+    if (trail != null) {
+      List<int[]> settledNow = settled;
+      trail.add(
+          () -> {
+            for (Connection piece : pieces) {
+              layers.get(piece.layer).paths.remove(piece.wireId);
+              conns.remove(piece.wireId);
+            }
+            unlay(settledNow, laid, before, routes.size());
+            mapsChanged();
+            conn.pieces = new int[0];
+            conn.sites = new int[0];
+            nextWire = nextsWire;
+            nextPad = nextsPad;
+            waiting(conn, true);
+          });
+    }
+    return true;
+  }
+
+  /**
+   * Takes out what went in, in the reverse of the order it went in: the settling of the sites'
+   * edges, then each piece and the site made for it.
+   */
+  private void unlay(
+      List<int[]> settled, List<Connection> laid, Map<Integer, List<int[]>> before, int count) {
+    if (settled != null) {
+      backTo(settled);
+    }
+    for (int n = count - 1; n >= 0; n--) {
+      if (n < laid.size()) {
+        layers.get(laid.get(n).layer).state.remove(laid.get(n).wireId);
+      }
+      if (before.containsKey(n)) {
+        backTo(before.get(n));
+      }
+    }
+  }
+
+  /** From here on, every {@code commit} notes how to take it out again ({@link #undo}). */
+  public void record() {
+    trail = new ArrayList<>();
+  }
+
+  /**
+   * Takes out every commit since {@link #record}, last first, exactly: the state and the maps are
+   * as they were before it. (What was lifted before is then put back by {@link #putBack}.)
+   */
+  public void undo() {
+    List<Runnable> t = trail;
+    trail = null;
+    for (int i = t.size() - 1; i >= 0; i--) {
+      t.get(i).run();
+    }
+  }
+
+  /**
+   * Removes the connection this wire belongs to: all its pieces, and from the maps the vias no
+   * other connection has a trace on. The barrier is not updated (append-only); rebuild it per
+   * round.
+   */
+  public void rip(int wireId) {
+    Connection conn = conns.get(wireId);
+    if (conn.parent != null) {
+      conn = conns.get(conn.parent);
+    }
+    int[] wires = conn.pieces.length > 0 ? conn.pieces : new int[] {conn.wireId};
+    for (int w : wires) {
+      Layer layer = layers.get(conns.get(w).layer);
+      layer.state.remove(w);
+      if (layer.paths.remove(w) == null) {
+        throw new IllegalStateException("wire " + w + " has no path"); // (KeyError)
+      }
+      if (w != conn.wireId) {
+        conns.remove(w);
+      }
+    }
+    for (int pad : conn.sites) {
+      List<Layer> on = new ArrayList<>();
+      for (Layer layer : layers) {
+        if (layer.pmap.sites.containsKey(pad)) {
+          on.add(layer);
+        }
+      }
+      boolean busy = false;
+      for (Layer layer : on) {
+        for (int e : layer.pmap.sites.get(pad).hole) {
+          if (!layer.state.gateOrder.get(e).isEmpty()) {
+            busy = true;
+          }
+        }
+      }
+      if (busy) {
+        continue; // a trace of another connection ends on it
+      }
+      for (Layer layer : on) {
+        Site site = layer.pmap.sites.get(pad);
+        Sites.setNet(layer.pmap, layer.state, site, -1);
+        Sites.delete(layer.pmap, layer.state, site); // if it cannot be, it stays, asleep
+      }
+    }
+    if (conn.sites.length > 0) {
+      mapsChanged();
+    }
+    conn.layer = null;
+    conn.pieces = new int[0];
+    conn.sites = new int[0];
+    waiting(conn, true);
+  }
+
+  /**
+   * One piece of a lifted connection: the wire, its layer, and its steps with their present places.
+   */
+  public record LiftedPiece(Connection piece, int layer, List<Step> steps) {}
+
+  /** A via of a lifted connection: its pad, net and keep-off. */
+  public record LiftedVia(int pad, int net, double keep) {}
+
+  /** What {@link #lift} returns and {@link #putBack} needs. */
+  public record Lifted(
+      List<LiftedPiece> pieces,
+      Integer layer,
+      int[] ofPieces,
+      int[] ofSites,
+      List<LiftedVia> vias,
+      List<int[]> marks) {}
+
+  /**
+   * Takes a routed connection out ({@link #rip}) and returns what {@link #putBack} needs to have it
+   * exactly as it was: its pieces with their places on every gate, its vias, and how far the maps'
+   * logs had got.
+   */
+  public Lifted lift(Connection conn) {
+    List<LiftedPiece> pieces = new ArrayList<>();
+    int[] wires = conn.pieces.length > 0 ? conn.pieces : new int[] {conn.wireId};
+    for (int n = 0; n < wires.length; n++) {
+      int w = wires[n];
+      Connection piece = conns.get(w);
+      TopoState state = layers.get(piece.layer).state;
+      // Stored slots are those at insertion time; other wires have come and gone since, so read
+      // the wire's present position on each gate: where it goes in once the pieces before it are
+      // back, and not yet those after it.
+      Set<Integer> later = new HashSet<>();
+      for (int k = n + 1; k < wires.length; k++) {
+        later.add(wires[k]);
+      }
+      List<Step> steps = new ArrayList<>();
+      for (Step s : state.wirePath.get(w)) {
+        IntList row = state.gateOrder.get(s.edge());
+        int at = row.index(w);
+        int slot = 0;
+        for (int i = 0; i < at; i++) {
+          if (!later.contains(row.get(i))) {
+            slot++;
+          }
+        }
+        steps.add(new Step(s.edge(), s.tri(), s.corner(), slot));
+      }
+      pieces.add(new LiftedPiece(piece, piece.layer, steps));
+    }
+    Map<Integer, Site> site = layers.get(0).pmap.sites;
+    List<LiftedVia> vias = new ArrayList<>();
+    for (int pad : conn.sites) {
+      vias.add(new LiftedVia(pad, site.get(pad).net, site.get(pad).keep));
+    }
+    Lifted saved = new Lifted(pieces, conn.layer, conn.pieces, conn.sites, vias, mark());
+    rip(conn.wireId);
+    return saved;
+  }
+
+  /**
+   * Undoes {@link #lift}: the connection, its vias and every other wire are as they were. Nothing
+   * may have been put in since (searching is fine).
+   */
+  public void putBack(Connection conn, Lifted saved) {
+    for (int i = 0; i < layers.size(); i++) {
+      Layer layer = layers.get(i);
+      int[] mark = saved.marks().get(i);
+      for (int w : Sites.undo(layer.pmap, layer.state, mark[0], mark[1])) {
+        List<Step> steps = layer.state.wirePath.get(w);
+        if (steps != null) {
+          layer.paths.put(w, Runs.pathFromSteps(layer.pmap, steps));
+        }
+      }
+      layer.pmap.movedWires.clear();
+    }
+    for (LiftedPiece lp : saved.pieces()) {
+      Connection piece = lp.piece();
+      conns.put(piece.wireId, piece);
+      piece.layer = lp.layer();
+      Layer layer = layers.get(lp.layer());
+      layer.state.insert(piece.wireId, lp.steps(), piece.weight, piece.netId);
+      layer.paths.put(piece.wireId, Runs.pathFromSteps(layer.pmap, lp.steps()));
+    }
+    for (LiftedVia v : saved.vias()) {
+      for (Layer layer : layers) {
+        Sites.setNet(layer.pmap, layer.state, layer.pmap.sites.get(v.pad()), v.net(), v.keep());
+      }
+    }
+    conn.layer = saved.layer();
+    conn.pieces = saved.ofPieces();
+    conn.sites = saved.ofSites();
+    waiting(conn, false);
+  }
+
+  private void weld(Layer layer, Connection conn, GatePath path) {
+    PlanarMap pmap = layer.pmap;
+    TopoState state = layer.state;
+    layer.barrier.weld(pmap.padObs.get(conn.src), pmap.padObs.get(conn.dst), path);
+    for (int g : path.gates) {
+      if (pmap.edgeKind[g] == PlanarMap.GATE && state.full(g)) {
+        int u = pmap.edgeV[2 * g];
+        int v = pmap.edgeV[2 * g + 1];
+        layer.barrier.weld(pmap.vObs[u], pmap.vObs[v], g);
+      }
+    }
+  }
+
+  public void rebuildBarrier() {
+    for (Layer layer : layers) {
+      Sites.journal(layer.state).clear(); // nothing looks back past a round
+      layer.barrier = new Barrier();
+      for (var e : layer.paths.entrySet()) {
+        weld(layer, conns.get(e.getKey()), e.getValue());
+      }
+    }
+  }
+
+  // ---- snapshots ----
+
+  /** A via's net and keep-off. */
+  public record ViaNet(int net, double keep) {}
+
+  /** A connection routed in pieces: its pieces, its vias and the ends of each piece. */
+  public record InPieces(int[] pieces, int[] sites, List<int[]> ends) {}
+
+  /** What {@link #snapshot} takes. */
+  public record Snapshot(
+      List<TopoState.Snapshot> states,
+      List<double[][]> caps,
+      List<Integer> logs,
+      Map<Integer, ViaNet> vias,
+      Map<Integer, InPieces> pieces,
+      int nextWire,
+      int nextPad) {}
+
+  /**
+   * The routing as it stands: the states, how far each map's log of via sites had got, which sites
+   * are vias of which net, and the connections that are routed in pieces.
+   */
+  public Snapshot snapshot() {
+    List<TopoState.Snapshot> states = new ArrayList<>();
+    List<double[][]> caps = new ArrayList<>();
+    List<Integer> logs = new ArrayList<>();
+    for (Layer layer : layers) {
+      states.add(layer.state.snapshot());
+      caps.add(new double[][] {layer.state.cap.clone(), layer.state.hist.clone()});
+      logs.add(Sites.log(layer.pmap).size());
+    }
+    Map<Integer, ViaNet> vias = new LinkedHashMap<>();
+    for (Site s : layers.get(0).pmap.sites.values()) {
+      if (s.active()) {
+        vias.put(s.pad, new ViaNet(s.net, s.keep));
+      }
+    }
+    Map<Integer, InPieces> pieces = new LinkedHashMap<>();
+    for (var e : conns.entrySet()) {
+      Connection c = e.getValue();
+      if (c.pieces.length > 0) {
+        List<int[]> ends = new ArrayList<>();
+        for (int p : c.pieces) {
+          ends.add(new int[] {conns.get(p).src, conns.get(p).dst});
+        }
+        pieces.put(e.getKey(), new InPieces(c.pieces, c.sites, ends));
+      }
+    }
+    return new Snapshot(states, caps, logs, vias, pieces, nextWire, nextPad);
+  }
+
+  public void restore(Snapshot snap) {
+    restore(snap, null);
+  }
+
+  /**
+   * Restore every layer and recompute everything derived from the states. The maps are taken back
+   * to where they were (sites made since are removed, sites deleted since are put back). {@code
+   * logs}, per layer, are log entries to do again first: those of another copy of the maps, on
+   * which the snapshot was taken.
+   */
+  public void restore(Snapshot snap, List<List<Sites.LogEntry>> logs) {
+    for (int i = 0; i < layers.size(); i++) {
+      Layer layer = layers.get(i);
+      if (logs != null) {
+        List<Sites.LogEntry> more = logs.get(i);
+        Sites.replay(
+            layer.pmap,
+            more.subList(Math.min(Sites.log(layer.pmap).size(), more.size()), more.size()));
+      }
+      Sites.rewind(layer.pmap, snap.logs().get(i));
+      layer.pmap.movedWires.clear();
+      Sites.journal(layer.state).clear();
+      layer.state.restore(snap.states().get(i));
+      layer.state.cap = snap.caps().get(i)[0].clone();
+      layer.state.hist = snap.caps().get(i)[1].clone();
+      layer.state
+          .resize(); // the map's tables may have grown since the snapshot (they never shrink)
+      Sites.clearFree(layer.pmap, layer.state);
+      for (Site site : layer.pmap.sites.values()) {
+        ViaNet v = snap.vias().getOrDefault(site.pad, new ViaNet(-1, 0.0));
+        site.net = v.net();
+        site.keep = v.keep();
+        layer.pmap.padNet.put(site.pad, site.net);
+      }
+      layer.paths = new LinkedHashMap<>();
+      for (var e : layer.state.wirePath.entrySet()) {
+        layer.paths.put(e.getKey(), Runs.pathFromSteps(layer.pmap, e.getValue()));
+      }
+      layer.demand = new double[layer.pmap.numEdges];
+      Map<Integer, Set<Integer>> air = new HashMap<>();
+      for (int g : layer.airIndex.keySet()) {
+        air.put(g, new TreeSet<>());
+      }
+      layer.airIndex = air;
+    }
+    Map<Integer, Connection> kept = new LinkedHashMap<>();
+    for (var e : conns.entrySet()) {
+      if (e.getValue().parent == null) {
+        kept.put(e.getKey(), e.getValue());
+      }
+    }
+    conns = kept;
+    nextWire = snap.nextWire();
+    nextPad = snap.nextPad();
+    for (Connection c : new ArrayList<>(conns.values())) {
+      InPieces ip = snap.pieces().get(c.wireId);
+      c.pieces = ip == null ? new int[0] : ip.pieces();
+      c.sites = ip == null ? new int[0] : ip.sites();
+      if (ip != null) {
+        for (int k = 0; k < c.pieces.length; k++) {
+          int w = c.pieces[k];
+          int src = ip.ends().get(k)[0];
+          int dst = ip.ends().get(k)[1];
+          Connection p = new Connection(w, c.netId, src, dst);
+          p.weight = c.weight;
+          p.parent = c.wireId;
+          double[] a = padCentre(src);
+          double[] b = padCentre(dst);
+          p.airLen = Geo.hypot(a[0] - b[0], a[1] - b[1]);
+          conns.put(w, p);
+        }
+      }
+    }
+    for (Connection c : conns.values()) {
+      c.layer = null;
+      for (Layer l : layers) {
+        if (l.state.wirePath.containsKey(c.wireId)) {
+          c.layer = l.index;
+          break;
+        }
+      }
+    }
+    unrouted = new TreeSet<>();
+    for (Connection c : conns.values()) {
+      if (c.parent == null && !c.routed()) {
+        waiting(c, true);
+      }
+    }
+    rebuildBarrier();
+  }
+
+  // ---- progress ----
+
+  public void report(String phase) {
+    report(phase, 0.0, 1.0, Map.of());
+  }
+
+  public void report(String phase, double done, double total) {
+    report(phase, done, total, Map.of());
+  }
+
+  /**
+   * Says where the work stands. {@code more} goes to the live events only: what an estimate of the
+   * time left needs (progress.py). Throws {@link Parallel.Stopped} once this variant's result is no
+   * longer wanted.
+   */
+  public void report(String phase, double done, double total, Map<String, Object> more) {
+    if (stop != null && stop.isSet()) {
+      throw new Parallel.Stopped();
+    }
+    if (progress != null) {
+      progress.report(phase, done, total);
+    }
+    if (events != null) {
+      Map<String, Object> e = new LinkedHashMap<>();
+      e.put("type", "progress");
+      e.put("pass", passIndex);
+      e.put("variant", variant);
+      e.put("phase", phase);
+      e.put("done", done);
+      e.put("total", total);
+      e.putAll(more);
+      events.send(e);
+      emitSnapshot();
+    }
+  }
+
+  public void emitSnapshot() {
+    emitSnapshot(false, null);
+  }
+
+  /**
+   * Sends the front end a picture of the routing as it stands: every wire as a rough polyline
+   * through the middles of the gates it crosses (or, once geometry exists, the real {@code lines}),
+   * with a few numbers. At most a couple a second unless forced.
+   */
+  public void emitSnapshot(boolean force, Map<Integer, List<double[]>> lines) {
+    if (events == null) {
+      return;
+    }
+    double now = System.nanoTime() / 1e9;
+    if (!force && now - lastSnapshot < 0.4) {
+      return;
+    }
+    lastSnapshot = now;
+    List<int[]> wires = new ArrayList<>();
+    List<List<double[]>> shapes = new ArrayList<>();
+    for (Layer layer : layers) {
+      for (var e : layer.paths.entrySet()) {
+        int w = e.getKey();
+        Connection conn = conns.get(w);
+        List<double[]> pts;
+        if (lines != null) {
+          if (!lines.containsKey(w)) {
+            continue; // not drawn: it would be a second trace (router._redundant)
+          }
+          pts = lines.get(w);
+        } else {
+          pts = new ArrayList<>();
+          pts.add(layer.pmap.padCentre.get(conn.src));
+          for (int g : e.getValue().gates) {
+            pts.add(new double[] {layer.pmap.edgeMid[2 * g], layer.pmap.edgeMid[2 * g + 1]});
+          }
+          pts.add(layer.pmap.padCentre.get(conn.dst));
+        }
+        if (pts.size() > 1) {
+          wires.add(new int[] {layer.index, conn.netId});
+          shapes.add(pts);
+        }
+      }
+    }
+    // A picture needs far fewer points than a route has gates (or an arc has steps): drop those
+    // that move the line by less than can be seen.
+    List<List<double[]>> thinned =
+        thin(shapes, lines != null ? DRAWN : ROUGH * board.rules.pitch());
+    List<Events.Wire> out = new ArrayList<>();
+    for (int i = 0; i < wires.size(); i++) {
+      out.add(new Events.Wire(wires.get(i)[0], wires.get(i)[1], thinned.get(i)));
+    }
+    int total = 0;
+    for (Connection c : conns.values()) {
+      if (c.parent == null) {
+        total++;
+      }
+    }
+    List<double[][]> open = new ArrayList<>();
+    for (int w : unrouted) {
+      open.add(new double[][] {padCentre(conns.get(w).src), padCentre(conns.get(w).dst)});
+    }
+    List<double[]> vias = new ArrayList<>();
+    for (Pad p : board.pads) {
+      if (p.isVia) {
+        vias.add(p.centre());
+      }
+    }
+    for (Site s : layers.get(0).pmap.sites.values()) {
+      if (s.active()) {
+        vias.add(s.centre);
+      }
+    }
+    int overflow = 0;
+    Map<String, Object> perLayer = new LinkedHashMap<>();
+    for (Layer l : layers) {
+      overflow += l.state.overflowedGates().size();
+      perLayer.put(l.name, l.paths.size());
+    }
+    Map<String, Object> e = new LinkedHashMap<>();
+    e.put("type", "snapshot");
+    e.put("pass", passIndex);
+    e.put("variant", variant);
+    e.put("final", lines != null);
+    e.put("wires", out);
+    e.put("open", open);
+    e.put("vias", vias);
+    e.put("routed", total - unrouted.size());
+    e.put("total", total);
+    e.put("overflow", overflow);
+    e.put("rounds", rounds);
+    e.put("length", estimatedLength());
+    e.put("per_layer", perLayer);
+    events.send(e);
+  }
+
+  /**
+   * The polylines with the points left out that matter less than {@code tolerance} (for drawing
+   * only): shapely's {@code simplify(preserve_topology=False)}, Douglas and Peucker, coordinates
+   * rounded to 3 decimals.
+   */
+  public static List<List<double[]>> thin(List<List<double[]>> lines, double tolerance) {
+    List<List<double[]>> out = new ArrayList<>();
+    for (List<double[]> line : lines) {
+      Coordinate[] cs = new Coordinate[line.size()];
+      for (int i = 0; i < cs.length; i++) {
+        cs[i] = new Coordinate(line.get(i)[0], line.get(i)[1]);
+      }
+      Geometry g = DouglasPeuckerSimplifier.simplify(Geo.F.createLineString(cs), tolerance);
+      List<double[]> pts = new ArrayList<>();
+      for (Coordinate c : g.getCoordinates()) {
+        pts.add(new double[] {Py.round(c.x, 3), Py.round(c.y, 3)});
+      }
+      out.add(pts);
+    }
+    return out;
+  }
+
+  // ---- metrics ----
+
+  public int violations() {
+    int n = unrouted.size();
+    for (Layer l : layers) {
+      for (int e : l.state.overflowedGates()) {
+        n += l.state.overflow(e);
+      }
+    }
+    return n;
+  }
+
+  public static double wireCopper(Layer layer, int w) {
+    return wireCopper(layer, w, false);
+  }
+
+  /**
+   * The copper one wire adds to its net's: its length through the middles of its gates, of which a
+   * stretch beside another wire of its net counts as the search counts it ({@link Kernel#RIDE}):
+   * next to nothing, for there it is the same trace. {@code first}: only beside a wire that came
+   * before it (a lower id), so that over all wires a shared trunk is counted once.
+   */
+  public static double wireCopper(Layer layer, int w, boolean first) {
+    double[] mids = layer.pmap.edgeMid;
+    List<IntList> order = layer.state.gateOrder;
+    Map<Integer, Integer> nets = layer.state.net;
+    int net = nets.getOrDefault(w, -1);
+    double total = 0.0;
+    int last = -1;
+    boolean rode = false;
+    for (Step s : layer.state.wirePath.get(w)) {
+      int e = s.edge();
+      IntList row = order.get(e);
+      int i = row.index(w);
+      boolean rides = false;
+      if (net >= 0) {
+        for (int k = Math.max(i - 1, 0); k < Math.min(i + 2, row.size()); k++) {
+          int x = row.get(k);
+          if (x != w && nets.getOrDefault(x, -1) == net && (x < w || !first)) {
+            rides = true;
+            break;
+          }
+        }
+      }
+      if (last >= 0) {
+        total +=
+            Geo.hypot(mids[2 * last] - mids[2 * e], mids[2 * last + 1] - mids[2 * e + 1])
+                * (rides && rode ? Kernel.RIDE : 1.0);
+      }
+      last = e;
+      rode = rides;
+    }
+    return total;
+  }
+
+  /** {@link #wireCopper} of every routed connection, its pieces together. */
+  public Map<Integer, Double> copper() {
+    Map<Integer, Double> out = new LinkedHashMap<>();
+    for (Layer layer : layers) {
+      for (int w : layer.state.wirePath.keySet()) {
+        int whole = conns.get(w).whole();
+        out.put(whole, out.getOrDefault(whole, 0.0) + wireCopper(layer, w));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The copper of the routing as it stands, through the middles of the gates; a trunk wires of one
+   * net share is counted once.
+   */
+  public double estimatedLength() {
+    Py.Sum s = new Py.Sum();
+    for (Layer layer : layers) {
+      for (int w : layer.state.wirePath.keySet()) {
+        s.add(wireCopper(layer, w, true));
+      }
+    }
+    return s.value();
+  }
+}
