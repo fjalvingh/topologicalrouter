@@ -9,8 +9,8 @@ design document `../../WeaveEngine/docs/design.md`.
 
 **A change that is meant only to save time** has to give the same routing to
 the last digit, on every board, with and without it (design 12.3, "the rule
-this leaves for speed work"). Check it with `bench.DumpRoute` on the six
-boards and compare the dumps; the SES files must be identical.
+this leaves for speed work"). Check it with `bench.DumpRoute` on the boards
+of `boards/` and compare the dumps; the SES files must be identical.
 
 **A change of the routing** is judged on results, over a spread, never on one
 run. How a pass ends depends strongly on small differences early on: on
@@ -21,10 +21,14 @@ So:
 
 - Run each board several times with small perturbations that should not
   matter: the margin (`--margin 0.01`, `0.0101`, `0.0099`), the search
-  weighting and the price growth (`CostParams.hWeight`, `presGrowth`), one
-  variant (`--portfolio 1`) so that the race does not hide the spread. The
-  design uses 18 runs on blinkSP1, 6 on the small boards, 3 on ALU, 1 on RAM
-  Selector Tree.
+  weighting and the price growth (`CostParams.hWeight`, `presGrowth`).
+  `bench.Perturb` does this: every board of `boards/` with nine
+  perturbations (the margin at 0.0098 to 0.0102 mm, the weighting and the
+  growth 5 % either way), the race as the user gets it, in parallel child
+  JVMs (section 2). The design used 18 runs on blinkSP1, 6 on the small
+  boards, 3 on ALU, 1 on RAM Selector Tree, one variant each (`--portfolio
+  1`); the Java's changes since have been judged on the race's result, which
+  is what a user gets.
 - Report median and range of connections routed, vias and copper. Compare
   copper only between runs of equal completion.
 - Every result must be clean: the command line's "measured from" line says
@@ -46,12 +50,27 @@ java -cp $JAR to.etc.weaveengine.bench.Run --write            # every board, the
 java -cp $JAR to.etc.weaveengine.bench.Run --experiments      # E1 to E5 of the design (17.3)
 java -cp $JAR to.etc.weaveengine.bench.Perf                   # the section 16 targets
 python3 tools/compare_routes.py DIR                           # the Java-against-Python table
+java -cp $JAR to.etc.weaveengine.bench.Perturb --jobs 10 --heap 6g --out build/perturb/NEW
+java -cp $JAR to.etc.weaveengine.bench.Perturb --compare build/perturb/OLD build/perturb/NEW
 ```
 
 `DumpRoute` writes the routing (wires, vias, pieces, metrics), what the
 command printed and the time it took. `tools/compare_routes.py` expects
 the Python's dumps (`tools/dump_route.py`, run with the Python's interpreter)
 and the Java's side by side, and makes the table of `bench/results-java.md`.
+
+`Perturb` runs each board with each perturbation as a `DumpRoute` in its own
+JVM (`--threads` workers, portfolio 8), as many at once as memory allows: it
+learns each board's peak heap from its first run. RAM Selector Tree fills
+a 6 GB heap, km11g-big about 5 GB, so on a 60 GB machine memory, not cores,
+limits it; a set takes about half an hour. It writes every dump and
+`summary.md` (median and range of routed, vias, copper and time per board,
+and what each raced variant gave); `--compare A B` tells, per board, in how
+many perturbations B routed more, as many or fewer, and the change of vias
+and copper where both routed as many. `--boards`, `--runs` choose a part;
+`--race-all` races all eight variants; options after `--` go to every run
+(`-- --cost unviaTrade=30`). Run it from a copied jar while editing the
+code: runs started later would otherwise load freshly compiled classes.
 Wall times are only comparable on an idle machine: the design records a run
 of unchanged code taking 2,008 s against 15 s under load.
 
@@ -65,12 +84,13 @@ The boards (`boards/`), and what each is for:
 | ALU | 2 | 409 | large through-hole, no vias needed; design-rule repair; half a minute |
 | ulx3s | 4 | 462 (212 reachable) | planes, fanout to planes, pads in keepouts, narrowing |
 | RAM Selector Tree | 2 | 400 | nets of 73, 35 and 19 pins, many vias; minutes, for confirmation only |
-| km11g-small | 2 | 238 | a real dense two-layer board (KM11 clone, small), about 160 vias; a minute |
-| km11g-big | 2 | 399 | the same design, larger: about 320 vias, the race decides completion; ten minutes |
+| km11g-small | 2 | 238 | a real dense two-layer board (the km11-2 project), about 160 vias; a minute |
+| km11g-big | 2 | 399 | the same project, larger: about 320 vias; no run completes yet (1 to 10 open), the board to judge completion on; eleven minutes |
 | omnibone-bareboard | 2 | 33 | a small real board that needs a dozen vias; seconds |
 
-Real boards are exported from KiCad 10 unrouted (tracks removed from a copy
-of the board, the `.kicad_pro` beside it, `pcbnew.ExportSpecctraDSN`). Rule
+Real boards are exported from KiCad 10 unrouted with `tools/export_dsn.py`,
+run with a `python3` that has KiCad's `pcbnew` module (tracks removed from a
+copy of the board, the `.kicad_pro` beside it, `pcbnew.ExportSpecctraDSN`). Rule
 areas that forbid neither tracks, vias nor pads are removed from the copy as
 well: they only scope `.kicad_dru` rules, but the exporter writes every rule
 area as a full keepout (on omnibone-mainboard that walled off the FPGA's

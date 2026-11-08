@@ -25,7 +25,7 @@ explain why the code is as it is.
     │        Phase 1  plan.Candidates.generateAll → plan.Select.select         (design 10, Phase 1)
     │        Phase 2  plan.Commit.commitAll                                    (Phase 2)
     │        Phase 3  plan.Ripup.negotiate                                     (Phase 3)
-    │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, replan
+    │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, unvia, replan
     │        geometry Router.realize: realize.Terminals, Relax, Drc, Smooth, Teardrop; repair rounds
     │        plan.Slide.slide: vias moved where traces run straighter
     │     plan.Fanout.fanout: vias from pads to their net's plane
@@ -102,7 +102,7 @@ This is the core (design 6 to 9, 12.2).
 | `Candidates` | Phase 1: K diverse candidates per connection on the empty map, scored (`generateAll`); `routeBatch`, the reroute of a batch of connections used by every later phase |
 | `Select` | Phase 1: one candidate per connection for all at once (iterated conditional modes, design 10) |
 | `Commit` | Phase 2: commit in regret order, replaying the chosen candidate, then a corridor search, then a free one |
-| `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `replan` (vias where a trace would do), `viaWorth` |
+| `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `unvia` (vias that a wire in the way keeps: the wire is moved), `replan` (vias where a trace would do), `viaWorth` |
 | `Slide` | vias moved towards the line between their traces' corners, with the geometry checked (design 13.3) |
 | `Fanout` | after routing, a via beside each pad its net's pour does not reach (design 11.2) |
 | `Options` | the feature switches (phases, vias, slide, smooth, untangle, narrow, fanout, teardrops, portfolio) |
@@ -122,9 +122,9 @@ This is the core (design 6 to 9, 12.2).
 
 | Class | Role |
 |---|---|
-| `Router` | the pipeline (design 10): `routeBoard` (maps, context, raced variants, fanout, result), `routeOnce` (Phases 1 to 4, realisation, repair, drop of violators, settle again, slide), `realize`, `penalise` (DRC feedback into prices), `redundant` (what to draw), `Key` (how good a routing is: open, violations, copper), `Kept` and `adopt` (a routing carried to another copy of the maps: raced variants, Improve) |
+| `Router` | the pipeline (design 10): `routeBoard` (maps, context, raced variants, fanout, result), `routeOnce` (Phases 1 to 4, realisation, repair, drop of violators, settle again, slide), `realize`, `penalise` (DRC feedback into prices), `redundant` (what to draw), `Key` (how good a routing is: open, violations, vias, copper), `Raced` (what each raced variant gave), `Kept` and `adopt` (a routing carried to another copy of the maps: raced variants, Improve) |
 | `RoutingResult` | the result: polylines, nets and layers per wire, vias, teardrops, violations, unrouted, `Stats`, the `Kept` routing to go on from |
-| `Parallel` | the thread pool: `run` a batch (results merged in submission order), `firstAccepted` (a heat of raced variants; the first that completes wins, the rest are stopped), `StopFlag` with a parent, `Stopped` |
+| `Parallel` | the thread pool: `run` a batch (results merged in submission order), `firstAccepted` (a heat of tasks that can stop the rest when one is accepted; the race accepts none, so every heat runs to its end), `StopFlag` with a parent, `Stopped` |
 | `Settings` | the application's settings file (the Python's, byte for byte), descriptions for the editor, rules detected in a board, `costParams` |
 | `Session` | the router on a background thread for a front end: `Session.Job`, events as maps through a queue, cancel |
 | `ProgressEstimate` | the time left (design 24): a middle figure with its range, from the run's own measured rounds and the time the same run took before (`timings.json`) |
@@ -144,7 +144,9 @@ This is the core (design 6 to 9, 12.2).
 - `viz.Svg`: an SVG of a result or of a map.
 - `bench`: `Run` (the metrics on every board, the E1 to E5 experiments),
   `Perf` (performance targets), `DumpRoute` (a routing in the Python dump's
-  form), `Generators` (synthetic boards: grids, escape, channel).
+  form, with what every raced variant gave), `Perturb` (every board over nine
+  perturbations in parallel child JVMs, summarised, and two such sets
+  compared), `Generators` (synthetic boards: grids, escape, channel).
 - `util`: `Rng` (a seeded `java.util.Random` with the few draws the router
   and the synthetic boards need), `Num` (parsing, `%g` and fixed formatting,
   rounding, `floorMod` of doubles), `IntList`.
@@ -161,10 +163,13 @@ This is the core (design 6 to 9, 12.2).
    connections; pads with no legal exit on any layer are "buried".
 3. **Race.** `routePortfolio`: up to eight variants (`Router.VARIANTS`:
    search weighting and price growth), in heats of four
-   (`Router.HEAT`), each `routeOnce` on its own `Context.copy()`. The first
-   variant in order that connects everything is taken; else the best by
-   `Router.Key`. The parent adopts the winner's routing (`adopt`) through the
-   `Kept` snapshot and the map log.
+   (`Router.HEAT`), each `routeOnce` on its own `Context.copy()`; the
+   variants are factors on the given search weighting and price growth.
+   Every heat runs to its end; after the first heat in which a variant
+   connects everything, no more are raced (`Options.raceAll`: all of them).
+   The best of all raced by `Router.Key` (open, violations, vias, copper)
+   is kept: the parent adopts its routing (`adopt`) through the `Kept`
+   snapshot and the map log. What each variant gave is in `Stats.race`.
 4. **One pass** (`routeOnce`):
    - Phase 1: `Candidates.generateAll` (K ways per connection on the empty
      map, each layer searched), `Select.select` (one per connection, all at
@@ -175,8 +180,11 @@ This is the core (design 6 to 9, 12.2).
      names them), reroute through `Candidates.routeBatch` and `Paths.place`,
      keep the best state, stop on a stall.
    - Phase 4: `Ripup.settle`: `legalise` (nothing over capacity), then
-     `refine` and `fill` alternating, `untangle`, and `replan` of vias (three
-     times at most).
+     `refine` and `fill` alternating, `untangle`, `unvia` (a connection
+     rerouted with fewer vias, the wires in its way moved; kept if nothing is
+     lost and the copper grows by less than `unviaTrade` via worths per via,
+     else undone exactly), and `replan` of vias (three times at most), each
+     followed by `refine` and `fill`.
    - Geometry: `Router.realize` per layer in threads; DRC feedback
      (`penalise` lowers capacities and raises history at the violation,
      then up to five rounds of rip-up and `legalise`), up to `drcRounds`
@@ -208,7 +216,7 @@ runs again. The result is kept only if it is better by `Key`.
   (`TopoState.hist`), and the present-congestion factor in `CostParams`.
 - **Copper** (`Context.wireCopper`): a wire's length through the middles of
   its gates, a stretch beside its own net's wire counted at `Kernel.RIDE`
-  (5 %). Refinement, untangle, replan and the routing's key compare this.
+  (5 %). Refinement, untangle, unvia, replan and the routing's key compare this.
 
 ## 5. Threads and determinism
 
@@ -216,8 +224,8 @@ Everything the Python does in forked processes is done in threads here
 (`Parallel`). The rules, kept by every use:
 
 - **A worker never decides the order of anything.** Batch results are merged
-  in submission order; a heat's variants are taken in a fixed order whatever
-  finishes first. The same input and settings give the same result with 1 or
+  in submission order; a heat's variants all run to their end and the best
+  is chosen by `Key`, ties by variant order, whatever finishes first. The same input and settings give the same result with 1 or
   8 workers (`bench/results-java.md`, the second table).
 - **A worker routes on its own copy.** `Context.copy` copies every layer's
   map, state and barrier, the connections, the unrouted set and the

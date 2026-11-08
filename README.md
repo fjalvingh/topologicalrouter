@@ -145,13 +145,17 @@ fixtures the Python dumped when the port was made. See
 java -cp build/libs/weaveengine-1.0.0-all.jar to.etc.weaveengine.bench.Run [--experiments] [--write]
 java -cp build/libs/weaveengine-1.0.0-all.jar to.etc.weaveengine.bench.Perf
 java -cp build/libs/weaveengine-1.0.0-all.jar to.etc.weaveengine.bench.DumpRoute out.json board.dsn [options]
+java -cp build/libs/weaveengine-1.0.0-all.jar to.etc.weaveengine.bench.Perturb [--out DIR | --compare A B]
 ```
 
 `Run` routes every board of `boards/` and records completion, length ratio,
 vias and time (`--experiments` runs the design's E1 to E5 comparisons);
 `Perf` measures the section 16 performance targets; `DumpRoute` dumps a
-routing for the comparison with the Python (`tools/compare_routes.py`). The
-results to date are in `bench/results-java.md`.
+routing for the comparison with the Python (`tools/compare_routes.py`);
+`Perturb` routes every board over nine small perturbations in parallel and
+compares two such sets, which is how a change of the routing is judged
+(`docs/development.md`). The results to date are in `bench/results-java.md`,
+and those of the route-quality work in `improvement-plan-1.md`.
 
 ## Using it as a library
 

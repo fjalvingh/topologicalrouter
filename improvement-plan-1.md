@@ -6,6 +6,10 @@ Python (`../WeaveEngine/docs/design.md`, sections 11 to 13), the Java pipeline
 (`Router.routeOnce`, `plan.Ripup`, `topo.CostParams`) and the Java-against-Python
 bench (`bench/results-java.md`). Written 2026-11-08, against commit 23c374a.
 
+**Status (2026-11-08):** 2.1 and 2.3 are done and on main; 2.2 and 2.6 were
+measured and not built; next is 2.4. Three real boards joined the bench, and
+a fourth, too large for it, sits in `boards-large/` (section 5).
+
 The Java is a faithful port, so it inherits the Python's quality ceiling. Every
 change below is to be measured as the design document measures: over perturbed
 runs (small changes of the margin, the search weighting and the price growth),
@@ -110,7 +114,7 @@ before; the same SES with 1 thread as with 4):
 (Wall times with ten runs sharing the machine.) The cost is RAM Selector
 Tree's time, a fifth more: the heat's slowest variant is waited for.
 
-### 2.2 A layer-aware spanning tree (a day or two)
+### 2.2 A layer-aware spanning tree (measured, not kept)
 
 `Context.decompose` and `spanningPairs` pair a net's pads by distance alone.
 On blinkSP1, 30 connections cannot be routed on the top layer as decomposed,
@@ -230,7 +234,7 @@ This is where the large via reductions are (238 crossings to 5 on blinkSP1,
 choice is made). Build it only after 2.1 to 2.3 have set a new baseline, and
 sweep the discount: too strong, and it is the failed plan again.
 
-### 2.6 Reservation for open connections (re-measure)
+### 2.6 Reservation for open connections (re-measured, not needed)
 
 The trial of 12.8 (full gates on each open connection's cheapest route made
 one wire tighter for five rounds, then given back) gave 386 of 400 against
@@ -320,6 +324,8 @@ couples the global selection to the local search through costs.
 4. Re-measure the reservation (2.6) and run a baseline over all six boards,
    perturbed, with the new key. Done: the baseline is `build/perturb/E-unvia10`;
    nothing is left open for a reservation to win, even at edge clearance 1.5 mm.
+   Real boards added to the bench since (section 5); the baseline over all
+   nine is `build/perturb/G-base`.
 5. Junction replan (2.4).
 6. The layer choice as a bias (2.5).
 7. Freerouting seams (3.2), optimizer first.
@@ -328,3 +334,53 @@ Each of 1 to 3 is a day or two, measured with `bench.Perturb` (A/B over
 perturbed runs, `./gradlew perturb`), and attacks one of the two structural via sources the
 design document names: the decomposition, and a via that one fixed neighbour
 keeps in place.
+
+## 5. Real boards on the bench
+
+Boards from the owner's own projects were added on 2026-11-08, exported
+from KiCad 10 unrouted by `tools/export_dsn.py` (tracks removed from a copy,
+the `.kicad_pro` beside it). One run each, as the race gives it, at commit b036735
+(`--workers 4 --portfolio 8`):
+
+| Board | Layers | Routed | Vias | Copper | Wall | Heap |
+|---|---|---|---|---|---|---|
+| km11g-small | 2 | 238 / 238 | 162 | 5.26 m | 61 s | 2.8 GB |
+| km11g-big | 2 | 398 / 399 | 321 | 11.86 m | 553 s | 5.1 GB |
+| omnibone-bareboard | 2 | 33 / 33 | 12 | 1.02 m | 4 s | 1.1 GB |
+| kmdisp (not added: nothing to learn) | 2 | 27 / 27 | 0 | 0.59 m | 2 s | 0.6 GB |
+| omnibone-mainboard (`boards-large/`, first export) | 4 | 923 / 1236 | 961 (454 fanout) | 18.1 m | 3393 s | 14 GB |
+
+The perturbed baseline over all nine boards (`build/perturb/G-base`, 9
+perturbations each, commit b036735; the six old boards give exactly what
+`E-unvia10` gave, run for run):
+
+| Board | Routed | Vias | Copper (m) | Wall (s) |
+|---|---|---|---|---|
+| km11g-small | 238 / 238 in all 9 | 159 (150 to 173) | 5.12 (4.79 to 5.40) | 69 (63 to 78) |
+| km11g-big | 393 (389 to 398) / 399 | 323 (317 to 356) | 11.76 (11.45 to 12.31) | 676 (600 to 751) |
+| omnibone-bareboard | 33 / 33 in all 9 | 12 | 1.01 | 4 |
+
+km11g-big is the first board that no run completes: every run races all
+eight variants, and the best leaves 1 to 10 connections open (median 6). It
+is the board to judge completion on from here; its vias and km11g-small's
+are the next targets for 2.4.
+
+The baseline also shows something older, in every set since `A-current`:
+one blinkSP1 run in nine writes a routing with violations (now `base`:
+smallest gaps -0.075 mm trace to pad, -0.087 trace to trace). The race kept
+variant 5 (0 open, 3 violations) over variant 2 (1 open, none), because
+`Router.Key` ranks open connections before violations, as the Python does.
+A routing that fails its check is worth less to a user than a clean one with
+one connection to draw by hand; ranking violations first, or keeping a
+variant with violations only when no clean one exists, is the fix to weigh
+(not made yet).
+
+omnibone-mainboard is too large for nine perturbations at a time (an hour and
+14 GB a run) and lives in `boards-large/`. Its first export walled off 239
+pads: KiCad's `ExportSpecctraDSN` writes every rule area as a full keepout,
+whatever it forbids, and the board scopes its `.kicad_dru` rules (the
+FPGA's 0.15 mm escape clearance, the diff-pair neck-downs, the Power-5V
+exemptions) with rule areas that forbid nothing. The export now removes
+those from the copy first; the real keepouts stay. The rules themselves do
+not reach WeaveEngine (it does not read `.kicad_dru`), so some fine-pitch
+pads stay out of reach at the global clearance.
