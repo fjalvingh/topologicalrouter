@@ -5,3 +5,8 @@ out/
 *.iml
 /tmp/
 __pycache__/
+
+# written by the application beside the program (as the Python ignores them)
+/settings.json
+/settings.json.gpu-being-tried
+/timings.json

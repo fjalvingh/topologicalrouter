@@ -362,7 +362,7 @@ anything: their results are put together in the order the work was handed out.
   cannot be read is reported as `weaveengine: error: ...` with exit status 1 (the Python ends with a
   traceback). Its part before routing is `Cli.prepare` and the routing `Cli.route` (which returns
   the result: `bench.DumpRoute` uses it). `to.etc.weaveengine.Main` runs the CLI when it is given
-  arguments, and with none (or `--app`) says that the application is not ported yet.
+  arguments, and the application with none, with `--app` or with `--self-test` (see "App").
 - Running it: `./gradlew run --args='"boards/Word of RAM.dsn" -o out.ses'`;
   `./gradlew installDist` and then `build/install/weaveengine/bin/weaveengine board.dsn`; or
   `./gradlew fatJar` and `java -jar build/libs/weaveengine-1.0.0-all.jar board.dsn`.
@@ -378,6 +378,93 @@ anything: their results are put together in the order the work was handed out.
   ulx3s, ALU and RAM Selector Tree routed by the command line with 8 workers, every map built from
   the Python's triangulation: the Python's routing exactly, raced variants and all (see
   "End-to-end results").
+
+## App (`app.py`)
+
+`app.py` is the package `to.etc.weaveengine.app`: `App` (`main`: the settings, the graphics card,
+the look, then the window or the self-test), `MainWindow` (`MainWindow`: the tool bar, the job and
+its timer, opening, routing, stopping, export, settings, About, the graphics-card guard),
+`RoutingPanel` (`_build_panel`: the "Routing" dock), `BoardView` (`BoardView`), `Picked` (the
+selection dict), `SettingsDialog` (`SettingsDialog`) and `SelfTest` (`self_test`, `picture`).
+`Theme`, `Gpu`, `RowsPanel`, `WrapLabel`, `HeightForWidth` and `Ui` are Swing's side of things Qt
+has itself. The texts (labels, tips, messages, notes, the self-test's lines) are the Python's; the
+CLI's notes (narrowed, plane left, unreachable) are `cli.Cli`'s, as the Python's app imports them
+from cli.py.
+
+Where Swing has no direct equivalent of what the Python uses:
+
+- **The look.** Qt draws with the desktop's style (here KDE's Breeze, dark) and the app's own
+  colours (the board, the selection box, the banners) assume a dark window. Swing cannot follow
+  the desktop (its GTK look does not know KDE), so `Theme` makes Nimbus in Breeze's dark colours,
+  whatever the desktop, with Qt's 13 px font. Nimbus draws a disabled tool bar button's text as
+  bright as an enabled one's in these colours, so the tool bar buttons draw themselves (flat, text
+  only, a frame under the mouse, as Breeze); so does the progress bar (flat, as Breeze; no text
+  until it is first set, as a reset `QProgressBar`). There are no menus in the Python, only the
+  tool bar; the same here. Qt shows an action's text in a tool bar without its "…" (its `iconText`):
+  so does `MainWindow.Act`.
+- **The graphics scene.** `QGraphicsScene` and its items are `BoardView.Item`s (shape, pen, brush,
+  z, visible) that `BoardView` paints itself in z order (the later of two at one z on top, as Qt),
+  with antialiasing (off while the picture moves, on 140 ms after it stops, as the Python). Qt's
+  cosmetic pen (width 0: one pixel at any zoom; dashes in pixels) is a stroke of 1/scale mm. A
+  part's name (`QGraphicsSimpleTextItem`, scaled to its height in mm) is drawn with the transform.
+  The colours and pen widths are the Python's; `QColor.lighter(150)` is ported bit for bit
+  (`BoardView.lighter`, checked against PySide6). The scene rectangle (41 board sizes, room to pan)
+  is not kept: the picture pans without limit.
+- **Zoom and pan.** `zoomAt` keeps the scene point under the cursor exactly where it is, `panBy`
+  moves by whole pixels (the self-test's 0.00 px). Swing does not tell a trackpad's pixel deltas
+  from a wheel's notches: both zoom by `ZOOM_PER_WHEEL_UNIT` per 1/120 notch (a trackpad's small
+  steps come as fractions of a notch). Qt's pinch gestures have no Swing counterpart: not ported.
+  The cursor while panning is `MOVE_CURSOR` (Swing has no closed hand).
+- **The dock.** `QDockWidget` without features is the right side of a `JSplitPane` (the divider can
+  be dragged, as Qt's dock separator). Labels that wrap (`setWordWrap`) and the form and grid
+  layouts are `WrapLabel` and `RowsPanel` (Qt's height-for-width, which Swing's layouts lack); a
+  label that does not wrap is one line, and a window grows to show it, as in Qt. The selection,
+  which the Python makes selectable with the mouse, is a read-only `JEditorPane`. The log
+  (`QPlainTextEdit`, 2000 lines) is a `JTextArea`; scrolled to its end, it stays at its end.
+- **Timers.** `QTimer`s are `javax.swing.Timer`s: the job's events are drained every 40 ms on the
+  event thread, as the Python drains them; the kernel check runs on a thread of its own and the
+  timer shows it once it is in.
+- **Dialogs.** `QFileDialog` is `JFileChooser` (with "Specctra DSN (*.dsn)" and all files; a save
+  asks before it replaces a file, as Qt's save dialog does); `QMessageBox` is `JOptionPane`. The
+  settings editor's content is made at once and its `JDialog` only when it is shown (`exec()`:
+  modal, true for Save), so it can be filled, read and drawn without a display. Its spin boxes
+  behave as Qt's: clamped to their range, decimals rounded to three places, whole numbers without
+  grouping.
+- **The graphics card.** Qt gives one view an OpenGL viewport whenever it is asked. Java2D picks
+  its pipeline once, before the first window: `App` sets `sun.java2d.opengl=true` when the settings
+  ask for the graphics card (or the self-test is given `--gpu`), and `BoardView.drawOnGpu` says
+  whether the window is drawn by it (`Gpu.why`: "" for OpenGL or, on a Mac, Metal). The marker file
+  that switches the setting off after a crash is kept as in the Python. Switched on in the
+  settings, it takes effect at the next start (said in the usual note: "not available here
+  (Java2D takes its OpenGL pipeline when the program starts; it is used from the next start)").
+  `picture` draws the window again the ordinary way whatever draws it on screen, as Qt's `grab`.
+- **Without a display.** The window's content (`MainWindow.root`) is made at once and the `JFrame`
+  only when it is shown; without a display (`java.awt.headless`) `show()` lays it out off screen at
+  1400 by 900, which is what Qt's offscreen platform gives the Python's test. So the self-test runs
+  in the headless test task, pictures and all, and again in a real window in `testApp`.
+- **The self-test** runs on the main thread and looks at the window through `invokeAndWait`, where
+  the Python's loop calls `processEvents`; its lines, its flags (`--ses`, `--screenshot`, `--gpu`,
+  `--improve`, `--restart`, `--live-shot`, `--live-after`) and its exit statuses are the Python's.
+  The routing itself differs from the Python's in detail (see "End-to-end results"), and so do the
+  figures it prints: on Word of RAM the third pick (inside a part's outline, near a corner) finds
+  no part, because the Java's traces pass within five pixels of each corner where the Python's do
+  not (with no traces drawn it picks the part, as the Python).
+- **Starting it.** `weaveengine board.dsn` is the command line, as before (the Python's `main.py
+  board.dsn` opens the app; its CLI is `python -m weaveengine.cli`); the app with a board is
+  `weaveengine --app board.dsn`. `settings.json` and `timings.json` are where `Settings.defaultPath`
+  says (beside `settings.gradle` from the build, beside `lib/` or the jar when installed).
+- `safe_output` is `Version.safeOutput` (a Java print stream replaces what it cannot encode
+  already; the app makes both streams print streams in the console's encoding that flush each
+  line). Added elsewhere for the app: `Session.Job.finished()` (the Python's `finished`
+  attribute, which the self-test waits on).
+
+Running it: `./gradlew run` (no arguments: the app; `./gradlew run --args='--app "boards/Word of
+RAM.dsn"'` opens a board); `./gradlew installDist` and then `build/install/weaveengine/bin/weaveengine`
+(or `... --app board.dsn`); `./gradlew fatJar` and `java -jar build/libs/weaveengine-1.0.0-all.jar`.
+The self-test: `weaveengine --self-test "boards/Word of RAM.dsn" --ses app.ses --screenshot
+shot.png` (exit status 0: routed completely, the SES measured clean). Tests: `app.AppTest` runs
+headless in `./gradlew test`; `./gradlew testApp` runs the tests tagged `app` in a real window (it
+needs a display).
 
 ## End-to-end results
 
@@ -497,12 +584,13 @@ See the table at the end of this file, kept up to date as packages are ported.
 | `session.py` | `Session`, `Session.Job` (a thread, not a process) | yes | `SessionTest` (test_session.py) |
 | `progress.py` | `ProgressEstimate` (`Timings`, `Estimator`, `ProgressBar`) | yes | `VizTest` (test_viz.py) |
 | `accel.py` | `Accel` (status and self-check only: no fallback) | yes | `RouterTest.kernelSelfCheck` |
-| `cli.py` | `cli.Cli`; `Main` dispatches (no arguments: the app, not ported) | yes | `io.IoTest` (the CLI tests of test_io.py) |
+| `cli.py` | `cli.Cli`; `Main` dispatches (no arguments, `--app`, `--self-test`: the app) | yes | `io.IoTest` (the CLI tests of test_io.py) |
 | `parallel.py` | `Parallel` (threads) | yes (earlier; + stop flags with a parent, grace for abandoned workers) | `ParallelTest` (test_parallel.py, for threads) |
 | `viz/svg.py` | `viz.Svg` (+ `exportResult`) | yes | `VizTest` |
 | `bench/run.py`, `bench/perf.py` | `bench.Run`, `bench.Perf` | yes (perf's `--write` not) | |
 | Python's set order (where it decides) | `util.PySet` | yes | `util.PySetTest` (400 sets against CPython 3.13) |
-| `app.py` | `to.etc.weaveengine.app` | no | |
+| `app.py` | `app.App`, `app.MainWindow`, `app.RoutingPanel`, `app.BoardView`, `app.Picked`, `app.SettingsDialog`, `app.SelfTest` (+ Swing helpers `Theme`, `Gpu`, `RowsPanel`, `WrapLabel`, `HeightForWidth`, `Ui`) | yes (see "App") | `app.AppTest` (test_app.py but the fallback test; headless, the window off screen; `selfTestInAWindow` in a real window, `./gradlew testApp`) |
+| `__init__.py` (`safe_output`) | `Version.safeOutput` | yes | |
 
 Tests of test_router.py and test_own_copper.py, in `plan.ContextTest` (no router needed):
 
@@ -522,7 +610,8 @@ that need `locate` and `realize` (and the crossing oracle of its random operatio
 `topo.SitesTest`, on Tinfour's maps. Not ported: `test_racing_without_fork_routes_as_with_it`
 (threads only), `test_python_fallback_without_numba` and most of
 `test_kernel_self_check_never_crashes_and_falls_back` (there is no fallback), the test of
-test_parallel.py on workers that outlive their parent process (threads cannot), and test_app.py
-(the app is not ported). `RouterTest.viasSlideToWhereTheirTracesRunStraighter` routes on the
+test_parallel.py on workers that outlive their parent process (threads cannot), and
+`test_app_warns_when_kernels_are_unavailable` of test_app.py (no fallback either; the rest of
+test_app.py is `app.AppTest`). `RouterTest.viasSlideToWhereTheirTracesRunStraighter` routes on the
 Python's map of the crossing board: on Tinfour's the board routes another way (shorter, 122.5 mm
 against 127.8) and its vias are already where sliding gains nothing.

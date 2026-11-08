@@ -61,6 +61,7 @@ test {
         if (!project.hasProperty('includeSlowTests')) {
             excludeTags 'slow'
         }
+        excludeTags 'app'
     }
     maxHeapSize = '4g'
     systemProperty 'java.awt.headless', 'true'
@@ -78,6 +79,20 @@ tasks.register('testSlow', Test) {
     useJUnitPlatform { includeTags 'slow' }
     maxHeapSize = '6g'
     systemProperty 'java.awt.headless', 'true'
+    testLogging {
+        events 'failed', 'passed'
+        exceptionFormat 'full'
+    }
+}
+
+tasks.register('testApp', Test) {
+    description = 'Runs the tests tagged app: the application in a real window (needs a display).'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'app' }
+    maxHeapSize = '4g'
+    systemProperty 'java.awt.headless', 'false'
     testLogging {
         events 'failed', 'passed'
         exceptionFormat 'full'

@@ -221,6 +221,14 @@ public final class Session {
       return out;
     }
 
+    /**
+     * Whether the run is over: its last event ("done" or "error") has been polled, or it was
+     * cancelled (the Python's {@code finished} attribute).
+     */
+    public boolean finished() {
+      return finished;
+    }
+
     public boolean running() {
       Thread t = thread;
       return t != null && t.isAlive() && !finished;
