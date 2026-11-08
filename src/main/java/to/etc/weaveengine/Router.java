@@ -1,0 +1,1217 @@
+package to.etc.weaveengine;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import org.locationtech.jts.geom.Geometry;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.plan.Candidates;
+import to.etc.weaveengine.plan.Candidates.Candidate;
+import to.etc.weaveengine.plan.Commit;
+import to.etc.weaveengine.plan.Connection;
+import to.etc.weaveengine.plan.Context;
+import to.etc.weaveengine.plan.Events;
+import to.etc.weaveengine.plan.Fanout;
+import to.etc.weaveengine.plan.Layer;
+import to.etc.weaveengine.plan.Options;
+import to.etc.weaveengine.plan.Progress;
+import to.etc.weaveengine.plan.Ripup;
+import to.etc.weaveengine.plan.Select;
+import to.etc.weaveengine.plan.Slide;
+import to.etc.weaveengine.realize.Drc;
+import to.etc.weaveengine.realize.Relax;
+import to.etc.weaveengine.realize.Relax.Realized;
+import to.etc.weaveengine.realize.Smooth;
+import to.etc.weaveengine.realize.Teardrop;
+import to.etc.weaveengine.realize.Terminals;
+import to.etc.weaveengine.topo.CostParams;
+import to.etc.weaveengine.topo.PlanarMap;
+import to.etc.weaveengine.topo.Runs;
+import to.etc.weaveengine.topo.Runs.GatePath;
+import to.etc.weaveengine.topo.Sites;
+import to.etc.weaveengine.topo.TopoState;
+import to.etc.weaveengine.util.PySet;
+
+/**
+ * The whole pipeline (design section 10): setup, global selection, regret-order commit, negotiated
+ * rip-up, refinement, realisation with DRC feedback, and via insertion for connections that no
+ * single layer can complete (section 12) (router.py).
+ */
+public final class Router {
+  /**
+   * Settings of the raced variants: (search weighting, growth of the price of an over-full gate per
+   * round). Variant 0 is the plain configuration. No two are alike: the seed by itself changes
+   * nothing (measured, 22), so a variant that repeats another's settings repeats its routing.
+   */
+  public static final double[][] VARIANTS = {
+    {1.0, 1.5},
+    {1.5, 1.5},
+    {1.25, 1.5},
+    {1.75, 1.5},
+    {1.0, 1.8},
+    {2.0, 1.5},
+    {1.5, 1.8},
+    {1.25, 1.8}
+  };
+
+  public static final int HEAT = 4;
+
+  /** Times the routing is settled after repair before it is left as repair had it. */
+  public static final int SETTLE_AGAIN = 3;
+
+  private Router() {}
+
+  /** Builds the map of one layer of a board ({@code planar_map.build}). */
+  @FunctionalInterface
+  public interface MapBuilder {
+    PlanarMap build(Board board, int layer);
+  }
+
+  /**
+   * The keyword arguments of {@code route_board}. {@code stop} (not in the Python, whose front end
+   * kills the routing process): set it to stop the routing; {@link #routeBoard} then throws {@link
+   * Parallel.Stopped} at the next report. {@code maps}: how a layer's map is built (a test builds
+   * them from the Python's triangulation).
+   */
+  public static final class Args {
+    public CostParams params;
+    public Options options;
+    public long seed;
+    public int drcRounds = 4;
+    public boolean dropViolators = true;
+    public Integer workers;
+    public Progress progress;
+    public Events events;
+    public Kept resume;
+    public Parallel.StopFlag stop;
+    public MapBuilder maps = PlanarMap::build;
+
+    public Args params(CostParams v) {
+      params = v;
+      return this;
+    }
+
+    public Args options(Options v) {
+      options = v;
+      return this;
+    }
+
+    public Args seed(long v) {
+      seed = v;
+      return this;
+    }
+
+    public Args drcRounds(int v) {
+      drcRounds = v;
+      return this;
+    }
+
+    public Args dropViolators(boolean v) {
+      dropViolators = v;
+      return this;
+    }
+
+    public Args workers(Integer v) {
+      workers = v;
+      return this;
+    }
+
+    public Args progress(Progress v) {
+      progress = v;
+      return this;
+    }
+
+    public Args events(Events v) {
+      events = v;
+      return this;
+    }
+
+    public Args resume(Kept v) {
+      resume = v;
+      return this;
+    }
+
+    public Args stop(Parallel.StopFlag v) {
+      stop = v;
+      return this;
+    }
+
+    public Args maps(MapBuilder v) {
+      maps = v;
+      return this;
+    }
+  }
+
+  public static Args args() {
+    return new Args();
+  }
+
+  /**
+   * How good a routing is, least best: connections open, violations, copper (a shared trunk once).
+   */
+  public record Key(int open, int violations, double copper) implements Comparable<Key> {
+    @Override
+    public int compareTo(Key o) {
+      if (open != o.open) {
+        return Integer.compare(open, o.open);
+      }
+      if (violations != o.violations) {
+        return Integer.compare(violations, o.violations);
+      }
+      return Double.compare(copper, o.copper);
+    }
+
+    /** Nothing open and nothing violated. */
+    public boolean complete() {
+      return open == 0 && violations == 0;
+    }
+  }
+
+  /** A connection's marks of earlier failure. */
+  public record Flags(int fails, boolean dead) {}
+
+  /**
+   * The routing as it stands, to be taken up again on another copy of the maps ({@link #adopt}): by
+   * the parent of a raced variant, or by a later run ({@code route_board(resume=...)}). (The
+   * Python's {@code kept} dict.) Nothing in it is changed once it is made.
+   */
+  public static final class Kept {
+    public Key key;
+    public Context.Snapshot snapshot;
+    public List<double[]> caps;
+    public List<double[]> hists;
+    public double pres;
+    public Map<Integer, Flags> flags;
+    public int rounds;
+    public Map<Integer, List<double[]>> lines;
+    public List<Drc.Violation> violations;
+    public Map<Integer, Integer> wireNet;
+    public List<List<Sites.LogEntry>> logs;
+
+    /** The maps it was made on, as built ({@link #print}); null for a raced variant's. */
+    public List<String> maps;
+  }
+
+  public static RoutingResult routeBoard(Board board) {
+    return routeBoard(board, new Args());
+  }
+
+  /**
+   * Routes the board.
+   *
+   * <p>{@code resume}: the {@code kept} of an earlier result for this board with these rules. The
+   * routing goes on from there instead of from nothing: what is open is negotiated for again,
+   * everything is settled and drawn again, and the outcome replaces the earlier one only if it is
+   * better (fewer open, then fewer violations, then less trace); otherwise the earlier one is
+   * returned as it was. IllegalArgumentException if the board or its rules are not the ones that
+   * routing was made for.
+   *
+   * <p>{@code workers}: threads to use (null = all cores, 1 = none besides this one); the result
+   * does not depend on it. {@code progress}: optional sink (phase, done, total), called as the work
+   * advances. {@code events}: optional sink of maps, for live front ends: progress, snapshots of
+   * the routing as it grows, and the result of the pass, from every raced variant (see {@link
+   * Session} for the event types).
+   */
+  public static RoutingResult routeBoard(Board board, Args a) {
+    long t0 = System.nanoTime();
+    Options options = a.options != null ? a.options : new Options();
+    Integer workers = a.workers;
+    List<Layer> layers = layers(board, workers, a.maps);
+    Context.Decomposed d = Context.decompose(board, layers);
+    Map<Integer, Double> narrowed = new LinkedHashMap<>();
+    if (options.narrow && !d.buried().isEmpty()) {
+      Reached r = reach(board, layers, d.buried(), workers, a.maps);
+      board = r.board();
+      layers = r.layers();
+      narrowed = r.narrowed();
+      if (!narrowed.isEmpty()) {
+        d = Context.decompose(board, layers);
+      }
+    }
+    List<Context.NetPair> pairs = d.pairs();
+    List<Integer> buried = d.buried();
+    CostParams runParams =
+        a.params != null ? a.params.copy() : CostParams.forMap(layers.get(0).pmap);
+    Progress outer = a.progress;
+    Progress progress =
+        outer == null
+            ? null
+            : (phase, done, total) -> outer.report("pass 1: " + phase, done, total);
+    Context ctx =
+        new Context(board, layers, pairs, runParams, options, a.seed, workers, progress, a.events);
+    ctx.stop = a.stop;
+    List<String> maps = new ArrayList<>(); // (as built: before any via is put into them)
+    for (Layer layer : layers) {
+      maps.add(print(layer.pmap));
+    }
+    Kept resume = a.resume;
+    if (resume != null) {
+      if (!resume.maps.equals(maps)) {
+        throw new IllegalArgumentException(
+            "the board or its rules have changed since that routing was made: it cannot be gone on"
+                + " from (route it from nothing: Restart)");
+      }
+      adopt(ctx, resume);
+    }
+    Realized got = routePortfolio(ctx, a.drcRounds, a.dropViolators, resume != null);
+    Map<Integer, List<double[]>> lines = new LinkedHashMap<>(got.polylines());
+    List<Drc.Violation> violations = new ArrayList<>(got.violations());
+    Map<Integer, Integer> wireNet = new LinkedHashMap<>(got.wireNet());
+    Boolean better = null;
+    if (resume != null) {
+      better = key(ctx, lines, violations).compareTo(resume.key) < 0;
+      if (!better) { // no gain: the earlier routing, exactly
+        adopt(ctx, resume);
+        lines = new LinkedHashMap<>(resume.lines);
+        violations = new ArrayList<>(resume.violations);
+        wireNet = new LinkedHashMap<>(resume.wireNet);
+      }
+    }
+    // (before corners are rounded: that is drawing, and done again)
+    Kept routing = keep(ctx, lines, violations, wireNet, maps);
+    Board work =
+        ctx.boardWithVias(); // the input board is not modified: the vias are pads of a copy
+    Set<Integer> viaPads = new HashSet<>();
+    for (Pad p : work.pads) {
+      if (p.isVia) {
+        viaPads.add(p.padId);
+      }
+    }
+    Set<Integer> loops = redundant(ctx, lines, viaPads);
+    Map<Integer, List<double[]>> kept = new LinkedHashMap<>();
+    for (var e : lines.entrySet()) { // (not a piece of no length)
+      if (!loops.contains(e.getKey()) && Relax.polylineLength(e.getValue()) > 1e-9) {
+        kept.put(e.getKey(), e.getValue());
+      }
+    }
+    lines = kept;
+    List<Drc.Violation> left = new ArrayList<>();
+    for (Drc.Violation v : violations) {
+      boolean hit = false;
+      for (int w : v.wires) {
+        hit |= loops.contains(w);
+      }
+      if (!hit) {
+        left.add(v);
+      }
+    }
+    violations = left;
+    if (a.events != null) {
+      ctx.variant = -1; // the outcome of the pass, whichever variant it came from
+      ctx.emitSnapshot(true, lines);
+      Map<String, Object> e = new LinkedHashMap<>();
+      e.put("type", "pass");
+      e.put("pass", 1);
+      e.put("open", ctx.unrouted.size());
+      e.put("connections", pairs.size());
+      e.put("vias", (int) work.pads.stream().filter(p -> p.isVia).count());
+      a.events.send(e);
+    }
+    long tRoute = System.nanoTime();
+
+    Map<Integer, Integer> wireLayer = new LinkedHashMap<>();
+    for (var e : ctx.conns.entrySet()) {
+      if (e.getValue().layer != null && lines.containsKey(e.getKey())) {
+        wireLayer.put(e.getKey(), e.getValue().layer);
+      }
+    }
+    Set<Integer> used = new HashSet<>();
+    for (int w : wireLayer.keySet()) {
+      used.add(ctx.conns.get(w).src);
+      used.add(ctx.conns.get(w).dst);
+    }
+    List<Pad> vias = new ArrayList<>();
+    for (Pad p : work.pads) {
+      if (p.isVia && used.contains(p.padId)) {
+        vias.add(p);
+      }
+    }
+    int[] smoothed = {0, 0};
+    if (options.smooth) {
+      List<Integer> tasks = new ArrayList<>();
+      for (Layer layer : ctx.layers) {
+        tasks.add(layer.index);
+      }
+      Map<Integer, List<double[]>> all = lines;
+      Map<Integer, Integer> nets = wireNet;
+      Map<Integer, Integer> on = wireLayer;
+      for (Smooth.Result r :
+          Parallel.run(
+              (b, i) -> smoothTask(b, nets, onLayer(all, on, i), i),
+              work,
+              tasks,
+              workers,
+              2,
+              null)) {
+        lines.putAll(r.polylines());
+        smoothed[0] += r.rounded();
+        smoothed[1] += r.kept();
+      }
+    }
+    Map<Integer, List<List<double[]>>> drops = new LinkedHashMap<>();
+    if (options.teardrops) {
+      List<Integer> tasks = new ArrayList<>();
+      for (Layer layer : ctx.layers) {
+        tasks.add(layer.index);
+      }
+      Map<Integer, List<double[]>> all = lines;
+      Map<Integer, Integer> nets = wireNet;
+      Map<Integer, Integer> on = wireLayer;
+      for (Map<Integer, List<List<double[]>>> found :
+          Parallel.run(
+              (b, i) -> {
+                Map<Integer, List<double[]>> onLayer = onLayer(all, on, i);
+                Map<Integer, int[]> ends = new LinkedHashMap<>();
+                for (int w : onLayer.keySet()) {
+                  ends.put(w, new int[] {ctx.conns.get(w).src, ctx.conns.get(w).dst});
+                }
+                return Teardrop.teardrops(
+                    b,
+                    onLayer,
+                    nets,
+                    ends,
+                    i,
+                    options.teardropMaxLength,
+                    options.teardropMaxWidth,
+                    options.teardropBreathing);
+              },
+              work,
+              tasks,
+              workers,
+              2,
+              null)) {
+        drops.putAll(found);
+      }
+    }
+    List<Pad> planed = List.of();
+    List<Pad> unplaned = List.of();
+    if (options.fanout && !work.pours.isEmpty()) {
+      // vias down to the planes, among everything routed (plan.Fanout)
+      List<Fanout.Shape> shapes = new ArrayList<>();
+      for (var e : drops.entrySet()) {
+        int w = e.getKey();
+        if (!wireLayer.containsKey(w)) {
+          continue;
+        }
+        for (List<double[]> poly : e.getValue()) {
+          Geometry shape = Geo.buffer(Geo.polygon(poly.subList(0, 5)), 0.0);
+          shapes.add(new Fanout.Shape(shape, wireNet.get(w), wireLayer.get(w)));
+        }
+      }
+      Fanout.Result f = Fanout.fanout(work, lines, wireNet, wireLayer, shapes);
+      planed = f.vias();
+      unplaned = f.left();
+      List<Pad> pads = new ArrayList<>(work.pads);
+      pads.addAll(planed);
+      work.pads = pads;
+      vias = new ArrayList<>(vias);
+      vias.addAll(planed);
+      int w = -1;
+      for (int k : ctx.conns.keySet()) {
+        w = Math.max(w, k);
+      }
+      for (int k : lines.keySet()) {
+        w = Math.max(w, k);
+      }
+      w += 1;
+      for (Fanout.Trace t : f.traces()) {
+        lines.put(w, t.points());
+        wireNet.put(w, t.net());
+        wireLayer.put(w, t.layer());
+        w++;
+      }
+    }
+
+    for (Layer layer : ctx.layers) {
+      if (!layer.state.checkInvariants()) {
+        throw new AssertionError("topological invariant broken");
+      }
+    }
+    long tEnd = System.nanoTime();
+    List<Integer> routed = new ArrayList<>();
+    for (int w : wireLayer.keySet()) {
+      if (ctx.conns.containsKey(w)) {
+        routed.add(w);
+      }
+    }
+    Collections.sort(routed);
+    Py.Sum air = new Py.Sum();
+    Py.Sum length = new Py.Sum();
+    for (int w : routed) {
+      air.add(ctx.conns.get(w).airLen);
+      length.add(Relax.polylineLength(lines.get(w)));
+    }
+    Py.Sum copper = new Py.Sum(); // shared trunks once
+    for (Layer layer : ctx.layers) {
+      List<List<double[]>> on = new ArrayList<>();
+      for (int w : routed) {
+        if (wireLayer.get(w) == layer.index) {
+          on.add(lines.get(w));
+        }
+      }
+      copper.add(Relax.copperLength(on));
+    }
+    // A pad no trace can reach under the rules (packed closer than the clearance
+    // allows, outside the board, inside a keepout) leaves its connections open too.
+    int unreachable = unreachable(board, buried);
+    int total = pairs.size() + unreachable;
+    int done = pairs.size() - ctx.unrouted.size();
+    RoutingResult.Stats stats = new RoutingResult.Stats();
+    stats.connections = total;
+    stats.routed = done;
+    stats.completion = total != 0 ? (double) done / total : 1.0;
+    stats.wires = routed.size();
+    stats.vias = vias.size();
+    stats.length = length.value();
+    stats.copper = copper.value();
+    stats.airwireLength = air.value();
+    stats.lengthRatio = air.value() != 0.0 ? length.value() / air.value() : Double.NaN;
+    stats.ripupRounds = ctx.rounds;
+    stats.cornersRounded = smoothed[0];
+    stats.cornersLeftSharp = smoothed[1];
+    stats.viaSites = ctx.layers.get(0).pmap.sites.size();
+    stats.buriedPads = List.copyOf(buried);
+    stats.narrowed = narrowed;
+    stats.fanout = planed.size();
+    stats.planeLeft = unplaned.stream().map(p -> p.padId).toList();
+    stats.unreachable = unreachable;
+    for (Layer l : ctx.layers) {
+      int n = 0;
+      for (int li : wireLayer.values()) {
+        n += li == l.index ? 1 : 0;
+      }
+      stats.wiresPerLayer.put(l.name, n);
+    }
+    stats.timeRoute = (tRoute - t0) / 1e9;
+    stats.timeTotal = (tEnd - t0) / 1e9;
+    for (Layer l : ctx.layers) {
+      stats.triangles += l.pmap.numTriangles;
+      stats.edges += l.pmap.numEdges;
+    }
+    stats.improved = better;
+    List<Integer> open = new ArrayList<>(ctx.unrouted);
+    Collections.sort(open);
+    RoutingResult result =
+        new RoutingResult(
+            work,
+            ctx.layers,
+            ctx.conns,
+            lines,
+            wireNet,
+            wireLayer,
+            violations,
+            open,
+            vias,
+            drops,
+            stats);
+    result.kept = routing;
+    return result;
+  }
+
+  private static Map<Integer, List<double[]>> onLayer(
+      Map<Integer, List<double[]>> lines, Map<Integer, Integer> wireLayer, int index) {
+    Map<Integer, List<double[]>> out = new LinkedHashMap<>();
+    for (var e : wireLayer.entrySet()) {
+      if (e.getValue() == index) {
+        out.put(e.getKey(), lines.get(e.getKey()));
+      }
+    }
+    return out;
+  }
+
+  static List<Layer> layers(Board board, Integer workers, MapBuilder maps) {
+    List<Integer> idx = new ArrayList<>();
+    for (int i = 0; i < board.layers.size(); i++) {
+      idx.add(i);
+    }
+    List<PlanarMap> built = Parallel.run((b, i) -> maps.build(b, i), board, idx, workers, 2, null);
+    List<Layer> out = new ArrayList<>();
+    for (int i = 0; i < built.size(); i++) {
+      out.add(new Layer(i, board.layers.get(i), built.get(i)));
+    }
+    return out;
+  }
+
+  /** What {@link #reach} gives: the board, its layers, and the nets narrowed with their width. */
+  public record Reached(Board board, List<Layer> layers, Map<Integer, Double> narrowed) {}
+
+  /**
+   * Narrower traces for the nets of pads no trace reaches at the net's width (design 4.1): a
+   * fine-pitch part whose pins are closer than its class's width and clearance allow, which a
+   * designer routes by hand with thinner traces. Such a net is narrowed halfway down to the
+   * narrowest trace the board's rules allow ({@code Rules.minWidth}; 0, not known: nothing is
+   * narrowed) if that reaches all its pads, else down to it, else routed at that less half the
+   * safety margin and drawn at it (where the pins leave exactly the clearance, the margin is all
+   * that is in the way). A net none of that helps keeps its width. Returns the board (a copy with
+   * rules of its own, if any net was narrowed), its layers and the nets narrowed, with the width
+   * they are drawn at.
+   */
+  public static Reached reach(
+      Board board, List<Layer> layers, List<Integer> buried, Integer workers, MapBuilder maps) {
+    Rules rules = board.rules;
+    double floor = rules.minWidth;
+    if (floor == 0.0) {
+      return new Reached(board, layers, Map.of());
+    }
+    Map<Integer, Integer> netOf = new HashMap<>();
+    for (Pad p : board.pads) {
+      netOf.put(p.padId, p.netId);
+    }
+    TreeSet<Integer> left = new TreeSet<>(); // (py: set order)
+    for (int p : buried) {
+      if (netOf.get(p) >= 0) {
+        left.add(netOf.get(p));
+      }
+    }
+    List<Function<Integer, double[]>> steps =
+        List.of(
+            n -> new double[] {(rules.width(n) + floor) / 2.0, Double.NaN},
+            n -> new double[] {floor, Double.NaN},
+            n -> new double[] {floor - rules.margin, floor});
+    Board trial = board.shallowCopy();
+    trial.rules = rules.copy();
+    Map<Integer, double[]> done = new LinkedHashMap<>();
+    List<Layer> built = null;
+    for (Function<Integer, double[]> step : steps) {
+      Map<Integer, double[]> tried = new LinkedHashMap<>();
+      for (int n : left) {
+        double[] s = step.apply(n);
+        if (s[0] < rules.width(n) - 1e-9 && s[0] > 0) {
+          tried.put(n, s);
+        }
+      }
+      if (tried.isEmpty()) {
+        continue;
+      }
+      for (var e : tried.entrySet()) {
+        trial.rules.netWidth.put(e.getKey(), e.getValue()[0]);
+        if (!Double.isNaN(e.getValue()[1])) {
+          trial.rules.netDrawn.put(e.getKey(), e.getValue()[1]);
+        }
+      }
+      built = layers(trial, workers, maps);
+      Set<Integer> still = new HashSet<>();
+      for (int p : Context.decompose(trial, built).buried()) {
+        still.add(netOf.get(p));
+      }
+      for (var e : tried.entrySet()) {
+        if (!still.contains(e.getKey())) {
+          done.put(e.getKey(), e.getValue());
+        }
+      }
+      left.removeAll(done.keySet());
+      if (left.isEmpty()) {
+        break;
+      }
+    }
+    if (done.isEmpty()) {
+      return new Reached(board, layers, Map.of());
+    }
+    if (!left.isEmpty()) { // narrowed in vain: as they were, and the maps again without them
+      for (int n : left) {
+        trial.rules.netWidth.remove(n);
+        trial.rules.netDrawn.remove(n);
+        if (rules.netWidth.containsKey(n)) {
+          trial.rules.netWidth.put(n, rules.netWidth.get(n));
+        }
+        if (rules.netDrawn.containsKey(n)) {
+          trial.rules.netDrawn.put(n, rules.netDrawn.get(n));
+        }
+      }
+      built = layers(trial, workers, maps);
+    }
+    Map<Integer, Double> narrowed = new LinkedHashMap<>();
+    for (int n : done.keySet()) {
+      narrowed.put(n, trial.rules.drawn(n));
+    }
+    return new Reached(trial, built, narrowed);
+  }
+
+  /**
+   * How many of the connections a net needs (one fewer than its pads) are lost with the pads {@code
+   * buried}: those can be made only among the others.
+   */
+  static int unreachable(Board board, List<Integer> buried) {
+    Set<Integer> lost = new HashSet<>(buried);
+    int count = 0;
+    for (List<Integer> pads : board.nets().values()) {
+      int gone = 0;
+      for (int p : pads) {
+        gone += lost.contains(p) ? 1 : 0;
+      }
+      if (gone > 0) {
+        count += (pads.size() - 1) - Math.max(pads.size() - gone - 1, 0);
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Wires that join nothing their net's other wires do not join already (section 11).
+   *
+   * <p>A connection may go through pads and vias its net has, and beside its net's copper it costs
+   * next to nothing, so a piece of it can run from pad to pad beside a wire that joins those two
+   * already, or a whole connection can join two pads other connections have joined. In the state
+   * each is a wire of its own (nothing depends on anything); on the board it is a second trace. Per
+   * net, the shortest wires that join its pads are kept (a spanning forest of pads and vias, wires
+   * by drawn length); the rest, and wires to a via nothing else uses, are redundant.
+   */
+  static Set<Integer> redundant(
+      Context ctx, Map<Integer, List<double[]>> lines, Set<Integer> vias) {
+    Map<Integer, List<Integer>> byNet = new LinkedHashMap<>();
+    for (var e : ctx.conns.entrySet()) {
+      Connection c = e.getValue();
+      if (c.layer != null && lines.containsKey(e.getKey())) {
+        byNet.computeIfAbsent(c.netId, k -> new ArrayList<>()).add(e.getKey());
+      }
+    }
+    Set<Integer> out = new TreeSet<>();
+    for (List<Integer> wires : byNet.values()) {
+      Map<Integer, Integer> parent = new HashMap<>();
+      Function<Integer, Integer> root =
+          p0 -> {
+            int p = p0;
+            while (parent.computeIfAbsent(p, k -> k) != p) {
+              int up = parent.get(parent.get(p));
+              parent.put(p, up);
+              p = up;
+            }
+            return p;
+          };
+      List<Integer> sorted = new ArrayList<>(wires);
+      Map<Integer, Double> len = new HashMap<>();
+      for (int w : sorted) {
+        len.put(w, Relax.polylineLength(lines.get(w)));
+      }
+      sorted.sort(
+          (x, y) -> {
+            int c = Double.compare(len.get(x), len.get(y));
+            return c != 0 ? c : Integer.compare(x, y);
+          });
+      List<Integer> kept = new ArrayList<>();
+      for (int w : sorted) {
+        int a = root.apply(ctx.conns.get(w).src);
+        int b = root.apply(ctx.conns.get(w).dst);
+        if (a == b) {
+          out.add(w);
+        } else {
+          parent.put(a, b);
+          kept.add(w);
+        }
+      }
+      while (true) { // a via one wire ends on is that wire's dead end
+        Map<Integer, List<Integer>> ends = new LinkedHashMap<>();
+        for (int w : kept) {
+          for (int p : new int[] {ctx.conns.get(w).src, ctx.conns.get(w).dst}) {
+            ends.computeIfAbsent(p, k -> new ArrayList<>()).add(w);
+          }
+        }
+        Set<Integer> stubs = new HashSet<>();
+        for (var e : ends.entrySet()) {
+          if (vias.contains(e.getKey()) && e.getValue().size() == 1) {
+            stubs.add(e.getValue().get(0));
+          }
+        }
+        if (stubs.isEmpty()) {
+          break;
+        }
+        out.addAll(stubs);
+        kept.removeIf(stubs::contains);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Names a map as it was built: a routing can only be gone on from on the same one. (A SHA-1 of
+   * its vertices, triangles and edge kinds, as the Python's of its tables; the two do not compare.)
+   */
+  public static String print(PlanarMap pmap) {
+    MessageDigest digest;
+    try {
+      digest = MessageDigest.getInstance("SHA-1");
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+    ByteBuffer b =
+        ByteBuffer.allocate(16 * pmap.numVertices + 12 * pmap.numTriangles + 4 * pmap.numEdges)
+            .order(ByteOrder.LITTLE_ENDIAN);
+    for (int v = 0; v < pmap.numVertices; v++) {
+      b.putDouble(pmap.vx[v]);
+    }
+    for (int v = 0; v < pmap.numVertices; v++) {
+      b.putDouble(pmap.vy[v]);
+    }
+    for (int i = 0; i < 3 * pmap.numTriangles; i++) {
+      b.putInt(pmap.triV[i]);
+    }
+    for (int e = 0; e < pmap.numEdges; e++) {
+      b.putInt(pmap.edgeKind[e]);
+    }
+    digest.update(b.array());
+    return HexFormat.of().formatHex(digest.digest());
+  }
+
+  /**
+   * How good a routing is, least best: connections open, violations, copper (a shared trunk once).
+   */
+  static Key key(Context ctx, Map<Integer, List<double[]>> lines, List<Drc.Violation> violations) {
+    Py.Sum copper = new Py.Sum();
+    for (Layer layer : ctx.layers) {
+      List<List<double[]>> on = new ArrayList<>();
+      for (var e : lines.entrySet()) {
+        Integer li = ctx.conns.get(e.getKey()).layer;
+        if (li != null && li == layer.index) {
+          on.add(e.getValue());
+        }
+      }
+      copper.add(Relax.copperLength(on));
+    }
+    return new Key(ctx.unrouted.size(), violations.size(), Py.round(copper.value(), 3));
+  }
+
+  /**
+   * The routing as it stands, to be taken up again on another copy of the maps ({@link #adopt}): by
+   * the parent of a raced variant, or by a later run.
+   */
+  static Kept keep(
+      Context ctx,
+      Map<Integer, List<double[]>> lines,
+      List<Drc.Violation> violations,
+      Map<Integer, Integer> wireNet,
+      List<String> maps) {
+    Kept k = new Kept();
+    k.key = key(ctx, lines, violations);
+    k.snapshot = ctx.snapshot();
+    k.caps = new ArrayList<>();
+    k.hists = new ArrayList<>();
+    k.logs = new ArrayList<>();
+    for (Layer layer : ctx.layers) {
+      k.caps.add(layer.state.cap.clone());
+      k.hists.add(layer.state.hist.clone());
+      k.logs.add(List.copyOf(Sites.log(layer.pmap)));
+    }
+    k.pres = ctx.params.presFac;
+    k.flags = new LinkedHashMap<>();
+    for (var e : ctx.conns.entrySet()) {
+      k.flags.put(e.getKey(), new Flags(e.getValue().fails, e.getValue().dead));
+    }
+    k.rounds = ctx.rounds;
+    k.lines = Collections.unmodifiableMap(new LinkedHashMap<>(lines));
+    k.violations = List.copyOf(violations);
+    k.wireNet = Collections.unmodifiableMap(new LinkedHashMap<>(wireNet));
+    k.maps = maps;
+    return k;
+  }
+
+  /**
+   * Takes up a routing kept by {@link #keep}: its via sites are made again on this copy of the
+   * maps.
+   */
+  static void adopt(Context ctx, Kept kept) {
+    ctx.restore(kept.snapshot, kept.logs);
+    for (int i = 0; i < ctx.layers.size(); i++) {
+      TopoState state = ctx.layers.get(i).state;
+      state.cap = kept.caps.get(i).clone();
+      state.hist = kept.hists.get(i).clone();
+    }
+    ctx.params.presFac = kept.pres;
+    ctx.rounds = kept.rounds;
+    for (var e : kept.flags.entrySet()) {
+      Connection c = ctx.conns.get(e.getKey());
+      if (c != null) {
+        c.fails = e.getValue().fails();
+        c.dead = e.getValue().dead();
+      }
+    }
+  }
+
+  /** What a raced variant hands back: how good its routing is, and the routing. */
+  record Outcome(Key key, Kept kept) {}
+
+  /**
+   * One routing pass, raced over several variants (section 22).
+   *
+   * <p>How a pass ends depends strongly on small differences early on, so the spare cores each run
+   * the whole pass with a different search weighting and price growth. The first variant, in their
+   * fixed order, that connects everything is taken (the plain configuration is first, so nothing is
+   * lost when it succeeds); if none does, the best is kept: fewest open connections, then shortest.
+   * The choice does not depend on which finishes first.
+   *
+   * <p>Each variant works on a copy of the context ({@link Context#copy}, as the Python's forked
+   * worker on its copy of the process); the sinks of progress and events are shared, so only the
+   * plain variant reports progress, and live events come from all of them.
+   */
+  static Realized routePortfolio(
+      Context ctx, int drcRounds, boolean dropViolators, boolean resumed) {
+    int count = ctx.options.portfolio;
+    if (count <= 0) {
+      int workers = ctx.workers == null ? Parallel.cpuCount() : ctx.workers;
+      count = Math.max(1, Math.min(VARIANTS.length, workers));
+    }
+    if (count == 1 || Parallel.inside()) {
+      return routeOnce(ctx, drcRounds, dropViolators, resumed);
+    }
+    Context given = ctx;
+    Parallel.StopFlag cancel = ctx.stop;
+    // Raced in heats of four: more at once than that only slows each other
+    // down (shared caches, efficiency cores), and the plain variant is in the
+    // first heat, so an easy board is not held up by the rest.
+    List<Outcome> outcomes = new ArrayList<>();
+    for (int start = 0; start < count; start += HEAT) {
+      List<Integer> heat = new ArrayList<>();
+      for (int i = start; i < Math.min(count, start + HEAT); i++) {
+        heat.add(i);
+      }
+      ctx.report(
+          String.format(
+              Locale.ROOT,
+              "racing variants %d-%d of %d",
+              heat.get(0) + 1,
+              heat.get(heat.size() - 1) + 1,
+              count));
+      Parallel.StopFlag stop = Parallel.stopFlag(cancel);
+      List<Outcome> found =
+          Parallel.firstAccepted(
+              (g, index) -> variantTask(g, drcRounds, dropViolators, stop, resumed, index),
+              given,
+              heat,
+              outcome -> outcome != null && outcome.key().complete(),
+              heat.size(),
+              stop,
+              null);
+      if (cancel != null && cancel.isSet()) {
+        throw new Parallel.Stopped();
+      }
+      for (Outcome o : found) {
+        if (o != null) {
+          outcomes.add(o);
+        }
+      }
+      if (!outcomes.isEmpty() && outcomes.get(outcomes.size() - 1).key().complete()) {
+        break;
+      }
+    }
+    int best;
+    if (outcomes.get(outcomes.size() - 1).key().complete()) {
+      best = outcomes.size() - 1;
+    } else {
+      best = 0;
+      for (int i = 1; i < outcomes.size(); i++) {
+        if (outcomes.get(i).key().compareTo(outcomes.get(best).key()) < 0) {
+          best = i;
+        }
+      }
+    }
+    Kept kept = outcomes.get(best).kept();
+    adopt(ctx, kept);
+    ctx.report(String.format(Locale.ROOT, "variant %d of %d kept", best + 1, count), 1.0, 1.0);
+    return new Realized(kept.lines, kept.violations, kept.wireNet);
+  }
+
+  private static Outcome variantTask(
+      Context given,
+      int drcRounds,
+      boolean dropViolators,
+      Parallel.StopFlag stop,
+      boolean resumed,
+      int index) {
+    Context ctx = given.copy();
+    ctx.stop = stop;
+    ctx.seed += index;
+    ctx.variant = index;
+    double[] v = VARIANTS[index % VARIANTS.length];
+    ctx.params.hWeight = v[0];
+    ctx.params.presGrowth = v[1];
+    if (index != 0) {
+      // the console bar follows the plain variant; live events come from all of them
+      ctx.progress = null;
+    }
+    Realized r;
+    try {
+      r = routeOnce(ctx, drcRounds, dropViolators, resumed);
+    } catch (Parallel.Stopped e) {
+      return null; // an earlier variant already connected everything
+    }
+    Kept kept = keep(ctx, r.polylines(), r.violations(), r.wireNet(), null);
+    return new Outcome(kept.key, kept);
+  }
+
+  /** {@link #routeOnce(Context, int, boolean, boolean)} from nothing. */
+  public static Realized routeOnce(Context ctx, int drcRounds, boolean dropViolators) {
+    return routeOnce(ctx, drcRounds, dropViolators, false);
+  }
+
+  /**
+   * Phases 1 - 4 and realisation on a fixed set of pads and connections. {@code resumed}: the
+   * context holds a routing already ({@link #adopt}); Phases 1 and 2 are not run, and everything
+   * from Phase 3 on goes on from it.
+   */
+  public static Realized routeOnce(
+      Context ctx, int drcRounds, boolean dropViolators, boolean resumed) {
+    Options opts = ctx.options;
+    if (!resumed) {
+      // Phase 1: candidates for every connection on the empty map, one chosen per connection.
+      Map<Integer, List<Candidate>> cands = new LinkedHashMap<>();
+      Map<Integer, Integer> selection = new LinkedHashMap<>();
+      ctx.report("candidates");
+      if (opts.globalSelection) {
+        cands = Candidates.generateAll(ctx);
+        ctx.report("global selection");
+        selection = Select.select(ctx, cands);
+      }
+      // Phase 2: commit in regret order.
+      Commit.commitAll(ctx, cands, selection);
+    } else {
+      // what could not be done then may be possible now: try everything again
+      for (Connection conn : ctx.conns.values()) {
+        conn.fails = 0;
+        conn.dead = false;
+      }
+    }
+    // Phase 3: negotiated rip-up and reroute. (Going on from a routing: as many rounds again, at
+    // the most.)
+    if (opts.ripup) {
+      Ripup.negotiate(ctx, resumed ? ctx.rounds + ctx.params.maxRounds : null);
+    }
+    // Phase 4: topology refinement, what still fits, and vias where a trace would do.
+    Ripup.settle(ctx, Set.of(), true);
+
+    // Realisation, with DRC feedback into Phase 3 (13.2).
+    ctx.report("geometry");
+    Realized now = realize(ctx);
+    ctx.emitSnapshot(true, now.polylines());
+    boolean disturbed = false; // whether anything has moved since the routing was settled
+    for (int fix = 0; fix < drcRounds; fix++) {
+      if (now.violations().isEmpty()) {
+        break;
+      }
+      if (!penalise(ctx, now.violations())) {
+        break;
+      }
+      ctx.report("design-rule repair", fix, drcRounds);
+      disturbed = true;
+      if (opts.ripup) {
+        Ripup.negotiate(ctx, ctx.rounds + 5);
+      }
+      Ripup.legalise(ctx);
+      now = realize(ctx);
+    }
+    // Whatever still violates is not a routed connection: drop it.
+    while (!now.violations().isEmpty() && dropViolators) {
+      // (ripped in the order the Python's set gives: a rip that takes vias out frees slots of the
+      // map, which later sites take in turn. Which wires are dropped depends on the order of the
+      // violations, which is not the Python's where a wire is in several: see PORTING.md, realize.)
+      PySet dropped = new PySet();
+      for (Drc.Violation v : now.violations()) {
+        boolean hit = false;
+        int most = Integer.MIN_VALUE;
+        for (int w : v.wires) {
+          hit |= dropped.contains(w);
+          most = Math.max(most, w);
+        }
+        if (!hit) {
+          dropped.add(most);
+        }
+      }
+      for (int w : dropped.keys()) {
+        if (ctx.conns.containsKey(w)) { // not a piece of a connection ripped up a moment ago
+          ctx.rip(w);
+        }
+      }
+      disturbed = true;
+      now = realize(ctx);
+    }
+    if (opts.refine && disturbed) {
+      // Repair has moved things since the routing was settled: it may have
+      // left room for a connection that is open, or a via where a trace
+      // would now do. Settle once more, and keep that if the check agrees.
+      Context.Snapshot before = ctx.snapshot();
+      Set<Integer> hold = new HashSet<>();
+      for (int i = 0; i < SETTLE_AGAIN; i++) {
+        Ripup.settle(ctx, hold, true);
+        Realized again = realize(ctx);
+        if (again.violations().size() <= now.violations().size()) {
+          now = again;
+          break;
+        }
+        // The check objects: once more from where it stood, leaving alone
+        // the connections whose traces it names.
+        for (Drc.Violation v : again.violations()) {
+          for (int w : v.wires) {
+            Connection c = ctx.conns.get(w);
+            if (c != null) {
+              hold.add(c.parent != null ? c.parent : w);
+            }
+          }
+        }
+        ctx.restore(before);
+      }
+    }
+    if (opts.vias && opts.slide) {
+      ctx.report("straightening vias");
+      now = Slide.slide(ctx, now, Router::realize);
+    }
+    ctx.emitSnapshot(true, now.polylines());
+    ctx.report(
+        "finished",
+        0.0,
+        1.0,
+        Map.of("complete", ctx.unrouted.isEmpty() && now.violations().isEmpty()));
+    return now;
+  }
+
+  /** What one layer's realisation gives: the wires straightened, and the geometry. */
+  private record LayerRealized(Set<Integer> changed, Realized realized) {}
+
+  /**
+   * Geometry of every layer. Layers are independent, so each gets a worker. (Here a worker thread
+   * works on the layer's own state, which nothing else touches meanwhile; the Python's forked
+   * worker hands back a snapshot of the state with its straightened wire ends.)
+   */
+  public static Realized realize(Context ctx) {
+    Board board = ctx.boardWithVias();
+    List<Integer> idx = new ArrayList<>();
+    for (int i = 0; i < ctx.layers.size(); i++) {
+      idx.add(i);
+    }
+    List<LayerRealized> parts =
+        Parallel.run((c, i) -> realizeTask(c, board, i), ctx, idx, ctx.workers, 2, null);
+    Map<Integer, List<double[]>> lines = new LinkedHashMap<>();
+    List<Drc.Violation> violations = new ArrayList<>();
+    Map<Integer, Integer> wireNet = new LinkedHashMap<>();
+    for (int i = 0; i < parts.size(); i++) {
+      Layer layer = ctx.layers.get(i);
+      LayerRealized part = parts.get(i);
+      for (int w : part.changed()) {
+        layer.paths.put(w, Runs.pathFromSteps(layer.pmap, layer.state.wirePath.get(w)));
+      }
+      lines.putAll(part.realized().polylines());
+      violations.addAll(part.realized().violations());
+      wireNet.putAll(part.realized().wireNet());
+    }
+    return new Realized(lines, violations, wireNet);
+  }
+
+  private static LayerRealized realizeTask(Context ctx, Board board, int index) {
+    Layer layer = ctx.layers.get(index);
+    // Let each trace leave its pad through the edge it is heading for (M8).
+    Set<Integer> changed = Terminals.straighten(layer.state, board);
+    Realized r = Relax.realize(layer.state, board);
+    return new LayerRealized(changed, r);
+  }
+
+  /**
+   * Round the corners of one layer; keep the original if the check finds anything wrong with the
+   * result.
+   */
+  static Smooth.Result smoothTask(
+      Board board, Map<Integer, Integer> wireNet, Map<Integer, List<double[]>> onLayer, int index) {
+    Smooth.Result r = Smooth.smooth(board, onLayer, wireNet, index);
+    if (!Drc.check(board, r.polylines(), wireNet, index).isEmpty()) {
+      return new Smooth.Result(onLayer, 0, r.rounded() + r.kept());
+    }
+    return r;
+  }
+
+  /**
+   * Capacity was only an estimate: lower it on the gate nearest each violation and add history, so
+   * Phase 3 moves a wire away. Returns false if there was nothing to adjust.
+   */
+  static boolean penalise(Context ctx, List<Drc.Violation> violations) {
+    boolean changed = false;
+    for (Drc.Violation v : violations) {
+      Layer layer = ctx.layers.get(v.layer);
+      PlanarMap pmap = layer.pmap;
+      TopoState state = layer.state;
+      List<GatePath> paths = new ArrayList<>();
+      for (int w : v.wires) {
+        GatePath p = layer.paths.get(w);
+        if (p != null) {
+          paths.add(p);
+        }
+      }
+      if (paths.isEmpty()) {
+        continue;
+      }
+      // (the Python's sets, in their order: of gates as near as each other, the first is taken)
+      PySet pool0 = new PySet();
+      if (paths.size() > 1) {
+        pool0 = PySet.of(paths.get(0).gates);
+        for (GatePath p : paths.subList(1, paths.size())) {
+          pool0 = pool0.intersection(p.gates);
+        }
+      }
+      if (pool0.isEmpty()) {
+        pool0 = new PySet();
+        for (GatePath p : paths) {
+          for (int g : p.gates) {
+            pool0.add(g);
+          }
+        }
+      }
+      List<Integer> pool = new ArrayList<>();
+      for (int g : pool0.keys()) {
+        if (pmap.edgeKind[g] == PlanarMap.GATE && state.usage(g) > 0) {
+          pool.add(g);
+        }
+      }
+      if (pool.isEmpty()) {
+        continue;
+      }
+      int g = pool.get(0);
+      double best = distToEdge(pmap, g, v.at);
+      for (int k = 1; k < pool.size(); k++) {
+        double d = distToEdge(pmap, pool.get(k), v.at);
+        if (d < best) {
+          best = d;
+          g = pool.get(k);
+        }
+      }
+      state.cap[g] = pyMin(state.cap[g], state.load[g] - 1.0);
+      state.hist[g] += ctx.params.histInc;
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** Python's {@code min} of two floats (the first wins a tie). */
+  private static double pyMin(double a, double b) {
+    return b < a ? b : a;
+  }
+
+  private static double pyMax(double a, double b) {
+    return b > a ? b : a;
+  }
+
+  static double distToEdge(PlanarMap pmap, int e, double[] p) {
+    int a = pmap.edgeU(e);
+    int b = pmap.edgeVv(e);
+    double ax = pmap.vx[a];
+    double ay = pmap.vy[a];
+    double bx = pmap.vx[b];
+    double by = pmap.vy[b];
+    double dx = bx - ax;
+    double dy = by - ay;
+    double t = ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy);
+    t = pyMin(1.0, pyMax(0.0, t));
+    return Geo.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy);
+  }
+}

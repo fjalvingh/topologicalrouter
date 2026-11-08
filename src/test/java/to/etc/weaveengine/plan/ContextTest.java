@@ -14,13 +14,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
+import to.etc.weaveengine.Router;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.plan.Candidates.Candidate;
-import to.etc.weaveengine.realize.Relax.Realized;
 import to.etc.weaveengine.topo.CostParams;
 import to.etc.weaveengine.topo.PlanarMap;
 import to.etc.weaveengine.topo.Search;
@@ -33,8 +33,8 @@ import to.etc.weaveengine.topo.TopoState;
 /**
  * The tests of tests/test_router.py and tests/test_own_copper.py that need no router: on the
  * context, the decomposition, a via plan that does not fit, lifting and putting back, a shared via,
- * and the search that rides on its net's trace. A board "routed" here runs the plan phases and the
- * geometry as {@code router._route_once} does when the check finds nothing (it asserts that).
+ * and the search that rides on its net's trace. A board "routed" here is routed by {@code
+ * Router.routeOnce}, as the Python's tests do with {@code router._route_once}.
  */
 class ContextTest {
   static List<Layer> layers(Board board) {
@@ -61,12 +61,7 @@ class ContextTest {
     options.portfolio = 1;
     options.slide = false;
     Context ctx = context(board, options);
-    Map<Integer, List<Candidate>> cands = Candidates.generateAll(ctx);
-    Commit.commitAll(ctx, cands, Select.select(ctx, cands));
-    Ripup.negotiate(ctx);
-    Ripup.settle(ctx, Set.of(), true);
-    Realized r = PlanRun.realize(ctx);
-    assertTrue(r.violations().isEmpty(), "the check finds nothing: no repair round would run");
+    Router.routeOnce(ctx, 4, true);
     return ctx;
   }
 

@@ -1,0 +1,183 @@
+package to.etc.weaveengine;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.io.Ses;
+import to.etc.weaveengine.plan.Connection;
+import to.etc.weaveengine.plan.Layer;
+import to.etc.weaveengine.realize.Drc;
+import to.etc.weaveengine.topo.PlanarMap;
+import to.etc.weaveengine.topo.TopoState;
+
+/** What {@link Router#routeBoard} gives (router.py {@code Result}). */
+public final class RoutingResult implements Ses.Routed {
+  /** Working copy of the input, with the vias added as pads. */
+  public final Board board;
+
+  public final List<Layer> layers;
+  public final Map<Integer, Connection> connections;
+  public final Map<Integer, List<double[]>> polylines;
+  public final Map<Integer, Integer> wireNet;
+  public final Map<Integer, Integer> wireLayer;
+  public final List<Drc.Violation> violations;
+  public final List<Integer> unrouted;
+  public final List<Pad> vias;
+  public final Map<Integer, List<List<double[]>>> teardrops;
+  public final Stats stats;
+
+  /** Wire -> the two pads it joins. */
+  public Map<Integer, int[]> wirePads = new LinkedHashMap<>();
+
+  /** The routing itself, to go on from ({@code Router.args().resume(...)}). */
+  public Router.Kept kept;
+
+  /** The numbers of a routing (the Python's {@code stats} dict; its keys in camelCase). */
+  public static final class Stats {
+    public int connections;
+    public int routed;
+    public double completion;
+    public int wires;
+    public int vias;
+    public double length;
+
+    /** Shared trunks once. */
+    public double copper;
+
+    public double airwireLength;
+    public double lengthRatio;
+    public int ripupRounds;
+    public int cornersRounded;
+    public int cornersLeftSharp;
+    public int viaSites;
+    public List<Integer> buriedPads = List.of();
+
+    /** Net -> the width its traces were narrowed to, to reach its pads ({@link Router#reach}). */
+    public Map<Integer, Double> narrowed = Map.of();
+
+    /** Vias placed to join pads to their net's plane ({@code plan.Fanout}). */
+    public int fanout;
+
+    /** Pads of a plane net it does not reach, with no room for a via. */
+    public List<Integer> planeLeft = List.of();
+
+    /** Connections of those pads, counted as open. */
+    public int unreachable;
+
+    public Map<String, Integer> wiresPerLayer = new LinkedHashMap<>();
+    public double timeRoute;
+    public double timeTotal;
+    public int triangles;
+    public int edges;
+
+    /**
+     * Null: routed from nothing; else whether going on from the earlier routing gained anything.
+     */
+    public Boolean improved;
+  }
+
+  public RoutingResult(
+      Board board,
+      List<Layer> layers,
+      Map<Integer, Connection> connections,
+      Map<Integer, List<double[]>> polylines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, Integer> wireLayer,
+      List<Drc.Violation> violations,
+      List<Integer> unrouted,
+      List<Pad> vias,
+      Map<Integer, List<List<double[]>>> teardrops,
+      Stats stats) {
+    this.board = board;
+    this.layers = layers;
+    this.connections = connections;
+    this.polylines = polylines;
+    this.wireNet = wireNet;
+    this.wireLayer = wireLayer;
+    this.violations = violations;
+    this.unrouted = unrouted;
+    this.vias = vias;
+    this.teardrops = teardrops;
+    this.stats = stats;
+  }
+
+  /**
+   * The same result without the maps and states: all a front end needs to draw and export (in the
+   * Python: small enough to send between processes).
+   */
+  public RoutingResult summary() {
+    Map<Integer, Connection> open = new LinkedHashMap<>();
+    for (int w : unrouted) {
+      open.put(w, connections.get(w));
+    }
+    RoutingResult r =
+        new RoutingResult(
+            board,
+            new ArrayList<>(),
+            open,
+            polylines,
+            wireNet,
+            wireLayer,
+            violations,
+            unrouted,
+            vias,
+            teardrops,
+            stats);
+    Map<Integer, int[]> pads = new LinkedHashMap<>();
+    for (var e : connections.entrySet()) {
+      if (polylines.containsKey(e.getKey())) {
+        pads.put(e.getKey(), new int[] {e.getValue().src, e.getValue().dst});
+      }
+    }
+    r.wirePads = pads;
+    r.kept = kept;
+    return r;
+  }
+
+  public boolean complete() {
+    return unrouted.isEmpty() && violations.isEmpty();
+  }
+
+  public PlanarMap pmap() {
+    return layers.get(0).pmap;
+  }
+
+  public TopoState state() {
+    return layers.get(0).state;
+  }
+
+  // ---- Ses.Routed ----
+
+  @Override
+  public Board board() {
+    return board;
+  }
+
+  @Override
+  public Map<Integer, List<double[]>> polylines() {
+    return polylines;
+  }
+
+  @Override
+  public Map<Integer, Integer> wireNet() {
+    return wireNet;
+  }
+
+  @Override
+  public Map<Integer, Integer> wireLayer() {
+    return wireLayer;
+  }
+
+  @Override
+  public List<Pad> vias() {
+    return vias;
+  }
+
+  @Override
+  public Map<Integer, List<List<double[]>>> teardrops() {
+    return teardrops;
+  }
+}

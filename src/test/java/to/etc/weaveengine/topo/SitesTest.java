@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,9 +19,17 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.TestBoards;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.plan.Paths;
+import to.etc.weaveengine.realize.Drc;
+import to.etc.weaveengine.realize.Relax;
+import to.etc.weaveengine.realize.Terminals;
 import to.etc.weaveengine.util.IntList;
 import to.etc.weaveengine.util.PyRandom;
 
@@ -33,11 +42,10 @@ import to.etc.weaveengine.util.PyRandom;
  * site of {@code deletingEverySiteGivesTheMapBack} is refused, correctly: a wire would cross a new
  * edge twice). {@link #deletingEverySiteOnTinfoursMap} runs that test on Tinfour's map.
  *
- * <p>Not ported, because they need {@code plan.path.locate} or {@code realize}, which are not part
- * of the topo package: {@code test_hand_placed_via_realises_clean}, {@code
- * test_a_moved_via_realises_clean} (and {@code two_layer_case}, which only they use). {@code
- * test_random_operations_keep_the_invariants} is ported without its last part, the crossing oracle
- * of the realised geometry ({@code realize}).
+ * <p>{@code test_hand_placed_via_realises_clean} and {@code test_a_moved_via_realises_clean}
+ * (deferred until {@code plan.Paths.locate} and {@code realize} were ported) run on Tinfour's maps:
+ * what they check holds on any map. {@code test_random_operations_keep_the_invariants} ends with
+ * the Python's crossing oracle of the realised geometry.
  */
 class SitesTest {
   /** Checks the map's tables against each other after it has been changed. */
@@ -385,8 +393,8 @@ class SitesTest {
 
   /**
    * M13 acceptance: 10,000 random inserts, removes, new sites, and sites woken and put to sleep;
-   * the invariant of 7.2 after every one, the map's own tables checked regularly. (The Python ends
-   * with a crossing oracle on the realised geometry, which needs {@code realize}: not here.)
+   * the invariant of 7.2 after every one, the map's own tables checked regularly, and no crossing
+   * in the realised geometry at the end.
    */
   @Test
   void randomOperationsKeepTheInvariants() {
@@ -404,7 +412,18 @@ class SitesTest {
     int flips = 0;
     int carried = 0;
     Map<String, Integer> count = new LinkedHashMap<>();
-    for (String k : new String[] {"insert", "remove", "site", "wake", "sleep", "delete", "delete refused", "move", "move refused"}) {
+    for (String k :
+        new String[] {
+          "insert",
+          "remove",
+          "site",
+          "wake",
+          "sleep",
+          "delete",
+          "delete refused",
+          "move",
+          "move refused"
+        }) {
       count.put(k, 0);
     }
     int peakEdges = 0;
@@ -583,6 +602,255 @@ class SitesTest {
     assertTrue(count.get("delete refused") <= count.get("delete") / 20, count.toString());
     assertTrue(pmap.numEdges == peakEdges && peakEdges <= firstEdges + 9 * 62); // slots are reused: no growth without end
     System.out.println("random operations: " + count + " flips at creation " + flips);
+    // Independent crossing oracle (17.1) on a well-filled board.
+    List<Integer> ends = new ArrayList<>(pads);
+    for (Site s : made) {
+      if (s.active()) {
+        ends.add(s.pad);
+      }
+    }
+    for (int k = 0; k < 400; k++) {
+      if (state.wirePath.size() >= 30) {
+        break;
+      }
+      List<Integer> ab = rng.sample(ends, 2);
+      Search.Route r =
+          Search.route(pmap, state, ab.get(0), ab.get(1), Search.options().hardCap(true));
+      if (r != null) {
+        wire++;
+        state.insert(wire, r.steps);
+      }
+    }
+    assertEquals(List.of(), state.invariantErrors());
+    Board withVias = board.shallowCopy();
+    withVias.pads = new ArrayList<>(board.pads);
+    withVias.pads.addAll(Sites.viaPads(pmap, board.rules));
+    Relax.Realized realized = Relax.realize(state, withVias);
+    // Wires ending on one pad are one net on a real board, free to merge on
+    // the way in. Here their nets are arbitrary, so such a pair is no witness.
+    Map<Integer, Set<Integer>> padOf = new HashMap<>();
+    for (var e : state.wirePath.entrySet()) {
+      List<Step> path = e.getValue();
+      padOf.put(
+          e.getKey(),
+          Set.of(
+              pmap.edgeOwner[path.get(0).edge()],
+              pmap.edgeOwner[path.get(path.size() - 1).edge()]));
+    }
+    List<Drc.Violation> crossed = new ArrayList<>();
+    for (Drc.Violation v : realized.violations()) {
+      if (v.kind.equals("crossing")) {
+        Set<Integer> both = new HashSet<>(padOf.get(v.wires[0]));
+        both.retainAll(padOf.get(v.wires[1]));
+        if (both.isEmpty()) {
+          crossed.add(v);
+        }
+      }
+    }
+    assertTrue(realized.polylines().size() >= 20 && crossed.isEmpty(), crossed.toString());
+  }
+
+  /** What {@link #twoLayerCase} gives: the board, the maps and the states of its two layers. */
+  record TwoLayers(Board board, List<PlanarMap> maps, List<TopoState> states) {}
+
+  /**
+   * A net that must change layers at {@code viaAt}, and on each layer {@code wraps} foreign traces
+   * whose straight path the via's own trace cuts, so they have to go round the via.
+   */
+  static TwoLayers twoLayerCase(double[] viaAt, int wraps) {
+    Board board = Board.rectangle(40.0, 30.0, new Rules(), List.of("F.Cu", "B.Cu"));
+    board.pads.add(Pad.rect(0, 5, 15, 1.5, 1.5, 1, 0.0, "", Set.of(0)));
+    board.pads.add(Pad.rect(1, 35, 15, 1.5, 1.5, 1, 0.0, "", Set.of(1)));
+    int padId = 2;
+    List<int[]> plan = new ArrayList<>();
+    for (int i = 0; i < wraps; i++) {
+      double[][] at = {{0, 19.0 - 1.5 * i}, {1, 21.0 + 1.5 * i}};
+      for (double[] lx : at) {
+        board.pads.add(Pad.circle(padId, lx[1], 4, 0.6, padId));
+        board.pads.add(Pad.circle(padId + 1, lx[1], 26, 0.6, padId));
+        plan.add(new int[] {(int) lx[0], padId, padId + 1});
+        padId += 2;
+      }
+    }
+    List<PlanarMap> maps = new ArrayList<>();
+    List<TopoState> states = new ArrayList<>();
+    for (int i = 0; i < 2; i++) {
+      PlanarMap m = PlanarMap.build(board, i);
+      maps.add(m);
+      states.add(new TopoState(m));
+    }
+    int via = 1000;
+    for (int i = 0; i < 2; i++) {
+      PlanarMap pmap = maps.get(i);
+      int t = Paths.locate(pmap, viaAt[0], viaAt[1]);
+      Site site = Sites.create(pmap, states.get(i), t, viaAt, via);
+      Sites.setNet(pmap, states.get(i), site, 1, Sites.keepOff(board.rules));
+    }
+    List<int[]> all = new ArrayList<>();
+    all.add(new int[] {0, 0, via});
+    all.add(new int[] {1, via, 1});
+    all.addAll(plan);
+    int wire = 1;
+    for (int[] lab : all) {
+      Search.Route r =
+          Search.route(
+              maps.get(lab[0]), states.get(lab[0]), lab[1], lab[2], Search.options().hardCap(true));
+      assertNotNull(r);
+      states.get(lab[0]).insert(wire, r.steps);
+      wire++;
+    }
+    return new TwoLayers(board, maps, states);
+  }
+
+  static double gapToVia(
+      Map<Integer, List<double[]>> lines, Map<Integer, Integer> wireNet, Geometry copper) {
+    double gap = Double.POSITIVE_INFINITY;
+    for (var e : lines.entrySet()) {
+      if (wireNet.get(e.getKey()) != 1) {
+        gap = Math.min(gap, Geo.line(e.getValue()).distance(copper));
+      }
+    }
+    return gap;
+  }
+
+  static List<double[]> viaCentres(Board board) {
+    List<double[]> out = new ArrayList<>();
+    for (Pad p : board.pads) {
+      if (p.isVia) {
+        out.add(p.centre());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * M13 acceptance: a via put in by hand realises with no design-rule violation and no crossing, on
+   * both layers, with foreign traces going round it. (On Tinfour's maps.)
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "20.3, 15.2",
+    "20.1, 9.0",
+    "19.3, 20.4",
+    "18.2, 12.6",
+    "21.7, 17.3"
+  })
+  void handPlacedViaRealisesClean(double x, double y) {
+    double[] viaAt = {x, y};
+    TwoLayers c = twoLayerCase(viaAt, 2);
+    Rules rules = c.board().rules;
+    // the true circle, not the checker's polygon
+    Geometry copper = Geo.buffer(Geo.point(x, y), rules.viaDiameter / 2.0, 64);
+    for (int i = 0; i < 2; i++) {
+      PlanarMap pmap = c.maps().get(i);
+      TopoState state = c.states().get(i);
+      Board withVia = c.board().shallowCopy();
+      withVia.pads = new ArrayList<>(c.board().pads);
+      withVia.pads.addAll(Sites.viaPads(pmap, rules));
+      List<double[]> centres = viaCentres(withVia);
+      assertEquals(1, centres.size());
+      assertEquals(x, centres.get(0)[0], 1e-6);
+      assertEquals(y, centres.get(0)[1], 1e-6);
+      Terminals.straighten(state, withVia);
+      assertEquals(List.of(), state.invariantErrors());
+      assertEquals(List.of(), mapErrors(pmap));
+      Relax.Realized r = Relax.realize(state, withVia);
+      assertEquals(List.of(), r.violations());
+      Site site = pmap.sites.get(1000);
+      List<Integer> own = new ArrayList<>();
+      for (int w : r.polylines().keySet()) {
+        if (r.wireNet().get(w) == 1) {
+          own.add(w);
+        }
+      }
+      assertEquals(1, own.size());
+      List<double[]> line = r.polylines().get(own.get(0));
+      assertTrue(
+          Math.min(
+                  Geo.hypot(line.get(0)[0] - x, line.get(0)[1] - y),
+                  Geo.hypot(line.get(line.size() - 1)[0] - x, line.get(line.size() - 1)[1] - y))
+              < 1e-9);
+      // Foreign traces do pass the via's spokes, and keep their clearance from its copper.
+      boolean passes = false;
+      for (int e : site.spokes) {
+        for (int k = 0; k < state.gateOrder.get(e).size(); k++) {
+          passes |= r.wireNet().get(state.gateOrder.get(e).get(k)) != 1;
+        }
+      }
+      assertTrue(passes);
+      double gap = gapToVia(r.polylines(), r.wireNet(), copper);
+      assertTrue(gap >= rules.clearance + rules.traceWidth / 2.0 - 1e-3, "gap " + gap);
+      // and it is the via they are bending round
+      assertTrue(gap < rules.clearance + rules.traceWidth / 2.0 + 0.05, "gap " + gap);
+    }
+  }
+
+  /**
+   * M15: a via moved in the map realises with no violation, its own traces ending on it and the
+   * others still going round it. (On Tinfour's maps.)
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "20.3, 15.2, 20.9, 15.6",
+    "20.1, 9.0, 19.6, 9.5",
+    "19.3, 20.4, 19.9, 19.9"
+  })
+  void aMovedViaRealisesClean(double x, double y, double tx, double ty) {
+    TwoLayers c = twoLayerCase(new double[] {x, y}, 2);
+    Rules rules = c.board().rules;
+    double[] to = {tx, ty};
+    Geometry copper = Geo.buffer(Geo.point(tx, ty), rules.viaDiameter / 2.0, 64);
+    for (int i = 0; i < 2; i++) {
+      PlanarMap pmap = c.maps().get(i);
+      TopoState state = c.states().get(i);
+      Site site = pmap.sites.get(1000);
+      // in steps: a move is refused if it takes too much of a triangle at once
+      while (Geo.hypot(site.centre[0] - tx, site.centre[1] - ty) > 1e-9) {
+        double reach = Geo.hypot(site.centre[0] - tx, site.centre[1] - ty);
+        boolean moved = false;
+        for (double part : new double[] {1.0, 0.5, 0.25, 0.1, 0.03}) {
+          double[] p =
+              part < 1.0
+                  ? new double[] {
+                    site.centre[0] + part * (tx - site.centre[0]),
+                    site.centre[1] + part * (ty - site.centre[1])
+                  }
+                  : to;
+          if (Sites.move(pmap, state, site, p)) {
+            moved = true;
+            break;
+          }
+        }
+        assertTrue(moved, "stuck " + reach + " mm from where it was to go");
+      }
+      Board withVia = c.board().shallowCopy();
+      withVia.pads = new ArrayList<>(c.board().pads);
+      withVia.pads.addAll(Sites.viaPads(pmap, rules));
+      List<double[]> centres = viaCentres(withVia);
+      assertEquals(1, centres.size());
+      assertEquals(tx, centres.get(0)[0], 1e-6);
+      assertEquals(ty, centres.get(0)[1], 1e-6);
+      Terminals.straighten(state, withVia);
+      assertEquals(List.of(), state.invariantErrors());
+      assertEquals(List.of(), mapErrors(pmap));
+      Relax.Realized r = Relax.realize(state, withVia);
+      assertEquals(List.of(), r.violations());
+      List<Integer> own = new ArrayList<>();
+      for (int w : r.polylines().keySet()) {
+        if (r.wireNet().get(w) == 1) {
+          own.add(w);
+        }
+      }
+      assertEquals(1, own.size());
+      List<double[]> line = r.polylines().get(own.get(0));
+      assertTrue(
+          Math.min(
+                  Geo.hypot(line.get(0)[0] - tx, line.get(0)[1] - ty),
+                  Geo.hypot(line.get(line.size() - 1)[0] - tx, line.get(line.size() - 1)[1] - ty))
+              < 1e-9);
+      double gap = gapToVia(r.polylines(), r.wireNet(), copper);
+      assertTrue(gap >= rules.clearance + rules.traceWidth / 2.0 - 1e-3, "gap " + gap);
+    }
   }
 
   /** A site that turns out not to fit is undone: the map and every wire exactly as before (12.4). */

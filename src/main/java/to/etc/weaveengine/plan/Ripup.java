@@ -154,7 +154,7 @@ public final class Ripup {
 
       // 4. Reroute: connections that were stuck go first, then the ripped ones.
       List<Integer> todo = new ArrayList<>();
-      for (int w : ctx.unrouted) { // (py: set order, which is that of the ids here)
+      for (int w : ctx.unrouted) { // (in the order of the Python's set: Context.unrouted)
         if (!ctx.conns.get(w).dead) {
           todo.add(w);
         }

@@ -555,11 +555,11 @@ public final class Relax {
       } else {
         row.add(0, other);
       }
-      double sum = 0.0;
+      Py.Sum sum = new Py.Sum(); // (Python's sum(): compensated)
       for (int i = 0; i + 1 < row.size(); i++) {
-        sum += spacing(row.get(i), row.get(i + 1));
+        sum.add(spacing(row.get(i), row.get(i + 1)));
       }
-      return sum;
+      return sum.value();
     }
 
     record Near(int wire, double px, double py, double[] centre) {}
@@ -1201,13 +1201,13 @@ public final class Relax {
   }
 
   public static double polylineLength(List<double[]> line) {
-    double sum = 0.0;
+    Py.Sum sum = new Py.Sum(); // (Python's sum(): compensated)
     for (int i = 0; i + 1 < line.size(); i++) {
       double[] a = line.get(i);
       double[] b = line.get(i + 1);
-      sum += Geo.hypot(b[0] - a[0], b[1] - a[1]);
+      sum.add(Geo.hypot(b[0] - a[0], b[1] - a[1]));
     }
-    return sum;
+    return sum.value();
   }
 
   /**
@@ -1262,10 +1262,11 @@ public final class Relax {
       Report report = new Report();
       Map<Integer, List<double[]>> lines = relax(state, board, cuts, report);
       List<Drc.Violation> violations = Drc.check(board, lines, wireNet, pmap.layer);
-      double sum = 0.0;
+      Py.Sum compensated = new Py.Sum(); // (Python's sum(): compensated)
       for (Drc.Violation v : violations) {
-        sum += v.required - v.distance;
+        compensated.add(v.required - v.distance);
       }
+      double sum = compensated.value();
       if (bestLines == null
           || violations.size() < bestCount
           || (violations.size() == bestCount && sum < bestSum)) {

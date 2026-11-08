@@ -17,6 +17,7 @@ import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.PyMath;
 import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.util.IntList;
+import to.etc.weaveengine.util.PySet;
 
 /**
  * Via sites created inside the planar map (topo/sites.py, design section 12.2).
@@ -914,7 +915,7 @@ public final class Sites {
       }
       setCornerRow(state, big[i], old[i], old[j], 0);
       setCornerRow(state, small[i], old[i], 0, 0);
-      pmap.movedWires.addAll(nested.get(i));
+      pmap.movedWires.update(nested.get(i));
       if (notes != null) {
         notes.add(new WiresNote(pathsOf(state, nested.get(i))));
       }
@@ -1098,10 +1099,15 @@ public final class Sites {
     }
     int bpDq = c1p > c2p ? hi - lo : 0;
     int qbPd = c1p > c2p ? 0 : hi - lo;
-    Set<Integer> wires = new TreeSet<>(newRow); // (py: set order; each wire is handled on its own)
-    wires.addAll(along);
+    // (the Python's set, in its order: the order the wires enter the map's moved wires, which is
+    // the order their gate paths are stored in, and the barrier welded in)
+    PySet wireSet = PySet.of(newRow).or(PySet.of(along));
     for (int edge : new int[] {eBp, eQb, ePd, eDq}) {
-      wires.addAll(list(state.gateOrder.get(edge)));
+      wireSet.update(list(state.gateOrder.get(edge)));
+    }
+    List<Integer> wires = new ArrayList<>();
+    for (int w : wireSet.keys()) {
+      wires.add(w);
     }
     Map<Integer, Integer> home = new HashMap<>();
     home.put(eBp, t1);
@@ -1171,7 +1177,7 @@ public final class Sites {
       steps.clear();
       steps.addAll(out);
     }
-    pmap.movedWires.addAll(wires);
+    pmap.movedWires.update(wireSet);
     setRow(state.gateOrder.get(e), row);
     state.load[e] = state.tally(e);
     state.count[e] = row.size();
@@ -1889,7 +1895,7 @@ public final class Sites {
       int[] c = ce.getValue();
       setCornerRow(state, ce.getKey(), c[0], c[1], c[2]);
     }
-    pmap.movedWires.addAll(wires);
+    pmap.movedWires.update(wires);
     state.resize();
     // The fill is whatever cutting ears gave. Make its inner edges Delaunay, as the map's edges were
     // before the site came.

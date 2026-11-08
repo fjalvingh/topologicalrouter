@@ -6,12 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Function;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.realize.Relax.Realized;
+import to.etc.weaveengine.util.PySet;
 import to.etc.weaveengine.topo.Site;
 
 /**
@@ -132,7 +132,7 @@ public final class Slide {
             back.add(nearest);
           }
         }
-        for (int pad : new TreeSet<>(back)) { // (py: set order)
+        for (int pad : PySet.of(back).keys()) { // (in the order of the Python's set)
           ctx.moveVia(pad, was.remove(pad), true);
           held.add(pad);
         }

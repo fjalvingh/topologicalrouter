@@ -13,13 +13,13 @@ import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 
 /** The boards of tools/dump_plan.py (from tests/test_router.py and tests/test_own_copper.py). */
-final class PlanBoards {
+public final class PlanBoards {
   private PlanBoards() {}
 
-  static final Set<Integer> FRONT = Set.of(0);
-  static final Set<Integer> BACK = Set.of(1);
+  public static final Set<Integer> FRONT = Set.of(0);
+  public static final Set<Integer> BACK = Set.of(1);
 
-  static Map<String, Board> all() {
+  public static Map<String, Board> all() {
     Map<String, Board> out = new LinkedHashMap<>();
     out.put("crossing", crossingBoard(4));
     out.put("smd_two_layer_6", Generators.smdTwoLayer(6, 10));
@@ -39,7 +39,7 @@ final class PlanBoards {
    * bottom pad at the mirrored position. Every connection crosses every other and there is no way
    * round a pad that sits against the edge, so each layer holds one of them and the rest need vias.
    */
-  static Board crossingBoard(int pairs) {
+  public static Board crossingBoard(int pairs) {
     Board board = Board.rectangle(30, 24, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
     for (int i = 0; i < pairs; i++) {
       double x = 1.1 + i * 27.8 / (pairs - 1);
@@ -50,7 +50,7 @@ final class PlanBoards {
   }
 
   /** tests/conftest.py's grid board, with nets of four or five pads. */
-  static Board multiBoard() {
+  public static Board multiBoard() {
     Board board = TestBoards.gridBoard(6, 10.0, 4, 1.0);
     for (Pad pad : board.pads) {
       pad.netId = pad.padId % 8;
@@ -63,7 +63,7 @@ final class PlanBoards {
    * end, where the way from 0 to 1 goes. Net 1 has to get round the wall's end as well, between the
    * wall and the pad.
    */
-  static Board padAtTheWall() {
+  public static Board padAtTheWall() {
     Board board = Board.rectangle(40, 20, new Rules(0.2, 0.2), null);
     board.pads.add(Pad.circle(0, 10, 8, 0.6, 0));
     board.pads.add(Pad.circle(1, 10, 12, 0.6, 0));
@@ -85,7 +85,7 @@ final class PlanBoards {
    * joins 0 to 1, the nearest, which the wall sends all the way round; 1 to 3 runs straight along
    * the wall.
    */
-  static Board wallBoard() {
+  public static Board wallBoard() {
     Board board = Board.rectangle(50, 30, new Rules(0.2, 0.2), null);
     double[][] at = {{0, 5, 11}, {1, 5, 19}, {2, 45, 11}, {3, 45, 19}};
     for (double[] p : at) {
@@ -105,7 +105,7 @@ final class PlanBoards {
    * The board with unconnected through-hole pads on a grid, clear of its own pads: they keep the
    * triangles small, as on a real board.
    */
-  static Board filled(Board board, double step) {
+  public static Board filled(Board board, double step) {
     double[] b = Geo.bounds(board.outline);
     double width = b[2];
     double height = b[3];
@@ -134,7 +134,7 @@ final class PlanBoards {
   }
 
   /** Front pad 0 is joined to back pads 1 and 2, which are further from each other than from it. */
-  static Board oneFrontTwoBack() {
+  public static Board oneFrontTwoBack() {
     Board board = Board.rectangle(30, 24, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
     board.pads.add(Pad.rect(0, 10, 12, 1.2, 0.8, 0, 0.0, "", FRONT));
     board.pads.add(Pad.rect(1, 20, 6, 1.2, 0.8, 0, 0.0, "", BACK));

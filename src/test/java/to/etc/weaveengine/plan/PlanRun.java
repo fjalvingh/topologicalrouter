@@ -296,7 +296,7 @@ final class PlanRun {
       layers.add(l);
     }
     JsonObject s = new JsonObject();
-    s.add("unrouted", ints(ctx.unrouted));
+    s.add("unrouted", ints(new TreeSet<>(ctx.unrouted))); // (sorted, as the dump has it)
     s.addProperty("violations", ctx.violations());
     s.addProperty("length", ctx.estimatedLength());
     s.addProperty("rounds", ctx.rounds);

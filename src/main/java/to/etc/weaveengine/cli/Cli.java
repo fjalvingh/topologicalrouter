@@ -1,0 +1,710 @@
+package to.etc.weaveengine.cli;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import to.etc.weaveengine.Accel;
+import to.etc.weaveengine.ProgressEstimate;
+import to.etc.weaveengine.Router;
+import to.etc.weaveengine.RoutingResult;
+import to.etc.weaveengine.Version;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Obstacle;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.io.Check;
+import to.etc.weaveengine.io.Design;
+import to.etc.weaveengine.io.Dsn;
+import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.io.Ses;
+import to.etc.weaveengine.plan.Connection;
+import to.etc.weaveengine.plan.Options;
+import to.etc.weaveengine.viz.Svg;
+
+/** Command line: read a Specctra DSN, route it, write a SES (and optionally an SVG) (cli.py). */
+public final class Cli {
+  private Cli() {}
+
+  public static final Map<String, String> WHY_BURIED = new LinkedHashMap<>();
+
+  static {
+    WHY_BURIED.put("outside", "lie outside the board edge (a part not yet placed on the board?)");
+    WHY_BURIED.put("edge", "sit closer to the board edge than the edge clearance allows");
+    WHY_BURIED.put("keepout", "are inside a keepout");
+    WHY_BURIED.put(
+        "crowded",
+        "sit closer to other copper than the clearance and the narrowest trace allow (a fine-pitch"
+            + " part, routed in KiCad under a custom rule, which WeaveEngine does not read)");
+  }
+
+  /** Why no trace reaches {@code pad}: a key of {@link #WHY_BURIED}. */
+  public static String whyBuried(Board board, Pad pad) {
+    if (!board.outline.contains(pad.shape)) {
+      return "outside";
+    }
+    Rules rules = board.rules;
+    double edge = rules.edgeClearance == null ? rules.clearance : rules.edgeClearance;
+    if (pad.shape.distance(board.outline.getBoundary()) < edge + rules.baseWidth() / 2.0) {
+      return "edge";
+    }
+    for (Obstacle o : board.obstacles) {
+      if (o.netId < 0 && !o.copper && o.shape.intersects(pad.shape)) {
+        boolean on = pad.layers == null;
+        if (!on) {
+          for (int layer : pad.layers) {
+            on |= o.on(layer);
+          }
+        }
+        if (on) {
+          return "keepout";
+        }
+      }
+    }
+    return "crowded";
+  }
+
+  private static Map<Integer, Pad> pads(Board board) {
+    Map<Integer, Pad> out = new LinkedHashMap<>();
+    for (Pad p : board.pads) {
+      out.put(p.padId, p);
+    }
+    return out;
+  }
+
+  private static String listed(List<String> names) {
+    return String.join(", ", names.subList(0, Math.min(12, names.size())))
+        + (names.size() > 12 ? " and " + (names.size() - 12) + " more" : "");
+  }
+
+  /** What to tell the user about pads no trace can reach, by why. */
+  public static String unreachableNote(List<Integer> buried, Board board) {
+    Map<Integer, Pad> pads = pads(board);
+    Map<String, List<String>> groups = new LinkedHashMap<>();
+    for (int p : buried) {
+      groups
+          .computeIfAbsent(whyBuried(board, pads.get(p)), k -> new ArrayList<>())
+          .add(pads.get(p).name);
+    }
+    List<String> parts = new ArrayList<>();
+    for (String why : WHY_BURIED.keySet()) {
+      List<String> names = new ArrayList<>(groups.getOrDefault(why, List.of()));
+      names.sort(null);
+      if (!names.isEmpty()) {
+        parts.add(names.size() + " " + WHY_BURIED.get(why) + ": " + listed(names));
+      }
+    }
+    return buried.size()
+        + " pads cannot be reached by any trace under these rules, and their connections are left"
+        + " open. "
+        + String.join("; ", parts)
+        + ".";
+  }
+
+  /** What to tell the user about nets routed narrower than their class to reach their pads. */
+  public static String narrowedNote(Map<Integer, Double> narrowed, Map<Integer, String> names) {
+    List<String> shown = new ArrayList<>();
+    for (var e : narrowed.entrySet()) {
+      shown.add(
+          names.getOrDefault(e.getKey(), String.valueOf(e.getKey()))
+              + " "
+              + Py.formatG(e.getValue())
+              + " mm");
+    }
+    shown.sort(null);
+    return shown.size()
+        + " nets routed narrower than their class, to reach fine-pitch pads: "
+        + listed(shown);
+  }
+
+  /**
+   * What to tell the user about pads of a plane net that the plane does not reach and no via could
+   * be placed for.
+   */
+  public static String planeLeftNote(List<Integer> left, Board board) {
+    Map<Integer, Pad> pads = pads(board);
+    List<String> names = new ArrayList<>();
+    for (int p : left) {
+      names.add(pads.get(p).name);
+    }
+    names.sort(null);
+    return names.size()
+        + " pads of a plane net are not reached by its plane and have no room beside them for a"
+        + " via: "
+        + listed(names)
+        + " (join them in KiCad)";
+  }
+
+  // ---- arguments (argparse) ----
+
+  /** The parsed arguments. */
+  public static final class Args {
+    public String dsn;
+    public String output;
+    public List<String> layers;
+    public String svg;
+    public boolean noVias;
+    public boolean noTeardrops;
+    public boolean noFanout;
+    public boolean noNarrowing;
+    public boolean noSesTeardrops;
+    public Double edgeClearance;
+    public String kicadPro;
+    public Double traceWidth;
+    public Double clearance;
+    public double[] via;
+    public boolean ignoreKeepouts;
+    public double margin = 0.01;
+    public Integer workers;
+    public int portfolio = 0;
+    public boolean quiet;
+    public int seed = 0;
+  }
+
+  /** Raised for arguments that cannot be parsed: argparse's message, and exit status 2. */
+  public static final class Usage extends IllegalArgumentException {
+    public final int status;
+
+    Usage(String message, int status) {
+      super(message);
+      this.status = status;
+    }
+  }
+
+  static final String PROG = "weaveengine";
+
+  static final String USAGE =
+      "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
+          + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--no-narrowing]\n"
+          + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
+          + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
+          + "                   [--ignore-keepouts] [--margin MM] [--workers N] [--portfolio N]\n"
+          + "                   [--quiet] [--seed SEED]\n"
+          + "                   dsn\n";
+
+  static final String HELP =
+      USAGE
+          + "\nWeaveEngine: a topological PCB autorouter.\n\n"
+          + "positional arguments:\n"
+          + "  dsn                   input Specctra DSN file\n\n"
+          + "options:\n"
+          + "  -h, --help            show this help message and exit\n"
+          + "  --version             show program's version number and exit\n"
+          + "  -o, --output OUTPUT   output SES file (default: input name with .ses)\n"
+          + "  --layers LAYER [LAYER ...]\n"
+          + "                        signal layers to route (default: all in the DSN)\n"
+          + "  --svg SVG             also write an SVG picture of the result\n"
+          + "  --no-vias             never use vias: every connection stays on one layer\n"
+          + "  --no-teardrops        no teardrops at all\n"
+          + "  --no-fanout           no vias joining pads to their net's plane: those pads are\n"
+          + "                        left for the pour, or for you, to reach\n"
+          + "  --no-narrowing        never route a net narrower than its class, even where its\n"
+          + "                        pads cannot be reached otherwise\n"
+          + "  --no-ses-teardrops    keep teardrops out of the SES (they are written as short\n"
+          + "                        widening traces; leave them out to use the CAD tool's own\n"
+          + "                        teardrops instead)\n"
+          + "  --edge-clearance MM   copper to board edge clearance (a DSN does not carry it;\n"
+          + "                        default: the trace clearance)\n"
+          + "  --kicad-pro FILE      KiCad project file to take the edge clearance from\n"
+          + "                        (default: one next to the DSN, if any)\n"
+          + "  --trace-width MM      override the default class trace width from the DSN\n"
+          + "  --clearance MM        override the clearance from the DSN\n"
+          + "  --via DIAMETER DRILL  override the via size from the DSN (mm)\n"
+          + "  --ignore-keepouts     drop the keepout areas of the DSN\n"
+          + "  --margin MM           extra clearance to route with, so nothing sits exactly on a\n"
+          + "                        limit (default 0.01)\n"
+          + "  --workers N           threads to use (default: all cores; 1 = no parallelism)\n"
+          + "  --portfolio N         routing variants raced per pass, best kept (default: one\n"
+          + "                        per worker, at most 8; 1 = off)\n"
+          + "  --quiet               no progress bar\n"
+          + "  --seed SEED\n";
+
+  private static final List<String> LONG =
+      List.of(
+          "--help",
+          "--version",
+          "--output",
+          "--layers",
+          "--svg",
+          "--no-vias",
+          "--no-teardrops",
+          "--no-fanout",
+          "--no-narrowing",
+          "--no-ses-teardrops",
+          "--edge-clearance",
+          "--kicad-pro",
+          "--trace-width",
+          "--clearance",
+          "--via",
+          "--ignore-keepouts",
+          "--margin",
+          "--workers",
+          "--portfolio",
+          "--quiet",
+          "--seed");
+
+  private static Usage error(String message) {
+    return new Usage(USAGE + PROG + ": error: " + message + "\n", 2);
+  }
+
+  private static double floatArg(String option, String value) {
+    if (!Py.isFloat(value)) {
+      throw error("argument " + option + ": invalid float value: '" + value + "'");
+    }
+    return Py.parseFloat(value);
+  }
+
+  private static int intArg(String option, String value) {
+    try {
+      return Integer.parseInt(Py.strip(value).replace("_", ""));
+    } catch (NumberFormatException e) {
+      throw error("argument " + option + ": invalid int value: '" + value + "'");
+    }
+  }
+
+  /**
+   * argparse: options anywhere, long ones by any unique prefix, {@code --opt=value} too. Throws
+   * {@link Usage} (an IllegalArgumentException) with argparse's text for what it cannot take.
+   */
+  public static Args parse(List<String> argv) {
+    Args a = new Args();
+    List<String> positional = new ArrayList<>();
+    for (int i = 0; i < argv.size(); i++) {
+      String arg = argv.get(i);
+      String inline = null;
+      if (arg.equals("--")) {
+        positional.addAll(argv.subList(i + 1, argv.size()));
+        break;
+      }
+      if (!arg.startsWith("-") || arg.equals("-") || isNumber(arg)) {
+        positional.add(arg);
+        continue;
+      }
+      String name;
+      if (arg.startsWith("--")) {
+        int eq = arg.indexOf('=');
+        if (eq >= 0) {
+          inline = arg.substring(eq + 1);
+          arg = arg.substring(0, eq);
+        }
+        List<String> hits = new ArrayList<>();
+        for (String l : LONG) {
+          if (l.equals(arg)) {
+            hits = List.of(l);
+            break;
+          }
+          if (l.startsWith(arg)) {
+            hits.add(l);
+          }
+        }
+        if (hits.isEmpty()) {
+          throw error("unrecognized arguments: " + argv.get(i));
+        }
+        if (hits.size() > 1) {
+          throw error("ambiguous option: " + arg + " could match " + String.join(", ", hits));
+        }
+        name = hits.get(0);
+      } else if (arg.startsWith("-o")) {
+        name = "--output";
+        if (arg.length() > 2) {
+          inline = arg.substring(2);
+        }
+      } else if (arg.equals("-h")) {
+        name = "--help";
+      } else {
+        throw error("unrecognized arguments: " + arg);
+      }
+      final String opt = name;
+      int[] index = {i};
+      String given = inline;
+      java.util.function.Supplier<String> one =
+          () -> {
+            if (given != null) {
+              return given;
+            }
+            if (index[0] + 1 >= argv.size() || looksLikeOption(argv.get(index[0] + 1))) {
+              throw error("argument " + display(opt) + ": expected one argument");
+            }
+            index[0]++;
+            return argv.get(index[0]);
+          };
+      switch (name) {
+        case "--help" -> throw new Usage(HELP, 0);
+        case "--version" -> throw new Usage("WeaveEngine " + Version.VERSION + "\n", 0);
+        case "--output" -> a.output = one.get();
+        case "--svg" -> a.svg = one.get();
+        case "--kicad-pro" -> a.kicadPro = one.get();
+        case "--layers" -> {
+          List<String> layers = new ArrayList<>();
+          if (given != null) {
+            layers.add(given);
+          }
+          while (index[0] + 1 < argv.size() && !looksLikeOption(argv.get(index[0] + 1))) {
+            index[0]++;
+            layers.add(argv.get(index[0]));
+          }
+          if (layers.isEmpty()) {
+            throw error("argument --layers: expected at least one argument");
+          }
+          a.layers = layers;
+        }
+        case "--via" -> {
+          if (given != null
+              || index[0] + 2 >= argv.size()
+              || looksLikeOption(argv.get(index[0] + 1))
+              || looksLikeOption(argv.get(index[0] + 2))) {
+            throw error("argument --via: expected 2 arguments");
+          }
+          a.via =
+              new double[] {
+                floatArg("--via", argv.get(index[0] + 1)), floatArg("--via", argv.get(index[0] + 2))
+              };
+          index[0] += 2;
+        }
+        case "--no-vias" -> a.noVias = true;
+        case "--no-teardrops" -> a.noTeardrops = true;
+        case "--no-fanout" -> a.noFanout = true;
+        case "--no-narrowing" -> a.noNarrowing = true;
+        case "--no-ses-teardrops" -> a.noSesTeardrops = true;
+        case "--ignore-keepouts" -> a.ignoreKeepouts = true;
+        case "--quiet" -> a.quiet = true;
+        case "--edge-clearance" -> a.edgeClearance = floatArg(name, one.get());
+        case "--trace-width" -> a.traceWidth = floatArg(name, one.get());
+        case "--clearance" -> a.clearance = floatArg(name, one.get());
+        case "--margin" -> a.margin = floatArg(name, one.get());
+        case "--workers" -> a.workers = intArg(name, one.get());
+        case "--portfolio" -> a.portfolio = intArg(name, one.get());
+        case "--seed" -> a.seed = intArg(name, one.get());
+        default -> throw error("unrecognized arguments: " + arg);
+      }
+      if (given != null
+          && !(name.equals("--output")
+              || name.equals("--svg")
+              || name.equals("--kicad-pro")
+              || name.equals("--layers")
+              || name.equals("--edge-clearance")
+              || name.equals("--trace-width")
+              || name.equals("--clearance")
+              || name.equals("--margin")
+              || name.equals("--workers")
+              || name.equals("--portfolio")
+              || name.equals("--seed"))) {
+        throw error("argument " + display(name) + ": ignored explicit argument '" + given + "'");
+      }
+      i = index[0];
+    }
+    if (positional.isEmpty()) {
+      throw error("the following arguments are required: dsn");
+    }
+    if (positional.size() > 1) {
+      throw error(
+          "unrecognized arguments: " + String.join(" ", positional.subList(1, positional.size())));
+    }
+    a.dsn = positional.get(0);
+    return a;
+  }
+
+  private static String display(String name) {
+    return name.equals("--output") ? "-o/--output" : name;
+  }
+
+  private static boolean isNumber(String s) {
+    return Py.isFloat(s) && !s.startsWith("--");
+  }
+
+  private static boolean looksLikeOption(String s) {
+    return s.startsWith("-") && !s.equals("-") && !isNumber(s);
+  }
+
+  // ---- the command ----
+
+  /** {@code f"{v:.Nf}"}, with Python's "nan" and "inf". */
+  static String fixed(double v, int digits) {
+    if (Double.isNaN(v)) {
+      return "nan";
+    }
+    if (Double.isInfinite(v)) {
+      return v > 0 ? "inf" : "-inf";
+    }
+    return Py.formatFixed(v, digits);
+  }
+
+  public static int main(String[] argv) {
+    return main(List.of(argv), System.out, System.err);
+  }
+
+  public static int main(List<String> argv) {
+    return main(argv, System.out, System.err);
+  }
+
+  /** Runs the command; returns its exit status. */
+  public static int main(List<String> argv, PrintStream out, PrintStream err) {
+    Args args;
+    try {
+      args = parse(argv);
+    } catch (Usage u) {
+      (u.status == 0 ? out : err).print(u.getMessage());
+      return u.status;
+    }
+    try {
+      return run(args, out, err);
+    } catch (IOException | IllegalArgumentException e) {
+      err.println(PROG + ": error: " + e.getMessage());
+      return 1;
+    }
+  }
+
+  /** The board read and its rules set as the arguments say, ready to be routed. */
+  public record Prepared(Design design, double wantClearance, double wantEdge, Options options) {}
+
+  /**
+   * Reads the DSN and sets its rules as the arguments say, saying what it does on {@code out}: the
+   * part of {@code main} before the routing.
+   */
+  public static Prepared prepare(Args args, PrintStream out) throws IOException {
+    Design design = Dsn.readDsn(args.dsn, args.layers);
+    Rules rules = design.board.rules;
+    if (args.ignoreKeepouts) {
+      List<Obstacle> kept = new ArrayList<>();
+      for (Obstacle o : design.board.obstacles) {
+        if (o.netId >= 0) {
+          kept.add(o);
+        }
+      }
+      out.println("ignoring " + (design.board.obstacles.size() - kept.size()) + " keepout areas");
+      design.board.obstacles = kept;
+    }
+    if (args.traceWidth != null && args.traceWidth != 0.0) {
+      rules.traceWidth = args.traceWidth;
+    }
+    if (args.clearance != null && args.clearance != 0.0) {
+      rules.clearance = args.clearance;
+    }
+    if (args.via != null) {
+      rules.viaDiameter = args.via[0];
+      rules.viaDrill = args.via[1];
+    }
+    Map<String, Boolean> given = new LinkedHashMap<>();
+    given.put("trace_width", args.traceWidth != null && args.traceWidth != 0.0);
+    given.put("clearance", args.clearance != null && args.clearance != 0.0);
+    given.put("via_diameter", args.via != null);
+    given.put("via_drill", args.via != null);
+    List<String> missing = new ArrayList<>();
+    for (var e : design.defaulted.entrySet()) {
+      if (!given.get(e.getKey())) {
+        missing.add(e.getValue());
+      }
+    }
+    if (!missing.isEmpty()) {
+      out.println("not in the DSN, defaults used: " + String.join(", ", missing));
+    }
+    if (!design.droppedWiring.isEmpty()) {
+      out.println(design.droppedWiring);
+    }
+    if (!design.kicad.isEmpty()) {
+      out.println(design.kicad);
+    }
+    out.println(
+        "rules: trace "
+            + Py.formatG(rules.traceWidth)
+            + " mm, clearance "
+            + Py.formatG(rules.clearance)
+            + " mm, via "
+            + Py.formatG(rules.viaDiameter)
+            + "/"
+            + Py.formatG(rules.viaDrill)
+            + " mm; "
+            + design.board.layers.size()
+            + " layers, "
+            + design.board.pads.size()
+            + " pads");
+    String pro =
+        args.kicadPro != null && !args.kicadPro.isEmpty()
+            ? args.kicadPro
+            : rsplitDot(args.dsn) + ".kicad_pro";
+    if (args.edgeClearance != null) {
+      rules.edgeClearance = args.edgeClearance;
+    } else if (Files.exists(Path.of(pro))) {
+      Map<String, Double> project = Check.kicadProjectRules(pro);
+      rules.edgeClearance = Math.max(project.get("edge_clearance"), rules.clearance);
+      String stem = rsplitExt(pro);
+      double hole = project.getOrDefault("hole_clearance", 0.0);
+      out.println(
+          "from "
+              + Path.of(pro).getFileName()
+              + ": edge clearance "
+              + Py.formatG(rules.edgeClearance)
+              + " mm"
+              + (hole != 0.0 && !Files.exists(Path.of(stem + ".kicad_pcb"))
+                  ? " (hole clearance "
+                      + Py.formatG(hole)
+                      + " mm is not kept: a DSN has no drill sizes, and there is no "
+                      + Path.of(stem).getFileName()
+                      + ".kicad_pcb beside it)"
+                  : ""));
+    } else {
+      out.println(
+          "edge clearance "
+              + Py.formatG(rules.clearance)
+              + " mm (the DSN does not carry one; set it with --edge-clearance or --kicad-pro)");
+    }
+    if (!design.board.planeNets.isEmpty()) {
+      Map<Integer, String> names = design.netNames();
+      List<String> planes = new ArrayList<>();
+      for (int n : design.board.planeNets) {
+        planes.add(names.get(n));
+      }
+      planes.sort(null);
+      out.println(
+          design.board.planeNets.size()
+              + " nets have a copper plane and are not routed as traces: "
+              + String.join(", ", planes));
+    }
+    // Route slightly wider than the rules; report against the rules themselves.
+    double wantClearance = rules.clearance;
+    double wantEdge = rules.edgeClearance == null ? rules.clearance : rules.edgeClearance;
+    rules.clearance = wantClearance + args.margin;
+    rules.edgeClearance = wantEdge + args.margin;
+    rules.margin = args.margin;
+    Options options = new Options();
+    options.vias = !args.noVias;
+    options.teardrops = !args.noTeardrops;
+    options.portfolio = args.portfolio;
+    options.narrow = !args.noNarrowing;
+    options.fanout = !args.noFanout;
+    return new Prepared(design, wantClearance, wantEdge, options);
+  }
+
+  static int run(Args args, PrintStream out, PrintStream err) throws IOException {
+    return route(args, out, err).status();
+  }
+
+  /** What the command did: its exit status, the routing and the measure of the SES it wrote. */
+  public record Outcome(int status, RoutingResult result, Check.Measured measured, String ses) {}
+
+  /** The command, as {@link #main} runs it, with what it made. */
+  public static Outcome route(Args args, PrintStream out, PrintStream err) throws IOException {
+    Accel.Status status = Accel.check();
+    if (!status.warning().isEmpty()) {
+      err.println(status.warning());
+    } else {
+      out.println(
+          status.message()
+              + (status.seconds() > 3 ? " [" + fixed(status.seconds(), 0) + " s to compile]" : ""));
+    }
+    out.flush();
+    Prepared prepared = prepare(args, out);
+    Design design = prepared.design();
+    double wantClearance = prepared.wantClearance();
+    double wantEdge = prepared.wantEdge();
+    out.flush();
+    ProgressEstimate.ProgressBar bar = args.quiet ? null : new ProgressEstimate.ProgressBar();
+    RoutingResult result =
+        Router.routeBoard(
+            design.board,
+            Router.args()
+                .options(prepared.options())
+                .seed(args.seed)
+                .workers(args.workers)
+                .events(bar != null ? bar::event : null));
+    if (bar != null) {
+      bar.finish();
+    }
+    RoutingResult.Stats stats = result.stats;
+    String output = args.output != null ? args.output : rsplitDot(args.dsn) + ".ses";
+    Ses.writeSes(design, result, output, !args.noSesTeardrops);
+    List<String> perLayer = new ArrayList<>();
+    for (var e : stats.wiresPerLayer.entrySet()) {
+      perLayer.add(e.getKey() + ": " + e.getValue());
+    }
+    out.println(
+        stats.routed
+            + "/"
+            + stats.connections
+            + " connections routed ("
+            + String.join(", ", perLayer)
+            + "; "
+            + stats.vias
+            + " vias), length ratio "
+            + fixed(stats.lengthRatio, 3)
+            + ", "
+            + fixed(stats.timeTotal, 1)
+            + "s -> "
+            + output);
+    Map<Integer, String> names = design.netNames();
+    Map<Integer, Pad> pads = pads(result.board);
+    for (int wire : result.unrouted) {
+      Connection conn = result.connections.get(wire);
+      out.println(
+          "  unrouted: net "
+              + names.getOrDefault(conn.netId, String.valueOf(conn.netId))
+              + ": "
+              + pads.get(conn.src).name
+              + " -> "
+              + pads.get(conn.dst).name);
+    }
+    if (stats.fanout != 0) {
+      out.println("  " + stats.fanout + " vias placed to join pads to their net's plane");
+    }
+    if (!stats.planeLeft.isEmpty()) {
+      out.println("  " + planeLeftNote(stats.planeLeft, result.board));
+    }
+    if (!stats.narrowed.isEmpty()) {
+      out.println("  " + narrowedNote(stats.narrowed, names));
+    }
+    if (!stats.buriedPads.isEmpty()) {
+      out.println("  " + unreachableNote(stats.buriedPads, result.board));
+    }
+    Check.Measured m = Check.measure(design, output, wantClearance, wantEdge);
+    out.println(
+        "measured from "
+            + Path.of(output).getFileName()
+            + ": smallest gap trace-pad "
+            + fixed(m.trackToPad, 4)
+            + ", trace-trace "
+            + fixed(m.trackToTrack, 4)
+            + " (rule "
+            + Py.formatG(m.requiredClearance)
+            + "), trace-edge "
+            + fixed(m.trackToEdge, 4)
+            + " (rule "
+            + Py.formatG(m.requiredEdge)
+            + ")"
+            + (m.trackToKeepout == Double.POSITIVE_INFINITY
+                ? ""
+                : ", trace-keepout " + fixed(m.trackToKeepout, 4) + " (not inside)")
+            + " mm; "
+            + m.crossings
+            + " crossings; widths "
+            + (m.wrongWidth.isEmpty() ? "as ruled" : "WRONG for " + String.join(", ", m.wrongWidth))
+            + " -> "
+            + (m.ok() ? "OK" : "VIOLATIONS"));
+    if (args.svg != null) {
+      Svg.exportResult(result, Path.of(args.svg));
+    }
+    out.flush();
+    return new Outcome(
+        result.unrouted.isEmpty() && stats.buriedPads.isEmpty() ? 0 : 1, result, m, output);
+  }
+
+  /** {@code path.rsplit(".", 1)[0]}. */
+  static String rsplitDot(String path) {
+    int dot = path.lastIndexOf('.');
+    return dot < 0 ? path : path.substring(0, dot);
+  }
+
+  /** {@code os.path.splitext(path)[0]}. */
+  static String rsplitExt(String path) {
+    Path name = Path.of(path).getFileName();
+    String base = name == null ? "" : name.toString();
+    int dot = base.lastIndexOf('.');
+    if (dot <= 0) {
+      return path;
+    }
+    return path.substring(0, path.length() - (base.length() - dot));
+  }
+}

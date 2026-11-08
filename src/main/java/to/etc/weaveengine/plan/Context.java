@@ -36,6 +36,7 @@ import to.etc.weaveengine.topo.Sites;
 import to.etc.weaveengine.topo.Step;
 import to.etc.weaveengine.topo.TopoState;
 import to.etc.weaveengine.util.IntList;
+import to.etc.weaveengine.util.PySet;
 
 /**
  * Shared routing context: layers, connections, demand map, airwire index, barrier (Phase 0)
@@ -78,8 +79,8 @@ public final class Context {
   /** Nets of two pads: a trace of theirs has no copper of its net to share. */
   public Set<Integer> pairs;
 
-  /** (py: a set; here in order of id, which is the Python's order while it holds every id) */
-  public TreeSet<Integer> unrouted;
+  /** (the Python's set, in its order: rip-up's sort of what to reroute keeps it for ties) */
+  public PySet unrouted;
 
   public int rounds;
 
@@ -174,7 +175,7 @@ public final class Context {
       }
     }
     this.pairs = Set.copyOf(two);
-    this.unrouted = new TreeSet<>(conns.keySet());
+    this.unrouted = PySet.ofDictKeys(conns.keySet()); // (set(self.conns))
     this.nextWire = conns.size() + 1;
     int maxPad = -1;
     for (Pad p : board.pads) {
@@ -216,7 +217,7 @@ public final class Context {
       c.conns.put(e.getKey(), e.getValue().copy());
     }
     c.pairs = pairs;
-    c.unrouted = new TreeSet<>(unrouted);
+    c.unrouted = unrouted.copy();
     c.rounds = rounds;
     c.nextWire = nextWire;
     c.nextPad = nextPad;
@@ -636,7 +637,10 @@ public final class Context {
       if (layer.demand.length < layer.pmap.numEdges) {
         layer.demand = Arrays.copyOf(layer.demand, layer.pmap.numEdges);
       }
-      List<Integer> moved = new ArrayList<>(layer.pmap.movedWires); // (py: set order)
+      List<Integer> moved = new ArrayList<>(); // (the Python's set, in its order)
+      for (int w : layer.pmap.movedWires.keys()) {
+        moved.add(w);
+      }
       layer.pmap.movedWires.clear();
       for (int w : moved) {
         List<Step> steps = layer.state.wirePath.get(w);
@@ -1312,7 +1316,7 @@ public final class Context {
         }
       }
     }
-    unrouted = new TreeSet<>();
+    unrouted = new PySet();
     for (Connection c : conns.values()) {
       if (c.parent == null && !c.routed()) {
         waiting(c, true);

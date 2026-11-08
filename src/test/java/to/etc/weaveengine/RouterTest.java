@@ -1,0 +1,1462 @@
+package to.etc.weaveengine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
+import to.etc.weaveengine.bench.Generators;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Obstacle;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pour;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.io.Check;
+import to.etc.weaveengine.io.Design;
+import to.etc.weaveengine.io.Dsn;
+import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.io.Ses;
+import to.etc.weaveengine.plan.Connection;
+import to.etc.weaveengine.plan.Fanout;
+import to.etc.weaveengine.plan.Layer;
+import to.etc.weaveengine.plan.Options;
+import to.etc.weaveengine.plan.PlanBoards;
+import to.etc.weaveengine.realize.Relax;
+import to.etc.weaveengine.realize.Teardrop;
+import to.etc.weaveengine.realize.Terminals;
+import to.etc.weaveengine.topo.PlanarMap;
+import to.etc.weaveengine.topo.Step;
+import to.etc.weaveengine.topo.TopoState;
+
+/**
+ * Port of tests/test_router.py: the whole pipeline on synthetic boards.
+ *
+ * <p>Not here: the decomposition halves and the tests that need no router are in {@code
+ * plan.ContextTest} ({@code test_a_via_plan_that_does_not_fit_leaves_no_trace}, {@code
+ * test_a_connection_lifted_is_put_back_exactly}); {@code test_corner_is_left_alone_where_an_arc
+ * _would_break_a_rule} is in {@code realize.SmoothDrcParityTest}, {@code test_a_teardrop_fill_met
+ * _from_a_long_pads_side_ends_on_the_pad} in {@code realize.TeardropParityTest}. Not ported: {@code
+ * test_racing_without_fork_routes_as_with_it} (the raced variants are threads, there is no other
+ * way of starting them), {@code test_python_fallback_without_numba} (there is no fallback), and of
+ * {@code test_kernel_self_check_never_crashes_and_falls_back} only what {@link Accel} has: the
+ * check reports the kernels ready.
+ */
+class RouterTest {
+  static Options options() {
+    return new Options();
+  }
+
+  static Options plain() {
+    Options o = new Options();
+    o.portfolio = 1;
+    return o;
+  }
+
+  static RoutingResult route(Board board) {
+    return Router.routeBoard(board);
+  }
+
+  static RoutingResult route(Board board, Options options) {
+    return Router.routeBoard(board, Router.args().options(options));
+  }
+
+  static RoutingResult route(Board board, Options options, Integer workers) {
+    return Router.routeBoard(board, Router.args().options(options).workers(workers));
+  }
+
+  static Map<Integer, Pad> pads(Board board) {
+    Map<Integer, Pad> out = new LinkedHashMap<>();
+    for (Pad p : board.pads) {
+      out.put(p.padId, p);
+    }
+    return out;
+  }
+
+  static double dist(double[] a, double[] b) {
+    return Geo.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+
+  static List<double[]> pts(double[]... p) {
+    return List.of(p);
+  }
+
+  /**
+   * Independent oracle (17.1): no two traces on a layer intersect, clearances hold for each trace's
+   * own width, every trace joins the pads of its connection.
+   */
+  static void assertClean(Board board0, RoutingResult result) {
+    for (Layer layer : result.layers) {
+      assertTrue(layer.state.checkInvariants());
+      assertTrue(layer.state.overflowedGates().isEmpty());
+    }
+    assertTrue(result.violations.isEmpty(), () -> "violations: " + result.violations);
+    Board board = result.board;
+    Rules rules = board.rules;
+    Map<Integer, Pad> pads = pads(board);
+    Map<Integer, LineString> lines = new LinkedHashMap<>();
+    Map<Integer, Double> half = new HashMap<>();
+    for (var e : result.polylines.entrySet()) {
+      lines.put(e.getKey(), Geo.line(e.getValue()));
+      half.put(e.getKey(), rules.width(result.wireNet.get(e.getKey())) / 2.0);
+    }
+    List<Integer> ids = new ArrayList<>(lines.keySet());
+    for (int i = 0; i < ids.size(); i++) {
+      for (int j = i + 1; j < ids.size(); j++) {
+        int a = ids.get(i);
+        int b = ids.get(j);
+        if (!result.wireLayer.get(a).equals(result.wireLayer.get(b))) {
+          continue;
+        }
+        // traces of one net may touch and share a trunk
+        if (!result.wireNet.get(a).equals(result.wireNet.get(b))) {
+          assertFalse(lines.get(a).crosses(lines.get(b)), "wires " + a + " and " + b + " cross");
+          assertTrue(
+              lines.get(a).distance(lines.get(b))
+                  >= rules.clearance + half.get(a) + half.get(b) - 1.1e-3,
+              "wires " + a + " and " + b + " too close");
+        }
+      }
+    }
+    for (var e : lines.entrySet()) {
+      int w = e.getKey();
+      LineString line = e.getValue();
+      int layer = result.wireLayer.get(w);
+      for (Pad pad : board.padsOn(layer)) {
+        if (pad.netId != result.wireNet.get(w)) {
+          assertTrue(line.distance(pad.shape) >= rules.clearance + half.get(w) - 1.1e-3);
+        }
+      }
+      for (Obstacle obs : board.obstaclesOn(layer)) {
+        assertTrue(line.distance(obs.shape) >= rules.clearance + half.get(w) - 1.1e-3);
+      }
+      assertTrue(
+          board.outline.getExteriorRing().distance(line) >= rules.clearance + half.get(w) - 1.1e-3);
+      Connection conn = result.connections.get(w);
+      assertTrue(pads.get(conn.src).on(layer) && pads.get(conn.dst).on(layer));
+      List<double[]> p = result.polylines.get(w);
+      assertTrue(dist(p.get(0), pads.get(conn.src).centre()) < 1e-6);
+      assertTrue(dist(p.get(p.size() - 1), pads.get(conn.dst).centre()) < 1e-6);
+    }
+  }
+
+  /** Every pad of the net is joined through traces and shared pads (vias included). */
+  static boolean netIsConnected(RoutingResult result, int netId) {
+    List<Integer> pads = new ArrayList<>();
+    for (Pad p : result.board.pads) {
+      if (p.netId == netId && !p.isVia) {
+        pads.add(p.padId);
+      }
+    }
+    Map<Integer, Integer> parent = new HashMap<>();
+    java.util.function.IntUnaryOperator find =
+        x0 -> {
+          int x = x0;
+          while (parent.computeIfAbsent(x, k -> k) != x) {
+            x = parent.get(x);
+          }
+          return x;
+        };
+    for (int w : result.polylines.keySet()) {
+      Connection conn = result.connections.get(w);
+      if (conn.netId == netId) {
+        parent.put(find.applyAsInt(conn.src), find.applyAsInt(conn.dst));
+      }
+    }
+    Set<Integer> roots = new HashSet<>();
+    for (int p : pads) {
+      roots.add(find.applyAsInt(p));
+    }
+    return roots.size() == 1;
+  }
+
+  @Test
+  void syntheticDemoBoardRoutesCompletely() {
+    Board board = TestBoards.demoBoard();
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty() && result.stats.completion == 1.0);
+    assertClean(board, result);
+    assertTrue(1.0 <= result.stats.lengthRatio && result.stats.lengthRatio < 1.6);
+  }
+
+  static Stream<Board> solvableBoards() {
+    return Stream.of(
+        Generators.randomGrid(6, 6, 10, 1, true),
+        Generators.randomGrid(8, 8, 16, 2, true),
+        Generators.channel(6, 8));
+  }
+
+  @ParameterizedTest
+  @MethodSource("solvableBoards")
+  void solvableBoardsComplete(Board board) {
+    RoutingResult result = route(board);
+    assertEquals(List.of(), result.unrouted);
+    assertClean(board, result);
+  }
+
+  static Stream<Options> configurations() {
+    Options greedy = new Options();
+    greedy.globalSelection = false;
+    greedy.regretOrder = false;
+    greedy.lookahead = false;
+    greedy.demand = false;
+    greedy.ripup = false;
+    Options noLook = new Options();
+    noLook.lookahead = false;
+    Options noDemand = new Options();
+    noDemand.demand = false;
+    Options noRipup = new Options();
+    noRipup.ripup = false;
+    return Stream.of(new Options(), greedy, noLook, noDemand, noRipup);
+  }
+
+  @ParameterizedTest
+  @MethodSource("configurations")
+  void everyConfigurationGivesACleanResult(Options options) {
+    Board board = Generators.randomGrid(6, 6, 8, 3, false);
+    RoutingResult result = route(board, options);
+    assertClean(board, result);
+    assertEquals(result.stats.connections, result.stats.routed + result.unrouted.size());
+  }
+
+  /** A pad fenced in by a keepout ring cannot be reached on one layer. */
+  @Test
+  void unroutableConnectionIsReportedNotForced() {
+    Board board = Board.rectangle(20, 20, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.circle(0, 10, 10, 0.5, 0));
+    board.pads.add(Pad.circle(1, 3, 3, 0.5, 0));
+    double[][][] boxes = {
+      {{7, 7}, {13, 7}, {13, 8}, {7, 8}},
+      {{7, 12}, {13, 12}, {13, 13}, {7, 13}},
+      {{7, 7}, {8, 7}, {8, 13}, {7, 13}},
+      {{12, 7}, {13, 7}, {13, 13}, {12, 13}}
+    };
+    for (double[][] box : boxes) {
+      board.addKeepout(List.of(box), null);
+    }
+    RoutingResult result = route(board);
+    assertEquals(List.of(1), result.unrouted);
+    assertTrue(result.polylines.isEmpty());
+  }
+
+  /** The routing half (the decomposition is in plan.ContextTest). */
+  @Test
+  void multiPinNetUsesASpanningTree() {
+    Board board = Board.rectangle(30, 30, new Rules(0.2, 0.2), null);
+    double[][] at = {{5, 5}, {25, 5}, {25, 25}, {5, 25}, {15, 15}};
+    for (int i = 0; i < at.length; i++) {
+      board.pads.add(Pad.circle(i, at[i][0], at[i][1], 0.6, 0));
+    }
+    board.pads.add(Pad.circle(5, 15, 5, 0.6, 1));
+    board.pads.add(Pad.circle(6, 15, 25, 0.6, 1));
+    RoutingResult result = route(board);
+    assertEquals(List.of(), result.unrouted);
+    assertClean(board, result);
+  }
+
+  /**
+   * Regression: putting a wire back after a failed refinement must use its present slots, not the
+   * ones recorded when it was first inserted.
+   */
+  @Test
+  void refinementKeepsTheTopologyValid() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    RoutingResult result =
+        Router.routeBoard(board, Router.args().drcRounds(0).dropViolators(false));
+    for (Layer layer : result.layers) {
+      assertEquals(List.of(), layer.state.invariantErrors());
+    }
+    assertTrue(result.violations.stream().noneMatch(v -> v.kind.equals("crossing")));
+  }
+
+  @Test
+  void wideNetClassKeepsItsOwnClearance() {
+    Board board = Generators.randomGrid(6, 6, 8, 3, false);
+    List<Integer> nets = new ArrayList<>(new java.util.TreeSet<>(board.nets().keySet()));
+    board.rules.netWidth.put(nets.get(0), 0.5);
+    board.rules.netWidth.put(nets.get(1), 0.5);
+    RoutingResult result = route(board);
+    assertTrue(result.stats.routed >= 6);
+    assertClean(board, result); // checks every trace with its own width
+  }
+
+  /** Front-only (surface-mount) pads either side of a front-layer wall: each net needs two vias. */
+  static Board twoLayerWallBoard() {
+    Set<Integer> front = Set.of(0);
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+    double[] ys = {5, 10, 15};
+    for (int i = 0; i < 3; i++) {
+      board.pads.add(Pad.rect(i, 5, ys[i], 1.2, 0.8, i, 0.0, "", front));
+      board.pads.add(Pad.rect(10 + i, 25, ys[i], 1.2, 0.8, i, 0.0, "", front));
+    }
+    board.addKeepout(
+        pts(
+            new double[] {14.5, 0},
+            new double[] {15.5, 0},
+            new double[] {15.5, 20},
+            new double[] {14.5, 20}),
+        front);
+    return board;
+  }
+
+  @Test
+  void viasCarryConnectionsUnderAWall() {
+    Board board = twoLayerWallBoard();
+    Options noVias = new Options();
+    noVias.vias = false;
+    assertEquals(0, route(board, noVias).stats.routed);
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty() && result.stats.routed == 3);
+    assertEquals(6, result.vias.size());
+    assertEquals(6, board.pads.size()); // the input board is not modified
+    assertEquals(Map.of("F.Cu", 6, "B.Cu", 3), result.stats.wiresPerLayer);
+    for (int n = 0; n < 3; n++) {
+      assertTrue(netIsConnected(result, n));
+    }
+    assertClean(board, result);
+    // A via keeps its copper clear of everything foreign on both layers, and of the board edge.
+    Rules rules = board.rules;
+    for (Pad via : result.vias) {
+      for (Pad other : result.board.pads) {
+        if (other.netId != via.netId) {
+          assertTrue(via.shape.distance(other.shape) >= rules.clearance - 1e-6);
+        }
+      }
+      assertTrue(via.shape.distance(board.obstacles.get(0).shape) >= rules.clearance - 1e-6);
+      assertTrue(board.outline.getExteriorRing().distance(via.shape) >= rules.clearance - 1e-6);
+    }
+  }
+
+  /** Two nets that cross: one layer cannot hold both straight, two layers can. */
+  @Test
+  void throughHolePadsLetConnectionsChangeLayerWithoutVias() {
+    Board board = Board.rectangle(20, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+    int[][] p = {{0, 4, 4, 0}, {1, 16, 16, 0}, {2, 4, 16, 1}, {3, 16, 4, 1}};
+    for (int[] q : p) {
+      board.pads.add(Pad.circle(q[0], q[1], q[2], 0.6, q[3]));
+    }
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty() && result.vias.isEmpty());
+    assertEquals(List.of(0, 1), result.wireLayer.values().stream().sorted().toList());
+    assertTrue(result.stats.lengthRatio < 1.01);
+    assertClean(board, result);
+  }
+
+  /**
+   * Largest change of direction (degrees) the trace makes within {@code ring} of where it starts.
+   */
+  static double turnAtPad(List<double[]> line, double ring) {
+    double worst = 0.0;
+    for (int i = 0; i + 2 < line.size(); i++) {
+      double[] a = line.get(i);
+      double[] b = line.get(i + 1);
+      double[] c = line.get(i + 2);
+      if (dist(line.get(0), b) > ring) {
+        break;
+      }
+      double h1 = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      double h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
+      worst =
+          Math.max(
+              worst, Math.abs(Math.toDegrees(Py.mod(h2 - h1 + Math.PI, 2 * Math.PI) - Math.PI)));
+    }
+    return worst;
+  }
+
+  static Stream<Supplier<Board>> kinkBoards() {
+    return Stream.of(TestBoards::demoBoard, () -> Generators.randomGrid(6, 6, 10, 1, true));
+  }
+
+  /**
+   * A trace runs straight out of the pad centre: it does not turn where it crosses the pad's
+   * keep-off ring.
+   */
+  @ParameterizedTest
+  @MethodSource("kinkBoards")
+  void traceLeavesARoundPadWithoutAKink(Supplier<Board> make) {
+    Board board = make.get();
+    RoutingResult result = route(board);
+    assertEquals(List.of(), result.unrouted);
+    Rules rules = board.rules;
+    Map<Integer, Pad> pads = pads(board);
+    for (var e : result.polylines.entrySet()) {
+      Connection conn = result.connections.get(e.getKey());
+      List<double[]> line = e.getValue();
+      List<double[]> back = new ArrayList<>(line);
+      java.util.Collections.reverse(back);
+      for (Object[] end : new Object[][] {{conn.src, line}, {conn.dst, back}}) {
+        Pad pad = pads.get((Integer) end[0]);
+        double ring = 1.2 * (pad.radius / Math.cos(Math.PI / 16) + rules.inflation());
+        @SuppressWarnings("unchecked")
+        List<double[]> pts = (List<double[]>) end[1];
+        assertTrue(turnAtPad(pts, ring) < 6.0, "wire " + e.getKey() + " turns at pad " + end[0]);
+      }
+    }
+    assertClean(board, result);
+  }
+
+  @Test
+  void hoppingATraceEndRoundItsPadKeepsTheTopology() {
+    Board board = TestBoards.demoBoard();
+    Options o = new Options();
+    o.teardrops = false;
+    RoutingResult result = route(board, o);
+    TopoState state = result.state();
+    List<Step> steps = state.wirePath.get(1);
+    assertEquals(steps, Terminals.reversedSteps(Terminals.reversedSteps(steps)));
+    // Push every end round both corners of its pad edge as far as it will go.
+    int moves = 0;
+    for (int wire : new ArrayList<>(state.wirePath.keySet())) {
+      for (boolean atStart : new boolean[] {true, false}) {
+        for (int side = 0; side < 2; side++) {
+          for (int k = 0; k < 20; k++) {
+            List<Step> path = state.wirePath.get(wire);
+            int edge = atStart ? path.get(0).edge() : path.get(path.size() - 1).edge();
+            if (!Terminals.hop(state, wire, atStart, result.pmap().edgeV[2 * edge + side])) {
+              break;
+            }
+            moves++;
+            assertEquals(List.of(), state.invariantErrors());
+          }
+        }
+      }
+    }
+    assertTrue(moves > 10);
+    assertEquals(3, Relax.relax(state, board).size());
+  }
+
+  static int drops(RoutingResult r) {
+    return r.teardrops.values().stream().mapToInt(List::size).sum();
+  }
+
+  static Geometry polygon(List<double[]> poly) {
+    return Geo.polygon(poly.subList(0, 5));
+  }
+
+  @Test
+  void teardropsOnRoundPads() {
+    Board board = TestBoards.demoBoard();
+    RoutingResult result = route(board);
+    Map<Integer, Pad> pads = pads(board);
+    assertEquals(6, drops(result)); // both ends of three traces
+    for (var e : result.teardrops.entrySet()) {
+      Connection conn = result.connections.get(e.getKey());
+      LineString line = Geo.line(result.polylines.get(e.getKey()));
+      for (List<double[]> poly : e.getValue()) {
+        Geometry shape = polygon(poly);
+        Pad a = pads.get(conn.src);
+        Pad b = pads.get(conn.dst);
+        Pad pad = dist(a.centre(), poly.get(0)) <= dist(b.centre(), poly.get(0)) ? a : b;
+        assertTrue(java.util.Arrays.equals(poly.get(0), pad.centre()));
+        double half = board.rules.width(conn.netId) / 2;
+        double[] tip = Teardrop.tipOf(poly, half);
+        // tangent to a circle of 90 % of the pad, but never wider than the limit
+        double r = Math.min(Teardrop.WIDTH * pad.radius, Teardrop.MAX_WIDTH / 2);
+        assertTrue(
+            Math.abs(
+                    dist(poly.get(1), poly.get(4))
+                        - 2 * r * Math.sin(Math.acos(r / dist(pad.centre(), tip))))
+                < 1e-6);
+        assertTrue(dist(poly.get(1), poly.get(4)) <= Teardrop.MAX_WIDTH + 1e-9);
+        // and no longer than the limit beyond the pad
+        assertTrue(dist(pad.centre(), tip) - pad.radius <= Teardrop.MAX_LENGTH + 1e-6);
+        // the sides touch the track's round end at the tip tangentially
+        for (int[] sp : new int[][] {{2, 1}, {3, 4}}) {
+          double[] side = poly.get(sp[0]);
+          double[] padPt = poly.get(sp[1]);
+          assertTrue(Math.abs(dist(side, tip) - half) < 1e-6);
+          assertTrue(
+              Math.abs(
+                      (side[0] - tip[0]) * (padPt[0] - side[0])
+                          + (side[1] - tip[1]) * (padPt[1] - side[1]))
+                  < 1e-6);
+        }
+        assertTrue(line.distance(Geo.point(tip[0], tip[1])) < 1e-6);
+        for (Pad other : board.pads) {
+          if (other.netId != conn.netId) {
+            assertTrue(shape.distance(other.shape) >= 1.5 * board.rules.clearance);
+          }
+        }
+      }
+    }
+    Options o = new Options();
+    o.teardrops = false;
+    assertTrue(route(board, o).teardrops.isEmpty());
+  }
+
+  @Test
+  void teardropSizeIsLimitedOnLargePads() {
+    Board board = Board.rectangle(60, 30, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.circle(0, 12, 15, 6.0, 0)); // a 12 mm pad
+    board.pads.add(Pad.rect(1, 48, 15, 10.0, 8.0, 0)); // and a 10 x 8 mm one
+    RoutingResult result = route(board);
+    List<List<double[]>> all = new ArrayList<>();
+    result.teardrops.values().forEach(all::addAll);
+    assertEquals(2, all.size());
+    for (List<double[]> poly : all) {
+      assertTrue(dist(poly.get(1), poly.get(4)) <= 2.0 + 1e-6); // default limit across
+      assertTrue(
+          polygon(poly).getArea() < 0.5 * 6.0 * 2.0 + 2.0 * 1.2); // nowhere near "half the board"
+    }
+    Options o = new Options();
+    o.teardropMaxWidth = 4.0;
+    o.teardropMaxLength = 3.0;
+    RoutingResult wide = route(board, o);
+    double most = 0;
+    for (List<List<double[]>> d : wide.teardrops.values()) {
+      for (List<double[]> poly : d) {
+        most = Math.max(most, dist(poly.get(1), poly.get(4)));
+      }
+    }
+    assertTrue(most > 3.0);
+  }
+
+  /**
+   * A teardrop wants breathing room. Next to foreign copper it is shortened, then kept at the plain
+   * clearance, then narrowed: a small one rather than none.
+   */
+  @Test
+  void teardropIsMadeSmallerWhereItIsCramped() {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.circle(0, 5, 10, 1.0, 0));
+    board.pads.add(Pad.circle(1, 25, 10, 1.0, 0));
+    RoutingResult open = route(board);
+    assertEquals(2, drops(open));
+    double roomy = 0;
+    for (List<List<double[]>> d : open.teardrops.values()) {
+      for (List<double[]> poly : d) {
+        roomy = Math.max(roomy, polygon(poly).getArea());
+      }
+    }
+    // a foreign pad just above the trace, right outside pad 0
+    board.pads.add(Pad.circle(2, 6.6, 10.75, 0.3, 1));
+    board.pads.add(Pad.circle(3, 6.6, 3, 0.3, 1));
+    RoutingResult cramped = route(board);
+    assertEquals(List.of(), cramped.unrouted);
+    List<List<double[]>> nearPad0 = new ArrayList<>();
+    for (List<List<double[]>> d : cramped.teardrops.values()) {
+      for (List<double[]> poly : d) {
+        if (dist(poly.get(0), new double[] {5, 10}) < 1e-6) {
+          nearPad0.add(poly);
+        }
+      }
+    }
+    assertEquals(1, nearPad0.size());
+    assertTrue(polygon(nearPad0.get(0)).getArea() < 0.8 * roomy);
+    // What it adds to its pad keeps the clearance every trace keeps.
+    Geometry added = Geo.difference(polygon(nearPad0.get(0)), board.pads.get(0).shape);
+    assertTrue(added.distance(board.pads.get(2).shape) >= board.rules.clearance - 1e-6);
+    assertClean(board, cramped);
+    // Hemmed in from both sides it is smaller still, or left out; never nearer than the clearance.
+    board.pads.add(Pad.circle(4, 6.6, 9.25, 0.3, 1));
+    RoutingResult shut = route(board);
+    for (var e : shut.teardrops.entrySet()) {
+      for (List<double[]> poly : e.getValue()) {
+        if (shut.wireNet.get(e.getKey()) == 0 && dist(poly.get(0), new double[] {5, 10}) < 1e-6) {
+          Geometry add = Geo.difference(polygon(poly), board.pads.get(0).shape);
+          for (int n : new int[] {2, 4}) {
+            assertTrue(add.distance(board.pads.get(n).shape) >= board.rules.clearance - 1e-6);
+          }
+        }
+      }
+    }
+    assertClean(board, shut);
+  }
+
+  /**
+   * Two pads of a net close together. Two teardrops would reach past each other; each cut to half
+   * the trace by itself, their ends cross and leave a notch either side. Made together they are an
+   * hourglass: they meet in one line across the trace, as wide as the trace, and nowhere overlap.
+   */
+  @Test
+  void teardropsOnAShortTraceMeetInOneLine() {
+    Board board = Board.rectangle(12, 8, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.circle(0, 5.0, 5.0, 0.5, 0));
+    board.pads.add(Pad.rect(1, 5.3, 3.75, 1.6, 1.0, 0));
+    Options o = new Options();
+    o.teardropMaxLength = 0.5;
+    o.teardropMaxWidth = 1.0;
+    RoutingResult result = route(board, o);
+    assertEquals(List.of(), result.unrouted);
+    assertEquals(1, result.teardrops.size());
+    var only = result.teardrops.entrySet().iterator().next();
+    int w = only.getKey();
+    List<List<double[]>> drops = only.getValue();
+    assertEquals(2, drops.size());
+    Geometry one = polygon(drops.get(0));
+    Geometry two = polygon(drops.get(1));
+    assertTrue(one.isValid() && two.isValid());
+    for (List<double[]> poly : drops) {
+      double[] tip = Teardrop.tipOf(poly);
+      for (Pad pad : board.pads) {
+        assertFalse(pad.shape.contains(Geo.point(tip[0], tip[1])));
+      }
+    }
+    // They share the line across the waist, which is as wide as the trace and square to it ...
+    assertTrue(java.util.Arrays.equals(drops.get(0).get(2), drops.get(1).get(2)));
+    assertTrue(java.util.Arrays.equals(drops.get(0).get(3), drops.get(1).get(3)));
+    assertTrue(java.util.Arrays.equals(Teardrop.tipOf(drops.get(0)), Teardrop.tipOf(drops.get(1))));
+    assertEquals(board.rules.traceWidth, dist(drops.get(0).get(2), drops.get(0).get(3)), 1e-6);
+    double[] t0 = Teardrop.tipOf(drops.get(0));
+    assertTrue(Geo.line(result.polylines.get(w)).distance(Geo.point(t0[0], t0[1])) < 1e-9);
+    // ... and touch nowhere else: no overlap, and no gap between them beside the trace.
+    assertTrue(Geo.intersection(one, two).getArea() < 1e-12);
+    LineString waist = Geo.line(drops.get(0).get(2), drops.get(0).get(3));
+    assertTrue(Geo.difference(Geo.intersection(one, two), Geo.buffer(waist, 1e-9)).isEmpty());
+    // Each is wide at its own pad: an hourglass.
+    for (List<double[]> poly : drops) {
+      assertTrue(dist(poly.get(1), poly.get(4)) > 3 * board.rules.traceWidth);
+    }
+    // Written out as traces, they are filled and nothing reaches outside them.
+    Geometry track = Geo.buffer(Geo.line(result.polylines.get(w)), 0.1);
+    List<Geometry> tracks = new ArrayList<>();
+    for (List<double[]> poly : drops) {
+      for (Ses.Track t : Ses.teardropTracks(poly, board.rules.traceWidth)) {
+        tracks.add(Geo.buffer(Geo.line(t.start(), t.end()), t.width() / 2.0));
+      }
+    }
+    Geometry solid =
+        Geo.union(List.of(one, two, board.pads.get(0).shape, board.pads.get(1).shape, track));
+    Geometry grown = Geo.buffer(solid, 1e-5);
+    for (Geometry t : tracks) {
+      assertTrue(grown.contains(t));
+    }
+    List<Geometry> all = new ArrayList<>(tracks);
+    all.addAll(List.of(board.pads.get(0).shape, board.pads.get(1).shape, track));
+    assertTrue(Geo.union(all).getArea() > 0.999 * solid.getArea());
+    assertClean(board, result);
+  }
+
+  static Board squarePadBoard(double width) {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), null);
+    int[][] p = {{0, 5, 5, 0}, {1, 25, 8, 0}, {2, 5, 15, 1}, {3, 25, 13, 1}};
+    for (int[] q : p) {
+      board.pads.add(Pad.rect(q[0], q[1], q[2], 1.8, 1.8, q[3], q[0] == 3 ? 30 : 0, "", null));
+    }
+    if (width != 0.2) {
+      board.rules.netWidth.put(1, width);
+    }
+    return board;
+  }
+
+  @Test
+  void teardropsOnSquarePads() {
+    Board board = squarePadBoard(0.2);
+    RoutingResult result = route(board);
+    Map<Integer, Pad> pads = pads(board);
+    assertTrue(result.unrouted.isEmpty() && drops(result) == 4);
+    for (var e : result.teardrops.entrySet()) {
+      Connection conn = result.connections.get(e.getKey());
+      LineString line = Geo.line(result.polylines.get(e.getKey()));
+      for (List<double[]> poly : e.getValue()) {
+        Pad a = pads.get(conn.src);
+        Pad b = pads.get(conn.dst);
+        Pad pad = dist(a.centre(), poly.get(0)) <= dist(b.centre(), poly.get(0)) ? a : b;
+        Geometry shape = polygon(poly);
+        double[] c = pad.centre();
+        assertTrue(shape.isValid() && java.util.Arrays.equals(poly.get(0), c));
+        // the pad end sits on two corners of the pad shrunk to 90 %, inside the pad's copper
+        for (double[] corner : new double[][] {poly.get(1), poly.get(4)}) {
+          assertTrue(pad.shape.contains(Geo.point(corner[0], corner[1])));
+          // on a corner of the pad shrunk towards its centre (by 90 %, or more to respect the
+          // width limit)
+          List<Double> scales = new ArrayList<>();
+          for (double[] xy : Geo.coords(pad.shape.getExteriorRing())) {
+            double x = xy[0];
+            double y = xy[1];
+            if (Math.abs((corner[0] - c[0]) * (y - c[1]) - (corner[1] - c[1]) * (x - c[0])) < 1e-9
+                && (corner[0] - c[0]) * (x - c[0]) + (corner[1] - c[1]) * (y - c[1]) > 0) {
+              scales.add(dist(corner, c) / dist(xy, c));
+            }
+          }
+          assertFalse(scales.isEmpty());
+          assertTrue(
+              scales.stream().mapToDouble(Double::doubleValue).max().getAsDouble() <= 0.9 + 1e-9);
+        }
+        assertTrue(dist(poly.get(1), poly.get(4)) <= 2.0 + 1e-6);
+        assertTrue(dist(poly.get(1), poly.get(4)) > 1.0); // much wider than the trace at the pad
+        // the narrow end is the trace itself, outside the pad
+        double[] tip = Teardrop.tipOf(poly, 0.1);
+        double across = dist(poly.get(2), poly.get(3));
+        assertTrue(0.15 < across && across <= 0.2 + 1e-9);
+        assertTrue(line.distance(Geo.point(tip[0], tip[1])) < 1e-6);
+        assertFalse(pad.shape.contains(Geo.point(tip[0], tip[1])));
+        // the trace runs down the middle of it
+        double[] mid = {
+          (poly.get(2)[0] + poly.get(3)[0]) / 2.0, (poly.get(2)[1] + poly.get(3)[1]) / 2.0
+        };
+        Geometry disc = Geo.buffer(Geo.point(c[0], c[1]), dist(c, mid) - 1e-3);
+        assertTrue(Geo.buffer(shape, 1e-6).contains(Geo.intersection(line, disc)));
+      }
+    }
+  }
+
+  /**
+   * A trace owes its own pad no clearance: it must not be pushed off line by the corners of its own
+   * pad's keep-off ring (seen with wide traces).
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {0.2, 0.6})
+  void traceLeavesASquarePadWithoutAJolt(double width) {
+    Board board = squarePadBoard(width);
+    RoutingResult result = route(board);
+    assertEquals(List.of(), result.unrouted);
+    for (var e : result.polylines.entrySet()) {
+      // nothing else is in the way on this board: every trace is one straight segment
+      assertEquals(2, e.getValue().size(), "wire " + e.getKey() + " bends");
+    }
+    assertClean(board, result);
+  }
+
+  static final Path RAM = Path.of("boards", "Word of RAM.dsn");
+
+  /** A real two-layer KiCad board: through-hole relays, two net classes. */
+  @Test
+  @Tag("slow")
+  void wordOfRamBoard(@TempDir Path tmp) throws Exception {
+    Design design = Dsn.readDsn(RAM.toString());
+    Board board = design.board;
+    assertEquals(128, board.pads.size());
+    assertEquals(List.of("F.Cu", "B.Cu"), board.layers);
+    Set<String> classes = new HashSet<>();
+    for (int n : board.rules.netWidth.keySet()) {
+      classes.add(design.netNames().get(n));
+    }
+    assertEquals(Set.of("+12V", "GND"), classes);
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty());
+    assertEquals(85, result.stats.routed);
+    assertEquals(85, result.stats.connections);
+    for (int n : board.nets().keySet()) {
+      assertTrue(netIsConnected(result, n));
+    }
+    assertClean(board, result);
+    // both layers are used
+    assertTrue(result.stats.wiresPerLayer.values().stream().mapToInt(i -> i).min().getAsInt() > 10);
+
+    String out = tmp.resolve("ram.ses").toString();
+    Ses.writeSes(design, result, out, false);
+    List<Object> session = Dsn.parseSexpr(Files.readString(Path.of(out)));
+    List<?> routes = child(session, "routes");
+    List<?> network = child(routes, "network_out");
+    List<List<?>> nets = new ArrayList<>();
+    for (Object c : network) {
+      if (c instanceof List<?> l) {
+        nets.add(l);
+      }
+    }
+    List<List<?>> wires = new ArrayList<>();
+    for (List<?> n : nets) {
+      for (Object w : n.subList(2, n.size())) {
+        if (w instanceof List<?> l && l.get(0).equals("wire")) {
+          wires.add((List<?>) l.get(1));
+        }
+      }
+    }
+    assertEquals(result.polylines.size(), wires.size());
+    Set<Object> layers = new HashSet<>();
+    for (List<?> w : wires) {
+      layers.add(w.get(1));
+    }
+    assertEquals(Set.of("F.Cu", "B.Cu"), layers);
+    List<?> gnd = nets.stream().filter(n -> n.get(1).equals("GND")).findFirst().orElseThrow();
+    Set<Object> widths = new HashSet<>();
+    for (Object w : gnd.subList(2, gnd.size())) {
+      if (w instanceof List<?> l && l.get(0).equals("wire")) {
+        widths.add(((List<?>) l.get(1)).get(2));
+      }
+    }
+    assertEquals(Set.of("5000"), widths); // 0.5 mm at 0.1 um
+  }
+
+  static List<?> child(List<?> node, String name) {
+    for (Object c : node) {
+      if (c instanceof List<?> l && !l.isEmpty() && name.equals(l.get(0))) {
+        return l;
+      }
+    }
+    throw new AssertionError("no " + name);
+  }
+
+  static Options portfolio(int n) {
+    Options o = new Options();
+    o.portfolio = n;
+    return o;
+  }
+
+  static List<String> polylineKeys(RoutingResult r) {
+    List<String> out = new ArrayList<>();
+    for (var e : new TreeMap<>(r.polylines).entrySet()) {
+      StringBuilder sb = new StringBuilder(e.getKey() + ":");
+      for (double[] p : e.getValue()) {
+        sb.append(p[0]).append(',').append(p[1]).append(' ');
+      }
+      out.add(sb.toString());
+    }
+    return out;
+  }
+
+  /** Section 22: for a given portfolio size the outcome is the same on one core and on many. */
+  @Test
+  void resultDoesNotDependOnTheNumberOfWorkers() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    RoutingResult[] runs = {route(board, portfolio(3), 1), route(board, portfolio(3), 4)};
+    assertEquals(polylineKeys(runs[0]), polylineKeys(runs[1]));
+    assertEquals(runs[0].unrouted, runs[1].unrouted);
+    assertEquals(runs[0].wireLayer, runs[1].wireLayer);
+    RoutingResult[] alone = {route(board, portfolio(1), 1), route(board, portfolio(1), 4)};
+    assertEquals(polylineKeys(alone[0]), polylineKeys(alone[1]));
+    for (RoutingResult r : List.of(runs[0], runs[1], alone[0], alone[1])) {
+      assertClean(board, r);
+    }
+  }
+
+  @Test
+  void racingVariantsNeverDoesWorseThanThePlainRun() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    RoutingResult plainRun = route(board, portfolio(1));
+    RoutingResult raced = route(board, portfolio(4));
+    assertTrue(raced.stats.routed >= plainRun.stats.routed);
+    assertClean(board, raced);
+  }
+
+  @Test
+  void progressIsReported() {
+    List<String> seen = new ArrayList<>();
+    Router.routeBoard(
+        TestBoards.demoBoard(),
+        Router.args().options(portfolio(1)).progress((phase, done, total) -> seen.add(phase)));
+    List<String> phases = new ArrayList<>();
+    for (String p : seen) {
+      assertTrue(p.startsWith("pass 1: "));
+      phases.add(p.split(": ", 2)[1]);
+    }
+    for (String wanted : List.of("candidates", "global selection", "commit", "geometry")) {
+      assertTrue(phases.contains(wanted), wanted);
+    }
+    assertTrue(phases.indexOf("candidates") < phases.indexOf("commit"));
+    assertTrue(phases.indexOf("commit") < phases.indexOf("geometry"));
+  }
+
+  /** What is left of test_kernel_self_check_never_crashes_and_falls_back: the kernels are ready. */
+  @Test
+  void kernelSelfCheck() {
+    Accel.Status good = Accel.check(true);
+    assertTrue(good.compiled());
+    assertEquals("", good.warning());
+    assertTrue(good.message().contains("kernels ready"));
+  }
+
+  /** Length of the copper that is drawn: traces that coincide count once. */
+  static double copper(RoutingResult result) {
+    return result.stats.copper;
+  }
+
+  /**
+   * Two connections of a net that leave a pad the same way run as one trace until they part,
+   * instead of side by side.
+   */
+  @Test
+  void tracesOfOneNetShareATrunk() {
+    Board board = Board.rectangle(30, 40, new Rules(0.2, 0.2), null);
+    double[][] p = {{0, 5, 10}, {1, 20, 2}, {2, 20, 21.5}};
+    for (double[] q : p) {
+      board.pads.add(Pad.circle((int) q[0], q[1], q[2], 0.6, 0));
+    }
+    // a wall both connections from pad 0 have to go round the top of
+    board.addKeepout(
+        pts(
+            new double[] {12, 0},
+            new double[] {13, 0},
+            new double[] {13, 22},
+            new double[] {12, 22}),
+        null);
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty() && netIsConnected(result, 0));
+    Set<List<Integer>> joined = new HashSet<>();
+    for (Connection c : result.connections.values()) {
+      if (c.parent == null) {
+        joined.add(List.of(c.src, c.dst));
+      }
+    }
+    assertEquals(Set.of(List.of(0, 1), List.of(0, 2)), joined);
+    // From pad 0 round the end of the wall there is one trace, whatever is joined to what beyond
+    // it.
+    assertTrue(copper(result) < 44.0);
+    assertClean(board, result);
+  }
+
+  static Design design(String name, Board board) {
+    Design d = new Design(name, board, "um", 10);
+    for (int n : board.nets().keySet()) {
+      d.netIds.put("N" + n, n);
+    }
+    return d;
+  }
+
+  /**
+   * SES has no filled shapes: a teardrop goes out as ordinary traces fanned from where it starts on
+   * the track to its edge at the pad, outer lines first, filling it without reaching outside it.
+   */
+  @Test
+  void teardropsAreWrittenToTheSessionAsTraces(@TempDir Path tmp) throws Exception {
+    Board board = TestBoards.demoBoard();
+    // an oblong pad at an angle
+    board.pads.add(Pad.rect(900, 50, 52, 6.0, 2.5, 5, 20, "", null));
+    board.pads.add(Pad.rect(901, 50, 8, 2.5, 6.0, 5));
+    String withDrops = tmp.resolve("a.ses").toString();
+    String without = tmp.resolve("b.ses").toString();
+    Design design = design("demo", board);
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty());
+    assertEquals(8, drops(result));
+    Map<Integer, Pad> pads = pads(board);
+    int count = 0;
+    for (var e : result.teardrops.entrySet()) {
+      int w = e.getKey();
+      Connection conn = result.connections.get(w);
+      double width = board.rules.width(conn.netId);
+      for (List<double[]> poly : e.getValue()) {
+        Pad a = pads.get(conn.src);
+        Pad b = pads.get(conn.dst);
+        Pad pad = dist(a.centre(), poly.get(0)) <= dist(b.centre(), poly.get(0)) ? a : b;
+        Geometry tear = polygon(poly);
+        double[] tip = Teardrop.tipOf(poly, width / 2);
+        List<Ses.Track> tracks = Ses.teardropTracks(poly, width);
+        assertTrue(tracks.size() >= 2);
+        for (Ses.Track t : tracks) { // ordinary traces, all from the tip
+          assertEquals(width, t.width());
+          assertTrue(dist(t.start(), tip) < 1e-9);
+        }
+        List<Geometry> copper = new ArrayList<>();
+        for (Ses.Track t : tracks) {
+          copper.add(Geo.buffer(Geo.line(t.start(), t.end()), t.width() / 2.0));
+        }
+        Geometry track = Geo.buffer(Geo.line(result.polylines.get(w)), width / 2.0);
+        Geometry over = Geo.buffer(Geo.union(List.of(tear, track, pad.shape)), 1e-5);
+        for (Geometry c : copper) {
+          // all of it lies over the teardrop, the track or the pad itself: nothing reaches past
+          // the pad, not even the round end of a line
+          assertTrue(over.contains(c));
+        }
+        // the first two are the outer lines, hard against the teardrop's two sides
+        LineString[] sides = {
+          Geo.line(poly.get(2), poly.get(1)), Geo.line(poly.get(3), poly.get(4))
+        };
+        Set<Integer> nearest = new HashSet<>();
+        for (Ses.Track t : tracks.subList(0, 2)) {
+          double d0 = sides[0].distance(Geo.point(t.end()[0], t.end()[1]));
+          double d1 = sides[1].distance(Geo.point(t.end()[0], t.end()[1]));
+          nearest.add(d1 < d0 ? 1 : 0);
+        }
+        assertEquals(Set.of(0, 1), nearest);
+        // together they fill it
+        List<Geometry> filled = new ArrayList<>(copper);
+        filled.add(pad.shape);
+        filled.add(track);
+        assertTrue(
+            Geo.union(filled).getArea()
+                > 0.999 * Geo.union(List.of(tear, pad.shape, track)).getArea());
+        count += tracks.size();
+      }
+    }
+    Ses.writeSes(design, result, withDrops);
+    Ses.writeSes(design, result, without, false);
+    assertEquals(4, Check.readSession(without).wires().size());
+    assertEquals(4 + count, Check.readSession(withDrops).wires().size());
+    assertTrue(Check.measure(design, withDrops).ok()); // the fill keeps every clearance too
+  }
+
+  /**
+   * Regression: the round end of a fill line used to poke past the pad's corner, closer to a
+   * foreign trace than the rules allow.
+   */
+  @Test
+  void wideTraceTeardropOnASquarePadStaysClearOfANeighbour(@TempDir Path tmp) throws Exception {
+    Board board = Board.rectangle(20, 14, new Rules(0.2, 0.2), null);
+    board.rules.netWidth.put(0, 0.5);
+    board.pads.add(Pad.rect(0, 12, 8, 1.6, 1.8, 0));
+    board.pads.add(
+        Pad.circle(1, 5, 2.5, 0.8, 0)); // the wide trace arrives at the square pad's corner
+    board.pads.add(
+        Pad.circle(2, 9.6, 12, 0.5, 1)); // a foreign trace passes just beside that corner
+    board.pads.add(Pad.circle(3, 9.6, 2, 0.5, 1));
+    Design design = design("t", board);
+    Options o = new Options();
+    o.teardropBreathing = 1.0;
+    RoutingResult result = route(board, o);
+    assertEquals(List.of(), result.unrouted);
+    String out = tmp.resolve("t.ses").toString();
+    Ses.writeSes(design, result, out);
+    Check.Measured m = Check.measure(design, out);
+    assertTrue(m.ok(), m.trackToPad + " " + m.trackToTrack);
+  }
+
+  static int sharpCorners(RoutingResult result) {
+    int count = 0;
+    for (List<double[]> line : result.polylines.values()) {
+      for (int i = 0; i + 2 < line.size(); i++) {
+        double[] a = line.get(i);
+        double[] b = line.get(i + 1);
+        double[] c = line.get(i + 2);
+        double h1 = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        double h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
+        if (Math.abs(Math.toDegrees(Py.mod(h2 - h1 + Math.PI, 2 * Math.PI) - Math.PI)) >= 12.0) {
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  @Test
+  void sharpCornersAreRoundedWithinTheRules() {
+    Board board = TestBoards.demoBoard(); // traces bend round the keepout and each other's pads
+    Options off = new Options();
+    off.smooth = false;
+    RoutingResult plainRun = route(board, off);
+    RoutingResult smooth = route(board, new Options());
+    assertTrue(sharpCorners(plainRun) >= 6);
+    // (what is left sits on the very corner of a keep-off: no arc fits inside it)
+    assertTrue(sharpCorners(smooth) <= sharpCorners(plainRun) / 2);
+    assertTrue(smooth.stats.cornersRounded >= 6 && plainRun.stats.cornersRounded == 0);
+    // an arc inside a corner is a short cut: never longer, same connections, still clean
+    assertTrue(smooth.stats.length <= plainRun.stats.length + 1e-6);
+    assertTrue(smooth.unrouted.isEmpty());
+    assertEquals(plainRun.polylines.keySet(), smooth.polylines.keySet());
+    assertClean(board, smooth);
+    for (var e : smooth.polylines.entrySet()) { // the ends have not moved
+      List<double[]> was = plainRun.polylines.get(e.getKey());
+      List<double[]> now = e.getValue();
+      assertTrue(java.util.Arrays.equals(now.get(0), was.get(0)));
+      assertTrue(java.util.Arrays.equals(now.get(now.size() - 1), was.get(was.size() - 1)));
+    }
+  }
+
+  static Board crossingBoard() {
+    return PlanBoards.crossingBoard(4);
+  }
+
+  static List<Integer> ends(RoutingResult r, Pad via) {
+    List<Integer> out = new ArrayList<>();
+    for (var e : r.connections.entrySet()) {
+      Connection c = e.getValue();
+      if ((c.src == via.padId || c.dst == via.padId) && r.polylines.containsKey(e.getKey())) {
+        out.add(e.getKey());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * M14: connections no single layer can hold are completed with vias in the same pass, legally,
+   * and the result is the same whether or not variants are raced.
+   */
+  @Test
+  void viasArePlacedDuringThePass() {
+    Board board = crossingBoard();
+    Options noVias = portfolio(1);
+    noVias.vias = false;
+    assertEquals(2, route(board, noVias, 1).stats.routed);
+    RoutingResult result = route(board, portfolio(1), 1);
+    assertClean(board, result);
+    RoutingResult.Stats stats = result.stats;
+    assertTrue(
+        stats.routed == 4 && 2 <= stats.vias && stats.vias <= 8 && stats.viaSites == stats.vias);
+    assertEquals(8, board.pads.size()); // the input board is not modified
+    assertTrue(board.pads.stream().noneMatch(p -> p.isVia));
+    assertTrue(result.board.pads.stream().filter(p -> p.isVia).count() >= stats.vias);
+    // Every via joins traces on both layers, and is drawn from its centre.
+    for (Pad via : result.vias) {
+      Set<Integer> layers = new HashSet<>();
+      for (int w : ends(result, via)) {
+        layers.add(result.wireLayer.get(w));
+      }
+      assertEquals(Set.of(0, 1), layers);
+    }
+    for (int net = 0; net < 4; net++) {
+      assertTrue(netIsConnected(result, net));
+    }
+  }
+
+  /** Section 12.5: the kept variant's via sites are made again on the parent's maps. */
+  @Test
+  void racedVariantsHandTheirViasBack() {
+    Board board = crossingBoard();
+    RoutingResult result =
+        Router.routeBoard(board, Router.args().options(portfolio(3)).workers(3).seed(2));
+    assertClean(board, result);
+    assertTrue(result.stats.routed == 4 && result.stats.vias >= 2);
+    for (Layer layer : result.layers) {
+      assertTrue(layer.state.checkInvariants());
+      assertEquals(result.stats.viaSites, layer.pmap.sites.size());
+    }
+    // Vias that were moved (13.3) stand on the parent's maps where the variant's traces end.
+    for (int net = 0; net < 4; net++) {
+      assertTrue(netIsConnected(result, net));
+    }
+    for (Pad via : result.vias) {
+      List<Integer> ends = ends(result, via);
+      assertEquals(2, ends.size());
+      for (int w : ends) {
+        List<double[]> line = result.polylines.get(w);
+        double[] p =
+            result.connections.get(w).src == via.padId ? line.get(0) : line.get(line.size() - 1);
+        assertTrue(dist(p, via.centre()) < 1e-6);
+      }
+      for (Layer layer : result.layers) {
+        assertTrue(dist(layer.pmap.sites.get(via.padId).centre, via.centre()) < 1e-9);
+      }
+    }
+  }
+
+  /** The maps of a board of tools/dump_plan.py, from the Python's triangulation. */
+  static Router.MapBuilder planMaps(String name) throws Exception {
+    JsonObject all =
+        JsonParser.parseString(
+                Files.readString(Path.of("src/test/resources/parity/plan_synthetic.json")))
+            .getAsJsonObject();
+    JsonArray maps = all.getAsJsonObject(name).getAsJsonArray("maps");
+    return (b, i) -> RouteParityTest.fromPython(b, maps).build(b, i);
+  }
+
+  /**
+   * M15: with sliding the same connections and vias, shorter copper, a clean check, every trace
+   * still on its via. (On the Python's map: on Tinfour's, which differs where four points are on a
+   * circle, the board routes another way, 122.5 mm against 127.8, with its vias already where
+   * sliding gains nothing; on the Python's the Java gives the Python's numbers, 127.82 and 124.31.)
+   */
+  @Test
+  void viasSlideToWhereTheirTracesRunStraighter() throws Exception {
+    Board board = crossingBoard();
+    Router.MapBuilder maps = planMaps("crossing");
+    // Without Phase 4, so that the vias are where the negotiation left them.
+    Options fixedOpts = portfolio(1);
+    fixedOpts.slide = false;
+    fixedOpts.refine = false;
+    Options slidOpts = portfolio(1);
+    slidOpts.refine = false;
+    RoutingResult fixed =
+        Router.routeBoard(board, Router.args().options(fixedOpts).workers(1).maps(maps));
+    RoutingResult slid =
+        Router.routeBoard(board, Router.args().options(slidOpts).workers(1).maps(maps));
+    assertClean(board, slid);
+    assertTrue(slid.stats.routed == 4 && fixed.stats.routed == 4);
+    assertEquals(fixed.stats.vias, slid.stats.vias);
+    Map<Integer, double[]> before = new HashMap<>();
+    for (Pad v : fixed.vias) {
+      before.put(v.padId, v.centre());
+    }
+    double moved = 0;
+    for (Pad v : slid.vias) {
+      moved = Math.max(moved, dist(v.centre(), before.get(v.padId)));
+    }
+    assertTrue(moved > 0.05 && slid.stats.length < fixed.stats.length - 0.05);
+    for (int net = 0; net < 4; net++) {
+      assertTrue(netIsConnected(slid, net));
+    }
+    for (Pad via : slid.vias) {
+      List<Integer> ends = ends(slid, via);
+      assertEquals(2, ends.size());
+      for (int w : ends) {
+        List<double[]> line = slid.polylines.get(w);
+        double[] p =
+            slid.connections.get(w).src == via.padId ? line.get(0) : line.get(line.size() - 1);
+        assertTrue(dist(p, via.centre()) < 1e-6);
+      }
+    }
+    for (Layer layer : slid.layers) {
+      assertTrue(layer.state.checkInvariants());
+    }
+  }
+
+  /**
+   * A row of pads 0.3 mm wide and 0.2 mm apart (their keep-off rings merge), each joined to a pad
+   * straight above it, with the far pads in mirrored order so that the traces have to fan across
+   * one another's exits.
+   */
+  static Board finePitchBoard() {
+    Board board = Board.rectangle(12, 10, new Rules(0.15, 0.16), null);
+    for (int i = 0; i < 6; i++) {
+      board.pads.add(Pad.rect(i, 4.75 + 0.5 * i, 2.0, 0.3, 0.85, i));
+      board.pads.add(Pad.rect(10 + i, 2.0 + 1.6 * (5 - i), 8.0, 0.8, 0.8, i));
+    }
+    return board;
+  }
+
+  /**
+   * 13.1 step 4: the stub from a pad's centre to its keep-off ring must keep its clearance from the
+   * next pad. Over the gap between two pads it does not, so that part of the ring is no way out.
+   */
+  @Test
+  void aTraceLeavesAFinePitchPadClearOfItsNeighbours() {
+    Board board = finePitchBoard();
+    PlanarMap pmap = PlanarMap.build(board, 0);
+    List<Integer> row = new ArrayList<>();
+    for (Pad p : board.pads) {
+      if (p.padId < 6) {
+        row.add(p.padId);
+      }
+    }
+    for (int pad : row) { // every pad can still be left
+      assertTrue(pmap.padEdges.containsKey(pad));
+    }
+    Set<Integer> restricted = new HashSet<>();
+    for (int e : pmap.exitWindow.keySet()) {
+      restricted.add(pmap.edgeOwner[e]);
+    }
+    assertTrue(restricted.containsAll(row)); // ... but none of them just anywhere
+    double need = board.rules.clearance + board.rules.traceWidth / 2.0;
+    Map<Integer, Pad> pads = pads(board);
+    for (var e : pmap.exitWindow.entrySet()) {
+      int edge = e.getKey();
+      double a = e.getValue()[0];
+      double b = e.getValue()[1];
+      Pad pad = pads.get(pmap.edgeOwner[edge]);
+      int u = pmap.edgeU(edge);
+      int v = pmap.edgeVv(edge);
+      double length = pmap.edgeLen[edge];
+      for (double s : new double[] {a, (a + b) / 2.0, b}) {
+        double[] at = {
+          pmap.vx[u] + s / length * (pmap.vx[v] - pmap.vx[u]),
+          pmap.vy[u] + s / length * (pmap.vy[v] - pmap.vy[u])
+        };
+        LineString stub = Geo.line(pad.centre(), at);
+        for (Pad o : board.pads) {
+          if (o.netId != pad.netId) {
+            assertTrue(stub.distance(o.shape) >= need - 2e-4);
+          }
+        }
+      }
+    }
+    RoutingResult result =
+        Router.routeBoard(
+            board,
+            Router.args().options(portfolio(1)).workers(1).drcRounds(0).dropViolators(false));
+    // clean at the first check, with no repair
+    assertTrue(result.unrouted.isEmpty() && result.violations.isEmpty());
+    assertClean(board, result);
+  }
+
+  /**
+   * Routing a board that is routed already goes on from that routing: its state comes back with the
+   * result, and the outcome is the earlier one unless something is gained. (The Python also sends
+   * it through pickle, to another process: here it stays in this one.)
+   */
+  @Test
+  void aRoutingIsGoneOnFromAndNeverMadeWorse() {
+    Board board = crossingBoard();
+    Options noVias = portfolio(1);
+    noVias.vias = false;
+    // a first routing with room left to better it
+    RoutingResult first = route(board, noVias, 1);
+    assertNull(first.stats.improved);
+    assertNotNull(first.kept);
+    assertEquals(2, first.stats.routed);
+    Router.Kept kept = first.summary().kept;
+    RoutingResult again =
+        Router.routeBoard(board, Router.args().options(portfolio(1)).workers(1).resume(kept));
+    assertClean(board, again);
+    assertEquals(Boolean.TRUE, again.stats.improved);
+    assertTrue(again.stats.routed == 4 && again.stats.vias >= 2);
+    for (int net = 0; net < 4; net++) {
+      assertTrue(netIsConnected(again, net));
+    }
+    // Nothing more to gain: the routing comes back as it was, vias and all.
+    RoutingResult onceMore =
+        Router.routeBoard(board, Router.args().options(portfolio(1)).workers(1).resume(again.kept));
+    if (Boolean.FALSE.equals(onceMore.stats.improved)) {
+      assertEquals(keys(onceMore.kept.lines), keys(again.kept.lines));
+      assertEquals(again.stats.vias, onceMore.stats.vias);
+    }
+    assertTrue(onceMore.kept.key.compareTo(again.kept.key) <= 0);
+    assertClean(board, onceMore);
+    // With raced variants too; and each of them starts from the routing, not from nothing.
+    RoutingResult raced =
+        Router.routeBoard(board, Router.args().options(portfolio(3)).workers(3).resume(first.kept));
+    assertTrue(raced.kept.key.compareTo(first.kept.key) <= 0);
+    assertClean(board, raced);
+    // Another board, or other rules, and there is nothing to go on from.
+    Board other = crossingBoard();
+    other.rules.clearance += 0.05;
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                Router.routeBoard(
+                    other, Router.args().options(portfolio(1)).workers(1).resume(first.kept)));
+    assertTrue(e.getMessage().contains("changed"));
+  }
+
+  static List<String> keys(Map<Integer, List<double[]>> lines) {
+    List<String> out = new ArrayList<>();
+    for (var e : new TreeMap<>(lines).entrySet()) {
+      StringBuilder sb = new StringBuilder(e.getKey() + ":");
+      for (double[] p : e.getValue()) {
+        sb.append(p[0]).append(',').append(p[1]).append(' ');
+      }
+      out.add(sb.toString());
+    }
+    return out;
+  }
+
+  /**
+   * A pad inside a keepout (or packed closer than the clearance allows, or off the board) cannot be
+   * reached: its connection is open, and counted as such, not left out of the count.
+   */
+  @Test
+  void aPadNoTraceCanReachLeavesItsConnectionOpenAndCounted() {
+    Board board = Board.rectangle(30, 10, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.rect(0, 3, 5, 1, 1, 0));
+    board.pads.add(Pad.rect(1, 27, 5, 1, 1, 0));
+    board.pads.add(Pad.rect(2, 15, 5, 1, 1, 0));
+    board.obstacles.add(new Obstacle(Geo.box(13, 3, 17, 7)));
+    RoutingResult result = route(board, portfolio(1), 1);
+    assertEquals(List.of(2), result.stats.buriedPads);
+    assertEquals(2, result.stats.connections);
+    assertEquals(1, result.stats.routed);
+    assertEquals(1, result.stats.unreachable);
+  }
+
+  /** The routing half (the decomposition is in plan.ContextTest). */
+  @Test
+  void padsWhoseCopperTouchesAreJoinedAlready() {
+    Board board = Board.rectangle(20, 10, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.rect(0, 5, 5, 1.0, 1.0, 0));
+    board.pads.add(Pad.rect(1, 5.6, 5, 1.0, 1.0, 0));
+    board.pads.add(Pad.circle(2, 15, 5, 0.5, 0));
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty());
+    assertEquals(1, result.polylines.size());
+  }
+
+  /**
+   * Three pins 0.2 wide at 0.398 pitch, each to a pad of its own far off. A trace joins a pin at
+   * its centre, 0.298 from the next pin's edge: room for a 0.2 trace at 0.19 clearance, not for the
+   * class's 0.25, nor for 0.2 with all of the 0.01 margin (0.3).
+   */
+  static Board pinsBoard(double minWidth) {
+    Rules rules = new Rules(0.25, 0.19 + 0.01);
+    rules.margin = 0.01;
+    rules.minWidth = minWidth;
+    Board board = Board.rectangle(20, 10, rules, null);
+    double[] ys = {4.602, 5.0, 5.398};
+    for (int net = 0; net < 3; net++) {
+      board.pads.add(Pad.rect(2 * net, 10, ys[net], 0.875, 0.2, net));
+    }
+    board.pads.add(Pad.circle(1, 3, 2, 0.5, 0));
+    board.pads.add(Pad.circle(3, 17, 5, 0.5, 1));
+    board.pads.add(Pad.circle(5, 3, 8, 0.5, 2));
+    return board;
+  }
+
+  @Test
+  void aNetIsNarrowedToReachAFinePitchPin() {
+    Options noNarrow = new Options();
+    noNarrow.narrow = false;
+    RoutingResult plainRun = route(pinsBoard(0.2), noNarrow);
+    assertEquals(List.of(0, 2, 4), plainRun.stats.buriedPads);
+    assertTrue(plainRun.stats.narrowed.isEmpty());
+    RoutingResult unknown = route(pinsBoard(0.0)); // no least width known: nothing is narrowed
+    assertEquals(List.of(0, 2, 4), unknown.stats.buriedPads);
+    Board board = pinsBoard(0.2);
+    RoutingResult result = route(board);
+    assertTrue(result.stats.buriedPads.isEmpty() && result.unrouted.isEmpty());
+    // drawn at the least width the rules allow,
+    assertEquals(Set.of(0, 1, 2), result.stats.narrowed.keySet());
+    for (double w : result.stats.narrowed.values()) {
+      assertEquals(0.2, w, 1e-9);
+    }
+    assertEquals(0.19, result.board.rules.width(1), 1e-9); // routed with half the margin
+    // the board routed is left as it was
+    assertTrue(board.rules.netWidth.isEmpty() && board.rules.netDrawn.isEmpty());
+    assertClean(board, result);
+  }
+
+  /**
+   * Ground poured on the back only: each front pad of ground gets a via beside it, inside the pour,
+   * joined by a short trace; a pad the pour reaches on its own layer gets none, and the signal is
+   * routed as before.
+   */
+  @Test
+  void aPadItsPlaneDoesNotReachGetsAViaDownToIt() {
+    Board board = Board.rectangle(30, 20, new Rules(0.25, 0.2), List.of("F.Cu", "B.Cu"));
+    Set<Integer> front = Set.of(0);
+    Set<Integer> back = Set.of(1);
+    board.pads.add(Pad.rect(0, 5, 10, 1.0, 1.4, 0, 0, "", front));
+    board.pads.add(Pad.rect(1, 25, 10, 1.0, 1.4, 0, 0, "", front));
+    board.pads.add(Pad.rect(2, 15, 5, 1.0, 1.4, 0, 0, "", back));
+    board.pads.add(Pad.rect(3, 5, 15, 1.0, 1.0, 1, 0, "", front));
+    board.pads.add(Pad.rect(4, 25, 15, 1.0, 1.0, 1, 0, "", front));
+    board.planeNets = new java.util.LinkedHashSet<>(Set.of(0));
+    board.pours = new ArrayList<>(List.of(new Pour(0, 1, Geo.box(1, 1, 29, 19))));
+    assertEquals(
+        List.of(false, false, true),
+        board.pads.subList(0, 3).stream().map(p -> Fanout.covered(board, p)).toList());
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty());
+    assertEquals(2, result.stats.fanout);
+    assertEquals(List.of(), result.stats.planeLeft);
+    List<Pad> placed = result.vias.stream().filter(v -> v.fanout).toList();
+    Rules rules = board.rules;
+    for (Pad pad : board.pads.subList(0, 2)) {
+      Pad via =
+          placed.stream()
+              .min(
+                  (x, y) ->
+                      Double.compare(
+                          dist(x.centre(), pad.centre()), dist(y.centre(), pad.centre())))
+              .orElseThrow();
+      double[] vc = via.centre();
+      assertTrue(
+          pad.shape.distance(Geo.point(vc[0], vc[1])) < rules.viaDiameter / 2 + 0.5); // beside it
+      Integer stub = null;
+      for (var e : result.polylines.entrySet()) {
+        if (result.wireNet.get(e.getKey()) == 0 && dist(e.getValue().get(0), pad.centre()) < 1e-9) {
+          stub = e.getKey();
+          break;
+        }
+      }
+      assertNotNull(stub);
+      List<double[]> line = result.polylines.get(stub);
+      assertTrue(dist(line.get(line.size() - 1), vc) < 1e-9);
+      assertEquals(0, result.wireLayer.get(stub));
+    }
+    List<Geometry> signal = new ArrayList<>();
+    for (var e : result.polylines.entrySet()) {
+      if (result.wireNet.get(e.getKey()) == 1) {
+        signal.add(Geo.buffer(Geo.line(e.getValue()), rules.width(1) / 2));
+      }
+    }
+    for (Pad via : placed) { // clear of the signal's copper by the clearance
+      for (Geometry s : signal) {
+        assertTrue(s.distance(via.shape) >= rules.clearance - 1e-6);
+      }
+    }
+  }
+}

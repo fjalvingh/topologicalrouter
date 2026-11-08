@@ -8,11 +8,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Function;
 import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.util.PySet;
 import to.etc.weaveengine.geom.Capacity;
 import to.etc.weaveengine.geom.Exits;
 import to.etc.weaveengine.geom.FreeSpace;
@@ -167,9 +167,9 @@ public final class PlanarMap {
 
   /**
    * Wires whose paths a change to the map has rewritten since this was last emptied (the Python's
-   * {@code _moved_wires}; py: set order, here in order of id).
+   * {@code _moved_wires}): a {@link PySet}, so that they come out in the Python's order.
    */
-  public Set<Integer> movedWires = new TreeSet<>();
+  public PySet movedWires = new PySet();
 
   private PlanarMap() {}
 
@@ -246,7 +246,7 @@ public final class PlanarMap {
       m.siteLog.add(entry); // (entries are not changed once logged)
     }
     m.freeSlots = new ArrayList<>(freeSlots);
-    m.movedWires = new TreeSet<>(movedWires);
+    m.movedWires = movedWires.copy();
     return m;
   }
 

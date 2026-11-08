@@ -130,6 +130,32 @@ Python (`tools/dump_pslg.py`) can be loaded instead (`Triangulate.fromFixture`).
   it: a dict that is iterated is a `LinkedHashMap`. Iterating a Python `set`
   of ints gives an order that depends on the values; where such an order
   decides a result the Java sorts, and says so in a comment `(py: set order)`.
+- **Set order, exactly.** Where a set's order decides between equals and sorting will not do,
+  `util.PySet` is a CPython 3.13 set of ints, laid out as CPython lays it out (probing, growth,
+  dummies left by removal, of which `add` takes the *last* it passes, merges of one set into
+  another), so it iterates in the Python's order (`util.PySetTest`: random sets against CPython).
+  It is used for `Context.unrouted` (rip-up reroutes in a stable sort of it by
+  (ripped, fails, airwire length), and on a regular board many airwires are equally long; once
+  `restore` has made the set anew, or the ids pass its table's size, its order is not that of the
+  ids), `PlanarMap.movedWires` and the wires of a flip (the order gate paths are stored in, which
+  is the order the barrier is welded in), the router's `_penalise` (the first of the gates nearest
+  a violation, which often lies on a vertex two gates share), the wires the router drops and the
+  vias `slide` takes back. Found by the router's parity: on ALU the repair took another gate (7
+  rounds of rip-up against 9); on RAM Selector Tree (wire ids into the thousands, 100 vias) the
+  order of two gate paths after a flip and the order of rerouting parted the routings.
+- **numpy's `argsort` is not stable.** `topo.runs.airwire_path` sorts the gates an airwire
+  crosses by where it crosses them; where it passes through a vertex two gates are crossed at
+  exactly the same parameter, and numpy's quicksort (a SIMD sort on this machine) puts them in an
+  order that depends on its implementation and the processor. The Java keeps them in edge order
+  (a stable sort). This decides RAM Selector Tree from the first phase on: the Python routes it
+  with 104 vias, and with a stable sort with 110 (`tools/dump_route.py` with
+  `WEAVEENGINE_STABLE_AIRWIRES=1`); the Java's parity is against the latter.
+- **Python's `sum()` is compensated** (Neumaier, 3.12 and later), and that includes the
+  `realize` package: `polyline_length`, the spacing summed in `relax`, the key of `realize`'s
+  repair and a teardrop's share of its trace were plain sums in the first port, found by the
+  router's parity on ulx3s (a wire and its reverse differed in the last bit of their length, and
+  `_redundant` kept the other of two traces between the same pads). Fixed; every sum the Python
+  makes with `sum()` is now `io.Py.Sum`.
 - **Ties in heaps.** `heapq` on tuples compares element by element; the Java
   comparator compares the same fields in the same order.
 - **Random numbers.** `random.Random(seed)` is `PyRandom`, a port of
@@ -252,13 +278,13 @@ anything: their results are put together in the order the work was handed out.
 - `commit`'s `ValueError` is a private `Refused`, and `IllegalArgumentException`, which is what
   `Sites.create`, `leave`, `arrive` and `TopoState.insert` throw where the Python raises
   `ValueError`.
-- Set orders. `Context.unrouted` is a `TreeSet`: the Python's set iterates in order of id while
-  its table is larger than the largest id, which holds from `set(conns)` on until `restore`
-  rebuilds it; the order matters only to ties in rip-up's order of rerouting (`todo`). The wires
-  sites moved (`PlanarMap.movedWires`) enter `Layer.paths` in order of id; the order of `paths`
-  (it is the order the barrier is welded in) came out the Python's on every board of the parity
-  test. The touching pads of `spanningPairs` and the nets whose copper `untangle` adds up are
-  taken in order (py: set order).
+- Set orders. `Context.unrouted` and `PlanarMap.movedWires` are `util.PySet`s, which iterate in
+  the Python's order (see "Set order, exactly" above). They were first a `TreeSet`, in order of
+  id, which is the Python's while a set's table is larger than its largest id; that held on the
+  synthetic boards of the parity test, not on RAM Selector Tree (after `restore` makes the set
+  anew, and once the ids of pieces pass the table's size). The touching pads of `spanningPairs`
+  and the nets whose copper `untangle` adds up are still taken in order (py: set order): the
+  first only decides between equally near pads, the second only the order of a compensated sum.
 - scipy's `minimum_spanning_tree` is `Context.minimumSpanningTree`: its Kruskal (entries in
   row-major order, stably sorted by weight, union by rank, paths compressed), kept entries in
   row-major order, so ties go as in scipy.
@@ -280,6 +306,158 @@ anything: their results are put together in the order the work was handed out.
   `geom.Capacity`'s widths, JTS against GEOS) and some realised coordinates differ in the last
   bit. The same runs with 1 and 4 workers are identical (also in batches of three), and with
   `checkUndo` every undone try of `untangle` leaves the routing exactly as it was.
+
+## Routing (`router.py`, `settings.py`, `session.py`, `progress.py`, `accel.py`, `cli.py`)
+
+- Names. `router.py` is `Router` (`route_board` is `Router.routeBoard`, `_route_once`
+  `Router.routeOnce`, `_realize` `Router.realize`), its `Result` is `RoutingResult` (it implements
+  `io.Ses.Routed`; `stats` is the typed `RoutingResult.Stats`, its keys in camelCase), the `kept`
+  dict is `Router.Kept` and `_key`'s tuple `Router.Key`. `route_board`'s keyword arguments are
+  `Router.Args` (`Router.args().options(o).workers(1)...`), with two additions: `stop`, a
+  `Parallel.StopFlag` that stops the routing at its next report (`Parallel.Stopped`; the Python's
+  front end kills the routing process instead), and `maps`, how a layer's map is built (default
+  `PlanarMap::build`; the parity test builds them from the Python's triangulation).
+  `progress.py` is `ProgressEstimate` (`plan.Progress` is the sink of progress reports), with
+  `Timings`, `Estimator` and `ProgressBar` nested; `session.py` is `Session` with `Session.Job`;
+  `settings.py` `Settings`; `accel.py` `Accel`; `cli.py` `cli.Cli`.
+- **Raced variants are threads.** Each variant routes a `Context.copy()` of the context, made in the
+  variant's own thread (as the Python's forked worker has its copy of the process), so it does not
+  matter which thread runs which variant; `Parallel.firstAccepted` runs a heat with as many threads
+  as it has variants, as the Python's pool. Once a result is accepted the stop flag is set and the
+  abandoned variants are given `Parallel.GRACE` (6) seconds to notice it and return, as in the
+  Python; then the pool is torn down. A heat's flag has the run's `stop` as parent
+  (`Parallel.stopFlag(parent)`), so cancelling a run stops every variant.
+- `_realize` runs each layer in a thread on the layer's own state (nothing else touches it
+  meanwhile): the Python's forked worker hands back a snapshot of the state with the straightened
+  ends; here there is nothing to hand back. `board_with_vias()` is made once and shared by the layers
+  (the Python makes the same board in each task).
+- `_penalise` picks, of the gates nearest a violation, the first in gate order where the Python takes
+  the first in its set's order (py: set order); it decides only between gates at exactly the same
+  distance.
+- `_print` (the name of a map as built, which `resume` checks) is a SHA-1 of the Java's tables; it
+  is not the Python's digest (a kept routing never travels between the two).
+- `Kept` holds copies of the lines, violations and nets (the Python's dict shares its `wire_net` with
+  the result, which then gains the fanout traces).
+- `Session.Job` routes on a daemon thread; events go through a `ConcurrentLinkedQueue`, with the
+  Python's types, keys and values (`"result"` a `RoutingResult.summary()`, `"design"` the
+  `io.Design`, `"want"` a `double[]`). `cancel()` sets the job's stop flag and waits up to 3 s
+  for the thread (measured: well under a second on a board in rip-up); the thread ends at its next
+  report, without an error event, and nothing it sends after the cancel is kept. The Python's
+  `wait` is `waitFor` (`Object.wait` is final, and `wait(120)` would call it).
+- `Accel.check()` runs the search and the relaxation once on the self-test board and reports
+  "compiled kernels ready (Java 25)"; there is no fallback to switch to (a failure is reported as
+  not compiled, with the error).
+- `Settings` reads and writes the Python's file: the same keys (the Python's names, `Settings.NAMES`),
+  the values converted as Python's `int()`, `float()`, `bool()` would (a bad value keeps its
+  default), and written byte for byte as `json.dump(asdict(self), indent=2)` writes it
+  (`util.PyJson`, with Python's `repr` of floats: `1e-05`, `0.0001`). Checked: the same settings
+  give the same file in both, and `Timings.key` and `timings.json` are the Python's too.
+  `defaultPath()`: beside `settings.gradle` when run from the build's classes (the Python: beside
+  `main.py`), else in the folder of the installed application (above the `lib/` holding the jar, or
+  beside the jar), else the user's configuration folder, as the Python.
+- `ProgressBar` draws in place when the console is a terminal (`System.console().isTerminal()`).
+  Its `event` is synchronized: the raced variants' threads all send to it.
+- The CLI parses its arguments as argparse does (options anywhere, long options by a unique prefix,
+  `--opt=value`, the same messages and exit status 2); `--help` lists the same options. A DSN that
+  cannot be read is reported as `weaveengine: error: ...` with exit status 1 (the Python ends with a
+  traceback). Its part before routing is `Cli.prepare` and the routing `Cli.route` (which returns
+  the result: `bench.DumpRoute` uses it). `to.etc.weaveengine.Main` runs the CLI when it is given
+  arguments, and with none (or `--app`) says that the application is not ported yet.
+- Running it: `./gradlew run --args='"boards/Word of RAM.dsn" -o out.ses'`;
+  `./gradlew installDist` and then `build/install/weaveengine/bin/weaveengine board.dsn`; or
+  `./gradlew fatJar` and `java -jar build/libs/weaveengine-1.0.0-all.jar board.dsn`.
+- `bench/run.py` and `bench/perf.py` are `bench.Run` and `bench.Perf` (perf's `--write` is not
+  ported; run's `--write` writes `bench/results-run-java.md`); `bench.DumpRoute` and
+  `tools/dump_route.py` dump a routing of the CLI from both, and `tools/compare_routes.py` makes the
+  table below.
+- Added elsewhere for it: `Parallel.StopFlag(parent)`, `Parallel.stopFlag(parent)` and the grace
+  of `firstAccepted`; `viz.Svg.exportResult` (`export_result`); `testSlow` given the test classes
+  (under Gradle 9 it found none); `plan.PlanBoards` public; `ContextTest.routed` now calls
+  `Router.routeOnce`, as the Python's `routed` calls `router._route_once`.
+- Parity (`RouteParityTest`, slow; fixtures from `tools/dump_route.py`): Word of RAM, blinkSP1,
+  ulx3s, ALU and RAM Selector Tree routed by the command line with 8 workers, every map built from
+  the Python's triangulation: the Python's routing exactly, raced variants and all (see
+  "End-to-end results").
+
+## End-to-end results
+
+Each board of `boards/` routed by the Python's command line and by the Java's, with the same
+settings (the defaults: seed 0, raced variants one per worker, so 8; `--workers 8` for both), on
+one machine (48 cores, Linux; Python 3.13 with numba 0.68, Java 25). "Check of the SES" is the
+independent check of the written session file (`io/check.py` `measure`, the line the CLI prints):
+OK or VIOLATIONS, and the smallest gaps it measured (rule 0.2 mm; blinkSP1 0.150012). Copper is
+`stats["copper"]` (traces that coincide counted once). Wall time is the whole command, from the
+shell (the JVM's start included). Made with `tools/dump_route.py`, `bench.DumpRoute` and
+`tools/compare_routes.py`.
+
+| Board | | routed | vias | copper (mm) | check of the SES | smallest gap trace-pad / trace-trace (mm) | wall (s) |
+|---|---|---|---|---|---|---|---|
+| Word of RAM | Python | 85/85 | 0 | 1933.3 | OK, 0 crossings | 0.2099 / 0.2096 | 4.7 |
+| | Java | 85/85 | 2 | 1965.3 | OK, 0 crossings | 0.2099 / 0.2096 | 5.5 |
+| ALU | Python | 409/409 | 7 | 10460.4 | OK, 0 crossings | 0.2099 / 0.2095 | 46.5 |
+| | Java | 409/409 | 19 | 10673.2 | OK, 0 crossings | 0.2099 / 0.2096 | 29.5 |
+| ulx3s | Python | 211/462 | 74 | 1548.5 | VIOLATIONS, 0 crossings | 0.2099 / 0.2096 (keepout -0.1000) | 37.0 |
+| | Java | 211/462 | 71 | 1690.4 | VIOLATIONS, 0 crossings | 0.2100 / 0.2096 (keepout -0.1000) | 17.4 |
+| blinkSP1 | Python | 57/59 | 34 | 1136.4 | OK, 0 crossings | 0.1600 / 0.1596 | 29.7 |
+| | Java | 58/59 | 39 | 1073.8 | OK, 0 crossings | 0.1600 / 0.1596 | 9.1 |
+| RAM Selector Tree | Python | 400/400 | 104 | 23262.8 | OK, 0 crossings | 0.2099 / 0.2094 | 470.6 |
+| | Java | 400/400 | 103 | 23837.5 | OK, 0 crossings | 0.2100 / 0.2095 | 238.2 |
+| Micromouse2026PCB | Python | 69/69 | 0 | 1610.0 | OK, 0 crossings | 0.2099 / 0.2096 | 3.7 |
+| | Java | 69/69 | 0 | 1696.1 | OK, 0 crossings | 0.2099 / 0.2097 | 4.4 |
+
+| Board | Java, 1 worker (8 variants) against 8 workers: the SES | wall, 1 worker (s) |
+|---|---|---|
+| Word of RAM | identical | 4.9 |
+| ALU | identical | 30.0 |
+| ulx3s | identical | 17.3 |
+| blinkSP1 | identical | 8.5 |
+| RAM Selector Tree | identical | 240.3 |
+| Micromouse2026PCB | identical | 4.8 |
+
+**The two route the same boards to the same standard, not in the same way.** The Java builds its
+maps with Tinfour, the Python with Triangle; they choose differently between the two diagonals
+where four points lie on a circle (a few percent of the edges, above), and how a pass ends
+depends strongly on small differences early on. Both complete the same connections (the Java one
+more on blinkSP1), both pass the check with the same smallest gaps (the margin of 0.01 mm kept),
+with no crossings; copper differs by -6 % to +9 %, vias by a handful (ALU: 19 against 7). That is
+the size of the routing's own sensitivity: RAM Selector Tree routed by the Python itself with only
+the order of two tied gates changed (a stable sort in `airwire_path`, see below) gives 110 vias and
+22,325.9 mm of copper instead of 104 and 23,262.8.
+
+ulx3s fails the check in both, identically: a trace 0.1 mm inside a keepout (258 of its pads lie
+inside keepouts, and their connections are counted as open; `--ignore-keepouts` routes them).
+
+**Routed on the Python's maps the Java's routing is the Python's.** `RouteParityTest` (slow) builds
+every layer's map from the Python's triangulation (dumped by `tools/dump_route.py`) and runs the
+whole command line, raced variants and all, with 8 threads and again with 1:
+
+| Board | Python's routing | Java on the Python's maps |
+|---|---|---|
+| Word of RAM | 85/85, 0 vias, 12 rounds of rip-up | identical (every wire through the same points to 1e-6, the same vias, rounds, corners rounded, teardrops, length; copper to 4e-5), 8 and 1 threads |
+| blinkSP1 | 57/59, 34 vias | identical, 8 and 1 threads |
+| ulx3s (4 layers, planes) | 211/462, 74 vias, 37 fanout vias | identical, 8 and 1 threads (two fanout stubs into a plane end 0.3 µm apart: JTS against GEOS) |
+| ALU | 409/409, 7 vias, 9 rounds, design-rule repair | identical, 8 and 1 threads |
+| RAM Selector Tree | 400/400, 110 vias (with `WEAVEENGINE_STABLE_AIRWIRES=1`) | identical, 8 threads |
+| Micromouse2026PCB | 69/69, 0 vias | not comparable: the Java's free space differs from the Python's at 18 vertices, by up to 7 µm (the arcs round two board cutouts, JTS's buffer against GEOS's), so the Python's triangulation does not fit it |
+
+Found and fixed on the way (all in code ported earlier, below the router): Python's `sum()` is
+compensated and four sums of `realize` were plain (ulx3s kept the other of two equal traces);
+Python sets of ints iterate in an order of their own, which decided the design-rule repair's gate
+(ALU), the order of rerouting and the order gate paths are stored in after a flip (RAM Selector
+Tree): now `util.PySet`, CPython's set laid out as CPython lays it out. Left as it is: numpy's
+`argsort` in `airwire_path` is not stable, and orders two gates crossed at exactly the same point
+by its SIMD sort's whim (RAM Selector Tree: 104 vias that way, 110 with a stable sort; the Java
+sorts stably).
+
+**The result does not depend on the number of threads.** The Java's SES with 1 worker (and the
+same 8 raced variants, `--portfolio 8`) is the same file, byte for byte, as with 8 workers, on
+every board. (With 1 worker and the default portfolio only the plain variant is raced, in the
+Python too.)
+
+**Speed.** The Java takes about half the Python's time on the large boards (ALU 30 s against 47,
+RAM Selector Tree 238 against 471, blinkSP1 9 against 30, ulx3s 17 against 37) and about a second
+more on the small ones (the JVM's start and warming up); with 1 thread it is as fast as with 8,
+the four raced variants of a heat being threads either way.
 
 ## Status
 
@@ -313,7 +491,18 @@ See the table at the end of this file, kept up to date as packages are ported.
 | `plan/commit.py` | `plan.Commit` | yes | `plan.PlanParityTest` (also in batches of three) |
 | `plan/ripup.py` | `plan.Ripup` | yes | `plan.PlanParityTest` (with `checkUndo` too) |
 | `plan/slide.py` | `plan.Slide` | yes | `plan.PlanParityTest` |
-| `plan/fanout.py` | `plan.Fanout` | yes (earlier) | |
+| `plan/fanout.py` | `plan.Fanout` | yes (earlier) | `RouterTest.aPadItsPlaneDoesNotReachGetsAViaDownToIt`, `RouteParityTest` (ulx3s: 37 fanout vias, the same; two stubs into a plane end 0.3 µm apart, JTS against GEOS) |
+| `router.py` | `Router`, `RoutingResult` (`Result`), `Router.Kept`, `Router.Args` | yes | `RouterTest` (test_router.py), `OwnCopperTest` (the routing tests of test_own_copper.py), `RouteParityTest` (5 real boards identical, see "End-to-end results") |
+| `settings.py` | `Settings` | yes (the same file, byte for byte) | `SessionTest`, `io.IoTest` |
+| `session.py` | `Session`, `Session.Job` (a thread, not a process) | yes | `SessionTest` (test_session.py) |
+| `progress.py` | `ProgressEstimate` (`Timings`, `Estimator`, `ProgressBar`) | yes | `VizTest` (test_viz.py) |
+| `accel.py` | `Accel` (status and self-check only: no fallback) | yes | `RouterTest.kernelSelfCheck` |
+| `cli.py` | `cli.Cli`; `Main` dispatches (no arguments: the app, not ported) | yes | `io.IoTest` (the CLI tests of test_io.py) |
+| `parallel.py` | `Parallel` (threads) | yes (earlier; + stop flags with a parent, grace for abandoned workers) | `ParallelTest` (test_parallel.py, for threads) |
+| `viz/svg.py` | `viz.Svg` (+ `exportResult`) | yes | `VizTest` |
+| `bench/run.py`, `bench/perf.py` | `bench.Run`, `bench.Perf` | yes (perf's `--write` not) | |
+| Python's set order (where it decides) | `util.PySet` | yes | `util.PySetTest` (400 sets against CPython 3.13) |
+| `app.py` | `to.etc.weaveengine.app` | no | |
 
 Tests of test_router.py and test_own_copper.py, in `plan.ContextTest` (no router needed):
 
@@ -324,11 +513,16 @@ Tests of test_router.py and test_own_copper.py, in `plan.ContextTest` (no router
   `test_pads_whose_copper_touches_are_joined_already` and
   `test_a_pad_no_trace_can_reach_leaves_its_connection_open_and_counted`;
 - `test_a_connection_lifted_is_put_back_exactly`, `test_a_shared_via_stays_while_a_trace_is_on_it`
-  and `test_pieces_that_share_a_gate_are_put_back_as_they_were`, on a board routed by the plan
-  phases and the geometry: what `router._route_once` does when the check finds nothing (the test
-  asserts that it does not).
+  and `test_pieces_that_share_a_gate_are_put_back_as_they_were`, on a board routed by
+  `Router.routeOnce`, as the Python's tests route it with `router._route_once`.
 
-Deferred to the port of router.py: every other test of test_router.py (they call `route_board`),
-and of test_own_copper.py `test_a_connection_joins_its_nets_trace_instead_of_running_beside_it`,
-`test_a_trace_runs_through_a_pad_of_its_net_that_is_in_its_way`,
-`test_connections_of_a_net_share_a_via` and `test_a_through_hole_pad_of_the_net_is_the_layer_change`.
+The tests deferred to the port of router.py are in `RouterTest` and `OwnCopperTest`; those of
+test_io.py that need the CLI or the settings at the end of `io.IoTest`; the two of test_sites.py
+that need `locate` and `realize` (and the crossing oracle of its random operations) in
+`topo.SitesTest`, on Tinfour's maps. Not ported: `test_racing_without_fork_routes_as_with_it`
+(threads only), `test_python_fallback_without_numba` and most of
+`test_kernel_self_check_never_crashes_and_falls_back` (there is no fallback), the test of
+test_parallel.py on workers that outlive their parent process (threads cannot), and test_app.py
+(the app is not ported). `RouterTest.viasSlideToWhereTheirTracesRunStraighter` routes on the
+Python's map of the crossing board: on Tinfour's the board routes another way (shorter, 122.5 mm
+against 127.8) and its vias are already where sliding gains nothing.

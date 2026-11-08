@@ -30,6 +30,25 @@ dependencies {
 
 application {
     mainClass = 'to.etc.weaveengine.Main'
+    // bin/weaveengine of installDist: the command line (no arguments: the application)
+    applicationName = 'weaveengine'
+}
+
+// One jar with everything in it: java -jar build/libs/weaveengine-<version>-all.jar board.dsn
+tasks.register('fatJar', Jar) {
+    group = 'distribution'
+    description = 'Builds a jar with the dependencies in it, runnable with java -jar.'
+    archiveClassifier = 'all'
+    manifest {
+        attributes 'Main-Class': application.mainClass
+    }
+    from sourceSets.main.output
+    dependsOn configurations.runtimeClasspath
+    from {
+        configurations.runtimeClasspath.findAll { it.name.endsWith('.jar') }.collect { zipTree(it) }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -52,7 +71,15 @@ test {
 }
 
 tasks.register('testSlow', Test) {
+    description = 'Runs the tests tagged slow (the end-to-end and parity routings).'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'slow' }
-    maxHeapSize = '4g'
+    maxHeapSize = '6g'
     systemProperty 'java.awt.headless', 'true'
+    testLogging {
+        events 'failed', 'passed'
+        exceptionFormat 'full'
+    }
 }

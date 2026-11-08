@@ -37,30 +37,11 @@ import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 
 /**
- * Port of tests/test_io.py (the parts that need no router, CLI or app).
+ * Port of tests/test_io.py.
  *
- * <p>Not ported, because what they need is not ported yet:
- *
- * <ul>
- *   <li>{@code test_cli_writes_ses_and_svg}: the CLI ({@code cli.main}) and the router.
- *   <li>{@code test_session_measured_independently}: the CLI and the router. (What it checks of
- *       {@code Check.measure} is covered by {@link #sessionParity}, on a hand-made routing.)
- *   <li>{@code test_session_names_are_quoted}: the CLI and the router. (Quoting, no components and
- *       no zero-length segments are checked by {@link #sessionParity}.)
- *   <li>{@code test_kicad_project_rules}, second half: the CLI (routing with the project's edge
- *       clearance). Its first half is {@link #kicadProjectRules}.
- *   <li>{@code test_missing_rules_take_defaults}, the part on {@code Settings.apply_rules}:
- *       settings.py. The rest is {@link #missingRulesTakeDefaults}.
- *   <li>{@code test_cli_routes_a_dsn_without_rules}: the CLI and the router.
- *   <li>{@code test_rules_the_board_gives_and_does_not}: settings.py ({@code detected_rules},
- *       {@code undetected}, {@code Settings}).
- *   <li>{@code test_the_version_is_the_package_s}: the Python package's version (pyproject.toml).
- *   <li>{@code test_an_unreachable_pad_is_told_why}: the CLI ({@code unreachable_note}, {@code
- *       why_buried}).
- * </ul>
- *
- * <p>{@code test_a_net_name_beyond_ascii_comes_back_as_written} routes with the router in the
- * Python; here the session is written from a hand-made routing ({@link #aNetNameBeyondAscii}).
+ * <p>The tests that need the router, the command line or the settings (deferred while those were
+ * not ported) are at the end. Not ported: {@code test_the_version_is_the_package_s} compares with
+ * pyproject.toml; here the version is compared with build.gradle's.
  */
 class IoTest {
   static final String KICAD_STYLE =
@@ -980,5 +961,249 @@ class IoTest {
     assertEquals(1.0, Py.mod(-1.0, 2.0));
     // correctly rounded, as glibc's (fdlibm's, Java's, is an ulp off here: -1.570796326794897)
     assertEquals(-1.5707963267948968, Py.atan2(-1.2499999999999998, -2.220446049250313e-16));
+  }
+
+  // ---- the tests that need the router, the command line or the settings ----
+
+  /** The command line run in this process: its exit status and what it printed. */
+  record Ran(int status, String out, String err) {}
+
+  static Ran cli(String... argv) {
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    java.io.ByteArrayOutputStream err = new java.io.ByteArrayOutputStream();
+    int status =
+        to.etc.weaveengine.cli.Cli.main(
+            List.of(argv),
+            new java.io.PrintStream(out, true, StandardCharsets.UTF_8),
+            new java.io.PrintStream(err, true, StandardCharsets.UTF_8));
+    return new Ran(
+        status, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+  }
+
+  static List<?> sexprChild(List<?> node, String name) {
+    for (Object c : node) {
+      if (c instanceof List<?> l && !l.isEmpty() && name.equals(l.get(0))) {
+        return l;
+      }
+    }
+    throw new AssertionError("no " + name);
+  }
+
+  static List<List<?>> sesNets(String ses) throws Exception {
+    List<Object> session = Dsn.parseSexpr(Files.readString(Path.of(ses)));
+    List<?> routes = sexprChild(session, "routes");
+    List<List<?>> nets = new ArrayList<>();
+    for (Object c : sexprChild(routes, "network_out")) {
+      if (c instanceof List<?> l) {
+        nets.add(l);
+      }
+    }
+    return nets;
+  }
+
+  @Test
+  void cliWritesSesAndSvg() throws Exception {
+    String dsn = tmp.resolve("b.dsn").toString();
+    String ses = tmp.resolve("b.ses").toString();
+    String svg = tmp.resolve("b.svg").toString();
+    Dsn.writeDsn(Generators.channel(4, 1), dsn);
+    Ran ran = cli(dsn, "-o", ses, "--svg", svg);
+    assertEquals(0, ran.status(), ran.err());
+    assertTrue(ran.out().contains("4/4 connections routed"), ran.out());
+    List<Object> session = Dsn.parseSexpr(Files.readString(Path.of(ses)));
+    assertEquals("session", session.get(0));
+    List<List<?>> nets = sesNets(ses);
+    assertEquals(4, nets.size());
+    for (List<?> net : nets) {
+      List<?> path = (List<?>) ((List<?>) net.get(2)).get(1);
+      assertEquals("path", path.get(0));
+      assertEquals("F.Cu", path.get(1));
+      assertEquals(2000, Integer.parseInt((String) path.get(2))); // 0.2 mm at 0.1 um
+      List<?> xy = path.subList(3, path.size());
+      assertEquals(0, xy.size() % 2);
+      for (Object v : xy) {
+        double d = Double.parseDouble((String) v);
+        assertEquals(Math.rint(d), d);
+      }
+    }
+    assertTrue(Files.readString(Path.of(svg)).contains("<svg"));
+  }
+
+  /** The written SES is read back and its copper measured against the rules. */
+  @Test
+  void sessionMeasuredIndependently() throws Exception {
+    String dsn = tmp.resolve("b.dsn").toString();
+    String ses = tmp.resolve("b.ses").toString();
+    Dsn.writeDsn(Generators.channel(6, 8), dsn);
+    Ran ran = cli(dsn, "-o", ses, "--margin", "0", "--no-ses-teardrops");
+    assertEquals(0, ran.status());
+    assertTrue(ran.out().contains("-> OK"), ran.out());
+    Design design = Dsn.readDsn(dsn);
+    Check.Session read = Check.readSession(ses);
+    assertEquals(6, read.wires().size());
+    assertTrue(read.vias().isEmpty());
+    Check.Measured m = Check.measure(design, ses);
+    assertTrue(m.ok() && m.crossings == 0 && m.traces == 6);
+    double least = Math.min(m.trackToPad, m.trackToTrack);
+    assertTrue(
+        0.2 - 1.1e-3 <= least && least < 0.25, "" + least); // tight, but never under the rule
+    // A stricter rule than the board was routed for is reported as a violation.
+    assertFalse(Check.measure(design, ses, 0.3, null).ok());
+    assertFalse(Check.measure(design, ses, null, 5.0).ok());
+    // The default safety margin leaves every gap strictly above the rule.
+    ran = cli(dsn, "-o", ses, "--edge-clearance", "0.5");
+    assertEquals(0, ran.status());
+    assertTrue(ran.out().contains("-> OK") && ran.out().contains("rule 0.5"), ran.out());
+    m = Check.measure(design, ses, null, 0.5);
+    assertTrue(m.ok());
+    assertTrue(Math.min(m.trackToPad, m.trackToTrack) >= 0.2 + 0.009);
+    assertTrue(m.trackToEdge >= 0.5 + 0.009);
+  }
+
+  /** References and nets may contain '-', the pin separator: write them quoted, like KiCad does. */
+  @Test
+  void sessionNamesAreQuoted() throws Exception {
+    String dsn = tmp.resolve("b.dsn").toString();
+    String ses = tmp.resolve("b.ses").toString();
+    Dsn.writeDsn(Generators.channel(4, 1), dsn);
+    cli(dsn, "-o", ses);
+    String text = Files.readString(Path.of(ses));
+    assertTrue(text.contains("(net \"N0\""));
+    // No components are listed (nothing is ever moved), so the CAD tool has no reference to
+    // resolve.
+    assertTrue(
+        text.contains("(placement") && !text.contains("(component") && !text.contains("(place "));
+    for (String line : text.split("\n")) {
+      if (line.contains("(path ")) {
+        String[] parts = line.split("\\(path ", 2)[1].replaceAll("\\)+$", "").trim().split("\\s+");
+        List<String> pts = List.of(parts).subList(2, parts.length);
+        for (int i = 2; i + 1 < pts.size(); i += 2) { // no zero-length segments
+          assertFalse(
+              pts.get(i).equals(pts.get(i - 2)) && pts.get(i + 1).equals(pts.get(i - 1)), line);
+        }
+      }
+    }
+  }
+
+  /** The second half of test_kicad_project_rules: the project file next to the DSN is picked up. */
+  @Test
+  void kicadProjectBesideTheDsnIsRoutedWith() throws Exception {
+    Files.writeString(
+        tmp.resolve("b.kicad_pro"),
+        "{\"board\": {\"design_settings\": {\"rules\": {\"min_copper_edge_clearance\": 0.5,"
+            + " \"min_hole_clearance\": 0.25}}}}",
+        StandardCharsets.UTF_8);
+    String dsn = tmp.resolve("b.dsn").toString();
+    String ses = tmp.resolve("b.ses").toString();
+    Dsn.writeDsn(Generators.channel(4, 1), dsn);
+    cli(dsn, "-o", ses);
+    assertTrue(Check.measure(Dsn.readDsn(dsn), ses).trackToEdge >= 0.5);
+  }
+
+  /** The part of test_missing_rules_take_defaults on Settings: a setting made is not reported. */
+  @Test
+  void aRuleSetInTheSettingsIsNotReportedAsDefaulted() throws Exception {
+    Design bare = load("board.dsn", without(without(KICAD_STYLE, "rule"), "via"));
+    to.etc.weaveengine.Settings settings = new to.etc.weaveengine.Settings();
+    settings.traceWidth = 0.3;
+    List<String> notes = settings.applyRules(bare).notes();
+    List<String> said = notes.stream().filter(n -> n.contains(" not detected: ")).toList();
+    assertTrue(
+        said.contains("WARNING: clearance not detected: the built-in 0.2 mm is used"), "" + said);
+    assertTrue(said.stream().noneMatch(n -> n.contains("trace width")));
+    assertEquals(0.3, bare.board.rules.traceWidth);
+  }
+
+  @Test
+  void cliRoutesADsnWithoutRules() throws Exception {
+    Path dsn = tmp.resolve("bare.dsn");
+    Dsn.writeDsn(to.etc.weaveengine.TestBoards.demoBoard(), dsn.toString());
+    Files.writeString(dsn, without(Files.readString(dsn), "rule"), StandardCharsets.UTF_8);
+    Ran ran = cli(dsn.toString(), "--quiet", "--workers", "1");
+    assertEquals(0, ran.status(), ran.out() + ran.err());
+    assertTrue(
+        ran.out().contains("not in the DSN, defaults used: trace width 0.2 mm, clearance 0.2 mm")
+            && ran.out().contains("-> OK"),
+        ran.out());
+  }
+
+  /**
+   * The settings editor shows what the board gives for each rule, and warns about what it does not:
+   * a rule missing from the DSN, and the edge clearance, which no DSN carries, unless a KiCad
+   * project is beside it.
+   */
+  @Test
+  void rulesTheBoardGivesAndDoesNot() throws Exception {
+    Path path = tmp.resolve("demo.dsn");
+    Files.writeString(
+        path,
+        KICAD_STYLE.replace(
+            "(rule (width 250) (clearance 200.1) (clearance 50 (type smd_smd)))", ""),
+        StandardCharsets.UTF_8);
+    Design design = Dsn.readDsn(path.toString());
+    var found = to.etc.weaveengine.Settings.detectedRules(design, path.toString());
+    // from the net class
+    assertEquals(
+        new to.etc.weaveengine.Settings.Detected(0.25, "from the DSN"), found.get("trace_width"));
+    assertNull(found.get("edge_clearance").value());
+    assertTrue(found.get("edge_clearance").text().contains("no demo.kicad_pro"));
+    // (its via padstack is not in the library, so the via is not given either)
+    assertEquals(
+        List.of("via diameter", "via drill", "copper to board edge clearance"),
+        to.etc.weaveengine.Settings.undetected(found).stream()
+            .map(line -> line.split(" not detected")[0])
+            .toList());
+    to.etc.weaveengine.Settings byHand = new to.etc.weaveengine.Settings();
+    byHand.edgeClearance = 0.4;
+    byHand.viaDiameter = 0.6;
+    byHand.viaDrill = 0.3;
+    // set by hand: nothing to warn about
+    assertEquals(List.of(), to.etc.weaveengine.Settings.undetected(found, byHand));
+    Files.writeString(
+        tmp.resolve("demo.kicad_pro"),
+        "{\"board\": {\"design_settings\": {\"rules\": {\"min_copper_edge_clearance\": 0.5}}}}",
+        StandardCharsets.UTF_8);
+    found = to.etc.weaveengine.Settings.detectedRules(design, path.toString());
+    assertEquals(
+        new to.etc.weaveengine.Settings.Detected(0.5, "from demo.kicad_pro"),
+        found.get("edge_clearance"));
+    assertEquals(
+        0.5,
+        new to.etc.weaveengine.Settings()
+            .applyRules(Dsn.readDsn(path.toString()), path.toString())
+            .edge());
+  }
+
+  /** The version is the build's (test_the_version_is_the_package_s: pyproject.toml's). */
+  @Test
+  void theVersionIsTheBuilds() throws Exception {
+    Matcher m =
+        Pattern.compile("(?m)^version = '([^']+)'")
+            .matcher(Files.readString(Path.of("build.gradle")));
+    assertTrue(m.find());
+    assertEquals(m.group(1), to.etc.weaveengine.Version.VERSION);
+  }
+
+  @Test
+  void anUnreachablePadIsToldWhy() {
+    Rules rules = new Rules(0.2, 0.2);
+    rules.edgeClearance = 0.5;
+    Board board = Board.rectangle(20, 10, rules, null);
+    board.pads.add(Pad.rect(0, 25, 5, 1, 1, 0, 0.0, "C1-1", null)); // off the board
+    board.pads.add(Pad.rect(1, 0.3, 5, 0.4, 1, 0, 0.0, "J1-1", null)); // over the edge clearance
+    board.pads.add(Pad.rect(2, 10, 5, 1, 1, 0, 0.0, "U1-1", null)); // in a keepout
+    board.obstacles.add(new Obstacle(Geo.box(9, 4, 11, 6), -1, null));
+    Map<String, Pad> pads = new LinkedHashMap<>();
+    for (Pad p : board.pads) {
+      pads.put(p.name, p);
+    }
+    assertEquals(
+        List.of("outside", "edge", "keepout"),
+        List.of("C1-1", "J1-1", "U1-1").stream()
+            .map(n -> to.etc.weaveengine.cli.Cli.whyBuried(board, pads.get(n)))
+            .toList());
+    String note = to.etc.weaveengine.cli.Cli.unreachableNote(List.of(0, 1, 2), board);
+    assertTrue(note.contains("outside the board edge (a part not yet placed on the board?): C1-1"));
+    assertTrue(note.contains("keepout: U1-1"));
   }
 }

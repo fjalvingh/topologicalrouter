@@ -6,15 +6,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.LineString;
+import to.etc.weaveengine.RoutingResult;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.plan.Connection;
+import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.topo.PlanarMap;
 
 /**
@@ -59,6 +63,47 @@ public final class Svg {
 
   private static String esc(String s) {
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+  }
+
+  /**
+   * Picture of a routing result: traces, teardrops, vias, and dashed airwires for what is unrouted
+   * ({@code export_result}). {@code mesh}: the planar map of the first layer too.
+   */
+  public static void exportResult(RoutingResult result, Path filename) throws IOException {
+    exportResult(result, filename, false);
+  }
+
+  public static void exportResult(RoutingResult result, Path filename, boolean mesh)
+      throws IOException {
+    Map<Integer, double[]> centre = new HashMap<>();
+    for (Pad p : result.board.pads) {
+      centre.put(p.padId, p.centre());
+    }
+    Picture pic = new Picture();
+    pic.polylines = result.polylines;
+    pic.wireNet = result.wireNet;
+    pic.pmap = mesh ? result.pmap() : null;
+    pic.unrouted = new ArrayList<>();
+    for (int w : result.unrouted) {
+      Connection c = result.connections.get(w);
+      pic.unrouted.add(new double[][] {centre.get(c.src), centre.get(c.dst)});
+    }
+    pic.violations = new ArrayList<>();
+    for (Drc.Violation v : result.violations) {
+      pic.violations.add(new Mark(v.at, v.kind, tuple(v.wires)));
+    }
+    pic.wireLayer = result.wireLayer;
+    pic.teardrops = result.teardrops;
+    exportSvg(result.board, filename, pic);
+  }
+
+  /** A Python tuple of ints as {@code str} gives it: "(1, 2)", "(1,)". */
+  static String tuple(int[] items) {
+    StringBuilder sb = new StringBuilder("(");
+    for (int i = 0; i < items.length; i++) {
+      sb.append(i > 0 ? ", " : "").append(items[i]);
+    }
+    return sb.append(items.length == 1 ? ",)" : ")").toString();
   }
 
   /** Traces are coloured by net on a one-layer board and by layer otherwise. */

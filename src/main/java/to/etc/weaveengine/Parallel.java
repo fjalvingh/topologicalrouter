@@ -7,6 +7,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
@@ -58,17 +59,28 @@ public final class Parallel {
   public static final class StopFlag {
     private final AtomicBoolean set = new AtomicBoolean();
 
+    /** A flag whose setting sets this one too (a cancel of the whole run), or null. */
+    private final StopFlag parent;
+
+    public StopFlag() {
+      this(null);
+    }
+
+    public StopFlag(StopFlag parent) {
+      this.parent = parent;
+    }
+
     public void set() {
       set.set(true);
     }
 
     public boolean isSet() {
-      return set.get();
+      return set.get() || (parent != null && parent.isSet());
     }
 
     /** Throws {@link Stopped} once the flag is set. */
     public void check() {
-      if (set.get()) {
+      if (isSet()) {
         throw new Stopped();
       }
     }
@@ -77,6 +89,17 @@ public final class Parallel {
   public static StopFlag stopFlag() {
     return new StopFlag();
   }
+
+  /** A flag that is also set while {@code parent} (if not null) is: the run as a whole stopped. */
+  public static StopFlag stopFlag(StopFlag parent) {
+    return new StopFlag(parent);
+  }
+
+  /**
+   * Seconds the abandoned workers of a race are given to notice the stop flag and return on their
+   * own.
+   */
+  public static final double GRACE = 6.0;
 
   private static ExecutorService pool(int workers) {
     AtomicInteger n = new AtomicInteger();
@@ -177,7 +200,15 @@ public final class Parallel {
         out.add(r);
         if (accept.test(r)) {
           if (stop != null) {
+            // They are given a few seconds to see it and return on their own: a variant left
+            // running would only take the cores from what follows.
             stop.set();
+            pool.shutdown();
+            try {
+              pool.awaitTermination((long) (GRACE * 1000), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
           }
           break;
         }
