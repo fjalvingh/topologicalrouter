@@ -390,7 +390,8 @@ public final class Router {
                     i,
                     options.teardropMaxLength,
                     options.teardropMaxWidth,
-                    options.teardropBreathing);
+                    options.teardropBreathing,
+                    ctx.layers.get(i).pmap.padAnchor);
               },
               work,
               tasks,
@@ -415,7 +416,11 @@ public final class Router {
           shapes.add(new Fanout.Shape(shape, wireNet.get(w), wireLayer.get(w)));
         }
       }
-      Fanout.Result f = Fanout.fanout(work, lines, wireNet, wireLayer, shapes);
+      List<Map<Integer, double[]>> anchors = new ArrayList<>();
+      for (Layer layer : ctx.layers) {
+        anchors.add(layer.pmap.padAnchor);
+      }
+      Fanout.Result f = Fanout.fanout(work, lines, wireNet, wireLayer, shapes, anchors);
       planed = f.vias();
       unplaned = f.left();
       List<Pad> pads = new ArrayList<>(work.pads);

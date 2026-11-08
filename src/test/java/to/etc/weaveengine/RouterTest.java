@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -160,8 +161,12 @@ class RouterTest {
       Connection conn = result.connections.get(w);
       assertTrue(pads.get(conn.src).on(layer) && pads.get(conn.dst).on(layer));
       List<double[]> p = result.polylines.get(w);
-      assertTrue(dist(p.get(0), pads.get(conn.src).centre()) < 1e-6);
-      assertTrue(dist(p.get(p.size() - 1), pads.get(conn.dst).centre()) < 1e-6);
+      // (where a pad's centre lies in a keepout)
+      Map<Integer, double[]> anchor = result.layers.get(layer).pmap.padAnchor;
+      assertTrue(dist(p.get(0), anchor.getOrDefault(conn.src, pads.get(conn.src).centre())) < 1e-6);
+      assertTrue(
+          dist(p.get(p.size() - 1), anchor.getOrDefault(conn.dst, pads.get(conn.dst).centre()))
+              < 1e-6);
     }
   }
 
@@ -1458,5 +1463,122 @@ class RouterTest {
         assertTrue(s.distance(via.shape) >= rules.clearance - 1e-6);
       }
     }
+  }
+
+  /**
+   * Two gold fingers of an edge connector whose lower parts lie in a rule area that forbids tracks
+   * (a keepout), each to a pad of its net above; and a pad wholly inside the area, with a pad of
+   * its net above too.
+   */
+  static Board fingersBoard() {
+    Board board = Board.rectangle(20, 20, new Rules(0.25, 0.2), null);
+    board.pads.add(Pad.rect(0, 6, 6, 2.0, 8.0, 0, 0.0, "J1-1", null));
+    board.pads.add(Pad.rect(1, 10, 6, 2.0, 8.0, 1, 0.0, "J1-2", null));
+    board.pads.add(Pad.circle(2, 4, 16, 0.6, 0));
+    board.pads.add(Pad.circle(3, 12, 16, 0.6, 1));
+    board.pads.add(Pad.rect(4, 15, 4, 1.0, 1.0, 2, 0.0, "U1-1", null));
+    board.pads.add(Pad.circle(5, 15, 16, 0.6, 2));
+    // the fingers stick out 1.5 mm above it
+    board.obstacles.add(new Obstacle(Geo.box(1, 1, 19, 8.5)));
+    return board;
+  }
+
+  /**
+   * A trace joins a pad wherever it touches its copper. A gold finger whose centre lies in a
+   * keepout (tracks not allowed, pads allowed) is joined at its anchor, a point of the finger clear
+   * of the keepout, not by a stub to its centre through the keepout; a pad wholly inside it stays
+   * unreachable. The traces and their teardrops keep out of the keepout, and the session file
+   * passes the check.
+   */
+  @Test
+  void aPadWhoseCentreLiesInAKeepoutIsJoinedWhereItsCopperIsFree(@TempDir Path tmp)
+      throws Exception {
+    Board board = fingersBoard();
+    Rules rules = board.rules;
+    Geometry keepout = board.obstacles.get(0).shape;
+    RoutingResult result = route(board, portfolio(1), 1);
+    assertEquals(List.of(), result.unrouted);
+    assertEquals(List.of(4), result.stats.buriedPads);
+    assertEquals(3, result.stats.connections);
+    assertEquals(2, result.stats.routed);
+    Map<Integer, double[]> anchor = result.layers.get(0).pmap.padAnchor;
+    // only where the centre lies in the keepout
+    assertEquals(List.of(0, 1), new ArrayList<>(new TreeMap<>(anchor).keySet()));
+    for (Pad pad : board.pads.subList(0, 2)) {
+      double[] a = anchor.get(pad.padId);
+      assertTrue(pad.shape.contains(Geo.point(a[0], a[1])));
+      assertTrue(
+          keepout.distance(Geo.point(a[0], a[1]))
+              >= rules.clearance + rules.width(pad.netId) / 2);
+      assertEquals(pad.centre()[0], a[0], 1e-6);
+      assertEquals((8.5 + rules.clearance + 0.125 + 10 - 0.125) / 2, a[1], 1e-6);
+    }
+    assertClean(board, result);
+    int drops = 0;
+    for (var e : result.polylines.entrySet()) {
+      int w = e.getKey();
+      double half = rules.width(result.wireNet.get(w)) / 2;
+      assertTrue(Geo.line(e.getValue()).distance(keepout) >= rules.clearance + half - 1e-6);
+      for (List<double[]> poly : result.teardrops.getOrDefault(w, List.of())) {
+        drops++;
+        for (Ses.Track t : Ses.teardropTracks(poly, rules.width(result.wireNet.get(w)))) {
+          assertTrue(
+              Geo.line(t.start(), t.end()).distance(keepout) - t.width() / 2
+                  >= rules.clearance - 1e-6);
+        }
+      }
+    }
+    assertEquals(4, drops); // the fingers have theirs too
+    Design design = design("fingers", board);
+    String out = tmp.resolve("f.ses").toString();
+    Ses.writeSes(design, result, out);
+    Check.Measured m = Check.measure(design, out);
+    assertTrue(m.ok());
+    assertTrue(m.trackToKeepout >= rules.clearance - 1e-3);
+  }
+
+  /**
+   * A teardrop is drawn as traces, and over its pad as well as beside it they may not enter a
+   * keepout: ulx3s, L2-2, a long pad met from its side whose far end lies in a keepout; the
+   * teardrop's fill ended 0.1 mm inside it. The pad's centre is clear of the keepout, so the trace
+   * ends there; no teardrop that keeps out of the keepout fits that pad (it would have to reach a
+   * corner further in), so it gets none, and the other end keeps its.
+   */
+  @Test
+  void aTeardropKeepsOutOfAKeepoutOverItsPad() {
+    Board board = Board.rectangle(20, 20, new Rules(0.2, 0.21), null);
+    board.pads.add(Pad.rect(0, 5, 5, 1.5, 2.7, 0));
+    board.pads.add(Pad.circle(1, 8, 1, 0.5, 0));
+    List<double[]> line =
+        pts(new double[] {5.0, 5.0}, new double[] {5.815, 3.36}, new double[] {8.0, 1.0});
+    double width = board.rules.width(0);
+    Function<Board, List<Geometry>> fill =
+        b -> {
+          List<List<double[]>> drops =
+              Teardrop.teardrops(b, Map.of(1, line), Map.of(1, 0), Map.of(1, new int[] {0, 1}), 0)
+                  .get(1);
+          List<Geometry> out = new ArrayList<>();
+          for (double[] centre : List.of(new double[] {5, 5}, new double[] {8, 1})) {
+            List<Geometry> parts = new ArrayList<>();
+            for (List<double[]> poly : drops) {
+              if (dist(poly.get(0), centre) < 1e-9) {
+                for (Ses.Track t : Ses.teardropTracks(poly, width)) {
+                  parts.add(Geo.buffer(Geo.line(t.start(), t.end()), t.width() / 2));
+                }
+              }
+            }
+            out.add(Geo.union(parts));
+          }
+          return out;
+        };
+    // over the far end of the pad, 0.508 from its centre
+    org.locationtech.jts.geom.Polygon keepout = Geo.box(4.873, 5.508, 8.0, 7.5);
+    List<Geometry> plain = fill.apply(board);
+    assertTrue(plain.get(0).intersects(keepout)); // (without the keepout the fill reaches into it)
+    assertFalse(plain.get(1).isEmpty());
+    board.obstacles.add(new Obstacle(keepout));
+    List<Geometry> after = fill.apply(board);
+    assertTrue(after.get(0).isEmpty());
+    assertTrue(after.get(1).equalsTopo(plain.get(1)));
   }
 }

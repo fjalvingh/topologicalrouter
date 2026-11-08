@@ -200,7 +200,8 @@ public final class Relax {
   }
 
   /**
-   * Returns wire id -> polyline, from pad centre to pad centre.
+   * Returns wire id -> polyline, from pad centre to pad centre (to a pad's anchor instead, where
+   * its centre lies in a keepout: {@code PlanarMap.padEnd}).
    *
    * <p>A wire with some wires between it and a vertex must stay their combined spacing away from
    * that vertex: a disc round the vertex, whose radius depends only on the topology. Each wire is
@@ -260,7 +261,9 @@ public final class Relax {
       this.pmap = state.map;
       this.d = board.rules.pitch();
       this.order = state.gateOrder;
-      this.centre = pmap.padCentre;
+      // Where each trace ends on its pad: the centre, or the anchor of a pad whose centre lies in a
+      // keepout.
+      this.centre = pmap.padEnds();
       this.exits = pmap.exitWindow;
       for (var e : state.wirePath.entrySet()) {
         List<Step> steps = e.getValue();
@@ -765,7 +768,7 @@ public final class Relax {
 
     /**
      * Pad-boundary vertices near a point where a wire leaves that pad: vertex -> (wire, the point,
-     * the pad's centre).
+     * where the trace ends on the pad: its centre or anchor).
      */
     Map<Integer, List<Near>> leaving() {
       Map<Integer, List<Near>> near = new HashMap<>();
@@ -1154,10 +1157,10 @@ public final class Relax {
     }
   }
 
-  /** Pad whose centre the given end of the polyline sits on. */
+  /** Pad whose centre (or anchor) the given end of the polyline sits on. */
   static Integer endPad(PlanarMap pmap, List<double[]> line, boolean first) {
     double[] p = first ? line.get(0) : line.get(line.size() - 1);
-    for (var e : pmap.padCentre.entrySet()) {
+    for (var e : pmap.padEnds().entrySet()) {
       double[] c = e.getValue();
       if (Math.abs(c[0] - p[0]) < 1e-9 && Math.abs(c[1] - p[1]) < 1e-9) {
         return e.getKey();

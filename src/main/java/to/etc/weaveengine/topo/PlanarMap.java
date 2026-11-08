@@ -82,6 +82,14 @@ public final class PlanarMap {
   public double[] edgeWidth;
 
   public Map<Integer, double[]> padCentre = new LinkedHashMap<>();
+
+  /**
+   * Where traces end on a pad whose centre lies in a keepout, if not at its centre ({@link
+   * Exits#anchors}). {@link #padCentre} stays where the pad is (airwires, the search's estimates);
+   * a trace ends at {@link #padEnd}.
+   */
+  public Map<Integer, double[]> padAnchor = new LinkedHashMap<>();
+
   public Map<Integer, Integer> padNet = new LinkedHashMap<>();
 
   /** Boundary neighbours of a vertex: {previous, next}. */
@@ -201,6 +209,7 @@ public final class PlanarMap {
     m.edgeOwner = edgeOwner.clone();
     m.edgeWidth = edgeWidth.clone();
     m.padCentre = copyArrays(padCentre);
+    m.padAnchor = copyArrays(padAnchor);
     m.padNet = new LinkedHashMap<>(padNet);
     m.vNbr = new LinkedHashMap<>();
     for (var e : vNbr.entrySet()) {
@@ -304,6 +313,25 @@ public final class PlanarMap {
     return -1;
   }
 
+  /** Where a trace ends on {@code pad} on this layer: its anchor, else its centre. */
+  public double[] padEnd(int pad) {
+    double[] at = padAnchor.get(pad);
+    return at == null ? padCentre.get(pad) : at;
+  }
+
+  /**
+   * {@link #padEnd} of every pad, as a table ({@link #padCentre} itself where no pad has an
+   * anchor): the centres, in their order, with the anchors in place of theirs.
+   */
+  public Map<Integer, double[]> padEnds() {
+    if (padAnchor.isEmpty()) {
+      return padCentre;
+    }
+    Map<Integer, double[]> out = new LinkedHashMap<>(padCentre);
+    out.putAll(padAnchor);
+    return out;
+  }
+
   // ---- building ----
 
   /** Builds the map of one layer of a board. */
@@ -326,6 +354,7 @@ public final class PlanarMap {
         fromTriangles(
             tri.verts(), tri.tris(), tri.vObs(), tri.segs(), board.rules.pitch(), fs.obsGeom(),
             centres, nets, layer, tri.vNbr(), fs);
+    pmap.padAnchor = Exits.anchors(board, layer);
     // A pad edge from which no trace can legally leave is a wall (13.1, step 4).
     Exits.Windows w = Exits.exitWindows(board, layer, pmap);
     if (!w.dead().isEmpty()) {

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.Accel;
 import to.etc.weaveengine.ProgressEstimate;
 import to.etc.weaveengine.Router;
@@ -17,6 +18,7 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.io.Check;
 import to.etc.weaveengine.io.Design;
 import to.etc.weaveengine.io.Dsn;
@@ -42,28 +44,61 @@ public final class Cli {
             + " part, routed in KiCad under a custom rule, which WeaveEngine does not read)");
   }
 
-  /** Why no trace reaches {@code pad}: a key of {@link #WHY_BURIED}. */
+  /**
+   * Why no trace reaches {@code pad}: a key of {@link #WHY_BURIED}. Only the part of the pad
+   * outside the keepouts of its layers counts for the edge: a trace ends where the copper is free
+   * ({@code geom.Exits.anchors}). (The gold fingers of a card's edge connector reach the edge, in a
+   * keepout; the 8 outer fingers of km11g-big were said to be too near the edge when it was the
+   * keepout that kept every trace off them.)
+   */
   public static String whyBuried(Board board, Pad pad) {
     if (!board.outline.contains(pad.shape)) {
       return "outside";
     }
     Rules rules = board.rules;
     double edge = rules.edgeClearance == null ? rules.clearance : rules.edgeClearance;
-    if (pad.shape.distance(board.outline.getBoundary()) < edge + rules.baseWidth() / 2.0) {
-      return "edge";
+    List<Integer> layers = new ArrayList<>();
+    if (pad.layers == null) {
+      for (int i = 0; i < board.layers.size(); i++) {
+        layers.add(i);
+      }
+    } else {
+      layers.addAll(new java.util.TreeSet<>(pad.layers));
     }
+    List<Obstacle> keepouts = new ArrayList<>();
     for (Obstacle o : board.obstacles) {
       if (o.netId < 0 && !o.copper && o.shape.intersects(pad.shape)) {
-        boolean on = pad.layers == null;
-        if (!on) {
-          for (int layer : pad.layers) {
-            on |= o.on(layer);
-          }
+        boolean on = false;
+        for (int layer : layers) {
+          on |= o.on(layer);
         }
         if (on) {
-          return "keepout";
+          keepouts.add(o);
         }
       }
+    }
+    Geometry free = pad.shape;
+    if (!keepouts.isEmpty()) {
+      List<Geometry> perLayer = new ArrayList<>();
+      for (int layer : layers) {
+        List<Geometry> here = new ArrayList<>();
+        for (Obstacle o : keepouts) {
+          if (o.on(layer)) {
+            here.add(o.shape);
+          }
+        }
+        perLayer.add(here.isEmpty() ? pad.shape : Geo.difference(pad.shape, Geo.union(here)));
+      }
+      free = Geo.union(perLayer);
+    }
+    if (free.isEmpty()) {
+      return "keepout";
+    }
+    if (free.distance(board.outline.getBoundary()) < edge + rules.baseWidth() / 2.0) {
+      return "edge";
+    }
+    if (!keepouts.isEmpty()) {
+      return "keepout";
     }
     return "crowded";
   }

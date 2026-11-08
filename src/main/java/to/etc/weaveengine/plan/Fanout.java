@@ -104,7 +104,8 @@ public final class Fanout {
   /**
    * For the routed {@code board} (its vias among its pads), its traces and other copper {@code
    * shapes} (teardrops): the vias to add, the traces to add, and the pads that were left with no
-   * place for one.
+   * place for one. {@code anchors}: per layer, where traces end on the pads whose centre lies in a
+   * keepout ({@code pmap.padAnchor}); a stub starts there.
    */
   public static Result fanout(
       Board board,
@@ -112,6 +113,16 @@ public final class Fanout {
       Map<Integer, Integer> wireNet,
       Map<Integer, Integer> wireLayer,
       Collection<Shape> shapes) {
+    return fanout(board, lines, wireNet, wireLayer, shapes, null);
+  }
+
+  public static Result fanout(
+      Board board,
+      Map<Integer, List<double[]>> lines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, Integer> wireLayer,
+      Collection<Shape> shapes,
+      List<Map<Integer, double[]>> anchors) {
     Rules rules = board.rules;
     List<Pad> lonely = lonely(board);
     if (lonely.isEmpty()) {
@@ -266,7 +277,11 @@ public final class Fanout {
       }
       final int layer = layer0;
       double half = rules.drawn(pad.netId) / 2.0;
-      double[] start = pad.centre();
+      // (not from a centre in a keepout)
+      double[] start =
+          anchors != null && anchors.get(layer).containsKey(pad.padId)
+              ? anchors.get(layer).get(pad.padId)
+              : pad.centre();
 
       interface Xy {
         boolean test(double x, double y);

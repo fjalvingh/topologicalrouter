@@ -483,8 +483,8 @@ shell (the JVM's start included). Made with `tools/dump_route.py`, `bench.DumpRo
 | | Java | 85/85 | 2 | 1965.3 | OK, 0 crossings | 0.2099 / 0.2096 | 5.5 |
 | ALU | Python | 409/409 | 7 | 10460.4 | OK, 0 crossings | 0.2099 / 0.2095 | 46.5 |
 | | Java | 409/409 | 19 | 10673.2 | OK, 0 crossings | 0.2099 / 0.2096 | 29.5 |
-| ulx3s | Python | 211/462 | 74 | 1548.5 | VIOLATIONS, 0 crossings | 0.2099 / 0.2096 (keepout -0.1000) | 37.0 |
-| | Java | 211/462 | 71 | 1690.4 | VIOLATIONS, 0 crossings | 0.2100 / 0.2096 (keepout -0.1000) | 17.4 |
+| ulx3s | Python | 212/462 | 72 | 1520.4 | OK, 0 crossings | 0.2099 / 0.2096 (keepout 0.2100) | 92 |
+| | Java | 211/462 | 74 | 1527.8 | OK, 0 crossings | 0.2099 / 0.2096 (keepout 0.2100) | 52.5 |
 | blinkSP1 | Python | 57/59 | 34 | 1136.4 | OK, 0 crossings | 0.1600 / 0.1596 | 29.7 |
 | | Java | 58/59 | 39 | 1073.8 | OK, 0 crossings | 0.1600 / 0.1596 | 9.1 |
 | RAM Selector Tree | Python | 400/400 | 104 | 23262.8 | OK, 0 crossings | 0.2099 / 0.2094 | 470.6 |
@@ -505,14 +505,19 @@ shell (the JVM's start included). Made with `tools/dump_route.py`, `bench.DumpRo
 maps with Tinfour, the Python with Triangle; they choose differently between the two diagonals
 where four points lie on a circle (a few percent of the edges, above), and how a pass ends
 depends strongly on small differences early on. Both complete the same connections (the Java one
-more on blinkSP1), both pass the check with the same smallest gaps (the margin of 0.01 mm kept),
+more on blinkSP1, one fewer on ulx3s), both pass the check with the same smallest gaps (the margin of 0.01 mm kept),
 with no crossings; copper differs by -6 % to +9 %, vias by a handful (ALU: 19 against 7). That is
 the size of the routing's own sensitivity: RAM Selector Tree routed by the Python itself with only
 the order of two tied gates changed (a stable sort in `airwire_path`, see below) gives 110 vias and
 22,325.9 mm of copper instead of 104 and 23,262.8.
 
-ulx3s fails the check in both, identically: a trace 0.1 mm inside a keepout (258 of its pads lie
-inside keepouts, and their connections are counted as open; `--ignore-keepouts` routes them).
+ulx3s failed the check in both, identically, until the anchors (see "Changes made after the port"):
+a teardrop's fill 0.1 mm inside a keepout that covers the far end of a pad (L2-2). Its row above is
+measured since then (before: Python 211/462, 74 vias, 1548.5 mm, 37.0 s; Java 211/462, 71 vias,
+1690.4 mm, 17.4 s; both VIOLATIONS, keepout -0.1000). 258 of its pads lie in keepouts; 254 lie
+wholly inside them or have no legal way out, and their connections are counted as open
+(`--ignore-keepouts` routes them). Both now race all eight variants on it (one connection or two
+stay open among the reachable ones), hence the longer times.
 
 **Routed on the Python's maps the Java's routing is the Python's.** `RouteParityTest` (slow) builds
 every layer's map from the Python's triangulation (dumped by `tools/dump_route.py`) and runs the
@@ -522,7 +527,7 @@ whole command line, raced variants and all, with 8 threads and again with 1:
 |---|---|---|
 | Word of RAM | 85/85, 0 vias, 12 rounds of rip-up | identical (every wire through the same points to 1e-6, the same vias, rounds, corners rounded, teardrops, length; copper to 4e-5), 8 and 1 threads |
 | blinkSP1 | 57/59, 34 vias | identical, 8 and 1 threads |
-| ulx3s (4 layers, planes) | 211/462, 74 vias, 37 fanout vias | identical, 8 and 1 threads (two fanout stubs into a plane end 0.3 µm apart: JTS against GEOS) |
+| ulx3s (4 layers, planes) | 212/462, 72 vias, 35 fanout vias (since the anchors: 211/462, 74, 37 before) | identical, 8 and 1 threads (two fanout stubs into a plane end 0.3 µm apart: JTS against GEOS) |
 | ALU | 409/409, 7 vias, 9 rounds, design-rule repair | identical, 8 and 1 threads |
 | RAM Selector Tree | 400/400, 110 vias (with `WEAVEENGINE_STABLE_AIRWIRES=1`) | identical, 8 threads |
 | Micromouse2026PCB | 69/69, 0 vias | not comparable: the Java's free space differs from the Python's at 18 vertices, by up to 7 µm (the arcs round two board cutouts, JTS's buffer against GEOS's), so the Python's triangulation does not fit it |
@@ -545,6 +550,39 @@ Python too.)
 RAM Selector Tree 238 against 471, blinkSP1 9 against 30, ulx3s 17 against 37) and about a second
 more on the small ones (the JVM's start and warming up); with 1 thread it is as fast as with 8,
 the four raced variants of a heat being threads either way.
+
+## Changes made after the port, in both
+
+The Python and the Java are changed together, the Java a port of the Python's change, and kept
+in exact agreement.
+
+- **Pads whose centre lies in a keepout: the anchor** (design 13.1). A trace ended on its pad's
+  centre, and the stubs from the centre to the ring were what `exit_windows` tested; a pad whose
+  centre lies in a keepout (the gold fingers of an edge connector, in a rule area that forbids
+  tracks and allows pads) therefore had every edge dead and could not be reached (km11g-big: 70
+  fingers). Now `geom.Exits.anchors` (`exits.anchors`) gives such a pad, per layer, a point of its
+  copper clear of the keepouts (the largest piece of the pad drawn in by half the trace, less
+  the keepouts inflated by their clearance plus half the trace; its centroid, else
+  `getInteriorPoint`, GEOS's `point_on_surface`), held in `PlanarMap.padAnchor` (`pad_anchor`,
+  copied by `copy()`). `PlanarMap.padEnd`/`padEnds` (`pad_end`/`pad_ends`: the centres, in their
+  order, with the anchors in place of theirs, `{**pad_centre, **pad_anchor}`) are where a trace
+  ends; `padCentre` stays where the pad is (airwires, the search's estimates, `Context.padCentre`).
+  Used by: `Exits.exitWindows` (stubs from the anchor), `Relax` (the ends of every trace,
+  `endPad`), `Teardrop.teardrops` (a new last argument, the layer's anchors: an anchored pad's
+  teardrop is `polygonal` from its anchor, round pads too), `Fanout.fanout` (a new overload with
+  the anchors per layer: the stub starts there), passed by `Router`. Also: a teardrop is kept out
+  of a keepout over its own pad too (`ownCopper`, the Python's `own_copper`: the pad less the
+  keepouts within their clearance of it, inflated by that clearance), which was ulx3s's one
+  violation of the check; and `Cli.whyBuried` measures the edge on the part of a pad outside the
+  keepouts of its layers. Pads with no anchor and not within a keepout's clearance are not
+  touched: of the boards of `boards/` only ulx3s routes differently (19 pad-layers anchored, 514
+  near a keepout). Tests: `RouterTest.aPadWhoseCentreLiesInAKeepoutIsJoinedWhereItsCopperIsFree`,
+  `RouterTest.aTeardropKeepsOutOfAKeepoutOverItsPad`,
+  `io.IoTest.aPadInAKeepoutNearTheEdgeIsToldItIsTheKeepout` (the Python's
+  `test_a_pad_whose_centre_lies_in_a_keepout_is_joined_where_its_copper_is_free`,
+  `test_a_teardrop_keeps_out_of_a_keepout_over_its_pad`,
+  `test_a_pad_in_a_keepout_near_the_edge_is_told_it_is_the_keepout`); `assertClean` takes a
+  trace's end at the pad's anchor where it has one. The fixture `route_ulx3s.json` is made again.
 
 ## Status
 
@@ -578,7 +616,7 @@ See the table at the end of this file, kept up to date as packages are ported.
 | `plan/commit.py` | `plan.Commit` | yes | `plan.PlanParityTest` (also in batches of three) |
 | `plan/ripup.py` | `plan.Ripup` | yes | `plan.PlanParityTest` (with `checkUndo` too) |
 | `plan/slide.py` | `plan.Slide` | yes | `plan.PlanParityTest` |
-| `plan/fanout.py` | `plan.Fanout` | yes (earlier) | `RouterTest.aPadItsPlaneDoesNotReachGetsAViaDownToIt`, `RouteParityTest` (ulx3s: 37 fanout vias, the same; two stubs into a plane end 0.3 µm apart, JTS against GEOS) |
+| `plan/fanout.py` | `plan.Fanout` | yes (earlier) | `RouterTest.aPadItsPlaneDoesNotReachGetsAViaDownToIt`, `RouteParityTest` (ulx3s: 35 fanout vias, the same; two stubs into a plane end 0.3 µm apart, JTS against GEOS) |
 | `router.py` | `Router`, `RoutingResult` (`Result`), `Router.Kept`, `Router.Args` | yes | `RouterTest` (test_router.py), `OwnCopperTest` (the routing tests of test_own_copper.py), `RouteParityTest` (5 real boards identical, see "End-to-end results") |
 | `settings.py` | `Settings` | yes (the same file, byte for byte) | `SessionTest`, `io.IoTest` |
 | `session.py` | `Session`, `Session.Job` (a thread, not a process) | yes | `SessionTest` (test_session.py) |

@@ -1206,4 +1206,27 @@ class IoTest {
     assertTrue(note.contains("outside the board edge (a part not yet placed on the board?): C1-1"));
     assertTrue(note.contains("keepout: U1-1"));
   }
+
+  /**
+   * Only the copper outside the keepouts counts for the edge: a gold finger that reaches the card's
+   * edge inside a keepout is buried by the keepout.
+   */
+  @Test
+  void aPadInAKeepoutNearTheEdgeIsToldItIsTheKeepout() {
+    Rules rules = new Rules(0.2, 0.2);
+    rules.edgeClearance = 0.5;
+    Board board = Board.rectangle(20, 10, rules, null);
+    // its lower end at the edge, all of it in the keepout
+    board.pads.add(Pad.rect(0, 5, 2, 1, 3, 0, 0.0, "J1-1", null));
+    // sticks out of the keepout, near the edge only inside it
+    board.pads.add(Pad.rect(1, 10, 2.5, 1, 4, 0, 0.0, "J1-2", null));
+    board.obstacles.add(new Obstacle(Geo.box(0, 0, 20, 4), -1, null));
+    assertEquals(
+        List.of("keepout", "keepout"),
+        board.pads.stream().map(p -> to.etc.weaveengine.cli.Cli.whyBuried(board, p)).toList());
+    board.obstacles.clear();
+    assertEquals(
+        List.of("edge", "edge"),
+        board.pads.stream().map(p -> to.etc.weaveengine.cli.Cli.whyBuried(board, p)).toList());
+  }
 }

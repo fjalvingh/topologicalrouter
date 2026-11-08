@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
@@ -13,7 +14,9 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Exits;
 import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.geom.Inflate;
 import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.geom.Spatial;
 import to.etc.weaveengine.io.Ses;
@@ -231,7 +234,8 @@ public final class Teardrop {
       Map<Integer, Integer> wireNet,
       Map<Integer, int[]> wirePads,
       int layer) {
-    return teardrops(board, polylines, wireNet, wirePads, layer, MAX_LENGTH, MAX_WIDTH, BREATHING);
+    return teardrops(
+        board, polylines, wireNet, wirePads, layer, MAX_LENGTH, MAX_WIDTH, BREATHING, Map.of());
   }
 
   private record Copper(Geometry shape, int net, double beyond) {}
@@ -255,6 +259,14 @@ public final class Teardrop {
    * the pad keeps {@code breathing} clearances from foreign copper and traces if it can. Where
    * things are cramped it is shortened; then it keeps the plain clearance, like a trace; then it is
    * made narrower; and only then left out. It always keeps the full clearance from the board edge.
+   * Over its pad it is the pad's copper, except where the pad lies in a keepout or within its
+   * clearance: a teardrop is drawn as traces, and traces may not go there (ulx3s: the fill of a
+   * teardrop met from a long pad's side ended 0.1 mm inside a keepout that covers a corner of the
+   * pad).
+   *
+   * <p>{@code anchors}: where traces end on the pads whose centre lies in a keepout ({@code
+   * pmap.padAnchor}). Such a pad's teardrop is drawn from its anchor, as on a pad of any shape (its
+   * corners as seen from the trace, drawn in towards the anchor), not from its centre.
    */
   public static Map<Integer, List<List<double[]>>> teardrops(
       Board board,
@@ -264,7 +276,8 @@ public final class Teardrop {
       int layer,
       double maxLength,
       double maxWidth,
-      double breathing) {
+      double breathing,
+      Map<Integer, double[]> anchors) {
     Rules rules = board.rules;
     double roomy = rules.clearance * Relax.pyMax(1.0, breathing);
     Map<Integer, Pad> pads = new LinkedHashMap<>();
@@ -303,6 +316,35 @@ public final class Teardrop {
       firstWidth = false;
     }
     Geometry boundary = board.outline.getBoundary();
+    List<Obstacle> keepouts = Exits.keepoutsOn(board, layer);
+    List<Geometry> keepShapes = new ArrayList<>();
+    double beyondK = 0.0;
+    for (int i = 0; i < keepouts.size(); i++) {
+      keepShapes.add(keepouts.get(i).shape);
+      double a = rules.apart(keepouts.get(i).clearance);
+      beyondK = i == 0 ? a : Relax.pyMax(beyondK, a);
+    }
+    Spatial.Tree treeK = keepouts.isEmpty() ? null : new Spatial.Tree(keepShapes);
+    Map<Integer, Geometry> bare = new LinkedHashMap<>();
+    final double beyondKeep = beyondK;
+    // The part of a pad that a teardrop may cover as the pad's own copper: all of it, less where it
+    // lies in a keepout or closer to one than the keepout's clearance.
+    Function<Pad, Geometry> ownCopper =
+        pad ->
+            bare.computeIfAbsent(
+                pad.padId,
+                k -> {
+                  List<Geometry> zone = new ArrayList<>();
+                  if (treeK != null) {
+                    for (int i : treeK.dwithin(pad.shape, beyondKeep)) {
+                      Obstacle o = keepouts.get(i);
+                      if (pad.shape.distance(o.shape) < rules.apart(o.clearance)) {
+                        zone.add(Inflate.inflate(o.shape, rules.apart(o.clearance)));
+                      }
+                    }
+                  }
+                  return zone.isEmpty() ? pad.shape : Geo.difference(pad.shape, Geo.union(zone));
+                });
     Map<Integer, List<List<double[]>>> out = new LinkedHashMap<>();
     for (var entry : polylines.entrySet()) {
       int w = entry.getKey();
@@ -323,7 +365,7 @@ public final class Teardrop {
         Pad pad = pads.get(padIds[s]);
         if (pad == null) {
           ends.add(new End(null, pts, 0.0, 0.0));
-        } else if (pad.radius != null) {
+        } else if (pad.radius != null && !anchors.containsKey(padIds[s])) {
           ends.add(new End(pad, pts, pad.radius, pad.radius));
         } else if (pad.shape.convexHull().getArea() > pad.shape.getArea() * 1.01) {
           // Not convex (a custom pad, say an L joining a pin to a jumper): the lines to its
@@ -332,8 +374,9 @@ public final class Teardrop {
         } else {
           // Where the trace leaves the pad, and half the pad's smaller dimension (its inscribed
           // radius).
+          // (From where the trace ends on it: its centre, or its anchor.)
           Geometry leave = Geo.intersection(Geo.line(pts), pad.shape.getExteriorRing());
-          double[] c = pad.centre();
+          double[] c = anchors.containsKey(padIds[s]) ? anchors.get(padIds[s]) : pad.centre();
           Point pc = Geo.point(c[0], c[1]);
           double reach = 0.0;
           if (!leave.isEmpty()) {
@@ -353,7 +396,7 @@ public final class Teardrop {
       Fits fits =
           new Fits(
               board, boundary, edge, treeC, copper, net, beyond, treeW, ids, lines, wireNet, rules,
-              widestNet);
+              widestNet, ownCopper);
 
       // Of the trace between its two pads each end's teardrop may take half: on a trace shorter
       // than two teardrops they would otherwise reach past each other, each with its point inside
@@ -386,13 +429,13 @@ public final class Teardrop {
         for (double[] tr : tries) {
           double widest = tr[0];
           double room = tr[1];
-          List<double[]> one = mid != null ? shaped(padA, mid, widest, half) : null;
-          List<double[]> two = mid != null ? shaped(padB, mid, widest, half) : null;
+          List<double[]> one = mid != null ? shaped(padA, mid, widest, half, anchors) : null;
+          List<double[]> two = mid != null ? shaped(padB, mid, widest, half, anchors) : null;
           if (one == null || two == null) {
             continue;
           }
-          double[] ca = padA.centre();
-          double[] cb = padB.centre();
+          double[] ca = anchors.containsKey(padA.padId) ? anchors.get(padA.padId) : padA.centre();
+          double[] cb = anchors.containsKey(padB.padId) ? anchors.get(padB.padId) : padB.centre();
           double dx = cb[0] - ca[0];
           double dy = cb[1] - ca[1];
           double n = Geo.hypot(dx, dy);
@@ -440,7 +483,7 @@ public final class Teardrop {
               pointAt(
                   end.pts(),
                   end.reach() + Relax.pyMin(Relax.pyMin(tr[0] * end.size(), maxLength), share));
-          List<double[]> poly = p != null ? shaped(end.pad(), p, tr[1], half) : null;
+          List<double[]> poly = p != null ? shaped(end.pad(), p, tr[1], half, anchors) : null;
           if (poly != null
               && fits.test(written(List.of(poly), rules.drawn(net)), List.of(end.pad()), tr[2])) {
             out.computeIfAbsent(w, k -> new ArrayList<>()).add(poly);
@@ -453,8 +496,9 @@ public final class Teardrop {
   }
 
   /** The teardrop of {@code pad} with its point at p, or null. */
-  private static List<double[]> shaped(Pad pad, double[] p, double widest, double half) {
-    if (pad.radius != null) {
+  private static List<double[]> shaped(
+      Pad pad, double[] p, double widest, double half, Map<Integer, double[]> anchors) {
+    if (pad.radius != null && !anchors.containsKey(pad.padId)) {
       return round(pad.centre(), pad.radius, p, half, widest);
     }
     Coordinate[] cs = pad.shape.getExteriorRing().getCoordinates();
@@ -462,7 +506,8 @@ public final class Teardrop {
     for (int i = 0; i < cs.length - 1; i++) {
       outline.add(new double[] {cs[i].x, cs[i].y});
     }
-    return polygonal(pad.centre(), outline, p, half, widest);
+    double[] at = anchors.containsKey(pad.padId) ? anchors.get(pad.padId) : pad.centre();
+    return polygonal(at, outline, p, half, widest);
   }
 
   /** The Python's {@code fits} closure of one wire. */
@@ -479,12 +524,14 @@ public final class Teardrop {
       List<LineString> lines,
       Map<Integer, Integer> wireNet,
       Rules rules,
-      double widestNet) {
+      double widestNet,
+      Function<Pad, Geometry> ownCopper) {
     /**
      * Whether the copper {@code shape} adds to the pads {@code own} is on the board and keeps
      * {@code room} from foreign copper and traces. What has to keep its distance is what is added:
      * the part over a pad is the pad's, which stands where it stands. (Tested whole, a via at the
-     * least clearance from a neighbour lost every teardrop on that side.)
+     * least clearance from a neighbour lost every teardrop on that side.) Over a pad, only what
+     * lies outside its keepouts and their clearance is the pad's ({@code ownCopper}).
      */
     boolean test(Geometry shape, List<Pad> own, double room) {
       if (!shape.isValid()
@@ -494,7 +541,7 @@ public final class Teardrop {
       }
       Geometry added = shape;
       for (Pad pad : own) {
-        added = Geo.difference(added, pad.shape);
+        added = Geo.difference(added, ownCopper.apply(pad));
       }
       if (added.isEmpty()) {
         return false;
