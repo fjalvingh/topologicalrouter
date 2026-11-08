@@ -130,6 +130,28 @@ layers. Measure the Steiner-tree length as well: the design (11, `any-target`)
 found the drawn copper is 12 to 46 % above the spanning tree, so a slightly
 longer tree costs little.
 
+*Measured, not kept (2026-11-08).* Where the vias are, over 9 perturbed runs
+(each connection through vias, by the layers of its two pads):
+
+| Board | Pairs sharing no layer | Their vias | Top-to-top pairs through vias | Their vias |
+|---|---|---|---|---|
+| blinkSP1 | 3 of 58 | 3 | 23 (18 to 28) | 44 of 50 |
+| ulx3s | 28 of 213 | 27 of 44 | 7 (5 to 10) | 12 |
+| ALU, Word of RAM, RAM Selector Tree, Micromouse | 0 (all through-hole) | 0 | 0 | 0 |
+
+So on blinkSP1 the decomposition is not where the vias come from: they are
+top-to-top connections that run under the board through two vias, and only 4
+of those nets have a through-hole pad at all. That is 2.3's target, not 2.2's.
+On ulx3s a penalty on pairs that share no layer can take 7 of the 28 out of
+the tree for 8.6 mm more (20 remain at any penalty: nets with pads on top and
+underneath and none through). Built as a cost parameter
+(`layer_pair_penalty`, in via worths, applied in `Context.spanningPairs`) and
+measured against 2.1 over the same perturbations: at 1 worth, ulx3s 69 vias
+(65 to 76) against 68 (65 to 74), completion 3 more / 5 same / 1 fewer; at 5
+worths, ulx3s 69 and blinkSP1 42 against 39, completion slightly worse. The
+7 vias the tree could save are lost in how differently each run ends.
+Removed again; the patch is not in the repository.
+
 ### 2.3 Untangle for vias (two or three days)
 
 `Ripup.replan` lifts one connection and plans it with fewer vias while every
@@ -251,7 +273,8 @@ couples the global selection to the local search through costs.
 ## 4. Order of work
 
 1. Vias in the racing key (2.1). Done.
-2. The layer-aware spanning tree (2.2).
+2. The layer-aware spanning tree (2.2). Measured, not kept: blinkSP1's vias
+   are blocked top-to-top connections (2.3), ulx3s's mostly structural.
 3. Untangle for vias (2.3).
 4. Re-measure the reservation (2.6) and run a baseline over all six boards,
    perturbed, with the new key.
