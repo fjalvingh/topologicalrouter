@@ -53,6 +53,12 @@ public final class Options {
   /** Routing variants raced per pass; 0 = one per worker (at most 8), 1 = off. */
   public int portfolio = 0;
 
+  /**
+   * Race every variant to its end and keep the best, instead of taking the first that connects
+   * everything (more time, for a better routing; and to see what every variant does).
+   */
+  public boolean raceAll = false;
+
   public Options() {}
 
   /** A copy ({@code dataclasses.replace(options)}). */
@@ -75,6 +81,7 @@ public final class Options {
     o.teardropMaxWidth = teardropMaxWidth;
     o.teardropBreathing = teardropBreathing;
     o.portfolio = portfolio;
+    o.raceAll = raceAll;
     return o;
   }
 }

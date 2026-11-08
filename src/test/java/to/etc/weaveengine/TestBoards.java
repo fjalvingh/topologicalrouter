@@ -4,7 +4,7 @@ import java.util.List;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
-import to.etc.weaveengine.util.PyRandom;
+import to.etc.weaveengine.util.Rng;
 
 /** The boards of tests/conftest.py. */
 public final class TestBoards {
@@ -12,7 +12,7 @@ public final class TestBoards {
 
   /** n x n jittered pads, each on its own net id (tests pick the pairs). */
   public static Board gridBoard(int n, double pitch, long seed, double radius) {
-    PyRandom rng = new PyRandom(seed);
+    Rng rng = new Rng(seed);
     Board board = Board.rectangle(n * pitch, n * pitch, new Rules(0.3, 0.3), null);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {

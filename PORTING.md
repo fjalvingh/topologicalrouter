@@ -9,6 +9,87 @@ The aim after the port is to bring WeaveEngine into Freerouting
 (`../freerouting`). So the code follows Freerouting's style (Google Java
 Format: 2 spaces, 100 columns) and keeps its routing engine free of UI.
 
+## Developed on its own since 2026-11
+
+From commit 23c374a on, the Java is developed independently of the Python. The notes below record
+how the port was made and are kept as history; the rules they state for keeping the two in exact
+agreement no longer hold. What was taken out, and why:
+
+- **`util.PySet`** (a CPython set of ints, laid out as CPython lays it out so that it iterated in
+  the Python's order). Every place whose result depended on that order now orders by something
+  named: `Context.unrouted` and `PlanarMap.movedWires` are `LinkedHashSet`s (insertion order),
+  rip-up's sort of what to reroute ends in the connection id, the gates near a violation are taken
+  by gate number, the vias `Slide` takes back by pad number.
+- **`geom.PyMath`** (Python's two hypotenuses, bit for bit). `Geo.hypot` is `sqrt(x*x + y*y)`:
+  within an ulp or two, with none of `Math.hypot`'s overflow guards, which cost a hundred
+  nanoseconds a call in the search kernel.
+- **`io.Py`** (Python's `float()` grammar, `%g` and `%.Nf`, `round`, float `%`, a 60-digit
+  `atan2`, Neumaier's compensated `sum()`). Now `util.Num` with Java semantics: a plain decimal
+  grammar, `String.format`, `Math.rint`, `Math.atan2` (the one count that an ulp could change, the
+  steps of an arc in `Kicad`, takes a hair under), plain sums.
+- **`util.PyRandom`** (CPython's Mersenne Twister). Now `util.Rng`, a seeded `java.util.Random`,
+  whose algorithm the language specifies: a seed gives the same sequence on every JVM.
+- **`util.PyJson`** (Python's `json.dump` byte for byte). Settings and timings are written with
+  Gson; the Python reads them as before, and `Settings.load` reads either.
+- **The walk-back buffer** of 8192 nodes (`Search.CHAIN`), beyond which a route was not read:
+  gone, a route of any length is read.
+- **Comments** that explained a Python order or quirk at a place that no longer has it.
+
+What this changed: the routings are not the Python's any more in detail, since ties in the
+search fall the other way (a last bit of a length, a random restart of the selection). Measured on
+the six boards of `boards/` with the defaults, against the same code before the change (one run
+each, 8 workers; copper where completion is equal):
+
+| Board | Routed before / after | Vias | Copper (length ratio) | Wall |
+|---|---|---|---|---|
+| Word of RAM | 85/85 both | 2 / 0 | 1.093 / 1.072 | 5.0 / 4.5 s |
+| Micromouse2026PCB | 69/69 both | 0 / 2 | 1.103 / 1.122 | 4.5 / 5.2 s |
+| blinkSP1 | 58/59 both | 39 / 39 | 1.334 / 1.334 | 8.7 / 8.9 s |
+| ALU | 409/409 both | 19 / 9 | 1.217 / 1.240 | 29.4 / 21.2 s |
+| ulx3s | 211/462 both | 74 / 66 | 1.128 / 1.145 | 53.7 / 40.7 s |
+| RAM Selector Tree | 400/400 both | 103 / 149 | 1.280 / 1.339 | 242 / 203 s |
+
+Every result checks clean from the written file, with the same smallest gaps. The one large
+difference, RAM Selector Tree's vias, is that board's own sensitivity, measured over four margins
+(0.0099, 0.01, 0.0101, 0.0102 mm; 8 workers; all 400 of 400, all clean):
+
+| | Vias | Length ratio | Wall |
+|---|---|---|---|
+| Before | 103, 105, 152, 174 | 1.226 to 1.347 | 205 to 353 s |
+| After | 85, 98, 115, 149 | 1.200 to 1.339 | 188 to 227 s |
+
+blinkSP1 over the same four margins routes identically before and after (58, 58, 58, 57 of 59;
+47, 39, 38, 43 vias). The time is down on the large boards.
+
+The tests that compared the Java with the Python decision by decision on the Python's own
+triangulation of boards made with the Python's random numbers (`PlanParityTest`,
+`SearchParityTest`, `PlanarMapParityTest`, `RelaxParityTest`, `RouteParityTest`, `PythonMaps`)
+cannot hold any more and are gone with their fixtures; the behaviour they also checked lives on
+in `plan.PlanTest` (determinism over workers and batches, exact undo), `topo.SitesTest` and
+`topo.CopyTest` on Tinfour's own maps, and `RouterTest`. The fixture tests that compare geometry
+and files within a tolerance (`io.DsnParityTest`, `IoTest.sessionParity`, `realize.*ParityTest`
+on given inputs) still hold and stay. `tools/dump_route.py` and `tools/compare_routes.py` remain
+as the way to compare the two routers end to end.
+
+Changed since, on purpose:
+
+- **The raced variants are factors on the given settings** (`Router.variantTask`): the search
+  weighting multiplied by the variant's, the price growth scaled by the variant's over the plain
+  1.5. The Python sets them outright, so a heuristic weight set in the app's settings was dropped
+  whenever more than one variant raced. With the defaults nothing changes (the six boards route
+  to the same SES, byte for byte).
+- **What every raced variant gave is kept** (`RoutingResult.Stats.race`: key, vias, seconds), and
+  `Options.raceAll` races every variant to its end instead of stopping at the first that connects
+  everything. `bench.Perturb` (`./gradlew perturb`) runs the boards over perturbations in parallel
+  child JVMs and compares two such sets.
+- **The race keeps the best of its first heat, and counts vias** (`Router.routePortfolio`,
+  `Router.Key`). The Python takes the first variant, in index order, that connects everything,
+  and ranks the others by open connections, violations and copper. The Java races each heat of
+  four to its end, stops after the first heat in which one connects everything, and keeps the
+  best by open connections, violations, vias, then copper. Chosen over pricing a via as the trace
+  it is worth (`Ripup.viaWorth`, 2.4 mm), which left the choice to copper: see
+  `improvement-plan-1.md`, 2.1.
+
 ## Layout
 
 | Python | Java |

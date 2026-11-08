@@ -7,11 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.plan.Candidates.Candidate;
 import to.etc.weaveengine.topo.CostParams;
 import to.etc.weaveengine.topo.Runs;
-import to.etc.weaveengine.util.PyRandom;
+import to.etc.weaveengine.util.Rng;
 
 /**
  * Phase 1: choose one candidate per connection for all connections at once (plan/select.py, section
@@ -38,7 +37,7 @@ public final class Select {
     if (ids.isEmpty()) {
       return new LinkedHashMap<>();
     }
-    PyRandom rng = new PyRandom(ctx.seed);
+    Rng rng = new Rng(ctx.seed);
 
     // Sparse conflict table between candidates of different connections that share a gate.
     Map<Long, List<Key>> byGate = new LinkedHashMap<>();
@@ -131,7 +130,7 @@ public final class Select {
       Map<Integer, int[][]> keys,
       Map<Integer, Double> weight,
       List<Integer> ids,
-      PyRandom rng) {
+      Rng rng) {
 
     double marginal(int w, int ci, Map<Integer, Integer> sel, Map<Integer, Double> load) {
       int crossings = 0;
@@ -188,9 +187,9 @@ public final class Select {
         }
       }
       // Objective: single scores + pairwise crossings (each pair once) + overflow.
-      Py.Sum total = new Py.Sum();
+      double total = 0.0;
       for (var e : sel.entrySet()) {
-        total.add(cands.get(e.getKey()).get(e.getValue()).score);
+        total += cands.get(e.getKey()).get(e.getValue()).score;
       }
       long pairs = 0;
       for (var row : conflict.entrySet()) {
@@ -205,11 +204,11 @@ public final class Select {
         }
       }
       double pair = pairs / 2.0;
-      Py.Sum over = new Py.Sum();
+      double over = 0.0;
       for (var e : load.entrySet()) {
-        over.add(Math.max(0.0, held[e.getKey()] + e.getValue() - cap[e.getKey()]));
+        over += Math.max(0.0, held[e.getKey()] + e.getValue() - cap[e.getKey()]);
       }
-      return total.value() + params.lambdaConf * (pair + over.value());
+      return total + params.lambdaConf * (pair + over);
     }
   }
 }

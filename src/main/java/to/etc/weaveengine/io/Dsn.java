@@ -26,6 +26,7 @@ import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Pour;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Specctra DSN reader and a minimal writer (io/dsn.py, design section 4).
@@ -47,6 +48,12 @@ import to.etc.weaveengine.geom.Geo;
  */
 public final class Dsn {
   private Dsn() {}
+
+  /** A text file as UTF-8, bytes that are not UTF-8 replaced, and every line end made "\n". */
+  public static String readText(Path path) throws IOException {
+    String text = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+    return text.replace("\r\n", "\n").replace('\r', '\n');
+  }
 
   /** Millimetres per DSN unit. */
   public static final Map<String, Double> UNIT_MM;
@@ -122,11 +129,11 @@ public final class Dsn {
           }
           value.append(text, j + 1, end - 1);
           j = end;
-        } else if (d != '(' && d != ')' && !Py.isSpace(d)) {
+        } else if (d != '(' && d != ')' && !Character.isWhitespace(d)) {
           int k = j;
           while (k < n) {
             char e = text.charAt(k);
-            if (e == '(' || e == ')' || e == '"' || Py.isSpace(e)) {
+            if (e == '(' || e == ')' || e == '"' || Character.isWhitespace(e)) {
               break;
             }
             k++;
@@ -230,7 +237,7 @@ public final class Dsn {
       if (skipLists && x instanceof List) {
         continue;
       }
-      out.add(Py.parseFloat(x) * scale);
+      out.add(Num.parse(x) * scale);
     }
     double[] a = new double[out.size()];
     for (int i = 0; i < a.length; i++) {
@@ -482,13 +489,13 @@ public final class Dsn {
     Double clearance = null;
     for (List<Object> rule : children(node, "rule")) {
       for (List<Object> w : children(rule, "width")) {
-        width = Py.parseFloat(w.get(1)) * scale;
+        width = Num.parse(w.get(1)) * scale;
       }
       List<List<Object>> cs = new ArrayList<>(children(rule, "clearance"));
       cs.addAll(children(rule, "clear")); // some tools write "clear"
       for (List<Object> c : cs) {
         if (children(c, "type").isEmpty()) {
-          clearance = Py.parseFloat(c.get(1)) * scale;
+          clearance = Num.parse(c.get(1)) * scale;
         }
       }
     }
@@ -496,7 +503,7 @@ public final class Dsn {
   }
 
   private static Design read(String path, List<String> layers) throws IOException {
-    List<Object> root = parseSexpr(Py.readText(Path.of(path)));
+    List<Object> root = parseSexpr(Dsn.readText(Path.of(path)));
     if (!str(root.get(0)).toLowerCase(java.util.Locale.ROOT).equals("pcb")) {
       throw new IllegalArgumentException("not a Specctra DSN file");
     }
@@ -507,7 +514,7 @@ public final class Dsn {
       if (node != null) {
         unit = str(node.get(1));
         if (key.equals("resolution")) {
-          resolution = (int) Py.parseFloat(node.get(2));
+          resolution = (int) Num.parse(node.get(2));
         }
       }
     }
@@ -639,12 +646,12 @@ public final class Dsn {
     if (truthy(width)) {
       rules.traceWidth = width;
     } else {
-      defaulted.put("trace_width", "trace width " + Py.formatG(rules.traceWidth) + " mm");
+      defaulted.put("trace_width", "trace width " + Num.g(rules.traceWidth) + " mm");
     }
     if (!clearances.isEmpty()) {
       rules.clearance = Collections.max(clearances);
     } else {
-      defaulted.put("clearance", "clearance " + Py.formatG(rules.clearance) + " mm");
+      defaulted.put("clearance", "clearance " + Num.g(rules.clearance) + " mm");
     }
     Board board = new Board((Polygon) outline, rules, new ArrayList<>(use));
 
@@ -714,7 +721,7 @@ public final class Dsn {
       }
       for (List<Object> d : design.viaShapes) {
         if ("circle".equals(d.get(0)) && d.size() > 2) {
-          circles.add(Py.parseFloat(d.get(2)) * scale);
+          circles.add(Num.parse(d.get(2)) * scale);
         }
       }
       if (!circles.isEmpty()) {
@@ -722,15 +729,15 @@ public final class Dsn {
         Matcher m = VIA_NAME.matcher(viaName);
         board.rules.viaDrill =
             m.find()
-                ? Py.parseFloat(m.group(2)) / 1000.0
+                ? Num.parse(m.group(2)) / 1000.0
                 : board.rules.viaDiameter / 2.0;
       }
     }
     if (circles.isEmpty()) {
       design.viaPadstack = ""; // the writer makes a round one of the default size
       design.viaShapes = new ArrayList<>();
-      defaulted.put("via_diameter", "via diameter " + Py.formatG(board.rules.viaDiameter) + " mm");
-      defaulted.put("via_drill", "via drill " + Py.formatG(board.rules.viaDrill) + " mm");
+      defaulted.put("via_diameter", "via diameter " + Num.g(board.rules.viaDiameter) + " mm");
+      defaulted.put("via_drill", "via drill " + Num.g(board.rules.viaDrill) + " mm");
     }
 
     // Nets and their classes.
@@ -787,10 +794,10 @@ public final class Dsn {
       List<Object> image = images.get(comp.get(1) instanceof String s ? s : null);
       for (List<Object> place : children(comp, "place")) {
         String ref = str(place.get(1));
-        double px = Py.parseFloat(place.get(2));
-        double py = Py.parseFloat(place.get(3));
+        double px = Num.parse(place.get(2));
+        double py = Num.parse(place.get(3));
         String side = str(place.get(4));
-        double rot = Py.parseFloat(place.get(5));
+        double rot = Num.parse(place.get(5));
         design.placements.add(new Design.Placement(str(comp.get(1)), ref, px, py, side, rot));
         if (image == null) {
           continue;
@@ -837,10 +844,10 @@ public final class Dsn {
           }
           String stack = str(fields.get(0));
           String pinId = str(fields.get(1));
-          double x = Py.parseFloat(fields.get(2)) * scale;
-          double y = Py.parseFloat(fields.get(3)) * scale;
+          double x = Num.parse(fields.get(2)) * scale;
+          double y = Num.parse(fields.get(3)) * scale;
           List<Object> rotate = child(pin, "rotate");
-          double pinRot = rotate != null ? Py.parseFloat(rotate.get(1)) : 0.0;
+          double pinRot = rotate != null ? Num.parse(rotate.get(1)) : 0.0;
           List<Shape> shapes = new ArrayList<>();
           for (Object d : padstacks.getOrDefault(stack, List.of())) {
             Shape g = shape(d, scale);
@@ -1015,8 +1022,8 @@ public final class Dsn {
         Geometry shape =
             Geo.translate(
                 Geo.union(parts),
-                Py.parseFloat(v.get(2)) * scale,
-                Py.parseFloat(v.get(3)) * scale);
+                Num.parse(v.get(2)) * scale,
+                Num.parse(v.get(3)) * scale);
         board.obstacles.add(new Obstacle(polygonOrHull(shape), netId, null));
       }
     }
@@ -1184,7 +1191,7 @@ public final class Dsn {
 
   /** mm as um, to four decimals, trailing zeros dropped. */
   private static String u(double v) {
-    String s = Py.formatFixed(v * 1000, 4);
+    String s = Num.fixed(v * 1000, 4);
     s = s.replaceAll("0+$", "");
     if (s.endsWith(".")) {
       s = s.substring(0, s.length() - 1);

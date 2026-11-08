@@ -1,7 +1,7 @@
 package to.etc.weaveengine.topo;
 
 import java.util.Arrays;
-import to.etc.weaveengine.geom.PyMath;
+import to.etc.weaveengine.geom.Geo;
 
 /**
  * The search kernel (topo/kernel.py, design sections 3, 8 and 19.7): the slot-aware A* on flat
@@ -231,7 +231,7 @@ public final class Kernel {
   public static double estimate(
       double x, double y, double tx, double ty, double rad, double hw, double[] far, int nx, int ny,
       double fx0, double fy0, double fcell) {
-    double d = PyMath.npHypot(x - tx, y - ty) - rad;
+    double d = Geo.hypot(x - tx, y - ty) - rad;
     if (d <= 0.0) {
       return 0.0;
     }
@@ -392,7 +392,7 @@ public final class Kernel {
         int ku = triV[3 * t] == u ? 0 : (triV[3 * t + 1] == u ? 1 : 2);
         first = last = corner[3 * t + ku]; // the middle of the gate, seen from inside the triangle
         root = -2 - sj;
-        c = q.seedCost[sj] + PyMath.npHypot(mid[2 * e] - q.seedX[sj], mid[2 * e + 1] - q.seedY[sj]);
+        c = q.seedCost[sj] + Geo.hypot(mid[2 * e] - q.seedX[sj], mid[2 * e + 1] - q.seedY[sj]);
         node0 = (2 * e + side) * SLOTS;
         over = load[e] + weight - cap[e];
       }
@@ -441,7 +441,7 @@ public final class Kernel {
           if (nb >= SLOTS - 1 || (useCorridor && !corridor[b])) {
             continue;
           }
-          double c = gn + RIDE * PyMath.npHypot(mid[2 * b] - mid[2 * e], mid[2 * b + 1] - mid[2 * e + 1]);
+          double c = gn + RIDE * Geo.hypot(mid[2 * b] - mid[2 * e], mid[2 * b + 1] - mid[2 * e + 1]);
           if (usePenalty) {
             c += penalty[b];
           }
@@ -635,12 +635,12 @@ public final class Kernel {
     for (int k = 0; k < 3; k++) {
       int a = triV[3 * t + k];
       int b = triV[3 * t + (k + 1) % 3];
-      if (PyMath.npHypot(vx[a] - x, vy[a] - y) - keep < (corner[3 * t + k] - 1) * pitch) {
+      if (Geo.hypot(vx[a] - x, vy[a] - y) - keep < (corner[3 * t + k] - 1) * pitch) {
         return false;
       }
       double ex = vx[b] - vx[a];
       double ey = vy[b] - vy[a];
-      if ((ex * (y - vy[a]) - ey * (x - vx[a])) / Math.max(PyMath.npHypot(ex, ey), 1e-12) < least) {
+      if ((ex * (y - vy[a]) - ey * (x - vx[a])) / Math.max(Geo.hypot(ex, ey), 1e-12) < least) {
         return false;
       }
     }
@@ -718,7 +718,7 @@ public final class Kernel {
         int j = (int) ((y - y0) / cell);
         i = Math.min(Math.max(i, 0), nx - 1);
         j = Math.min(Math.max(j, 0), ny - 1);
-        if (!legal[i * ny + j] || !(c + onward * PyMath.npHypot(x - gx, y - gy) < bound)) {
+        if (!legal[i * ny + j] || !(c + onward * Geo.hypot(x - gx, y - gy) < bound)) {
           continue;
         }
         if (!roomy(triV, vx, vy, corner, pitch, keep, least, t, x, y)) {
@@ -729,7 +729,7 @@ public final class Kernel {
           if (tx[qi] > x + apart) {
             break;
           }
-          if (PyMath.npHypot(tx[qi] - x, ty[qi] - y) <= apart) {
+          if (Geo.hypot(tx[qi] - x, ty[qi] - y) <= apart) {
             free = false;
             break;
           }

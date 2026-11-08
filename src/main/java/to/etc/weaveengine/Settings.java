@@ -1,5 +1,6 @@
 package to.etc.weaveengine;
 
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -24,11 +25,10 @@ import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.io.Check;
 import to.etc.weaveengine.io.Design;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.plan.Options;
 import to.etc.weaveengine.topo.CostParams;
 import to.etc.weaveengine.topo.PlanarMap;
-import to.etc.weaveengine.util.PyJson;
+import to.etc.weaveengine.util.Num;
 
 /**
  * User settings, kept in {@code settings.json} (design section 23) (settings.py).
@@ -390,7 +390,7 @@ public final class Settings {
         }
         return (int) v; // (truncation, as int() of a float)
       }
-      String s = Py.strip(p.getAsString()).replace("_", "");
+      String s = p.getAsString().strip().replace("_", "");
       if (!s.matches("[+-]?[0-9]+")) {
         return null;
       }
@@ -408,10 +408,10 @@ public final class Settings {
       return p.getAsDouble();
     }
     String s = p.getAsString();
-    if (!Py.isFloat(s)) {
+    if (!Num.isNumber(s)) {
       return null;
     }
-    return Py.parseFloat(s);
+    return Num.parse(s);
   }
 
   /** Python's truth of a JSON value. */
@@ -439,14 +439,15 @@ public final class Settings {
     return save(null);
   }
 
-  /** Writes the file as the Python does ({@code json.dump(asdict(self), f, indent=2)}). */
+  /** Writes the file: every setting, one per line, indented by two. */
   public String save(String path) throws IOException {
     path = path != null ? path : defaultPath();
     Path p = Path.of(path).toAbsolutePath();
     if (p.getParent() != null) {
       Files.createDirectories(p.getParent());
     }
-    Files.writeString(p, PyJson.dumps(asMap(), 2, false) + "\n", StandardCharsets.UTF_8);
+    String json = new GsonBuilder().setPrettyPrinting().create().toJson(asMap());
+    Files.writeString(p, json + "\n", StandardCharsets.UTF_8);
     return path;
   }
 
@@ -539,7 +540,7 @@ public final class Settings {
       rules.edgeClearance = Math.max(found.get("edge_clearance").value(), rules.clearance);
       notes.add(
           "edge clearance "
-              + Py.formatG(rules.edgeClearance)
+              + Num.g(rules.edgeClearance)
               + " mm, "
               + found.get("edge_clearance").text());
     }
@@ -610,7 +611,7 @@ public final class Settings {
       out.put(
           name,
           design.defaulted.containsKey(name)
-              ? new Detected(null, "the built-in " + Py.formatG(value) + " mm is used")
+              ? new Detected(null, "the built-in " + Num.g(value) + " mm is used")
               : new Detected(value, "from the DSN"));
     }
     String project = kicadProject(dsnPath);
@@ -638,7 +639,7 @@ public final class Settings {
               "a DSN does not carry it and "
                   + where
                   + "; the clearance is used ("
-                  + Py.formatG(rules.clearance)
+                  + Num.g(rules.clearance)
                   + " mm unless set)"));
     }
     return out;

@@ -40,12 +40,12 @@ public final class Geo {
   private Geo() {}
 
   /**
-   * Python's {@code math.hypot} / {@code math.dist}, bit for bit ({@link PyMath#hypot}). Where the
-   * Python calls {@code np.hypot} (or numba-compiled code calls a hypot), use {@link
-   * PyMath#npHypot}. Java's {@code Math.hypot} gives another last bit in about one case in eight.
+   * The hypotenuse as {@code sqrt(x * x + y * y)}: within an ulp or two of the correctly rounded
+   * value for the millimetres of a board, and without the overflow guards of {@link Math#hypot},
+   * which cost it a hundred nanoseconds a call. The search kernel calls this per node.
    */
   public static double hypot(double x, double y) {
-    return PyMath.hypot(x, y);
+    return Math.sqrt(x * x + y * y);
   }
 
   public static Point point(double x, double y) {
@@ -135,9 +135,10 @@ public final class Geo {
   }
 
   /**
-   * shapely ``segmentize(g, max_segment_length)``: GEOS's Densifier. Each segment longer than the
-   * maximum is split into ceil(len / max) equal parts, and the points added are put on the
-   * geometry's precision grid (GEOS does that; JTS's Densifier does not, so this is GEOS's loop).
+   * Every segment longer than {@code maxSegment} split into equal parts no longer than it, the
+   * points added put on the geometry's precision grid, so that every vertex of the free space is
+   * on the one grid ({@link #setPrecision} has put the others there). JTS's {@code Densifier}
+   * leaves them off it, and the maps built from a dumped triangulation then do not find them.
    */
   public static Geometry segmentize(Geometry g, double maxSegment) {
     PrecisionModel pm = g.getPrecisionModel();
@@ -172,7 +173,7 @@ public final class Geo {
 
           @Override
           protected Geometry transformPolygon(Polygon geom, Geometry parent) {
-            // No repair of the result (shapely does not repair it either).
+            // The result is not repaired: the shape is kept exactly as it is.
             LinearRing shell = (LinearRing) transformLinearRing(geom.getExteriorRing(), geom);
             LinearRing[] holes = new LinearRing[geom.getNumInteriorRing()];
             for (int i = 0; i < holes.length; i++) {

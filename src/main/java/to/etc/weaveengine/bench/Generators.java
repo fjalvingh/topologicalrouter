@@ -12,7 +12,7 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.util.PyRandom;
+import to.etc.weaveengine.util.Rng;
 
 /** Synthetic benchmark boards (bench/generators.py, design section 17.2). */
 public final class Generators {
@@ -24,7 +24,7 @@ public final class Generators {
    * construction.
    */
   public static Board randomGrid(int nx, int ny, double pitch, int nets, long seed, boolean solvable, Rules rules) {
-    PyRandom rng = new PyRandom(seed);
+    Rng rng = new Rng(seed);
     rules = rules == null ? new Rules(0.2, 0.2) : rules;
     double margin = pitch;
     Board board = Board.rectangle((nx - 1) * pitch + 2 * margin, (ny - 1) * pitch + 2 * margin, rules, null);
@@ -91,7 +91,7 @@ public final class Generators {
 
   /** Dense n x n pad array; every pad must reach its own pad on the periphery. */
   public static Board escape(int n, double pitch, long seed, Rules rules) {
-    PyRandom rng = new PyRandom(seed);
+    Rng rng = new Rng(seed);
     rules = rules == null ? new Rules(0.2, 0.2) : rules;
     int count = n * n;
     int perSide = -Math.floorDiv(-count, 4);
@@ -127,7 +127,7 @@ public final class Generators {
 
   /** Classic channel: a top row and a bottom row of pins joined by a random permutation. */
   public static Board channel(int n, double pitch, double height, long seed, Rules rules) {
-    PyRandom rng = new PyRandom(seed);
+    Rng rng = new Rng(seed);
     rules = rules == null ? new Rules(0.2, 0.2) : rules;
     Board board = Board.rectangle((n + 3) * pitch, height + 4 * pitch, rules, null);
     List<Integer> perm = new ArrayList<>();
@@ -152,7 +152,7 @@ public final class Generators {
    * available: crossings have to be resolved with vias.
    */
   public static Board smdTwoLayer(int n, double pitch, long seed, Rules rules) {
-    PyRandom rng = new PyRandom(seed);
+    Rng rng = new Rng(seed);
     rules = rules == null ? new Rules(0.2, 0.2) : rules;
     Board board = Board.rectangle((n + 3) * pitch, 8 * pitch, rules, List.of("F.Cu", "B.Cu"));
     List<Integer> perm = new ArrayList<>();

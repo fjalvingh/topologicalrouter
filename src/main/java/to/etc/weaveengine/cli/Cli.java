@@ -22,10 +22,10 @@ import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.io.Check;
 import to.etc.weaveengine.io.Design;
 import to.etc.weaveengine.io.Dsn;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Connection;
 import to.etc.weaveengine.plan.Options;
+import to.etc.weaveengine.util.Num;
 import to.etc.weaveengine.viz.Svg;
 
 /** Command line: read a Specctra DSN, route it, write a SES (and optionally an SVG) (cli.py). */
@@ -147,7 +147,7 @@ public final class Cli {
       shown.add(
           names.getOrDefault(e.getKey(), String.valueOf(e.getKey()))
               + " "
-              + Py.formatG(e.getValue())
+              + Num.g(e.getValue())
               + " mm");
     }
     shown.sort(null);
@@ -287,15 +287,15 @@ public final class Cli {
   }
 
   private static double floatArg(String option, String value) {
-    if (!Py.isFloat(value)) {
+    if (!Num.isNumber(value)) {
       throw error("argument " + option + ": invalid float value: '" + value + "'");
     }
-    return Py.parseFloat(value);
+    return Num.parse(value);
   }
 
   private static int intArg(String option, String value) {
     try {
-      return Integer.parseInt(Py.strip(value).replace("_", ""));
+      return Integer.parseInt(value.strip().replace("_", ""));
     } catch (NumberFormatException e) {
       throw error("argument " + option + ": invalid int value: '" + value + "'");
     }
@@ -448,7 +448,7 @@ public final class Cli {
   }
 
   private static boolean isNumber(String s) {
-    return Py.isFloat(s) && !s.startsWith("--");
+    return Num.isNumber(s) && !s.startsWith("--");
   }
 
   private static boolean looksLikeOption(String s) {
@@ -465,7 +465,7 @@ public final class Cli {
     if (Double.isInfinite(v)) {
       return v > 0 ? "inf" : "-inf";
     }
-    return Py.formatFixed(v, digits);
+    return Num.fixed(v, digits);
   }
 
   public static int main(String[] argv) {
@@ -545,13 +545,13 @@ public final class Cli {
     }
     out.println(
         "rules: trace "
-            + Py.formatG(rules.traceWidth)
+            + Num.g(rules.traceWidth)
             + " mm, clearance "
-            + Py.formatG(rules.clearance)
+            + Num.g(rules.clearance)
             + " mm, via "
-            + Py.formatG(rules.viaDiameter)
+            + Num.g(rules.viaDiameter)
             + "/"
-            + Py.formatG(rules.viaDrill)
+            + Num.g(rules.viaDrill)
             + " mm; "
             + design.board.layers.size()
             + " layers, "
@@ -572,11 +572,11 @@ public final class Cli {
           "from "
               + Path.of(pro).getFileName()
               + ": edge clearance "
-              + Py.formatG(rules.edgeClearance)
+              + Num.g(rules.edgeClearance)
               + " mm"
               + (hole != 0.0 && !Files.exists(Path.of(stem + ".kicad_pcb"))
                   ? " (hole clearance "
-                      + Py.formatG(hole)
+                      + Num.g(hole)
                       + " mm is not kept: a DSN has no drill sizes, and there is no "
                       + Path.of(stem).getFileName()
                       + ".kicad_pcb beside it)"
@@ -584,7 +584,7 @@ public final class Cli {
     } else {
       out.println(
           "edge clearance "
-              + Py.formatG(rules.clearance)
+              + Num.g(rules.clearance)
               + " mm (the DSN does not carry one; set it with --edge-clearance or --kicad-pro)");
     }
     if (!design.board.planeNets.isEmpty()) {
@@ -623,6 +623,16 @@ public final class Cli {
 
   /** The command, as {@link #main} runs it, with what it made. */
   public static Outcome route(Args args, PrintStream out, PrintStream err) throws IOException {
+    return route(args, out, err, a -> {});
+  }
+
+  /**
+   * {@link #route(Args, PrintStream, PrintStream)}, with {@code tune} given the router's arguments
+   * before the routing starts (the bench: cost parameters set by name, every variant raced).
+   */
+  public static Outcome route(
+      Args args, PrintStream out, PrintStream err, java.util.function.Consumer<Router.Args> tune)
+      throws IOException {
     Accel.Status status = Accel.check();
     if (!status.warning().isEmpty()) {
       err.println(status.warning());
@@ -638,14 +648,14 @@ public final class Cli {
     double wantEdge = prepared.wantEdge();
     out.flush();
     ProgressEstimate.ProgressBar bar = args.quiet ? null : new ProgressEstimate.ProgressBar();
-    RoutingResult result =
-        Router.routeBoard(
-            design.board,
-            Router.args()
-                .options(prepared.options())
-                .seed(args.seed)
-                .workers(args.workers)
-                .events(bar != null ? bar::event : null));
+    Router.Args routerArgs =
+        Router.args()
+            .options(prepared.options())
+            .seed(args.seed)
+            .workers(args.workers)
+            .events(bar != null ? bar::event : null);
+    tune.accept(routerArgs);
+    RoutingResult result = Router.routeBoard(design.board, routerArgs);
     if (bar != null) {
       bar.finish();
     }
@@ -703,11 +713,11 @@ public final class Cli {
             + ", trace-trace "
             + fixed(m.trackToTrack, 4)
             + " (rule "
-            + Py.formatG(m.requiredClearance)
+            + Num.g(m.requiredClearance)
             + "), trace-edge "
             + fixed(m.trackToEdge, 4)
             + " (rule "
-            + Py.formatG(m.requiredEdge)
+            + Num.g(m.requiredEdge)
             + ")"
             + (m.trackToKeepout == Double.POSITIVE_INFINITY
                 ? ""

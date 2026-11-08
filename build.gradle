@@ -63,6 +63,9 @@ test {
         }
         excludeTags 'app'
     }
+    // Test classes spread over four JVMs: halves the wall time (16.5 s to 8.4 s);
+    // more forks gain nothing, the longest class and Gradle's start being the floor.
+    maxParallelForks = 4
     maxHeapSize = '4g'
     systemProperty 'java.awt.headless', 'true'
     testLogging {
@@ -97,4 +100,14 @@ tasks.register('testApp', Test) {
         events 'failed', 'passed'
         exceptionFormat 'full'
     }
+}
+
+// Perturbed runs of the bench boards in parallel child JVMs, median and range (bench.Perturb):
+// ./gradlew perturb --args='--boards ALU,blinkSP1'   or   --args='--compare DIR_A DIR_B'
+tasks.register('perturb', JavaExec) {
+    description = 'Routes the bench boards over small perturbations, in parallel, and summarises them.'
+    group = 'verification'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'to.etc.weaveengine.bench.Perturb'
+    maxHeapSize = '512m'
 }

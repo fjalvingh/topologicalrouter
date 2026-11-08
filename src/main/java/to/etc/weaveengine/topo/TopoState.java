@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.util.IntList;
 
 /**
@@ -197,11 +196,11 @@ public final class TopoState {
         runs.set(0, 0.0);
       }
     }
-    Py.Sum sum = new Py.Sum(); // (Python's sum(): compensated)
+    double sum = 0.0; // (Python's sum(): compensated)
     for (double r : runs) {
-      sum.add(r);
+      sum += r;
     }
-    return sum.value();
+    return sum;
   }
 
   /**

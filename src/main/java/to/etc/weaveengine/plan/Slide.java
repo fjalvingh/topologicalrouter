@@ -6,12 +6,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.realize.Relax.Realized;
-import to.etc.weaveengine.util.PySet;
+import to.etc.weaveengine.util.Num;
+
 import to.etc.weaveengine.topo.Site;
 
 /**
@@ -132,7 +133,7 @@ public final class Slide {
             back.add(nearest);
           }
         }
-        for (int pad : PySet.of(back).keys()) { // (in the order of the Python's set)
+        for (int pad : new TreeSet<>(back)) {
           ctx.moveVia(pad, was.remove(pad), true);
           held.add(pad);
         }
@@ -171,15 +172,15 @@ public final class Slide {
   }
 
   static double copper(Map<Integer, List<double[]>> lines) {
-    Py.Sum s = new Py.Sum();
+    double s = 0.0;
     for (List<double[]> line : lines.values()) {
       for (int i = 0; i + 1 < line.size(); i++) {
         double[] p = line.get(i);
         double[] q = line.get(i + 1);
-        s.add(Geo.hypot(p[0] - q[0], p[1] - q[1]));
+        s += Geo.hypot(p[0] - q[0], p[1] - q[1]);
       }
     }
-    return s.value();
+    return s;
   }
 
   private static double dist(double[] p, double[] q) {
@@ -245,16 +246,16 @@ public final class Slide {
       return points.get(0);
     }
     double heading =
-        Py.atan2(points.get(i)[1] - points.get(i - 1)[1], points.get(i)[0] - points.get(i - 1)[0]);
+        Math.atan2(points.get(i)[1] - points.get(i - 1)[1], points.get(i)[0] - points.get(i - 1)[0]);
     int j = i - 1;
     while (j > 0) {
       if (dist(points.get(j - 1), points.get(j)) > 1e-9) {
         double turn =
-            Py.atan2(
+            Math.atan2(
                     points.get(j)[1] - points.get(j - 1)[1],
                     points.get(j)[0] - points.get(j - 1)[0])
                 - heading;
-        if (Math.abs(Py.mod(turn + Math.PI, 2 * Math.PI) - Math.PI) > STRAIGHT) {
+        if (Math.abs(Num.floorMod(turn + Math.PI, 2 * Math.PI) - Math.PI) > STRAIGHT) {
           break;
         }
       }

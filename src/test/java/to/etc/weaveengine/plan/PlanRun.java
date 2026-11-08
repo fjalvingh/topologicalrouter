@@ -27,31 +27,18 @@ import to.etc.weaveengine.topo.Step;
 import to.etc.weaveengine.topo.TopoState;
 
 /**
- * The plan phases run as tools/dump_plan.py runs them (as {@code router._route_once} does, up to
- * the design-rule repair), with what each decided written in the dump's own shape.
+ * The plan phases run one after another, as {@code Router.routeOnce} runs them up to the
+ * design-rule repair, with what each decided written as JSON, so that two runs can be compared
+ * decision by decision ({@link #differ}).
  */
 final class PlanRun {
   private PlanRun() {}
 
-  /** The layers of a board, each map built from the Python's triangulation in {@code maps}. */
-  static List<Layer> layers(Board board, JsonArray maps) {
+  /** The layers of a board, each with its map. */
+  static List<Layer> layers(Board board) {
     List<Layer> out = new ArrayList<>();
     for (int i = 0; i < board.layers.size(); i++) {
-      JsonObject w = maps.get(i).getAsJsonObject();
-      JsonArray wt = w.getAsJsonArray("tris");
-      int[][] tris = new int[wt.size()][];
-      for (int t = 0; t < tris.length; t++) {
-        JsonArray r = wt.get(t).getAsJsonArray();
-        tris[t] = new int[] {r.get(0).getAsInt(), r.get(1).getAsInt(), r.get(2).getAsInt()};
-      }
-      JsonArray wv = w.getAsJsonArray("verts");
-      double[][] verts = new double[wv.size()][];
-      for (int v = 0; v < verts.length; v++) {
-        JsonArray p = wv.get(v).getAsJsonArray();
-        verts[v] = new double[] {p.get(0).getAsDouble(), p.get(1).getAsDouble()};
-      }
-      PlanarMap pmap = PlanarMap.build(board, i, fs -> Triangulate.fromKept(fs, verts, tris, 1e-7));
-      out.add(new Layer(i, board.layers.get(i), pmap));
+      out.add(new Layer(i, board.layers.get(i), PlanarMap.build(board, i)));
     }
     return out;
   }
@@ -75,16 +62,16 @@ final class PlanRun {
     return new Realized(lines, violations, wireNet);
   }
 
-  /** The phases on {@code board}, with {@code workers} workers: the dump of tools/dump_plan.py. */
-  static JsonObject run(Board board, JsonArray maps, Integer workers) {
-    return run(board, maps, workers, 1);
+  /** The phases on {@code board}, with {@code workers} workers, and what each decided. */
+  static JsonObject run(Board board, Integer workers) {
+    return run(board, workers, 1);
   }
 
   /**
    * The same with {@code batch} connections placed at a time against one snapshot (params.batch).
    */
-  static JsonObject run(Board board, JsonArray maps, Integer workers, int batch) {
-    List<Layer> layers = layers(board, maps);
+  static JsonObject run(Board board, Integer workers, int batch) {
+    List<Layer> layers = layers(board);
     JsonObject out = new JsonObject();
     Context.Decomposed d = Context.decompose(board, layers);
     JsonArray pairs = new JsonArray();

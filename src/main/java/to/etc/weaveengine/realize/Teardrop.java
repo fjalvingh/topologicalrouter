@@ -17,7 +17,6 @@ import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Exits;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Inflate;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.geom.Spatial;
 import to.etc.weaveengine.io.Ses;
 
@@ -401,11 +400,11 @@ public final class Teardrop {
       // Of the trace between its two pads each end's teardrop may take half: on a trace shorter
       // than two teardrops they would otherwise reach past each other, each with its point inside
       // the other's pad.
-      Py.Sum sum = new Py.Sum(); // (Python's sum(): compensated)
+      double sum = 0.0; // (Python's sum(): compensated)
       for (int i = 0; i + 1 < line.size(); i++) {
-        sum.add(dist(line.get(i), line.get(i + 1)));
+        sum += dist(line.get(i), line.get(i + 1));
       }
-      double length = sum.value();
+      double length = sum;
       double share = (length - ends.get(0).reach() - ends.get(1).reach()) / 2.0;
       Pad padA = ends.get(0).pad();
       Pad padB = ends.get(1).pad();

@@ -16,7 +16,7 @@ import to.etc.weaveengine.Settings;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Component;
 import to.etc.weaveengine.board.Pad;
-import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Drives the window without a person: open, route, export, check (app.py {@code self_test}). Used
@@ -173,7 +173,7 @@ public final class SelfTest {
             "self-test: live screenshot "
                 + liveShot
                 + " at "
-                + Py.formatFixed(Py.round(ProgressEstimate.now() - started, 1), 1)
+                + Num.fixed(Num.round(ProgressEstimate.now() - started, 1), 1)
                 + " s");
         liveShot = null;
       }
@@ -276,9 +276,9 @@ public final class SelfTest {
               Math.hypot(moved.getX() - anchor.getX(), moved.getY() - anchor.getY()) * view.scale();
           out.println(
               "self-test: zoom x"
-                  + Py.formatFixed(view.scale() / start, 2)
+                  + Num.fixed(view.scale() / start, 2)
                   + " after 30 small steps, point under cursor drifted "
-                  + Py.formatFixed(drift, 2)
+                  + Num.fixed(drift, 2)
                   + " px");
           for (int i = 0; i < 400; i++) {
             view.zoomAt(probe, 1.5);
@@ -289,9 +289,9 @@ public final class SelfTest {
           }
           out.println(
               "self-test: zoom limits "
-                  + Py.formatFixed(view.scale() / start, 2)
+                  + Num.fixed(view.scale() / start, 2)
                   + "x .. "
-                  + Py.formatFixed(top / start, 0)
+                  + Num.fixed(top / start, 0)
                   + "x of fit");
           view.fit();
           Point2D from = view.mapToScene(probe);
@@ -299,7 +299,7 @@ public final class SelfTest {
           Point2D to = view.mapToScene(new Point(probe.x + 40, probe.y - 25));
           double error =
               Math.hypot(to.getX() - from.getX(), to.getY() - from.getY()) * view.scale();
-          out.println("self-test: pan error " + Py.formatFixed(error, 2) + " px");
+          out.println("self-test: pan error " + Num.fixed(error, 2) + " px");
           view.panBy(-40, 25);
         });
     // selection: a pad, a trace away from pads, a part's outline

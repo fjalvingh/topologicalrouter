@@ -11,7 +11,6 @@ import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import to.etc.weaveengine.Parallel;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.topo.Barrier;
 import to.etc.weaveengine.topo.CostParams;
 import to.etc.weaveengine.topo.PlanarMap;
@@ -24,9 +23,8 @@ import to.etc.weaveengine.topo.TopoState;
 /**
  * Candidate generation and scoring (plan/candidates.py, design sections 9.1 - 9.5).
  *
- * <p>The Python searches the layers of one connection side by side in a thread pool; here they are
- * searched one after another (each layer's search is independent of the others', so the results are
- * the same; the connections themselves are spread over workers by {@link #generateAll}).
+ * <p>The layers of one connection are searched one after another; the connections themselves are
+ * spread over the worker threads by {@link #generateAll}.
  */
 public final class Candidates {
   private Candidates() {}
@@ -121,11 +119,11 @@ public final class Candidates {
       if (r == null) {
         break;
       }
-      Py.Sum s = new Py.Sum();
+      double s = 0.0;
       for (int g : r.gates()) {
-        s.add(penalty.getOrDefault(g, 0.0));
+        s += penalty.getOrDefault(g, 0.0);
       }
-      r.cost -= s.value();
+      r.cost -= s;
       last = r;
       if (r.cost > limit) {
         break;

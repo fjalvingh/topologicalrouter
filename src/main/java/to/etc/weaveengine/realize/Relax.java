@@ -18,13 +18,13 @@ import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Spatial;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.topo.PlanarMap;
 import to.etc.weaveengine.topo.Site;
 import to.etc.weaveengine.topo.Sites;
 import to.etc.weaveengine.topo.Step;
 import to.etc.weaveengine.topo.TopoState;
 import to.etc.weaveengine.util.IntList;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Geometry realisation (realize/relax.py, design section 13.1): the rubber band with thickness.
@@ -558,11 +558,11 @@ public final class Relax {
       } else {
         row.add(0, other);
       }
-      Py.Sum sum = new Py.Sum(); // (Python's sum(): compensated)
+      double sum = 0.0; // (Python's sum(): compensated)
       for (int i = 0; i + 1 < row.size(); i++) {
-        sum.add(spacing(row.get(i), row.get(i + 1)));
+        sum += spacing(row.get(i), row.get(i + 1));
       }
-      return sum.value();
+      return sum;
     }
 
     record Near(int wire, double px, double py, double[] centre) {}
@@ -975,7 +975,7 @@ public final class Relax {
     double turn = r > 0 ? 1.0 : -1.0; // a disc on the left is passed counter-clockwise
     r = Math.abs(r);
     double start = Math.atan2(come[1] - cy, come[0] - cx);
-    double span = Py.mod(turn * (Math.atan2(go[1] - cy, go[0] - cx) - start), 2.0 * Math.PI);
+    double span = Num.floorMod(turn * (Math.atan2(go[1] - cy, go[0] - cx) - start), 2.0 * Math.PI);
     if (span > most) {
       span = 0.0; // barely touched: a hair's turn the other way
     }
@@ -1204,13 +1204,13 @@ public final class Relax {
   }
 
   public static double polylineLength(List<double[]> line) {
-    Py.Sum sum = new Py.Sum(); // (Python's sum(): compensated)
+    double sum = 0.0; // (Python's sum(): compensated)
     for (int i = 0; i + 1 < line.size(); i++) {
       double[] a = line.get(i);
       double[] b = line.get(i + 1);
-      sum.add(Geo.hypot(b[0] - a[0], b[1] - a[1]));
+      sum += Geo.hypot(b[0] - a[0], b[1] - a[1]);
     }
-    return sum.value();
+    return sum;
   }
 
   /**
@@ -1265,11 +1265,11 @@ public final class Relax {
       Report report = new Report();
       Map<Integer, List<double[]>> lines = relax(state, board, cuts, report);
       List<Drc.Violation> violations = Drc.check(board, lines, wireNet, pmap.layer);
-      Py.Sum compensated = new Py.Sum(); // (Python's sum(): compensated)
+      double compensated = 0.0; // (Python's sum(): compensated)
       for (Drc.Violation v : violations) {
-        compensated.add(v.required - v.distance);
+        compensated += v.required - v.distance;
       }
-      double sum = compensated.value();
+      double sum = compensated;
       if (bestLines == null
           || violations.size() < bestCount
           || (violations.size() == bestCount && sum < bestSum)) {
@@ -1341,9 +1341,9 @@ public final class Relax {
         double dy = at[1] - y;
         double n = Geo.hypot(dx, dy);
         double turn =
-            Py.mod((Math.atan2(dy, dx) - Math.atan2(come[1] - y, come[0] - x)) * on, 2.0 * Math.PI);
+            Num.floorMod((Math.atan2(dy, dx) - Math.atan2(come[1] - y, come[0] - x)) * on, 2.0 * Math.PI);
         double span =
-            Py.mod(
+            Num.floorMod(
                 (Math.atan2(go[1] - y, go[0] - x) - Math.atan2(come[1] - y, come[0] - x)) * on,
                 2.0 * Math.PI);
         if (n > 0.0 && turn <= span && (best == null || Math.abs(n - r) < bestGap)) {
@@ -1394,7 +1394,7 @@ public final class Relax {
     double[] along = f.along();
     boolean left = along[0] * (y - foot[1]) - along[1] * (x - foot[0]) > 0.0;
     Map<CutKey, Cut> known = cuts.computeIfAbsent(w, k -> new LinkedHashMap<>());
-    CutKey key = new CutKey(Py.round(x, 5), Py.round(y, 5), left);
+    CutKey key = new CutKey(Num.round(x, 5), Num.round(y, 5), left);
     Cut had = known.get(key);
     if (had != null && had.r() >= r - 1e-9) {
       return false;

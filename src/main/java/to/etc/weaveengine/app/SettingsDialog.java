@@ -32,7 +32,7 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 import to.etc.weaveengine.Settings;
-import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Editor for {@code settings.json}: one tab per group, one row per setting (app.py {@code
@@ -181,7 +181,7 @@ public final class SettingsDialog {
       } else {
         label =
             new WrapLabel(
-                "Detected in " + board + ": " + Py.formatG(d.value()) + " mm, " + d.text());
+                "Detected in " + board + ": " + Num.g(d.value()) + " mm, " + d.text());
         label.setForeground(new Color(0x6fbf73));
         label.setFont(Ui.size(label, 11, false));
       }
@@ -226,7 +226,7 @@ public final class SettingsDialog {
     if (m.getValue() instanceof Integer) {
       m.setValue((int) Math.round(v));
     } else {
-      m.setValue(Py.round(v, 3));
+      m.setValue(Num.round(v, 3));
     }
   }
 

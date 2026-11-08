@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,12 +13,11 @@ import java.util.function.Function;
 import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
-import to.etc.weaveengine.util.PySet;
+import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Capacity;
 import to.etc.weaveengine.geom.Exits;
 import to.etc.weaveengine.geom.FreeSpace;
 import to.etc.weaveengine.geom.Inflate;
-import to.etc.weaveengine.geom.PyMath;
 import to.etc.weaveengine.geom.Triangulate;
 
 /**
@@ -174,10 +174,10 @@ public final class PlanarMap {
   public List<Sites.Slot> freeSlots = new ArrayList<>();
 
   /**
-   * Wires whose paths a change to the map has rewritten since this was last emptied (the Python's
-   * {@code _moved_wires}): a {@link PySet}, so that they come out in the Python's order.
+   * Wires whose paths a change to the map has rewritten since this was last emptied, in the order
+   * they were moved.
    */
-  public PySet movedWires = new PySet();
+  public Set<Integer> movedWires = new LinkedHashSet<>();
 
   private PlanarMap() {}
 
@@ -255,7 +255,7 @@ public final class PlanarMap {
       m.siteLog.add(entry); // (entries are not changed once logged)
     }
     m.freeSlots = new ArrayList<>(freeSlots);
-    m.movedWires = movedWires.copy();
+    m.movedWires = new LinkedHashSet<>(movedWires);
     return m;
   }
 
@@ -443,7 +443,7 @@ public final class PlanarMap {
     for (int e = 0; e < ne; e++) {
       double[] pu = verts[edgeV[2 * e]];
       double[] pv = verts[edgeV[2 * e + 1]];
-      edgeLen[e] = PyMath.npHypot(pv[0] - pu[0], pv[1] - pu[1]);
+      edgeLen[e] = Geo.hypot(pv[0] - pu[0], pv[1] - pu[1]);
       edgeMid[2 * e] = (pu[0] + pv[0]) / 2.0;
       edgeMid[2 * e + 1] = (pu[1] + pv[1]) / 2.0;
     }
@@ -526,7 +526,7 @@ public final class PlanarMap {
       for (int e : edges) {
         for (int j = 0; j < 2; j++) {
           int v = edgeV[2 * e + j];
-          r = Math.max(r, PyMath.hypot(vx[v] - c[0], vy[v] - c[1]));
+          r = Math.max(r, Geo.hypot(vx[v] - c[0], vy[v] - c[1]));
         }
       }
       padRadius.put(pad, r);
@@ -613,7 +613,7 @@ public final class PlanarMap {
       } else {
         nxt = 2 * b + (edgeT[2 * b] == t ? 1 : 0);
       }
-      double length = PyMath.hypot(edgeMid[2 * b] - edgeMid[2 * e], edgeMid[2 * b + 1] - edgeMid[2 * e + 1]);
+      double length = Geo.hypot(edgeMid[2 * b] - edgeMid[2 * e], edgeMid[2 * b + 1] - edgeMid[2 * e + 1]);
       int o = (2 * h + n) * TR;
       tr[o] = b;
       tr[o + 1] = nxt;

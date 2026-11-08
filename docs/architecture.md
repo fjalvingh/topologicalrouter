@@ -1,0 +1,255 @@
+# Architecture of the Java port
+
+How the code is put together: the packages, the pipeline a board goes
+through, the data it is carried in, and how work is spread over threads. The
+algorithms themselves, and why they are as they are, are in the design
+document of the Python, `../../WeaveEngine/docs/design.md`; section numbers
+below (for example "design 8.2") refer to it. Most classes' Javadoc still
+names the Python file they were ported from and keeps its comments, which
+explain why the code is as it is.
+
+## 1. One picture
+
+```
+ board.dsn  (+ board.kicad_pcb, board.kicad_pro)
+    │  io.Dsn.readDsn, io.Kicad.readKicad/apply
+    ▼
+ io.Design { board.Board: outline, layers, Rules, Pads, Obstacles, Pours, nets }
+    │  Router.routeBoard
+    │     Router.reach: nets narrowed to reach fine-pitch pins (design 4.1)
+    │     per layer: geom.Inflate/FreeSpace → geom.Triangulate → topo.PlanarMap (+ geom.Capacity, geom.Exits)
+    │               topo.TopoState (the wires on the gates)
+    │     plan.Context: the layers, the connections (Context.decompose: spanning tree per net),
+    │                   the airwires, the demand map, the barrier
+    │     Router.routePortfolio: raced variants, each Router.routeOnce on a Context.copy()
+    │        Phase 1  plan.Candidates.generateAll → plan.Select.select         (design 10, Phase 1)
+    │        Phase 2  plan.Commit.commitAll                                    (Phase 2)
+    │        Phase 3  plan.Ripup.negotiate                                     (Phase 3)
+    │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, replan
+    │        geometry Router.realize: realize.Terminals, Relax, Drc, Smooth, Teardrop; repair rounds
+    │        plan.Slide.slide: vias moved where traces run straighter
+    │     plan.Fanout.fanout: vias from pads to their net's plane
+    │     Router.redundant: what to draw of each net (a tree)
+    ▼
+ RoutingResult { polylines per wire, vias, teardrops, violations, unrouted, Stats, Kept }
+    │  io.Ses.writeSes, viz.Svg.exportResult, io.Check.measure
+    ▼
+ board.ses
+```
+
+## 2. Packages
+
+All under `to.etc.weaveengine`. One Python module is usually one Java class
+of the same name; the module's functions are its static methods in camelCase.
+
+### `board`: the board model
+
+| Class | Role |
+|---|---|
+| `Board` | outline (JTS polygon with holes for cutouts), layer names, `Rules`, pads, obstacles, pours, nets, components; `Board.rectangle` for synthetic boards |
+| `Rules` | trace width, clearance, via diameter, drill and clearance, edge clearance, the routing margin, per-net widths (`netWidth`), the board's minimum track width from the KiCad project (`minWidth`), the width a narrowed net is drawn at (`netDrawn`); the built-in defaults live here |
+| `Pad` | a pad or via: shape per layer, net, hole, local and hole clearance, component |
+| `Obstacle` | copper that is not a pad: keepout, fixed trace, text, drawing; with its net (or none) and layers |
+| `Pour` | a zone: its outline, net and layer; a net with a pour is not routed as traces |
+| `Component` | a placed part: reference, position, rotation, outline, its pads |
+
+Units are millimetres as `double`, epsilon 1e-6.
+
+### `io`: reading and writing
+
+| Class | Role |
+|---|---|
+| `Dsn` | the Specctra DSN reader (s-expressions, `parseSexpr`): structure, placement, library, network, wiring; rule defaults when a DSN leaves them out (design 4); `writeDsn` for tests |
+| `Design` | what `readDsn` returns: the `Board`, the DSN's name, unit and resolution, net ids and names, placements, via shapes, what was defaulted |
+| `Kicad` | reads the `.kicad_pcb` and `.kicad_pro` beside a DSN for what the DSN leaves out (design 4.1): local and hole clearances, drills, text and drawings on copper, custom pad outlines, mask openings, project minimums; `apply` puts them on the `Design` |
+| `Ses` | the Specctra session writer: wires as polyline paths, vias, teardrops as fans of short traces (`teardropTracks`) |
+| `Check` | the independent check of a written SES against the rules: reads the session back and measures every trace against pads, keepouts, fixed copper and the board edge |
+
+### `geom`: geometry
+
+| Class | Role |
+|---|---|
+| `Geo` | the geometry operations on JTS the router uses: buffers at 16 segments per quarter circle, overlay with OverlayNG (`union`, `difference`), precision, `segmentize`, exact quarter-turn `affinityRotate`, a fast `hypot` |
+| `Inflate`, `FreeSpace` | obstacles inflated by clearance plus half a trace, merged; the outline shrunk; the free space of a layer with obstacle ids (design 5) |
+| `Triangulate` | constrained Delaunay triangulation of the free space (Tinfour); `fromTriangles` builds the same tables from triangles made elsewhere |
+| `Capacity` | the width of each gate and how many traces fit through it (design 6.3) |
+| `Exits` | per pad edge, the window a trace may leave through so that its stub keeps its clearance (design 13.1, Terminals); the anchor of a pad whose centre lies in a keepout |
+| `Edt`, `Spatial` | exact distance transform, nearest-neighbour queries, the small pieces of scipy the router uses |
+
+### `topo`: the planar map and the topological search
+
+This is the core (design 6 to 9, 12.2).
+
+| Class | Role |
+|---|---|
+| `PlanarMap` | a layer's triangulation as flat arrays: vertices, edges, triangles, neighbours, per-half-edge transitions (`tr`), edge kinds (gate, wall, pad terminal), owners, capacities, pad centres and anchors. Mutable: via sites add and flip edges; every change is logged (`siteLog`) and stamped per edge (`edgeChanged`) |
+| `TopoState` | the wires: per gate the ordered wires crossing it (`gateOrder`), per triangle corner the count of wires cutting it, each wire's steps; `insert`, `remove`, `tally` (load, with same-net runs counted once), history prices, stamps, `checkInvariants`, `copy`, `journal` |
+| `Step` | one step of a wire: gate, triangle, corner, slot |
+| `Kernel` | the A* over `(half-edge, slot)` nodes (`astar`, design 8), its admissible estimate that knows the net's own copper (`estimate`, 8.4), reading a path back (`walkBack`), locating points in triangles (`cells`, `locate`), and the via points a search may change layer at (`viaPoints`, `roomy`). Hot loops on flat arrays and a per-thread `Workspace` |
+| `Search` | one search on one layer with its options (normal, hard capacity, relaxed, through pads of the net, with seeds and reach): `Search.search` returns the `Route` and what was reached; the cache of own-copper distance maps |
+| `Sites`, `Site` | via sites in the map (design 12.2): create, legalise (flip), wake, sleep, move, delete, with log, rewind, replay and journal undo |
+| `Barrier` | union-find over obstacle groups for the barrier-closure cost (design 9.5) |
+| `Runs` | airwire paths and `crossCount` of two gate paths (design 9.4) |
+| `CostParams`, `Costs` | the cost model's parameters, scaled by the median pad pitch (design 9, 20) |
+
+### `plan`: routes across layers and the phases
+
+| Class | Role |
+|---|---|
+| `Context` | the whole routing of one board: layers (`Layer`: map, state, barrier, capacities, history), connections, the unrouted set, airwire index, demand map, parameters, options. `decompose` and `spanningPairs` make the connections (a spanning tree per net over groups of touching pads); `commit`, `rip`, `lift`, `putBack`, `record`, `undo`, `snapshot`, `restore`; `wireCopper` (what a wire adds, a ride beside its net's copper counted as the search counts it); `copy` for a worker thread |
+| `Connection` | a connection, or a piece of one through vias (`parent`, `pieces`, `sites`), with its marks of failure |
+| `Paths`, `Plan`, `Legal` | the route of a connection across layers (`Paths.find`, design 12.3: a chain of searches, one per layer, seeded at via points), committing it with retries (`place`), the legal positions of vias (`Legal`), the result in pieces with joints (`Plan`) |
+| `Candidates` | Phase 1: K diverse candidates per connection on the empty map, scored (`generateAll`); `routeBatch`, the reroute of a batch of connections used by every later phase |
+| `Select` | Phase 1: one candidate per connection for all at once (iterated conditional modes, design 10) |
+| `Commit` | Phase 2: commit in regret order, replaying the chosen candidate, then a corridor search, then a free one |
+| `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `replan` (vias where a trace would do), `viaWorth` |
+| `Slide` | vias moved towards the line between their traces' corners, with the geometry checked (design 13.3) |
+| `Fanout` | after routing, a via beside each pad its net's pour does not reach (design 11.2) |
+| `Options` | the feature switches (phases, vias, slide, smooth, untangle, narrow, fanout, teardrops, portfolio) |
+| `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
+
+### `realize`: topology to coordinates
+
+| Class | Role |
+|---|---|
+| `Relax`, `RelaxKernel` | the rubber band with thickness (design 13.1): each wire pulled taut against discs at the vertices it passes, radii from the wires between; kept per wire while nothing on its gates changed; repair discs after the check (13.2) |
+| `Terminals` | where a trace leaves its pad: ends pressed against a corner moved to the next edge, ends at via sites |
+| `Drc` | the check of the realised geometry: trace to foreign copper, trace to trace, to the edge, to vias |
+| `Smooth` | sharp corners rounded into arcs where the rules leave room |
+| `Teardrop` | teardrops on pads and vias, shortened, narrowed or left out where there is no room; pairs made together on short traces |
+
+### Top level
+
+| Class | Role |
+|---|---|
+| `Router` | the pipeline (design 10): `routeBoard` (maps, context, raced variants, fanout, result), `routeOnce` (Phases 1 to 4, realisation, repair, drop of violators, settle again, slide), `realize`, `penalise` (DRC feedback into prices), `redundant` (what to draw), `Key` (how good a routing is: open, violations, copper), `Kept` and `adopt` (a routing carried to another copy of the maps: raced variants, Improve) |
+| `RoutingResult` | the result: polylines, nets and layers per wire, vias, teardrops, violations, unrouted, `Stats`, the `Kept` routing to go on from |
+| `Parallel` | the thread pool: `run` a batch (results merged in submission order), `firstAccepted` (a heat of raced variants; the first that completes wins, the rest are stopped), `StopFlag` with a parent, `Stopped` |
+| `Settings` | the application's settings file (the Python's, byte for byte), descriptions for the editor, rules detected in a board, `costParams` |
+| `Session` | the router on a background thread for a front end: `Session.Job`, events as maps through a queue, cancel |
+| `ProgressEstimate` | the time left (design 24): a middle figure with its range, from the run's own measured rounds and the time the same run took before (`timings.json`) |
+| `Accel` | the start-up self-check of the kernels (there is no fallback to switch to; it reports) |
+| `Version`, `Main` | version and home page; the entry point choosing command line, application or self-test |
+
+### `cli`, `app`, `viz`, `bench`, `util`
+
+- `cli.Cli`: the command line, parsing as argparse does; `prepare` (read, apply
+  KiCad, rules, notes), `route`, the notes about narrowed nets, planes left
+  and unreachable pads (`whyBuried`).
+- `app`: the Swing desktop application. `App` (start, look, graphics card),
+  `MainWindow` (tool bar, job, timer, dialogs), `RoutingPanel` (the numbers),
+  `BoardView` (the board, zoom, pan, selection, live routing), `SettingsDialog`,
+  `SelfTest` (drives the window without a person), Swing helpers. The window
+  never routes: `Session.Job` does, on its thread.
+- `viz.Svg`: an SVG of a result or of a map.
+- `bench`: `Run` (the metrics on every board, the E1 to E5 experiments),
+  `Perf` (performance targets), `DumpRoute` (a routing in the Python dump's
+  form), `Generators` (synthetic boards: grids, escape, channel).
+- `util`: `Rng` (a seeded `java.util.Random` with the few draws the router
+  and the synthetic boards need), `Num` (parsing, `%g` and fixed formatting,
+  rounding, `floorMod` of doubles), `IntList`.
+
+## 3. The pipeline in detail
+
+`Router.routeBoard` (design 10, 22, 23a):
+
+1. **Reach.** `Router.reach` builds the layers, finds pads no trace can reach
+   at their class's width, and narrows those nets step by step down to the
+   board's minimum (`Rules.netDrawn`), rebuilding the maps each step.
+2. **Decompose.** `Context.decompose`: pads of one net that touch are one
+   piece of copper; a minimum spanning tree over the pieces gives the
+   connections; pads with no legal exit on any layer are "buried".
+3. **Race.** `routePortfolio`: up to eight variants (`Router.VARIANTS`:
+   search weighting and price growth), in heats of four
+   (`Router.HEAT`), each `routeOnce` on its own `Context.copy()`. The first
+   variant in order that connects everything is taken; else the best by
+   `Router.Key`. The parent adopts the winner's routing (`adopt`) through the
+   `Kept` snapshot and the map log.
+4. **One pass** (`routeOnce`):
+   - Phase 1: `Candidates.generateAll` (K ways per connection on the empty
+     map, each layer searched), `Select.select` (one per connection, all at
+     once).
+   - Phase 2: `Commit.commitAll` in regret order.
+   - Phase 3: `Ripup.negotiate`: raise the price of over-full gates, rip the
+     wires on them and the blockers of open connections (the relaxed search
+     names them), reroute through `Candidates.routeBatch` and `Paths.place`,
+     keep the best state, stop on a stall.
+   - Phase 4: `Ripup.settle`: `legalise` (nothing over capacity), then
+     `refine` and `fill` alternating, `untangle`, and `replan` of vias (three
+     times at most).
+   - Geometry: `Router.realize` per layer in threads; DRC feedback
+     (`penalise` lowers capacities and raises history at the violation,
+     then up to five rounds of rip-up and `legalise`), up to `drcRounds`
+     times; what still violates is dropped; a settle again if repair
+     disturbed anything; `Slide.slide`.
+5. **Fanout** (`Fanout.fanout`): vias from pads to their plane, placed last so
+   that they take no room a trace needed.
+6. **Result.** `redundant` chooses what to draw of each net (a tree over
+   pads and vias, shortest wires first); `RoutingResult` with `Stats` and the
+   `Kept` routing.
+
+**Going on from a routing** (`Args.resume`, design 23a): the maps are built
+afresh, the kept routing put on them exactly, and everything from Phase 3 on
+runs again. The result is kept only if it is better by `Key`.
+
+## 4. The data a connection lives in
+
+- A **connection** is a wire from pad to pad on one layer, or a parent with
+  **pieces**, each a wire from pad or via to via or pad, and **sites**, the
+  vias it has pieces on. Ripping any piece rips the whole.
+- A **wire** is a sequence of `Step`s: the gates it crosses, in which triangle,
+  cutting which corner, at which slot in the gate's order. `TopoState` holds
+  the orders; the invariant of design 7.2 guarantees the set is planar.
+- A **via** is a `Site`: a tiny triangular hole at the same point on every
+  layer (`Sites.SITE_RADIUS`), dormant or owned by a net with a keep-off.
+  Creating, flipping, moving and deleting are logged (`PlanarMap.siteLog`) so
+  that a snapshot restores the map and a variant's sites travel to the parent.
+- **Prices**: per gate, the capacity (lowered by DRC feedback), the history
+  (`TopoState.hist`), and the present-congestion factor in `CostParams`.
+- **Copper** (`Context.wireCopper`): a wire's length through the middles of
+  its gates, a stretch beside its own net's wire counted at `Kernel.RIDE`
+  (5 %). Refinement, untangle, replan and the routing's key compare this.
+
+## 5. Threads and determinism
+
+Everything the Python does in forked processes is done in threads here
+(`Parallel`). The rules, kept by every use:
+
+- **A worker never decides the order of anything.** Batch results are merged
+  in submission order; a heat's variants are taken in a fixed order whatever
+  finishes first. The same input and settings give the same result with 1 or
+  8 workers (`bench/results-java.md`, the second table).
+- **A worker routes on its own copy.** `Context.copy` copies every layer's
+  map, state and barrier, the connections, the unrouted set and the
+  parameters; the board, options, `Legal` and the cache of `Ripup.alone` are
+  shared read-only (or synchronized). A search changes its map (transitions
+  brought up to date, caches), so even a read-only task gets a copy.
+- **Stopping changes nothing but when.** `Parallel.StopFlag` is looked at
+  where progress is reported; a stopped run throws `Parallel.Stopped` and the
+  caller keeps what it had. No decision depends on elapsed time.
+- **Ties are broken by something named.** Where equals have to be ordered
+  (connections to reroute, gates near a violation, vias to take back), the
+  order is by an id or a sorted set, never by a hash table's iteration. Sets
+  whose order matters are `LinkedHashSet` (insertion order) or `TreeSet`.
+  Floating point is Java's own (`Math.sqrt`, `Math.atan2`, plain sums), so a
+  result is reproducible on any JVM but not bit-identical with the Python's.
+
+## 6. Where to add things
+
+- **A new pass in settle** (a tidy-up over the finished topology): a static
+  method in `Ripup`, called from `settle`, built on `Context.lift`, the
+  searches of `Paths.find`, `Context.commit`, and `Context.record`/`undo` for
+  an exact rollback; judge by `Context.wireCopper` plus vias at
+  `Ripup.viaWorth`. `untangle` is the model. Verify the rollback with
+  `Ripup.checkUndo`.
+- **A new cost**: in-search costs go into `Kernel.astar` through
+  `CostParams` (keep the estimate admissible, design 8.4); whole-path costs
+  into `Candidates`' scoring.
+- **A new setting**: a field in `Settings` with a `Description` (group, label,
+  tip) and its name in `Settings.NAMES`, in the Python's order and spelling,
+  so the file stays shared; carry it into `Options` or `CostParams` in
+  `Session.work` and `Cli`.
+- **A new CLI option**: `Cli.parse` (the option table, `HELP`, the cases) and
+  `Cli.Args`.
+- **A new event for a front end**: `plan.Events`, documented in `Session`'s
+  Javadoc; the application reads them in `MainWindow`.

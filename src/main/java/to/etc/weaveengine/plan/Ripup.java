@@ -11,7 +11,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.topo.CostParams;
 import to.etc.weaveengine.topo.Search;
 import to.etc.weaveengine.topo.Search.Route;
@@ -154,7 +153,7 @@ public final class Ripup {
 
       // 4. Reroute: connections that were stuck go first, then the ripped ones.
       List<Integer> todo = new ArrayList<>();
-      for (int w : ctx.unrouted) { // (in the order of the Python's set: Context.unrouted)
+      for (int w : ctx.unrouted) {
         if (!ctx.conns.get(w).dead) {
           todo.add(w);
         }
@@ -171,7 +170,8 @@ public final class Ripup {
             if (ca.fails != cb.fails) {
               return Integer.compare(cb.fails, ca.fails);
             }
-            return Double.compare(ca.airLen, cb.airLen);
+            int c = Double.compare(ca.airLen, cb.airLen);
+            return c != 0 ? c : Integer.compare(a, b);
           });
       Candidates.routeBatch(
           ctx,
@@ -410,7 +410,7 @@ public final class Ripup {
           continue; // (the same try, refused already in this call: it would be refused again but
                     // for chance)
         }
-        Set<Integer> nets = new TreeSet<>(); // (py: set order)
+        Set<Integer> nets = new TreeSet<>();
         nets.add(conn.netId);
         for (int x : move) {
           nets.add(ctx.conns.get(x).netId);
@@ -495,11 +495,11 @@ public final class Ripup {
    * every via at its worth.
    */
   private static double total(Context ctx, Collection<Integer> nets, double worth) {
-    Py.Sum copper = new Py.Sum();
+    double copper = 0.0;
     for (Layer layer : ctx.layers) {
       for (int net : nets) {
         for (int w : layer.state.byNet.getOrDefault(net, Set.of())) {
-          copper.add(Context.wireCopper(layer, w));
+          copper += Context.wireCopper(layer, w);
         }
       }
     }
@@ -509,7 +509,7 @@ public final class Ripup {
         active++;
       }
     }
-    return copper.value() + worth * active;
+    return copper + worth * active;
   }
 
   /** Over-full gates, and by how much (repair after the check can leave some for rip-up). */
@@ -770,11 +770,11 @@ public final class Ripup {
     // Asked by commit with the plan in: is it what it promised, and is no gate over-full?
     java.util.function.Predicate<List<Connection>> better =
         pieces -> {
-          Py.Sum copper = new Py.Sum();
+          double copper = 0.0;
           for (Connection piece : pieces) {
-            copper.add(Context.wireCopper(ctx.layers.get(piece.layer), piece.wireId));
+            copper += Context.wireCopper(ctx.layers.get(piece.layer), piece.wireId);
           }
-          if (!(copper.value() + worth * ownVias(ctx, pieces) < bar)) {
+          if (!(copper + worth * ownVias(ctx, pieces) < bar)) {
             return false;
           }
           for (Layer layer : ctx.layers) {

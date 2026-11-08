@@ -2,6 +2,7 @@ package to.etc.weaveengine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -41,7 +42,6 @@ import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.io.Check;
 import to.etc.weaveengine.io.Design;
 import to.etc.weaveengine.io.Dsn;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Connection;
 import to.etc.weaveengine.plan.Fanout;
@@ -54,6 +54,7 @@ import to.etc.weaveengine.realize.Terminals;
 import to.etc.weaveengine.topo.PlanarMap;
 import to.etc.weaveengine.topo.Step;
 import to.etc.weaveengine.topo.TopoState;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Port of tests/test_router.py: the whole pipeline on synthetic boards.
@@ -388,7 +389,7 @@ class RouterTest {
       double h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
       worst =
           Math.max(
-              worst, Math.abs(Math.toDegrees(Py.mod(h2 - h1 + Math.PI, 2 * Math.PI) - Math.PI)));
+              worst, Math.abs(Math.toDegrees(Num.floorMod(h2 - h1 + Math.PI, 2 * Math.PI) - Math.PI)));
     }
     return worst;
   }
@@ -850,6 +851,76 @@ class RouterTest {
     assertClean(board, raced);
   }
 
+  /** The first heat is raced to its end and the best of it kept: fewest open, violations, vias. */
+  @Test
+  void raceKeepsTheBestOfTheHeat() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    RoutingResult first = route(board, portfolio(3), 3);
+    assertEquals(3, first.stats.race.size());
+    Router.Key best = first.stats.race.get(0).key();
+    for (int i = 0; i < first.stats.race.size(); i++) {
+      Router.Raced r = first.stats.race.get(i);
+      assertEquals(i, r.variant());
+      best = r.key().compareTo(best) < 0 ? r.key() : best;
+    }
+    assertEquals(best, first.kept.key);
+    assertClean(board, first);
+  }
+
+  @Test
+  void viasComeBeforeCopperInTheKey() {
+    Router.Key fewer = new Router.Key(0, 0, 3, 120.0);
+    Router.Key shorter = new Router.Key(0, 0, 4, 100.0);
+    Router.Key open = new Router.Key(1, 0, 0, 50.0);
+    assertTrue(fewer.compareTo(shorter) < 0);
+    assertTrue(shorter.compareTo(open) < 0);
+    assertTrue(new Router.Key(0, 0, 3, 110.0).compareTo(fewer) < 0);
+  }
+
+  /** With raceAll every variant is raced, and the best of all is kept. */
+  @Test
+  void raceAllRacesEveryVariantAndKeepsTheBest() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    Options all = portfolio(3);
+    all.raceAll = true;
+    RoutingResult raced = route(board, all, 3);
+    assertEquals(3, raced.stats.race.size());
+    Router.Key best = raced.stats.race.get(0).key();
+    for (Router.Raced r : raced.stats.race) {
+      best = r.key().compareTo(best) < 0 ? r.key() : best;
+      assertTrue(r.key().vias() >= 0);
+    }
+    assertEquals(best, raced.kept.key);
+    assertClean(board, raced);
+    assertTrue(route(board, portfolio(1), 1).stats.race.isEmpty());
+  }
+
+  /**
+   * The variants' settings are factors on the given ones: a weight set by the caller changes the
+   * raced routing (it used to be overwritten by every variant's own).
+   */
+  @Test
+  void raceRespectsTheGivenWeight() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    Options all = portfolio(2);
+    all.raceAll = true;
+    RoutingResult plain = route(board, all, 2);
+    RoutingResult again = route(board, all, 2);
+    assertEquals(polylineKeys(plain), polylineKeys(again));
+    RoutingResult weighted =
+        Router.routeBoard(
+            board, Router.args().options(all).workers(2).overrides(Map.of("h_weight", 1.6)));
+    assertNotEquals(raceKeys(plain), raceKeys(weighted));
+  }
+
+  static List<String> raceKeys(RoutingResult r) {
+    List<String> out = new ArrayList<>();
+    for (Router.Raced x : r.stats.race) {
+      out.add(x.key().toString());
+    }
+    return out;
+  }
+
   @Test
   void progressIsReported() {
     List<String> seen = new ArrayList<>();
@@ -1031,7 +1102,7 @@ class RouterTest {
         double[] c = line.get(i + 2);
         double h1 = Math.atan2(b[1] - a[1], b[0] - a[0]);
         double h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
-        if (Math.abs(Math.toDegrees(Py.mod(h2 - h1 + Math.PI, 2 * Math.PI) - Math.PI)) >= 12.0) {
+        if (Math.abs(Math.toDegrees(Num.floorMod(h2 - h1 + Math.PI, 2 * Math.PI) - Math.PI)) >= 12.0) {
           count++;
         }
       }
@@ -1140,64 +1211,57 @@ class RouterTest {
     }
   }
 
-  /** The maps of a board of tools/dump_plan.py, from the Python's triangulation. */
-  static Router.MapBuilder planMaps(String name) throws Exception {
-    JsonObject all =
-        JsonParser.parseString(
-                Files.readString(Path.of("src/test/resources/parity/plan_synthetic.json")))
-            .getAsJsonObject();
-    JsonArray maps = all.getAsJsonObject(name).getAsJsonArray("maps");
-    return (b, i) -> RouteParityTest.fromPython(b, maps).build(b, i);
-  }
-
   /**
-   * M15: with sliding the same connections and vias, shorter copper, a clean check, every trace
-   * still on its via. (On the Python's map: on Tinfour's, which differs where four points are on a
-   * circle, the board routes another way, 122.5 mm against 127.8, with its vias already where
-   * sliding gains nothing; on the Python's the Java gives the Python's numbers, 127.82 and 124.31.)
+   * M15: with sliding the same connections and vias, copper no longer, a clean check, every trace
+   * still on its via; and on at least one of the crossing boards the vias do move and the copper
+   * gets shorter. (Whether negotiation leaves a via somewhere sliding can improve depends on the
+   * map's detail: on one triangulation of the board of 4 pairs the vias are already where sliding
+   * gains nothing, on another they move 0.4 mm.)
    */
   @Test
   void viasSlideToWhereTheirTracesRunStraighter() throws Exception {
-    Board board = crossingBoard();
-    Router.MapBuilder maps = planMaps("crossing");
-    // Without Phase 4, so that the vias are where the negotiation left them.
-    Options fixedOpts = portfolio(1);
-    fixedOpts.slide = false;
-    fixedOpts.refine = false;
-    Options slidOpts = portfolio(1);
-    slidOpts.refine = false;
-    RoutingResult fixed =
-        Router.routeBoard(board, Router.args().options(fixedOpts).workers(1).maps(maps));
-    RoutingResult slid =
-        Router.routeBoard(board, Router.args().options(slidOpts).workers(1).maps(maps));
-    assertClean(board, slid);
-    assertTrue(slid.stats.routed == 4 && fixed.stats.routed == 4);
-    assertEquals(fixed.stats.vias, slid.stats.vias);
-    Map<Integer, double[]> before = new HashMap<>();
-    for (Pad v : fixed.vias) {
-      before.put(v.padId, v.centre());
-    }
-    double moved = 0;
-    for (Pad v : slid.vias) {
-      moved = Math.max(moved, dist(v.centre(), before.get(v.padId)));
-    }
-    assertTrue(moved > 0.05 && slid.stats.length < fixed.stats.length - 0.05);
-    for (int net = 0; net < 4; net++) {
-      assertTrue(netIsConnected(slid, net));
-    }
-    for (Pad via : slid.vias) {
-      List<Integer> ends = ends(slid, via);
-      assertEquals(2, ends.size());
-      for (int w : ends) {
-        List<double[]> line = slid.polylines.get(w);
-        double[] p =
-            slid.connections.get(w).src == via.padId ? line.get(0) : line.get(line.size() - 1);
-        assertTrue(dist(p, via.centre()) < 1e-6);
+    boolean gained = false;
+    for (int pairs : new int[] {4, 6, 8}) {
+      Board board = PlanBoards.crossingBoard(pairs);
+      // Without Phase 4, so that the vias are where the negotiation left them.
+      Options fixedOpts = portfolio(1);
+      fixedOpts.slide = false;
+      fixedOpts.refine = false;
+      Options slidOpts = portfolio(1);
+      slidOpts.refine = false;
+      RoutingResult fixed = Router.routeBoard(board, Router.args().options(fixedOpts).workers(1));
+      RoutingResult slid = Router.routeBoard(board, Router.args().options(slidOpts).workers(1));
+      assertClean(board, slid);
+      assertTrue(slid.stats.routed == pairs && fixed.stats.routed == pairs, "pairs " + pairs);
+      assertEquals(fixed.stats.vias, slid.stats.vias, "pairs " + pairs);
+      assertTrue(slid.stats.length <= fixed.stats.length + 1e-6, "pairs " + pairs);
+      Map<Integer, double[]> before = new HashMap<>();
+      for (Pad v : fixed.vias) {
+        before.put(v.padId, v.centre());
+      }
+      double moved = 0;
+      for (Pad v : slid.vias) {
+        moved = Math.max(moved, dist(v.centre(), before.get(v.padId)));
+      }
+      gained |= moved > 0.05 && slid.stats.length < fixed.stats.length - 0.05;
+      for (int net = 0; net < pairs; net++) {
+        assertTrue(netIsConnected(slid, net), "pairs " + pairs + " net " + net);
+      }
+      for (Pad via : slid.vias) {
+        List<Integer> ends = ends(slid, via);
+        assertEquals(2, ends.size());
+        for (int w : ends) {
+          List<double[]> line = slid.polylines.get(w);
+          double[] p =
+              slid.connections.get(w).src == via.padId ? line.get(0) : line.get(line.size() - 1);
+          assertTrue(dist(p, via.centre()) < 1e-6);
+        }
+      }
+      for (Layer layer : slid.layers) {
+        assertTrue(layer.state.checkInvariants());
       }
     }
-    for (Layer layer : slid.layers) {
-      assertTrue(layer.state.checkInvariants());
-    }
+    assertTrue(gained, "sliding gained nothing on any of the boards");
   }
 
   /**

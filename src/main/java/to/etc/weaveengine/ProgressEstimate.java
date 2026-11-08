@@ -1,5 +1,7 @@
 package to.etc.weaveengine;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -19,8 +21,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import to.etc.weaveengine.io.Py;
-import to.etc.weaveengine.util.PyJson;
+import to.etc.weaveengine.util.Num;
 
 /**
  * How long a run still has to go: an estimate as a range, and a console bar that shows it
@@ -90,7 +91,7 @@ public final class ProgressEstimate {
   public record Range(double lo, double hi) {}
 
   public static String clock(double seconds) {
-    long s = Math.max(0, Py.roundToLong(seconds));
+    long s = Math.max(0, Num.roundToLong(seconds));
     return s >= 3600
         ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
         : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
@@ -162,7 +163,7 @@ public final class ProgressEstimate {
         throw new IllegalStateException(e);
       }
       digest.update(Files.readAllBytes(Path.of(dsnPath)));
-      digest.update(PyJson.dumps(settings, null, true).getBytes(StandardCharsets.UTF_8));
+      digest.update(new Gson().toJson(new TreeMap<>(settings)).getBytes(StandardCharsets.UTF_8));
       return HexFormat.of().formatHex(digest.digest());
     }
 
@@ -202,14 +203,15 @@ public final class ProgressEstimate {
                 ? (Object) e.getValue().getAsDouble()
                 : e.getValue().toString());
       }
-      out.put(key, Py.round(seconds, 2));
+      out.put(key, Num.round(seconds, 2));
       List<String> keys = new ArrayList<>(out.keySet());
       Map<String, Object> recent = new LinkedHashMap<>(); // the most recent 200
       for (String k : keys.subList(Math.max(0, keys.size() - 200), keys.size())) {
         recent.put(k, out.get(k));
       }
       try {
-        Files.writeString(Path.of(path), PyJson.dumps(recent, 0, false), StandardCharsets.UTF_8);
+        String json = new GsonBuilder().setPrettyPrinting().create().toJson(recent);
+        Files.writeString(Path.of(path), json, StandardCharsets.UTF_8);
       } catch (IOException e) {
         // nowhere to write: the next run is estimated like a first one
       }
@@ -648,7 +650,7 @@ public final class ProgressEstimate {
     public synchronized void draw(boolean phaseChanged) {
       double now = lastDraw = now();
       double share = estimate.progress(now);
-      int filled = (int) Py.roundToLong(width * share);
+      int filled = (int) Num.roundToLong(width * share);
       double more = estimate.more(now); // said briefly: a console line must not wrap
       String status = estimate.status();
       String text =
@@ -656,7 +658,7 @@ public final class ProgressEstimate {
               + "#".repeat(filled)
               + ".".repeat(width - filled)
               + "] "
-              + String.format(Locale.ROOT, "%3s", Py.formatFixed(100 * share, 0))
+              + String.format(Locale.ROOT, "%3s", Num.fixed(100 * share, 0))
               + "%  "
               + String.format(
                   Locale.ROOT, "%-32s", status == null || status.isEmpty() ? "setup" : status)

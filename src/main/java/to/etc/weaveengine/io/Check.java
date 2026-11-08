@@ -22,6 +22,7 @@ import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Spatial;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Independent measurement of a written SES file against the DSN it was routed from (io/check.py).
@@ -99,7 +100,7 @@ public final class Check {
     List<Object> routes = Dsn.child(root, "routes");
     List<Object> res = Dsn.child(routes, "resolution");
     String unit = Dsn.str(res.get(1)).toLowerCase(java.util.Locale.ROOT);
-    double scale = Dsn.unitMm(unit) / Py.parseFloat(res.get(2));
+    double scale = Dsn.unitMm(unit) / Num.parse(res.get(2));
     List<Wire> wires = new ArrayList<>();
     List<Via> vias = new ArrayList<>();
     for (List<Object> net : Dsn.children(Dsn.child(routes, "network_out"), "net")) {
@@ -108,17 +109,17 @@ public final class Check {
         List<Object> p = Dsn.child(wire, "path");
         List<Double> nums = new ArrayList<>();
         for (Object v : p.subList(3, p.size())) {
-          nums.add(Py.parseFloat(v) * scale);
+          nums.add(Num.parse(v) * scale);
         }
         List<double[]> pts = new ArrayList<>();
         for (int i = 0; i + 1 < nums.size(); i += 2) {
           pts.add(new double[] {nums.get(i), nums.get(i + 1)});
         }
-        wires.add(new Wire(name, Dsn.str(p.get(1)), Py.parseFloat(p.get(2)) * scale, pts));
+        wires.add(new Wire(name, Dsn.str(p.get(1)), Num.parse(p.get(2)) * scale, pts));
       }
       for (List<Object> via : Dsn.children(net, "via")) {
         vias.add(
-            new Via(name, Py.parseFloat(via.get(2)) * scale, Py.parseFloat(via.get(3)) * scale));
+            new Via(name, Num.parse(via.get(2)) * scale, Num.parse(via.get(3)) * scale));
       }
     }
     return new Session(wires, vias);
@@ -199,7 +200,7 @@ public final class Check {
       String net = w.net();
       double width = w.width();
       int layer = layerIndex.getOrDefault(w.layer(), 0);
-      out.widths.computeIfAbsent(net, k -> new LinkedHashSet<>()).add(Py.round(width, 6));
+      out.widths.computeIfAbsent(net, k -> new LinkedHashSet<>()).add(Num.round(width, 6));
       // narrowed to reach its pads: down to the rules' least
       double want =
           Math.min(
@@ -262,7 +263,7 @@ public final class Check {
       if (p.isNumber()) {
         return p.getAsDouble();
       }
-      return Py.parseFloat(p.getAsString());
+      return Num.parse(p.getAsString());
     }
     throw new ClassCastException(
         "float() argument must be a string or a real number, not '" + v + "'");

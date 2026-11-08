@@ -13,7 +13,7 @@ import to.etc.weaveengine.plan.Options;
 import to.etc.weaveengine.topo.PlanarMap;
 import to.etc.weaveengine.topo.Search;
 import to.etc.weaveengine.topo.TopoState;
-import to.etc.weaveengine.util.PyRandom;
+import to.etc.weaveengine.util.Rng;
 
 /**
  * Section 16 performance targets (milestone M9), measured (bench/perf.py). Prints the table; the
@@ -44,7 +44,7 @@ public final class Perf {
     board = Generators.randomGrid(30, 30, 0, 2, false);
     pmap = PlanarMap.build(board, 0);
     TopoState state = new TopoState(pmap);
-    PyRandom rng = new PyRandom(3);
+    Rng rng = new Rng(3);
     List<Integer> pads = new ArrayList<>(new TreeSet<>(pmap.padEdges.keySet()));
     Search.route(pmap, state, pads.get(0), pads.get(1)); // warm up
     double spent = 0.0;

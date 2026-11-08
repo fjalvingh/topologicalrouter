@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,7 +22,6 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.plan.Candidates;
 import to.etc.weaveengine.plan.Candidates.Candidate;
 import to.etc.weaveengine.plan.Commit;
@@ -47,7 +47,8 @@ import to.etc.weaveengine.topo.Runs;
 import to.etc.weaveengine.topo.Runs.GatePath;
 import to.etc.weaveengine.topo.Sites;
 import to.etc.weaveengine.topo.TopoState;
-import to.etc.weaveengine.util.PySet;
+import to.etc.weaveengine.util.Num;
+
 
 /**
  * The whole pipeline (design section 10): setup, global selection, regret-order commit, negotiated
@@ -103,6 +104,12 @@ public final class Router {
     public Parallel.StopFlag stop;
     public MapBuilder maps = PlanarMap::build;
 
+    /**
+     * Cost parameters to set by name ({@link CostParams#set}) on top of {@code params}, or of the
+     * defaults for the board when {@code params} is null (a perturbed run of the bench).
+     */
+    public Map<String, Number> overrides = Map.of();
+
     public Args params(CostParams v) {
       params = v;
       return this;
@@ -157,6 +164,11 @@ public final class Router {
       maps = v;
       return this;
     }
+
+    public Args overrides(Map<String, Number> v) {
+      overrides = v;
+      return this;
+    }
   }
 
   public static Args args() {
@@ -164,9 +176,17 @@ public final class Router {
   }
 
   /**
-   * How good a routing is, least best: connections open, violations, copper (a shared trunk once).
+   * How good a routing is, least best: connections open, violations, the vias its wires go through,
+   * then copper (a shared trunk once).
+   *
+   * <p>Vias before copper: the raced variants differ in copper by hundreds of millimetres and in
+   * vias by a handful, so a via priced as the length of trace it is worth ({@link Ripup#viaWorth},
+   * 2.4 mm) left the choice to copper and the via count where it fell. Measured over perturbed
+   * runs with every variant raced (2026-11), choosing on vias first takes ALU from 10 vias to 7,
+   * RAM Selector Tree from 115 to 99, blinkSP1 from 43 to 39, with copper no longer than the first
+   * complete variant's. (The Python's key has no vias.)
    */
-  public record Key(int open, int violations, double copper) implements Comparable<Key> {
+  public record Key(int open, int violations, int vias, double copper) implements Comparable<Key> {
     @Override
     public int compareTo(Key o) {
       if (open != o.open) {
@@ -174,6 +194,9 @@ public final class Router {
       }
       if (violations != o.violations) {
         return Integer.compare(violations, o.violations);
+      }
+      if (vias != o.vias) {
+        return Integer.compare(vias, o.vias);
       }
       return Double.compare(copper, o.copper);
     }
@@ -248,7 +271,12 @@ public final class Router {
     List<Context.NetPair> pairs = d.pairs();
     List<Integer> buried = d.buried();
     CostParams runParams =
-        a.params != null ? a.params.copy() : CostParams.forMap(layers.get(0).pmap);
+        a.params != null ? a.params.copy() : CostParams.forMap(layers.get(0).pmap, a.overrides);
+    if (a.params != null) {
+      for (var e : a.overrides.entrySet()) {
+        runParams.set(e.getKey(), e.getValue());
+      }
+    }
     Progress outer = a.progress;
     Progress progress =
         outer == null
@@ -270,7 +298,8 @@ public final class Router {
       }
       adopt(ctx, resume);
     }
-    Realized got = routePortfolio(ctx, a.drcRounds, a.dropViolators, resume != null);
+    Portfolio raced = routePortfolio(ctx, a.drcRounds, a.dropViolators, resume != null);
+    Realized got = raced.realized();
     Map<Integer, List<double[]>> lines = new LinkedHashMap<>(got.polylines());
     List<Drc.Violation> violations = new ArrayList<>(got.violations());
     Map<Integer, Integer> wireNet = new LinkedHashMap<>(got.wireNet());
@@ -457,13 +486,13 @@ public final class Router {
       }
     }
     Collections.sort(routed);
-    Py.Sum air = new Py.Sum();
-    Py.Sum length = new Py.Sum();
+    double air = 0.0;
+    double length = 0.0;
     for (int w : routed) {
-      air.add(ctx.conns.get(w).airLen);
-      length.add(Relax.polylineLength(lines.get(w)));
+      air += ctx.conns.get(w).airLen;
+      length += Relax.polylineLength(lines.get(w));
     }
-    Py.Sum copper = new Py.Sum(); // shared trunks once
+    double copper = 0.0; // shared trunks once
     for (Layer layer : ctx.layers) {
       List<List<double[]>> on = new ArrayList<>();
       for (int w : routed) {
@@ -471,7 +500,7 @@ public final class Router {
           on.add(lines.get(w));
         }
       }
-      copper.add(Relax.copperLength(on));
+      copper += Relax.copperLength(on);
     }
     // A pad no trace can reach under the rules (packed closer than the clearance
     // allows, outside the board, inside a keepout) leaves its connections open too.
@@ -484,10 +513,10 @@ public final class Router {
     stats.completion = total != 0 ? (double) done / total : 1.0;
     stats.wires = routed.size();
     stats.vias = vias.size();
-    stats.length = length.value();
-    stats.copper = copper.value();
-    stats.airwireLength = air.value();
-    stats.lengthRatio = air.value() != 0.0 ? length.value() / air.value() : Double.NaN;
+    stats.length = length;
+    stats.copper = copper;
+    stats.airwireLength = air;
+    stats.lengthRatio = air != 0.0 ? length / air : Double.NaN;
     stats.ripupRounds = ctx.rounds;
     stats.cornersRounded = smoothed[0];
     stats.cornersLeftSharp = smoothed[1];
@@ -511,6 +540,7 @@ public final class Router {
       stats.edges += l.pmap.numEdges;
     }
     stats.improved = better;
+    stats.race = raced.race();
     List<Integer> open = new ArrayList<>(ctx.unrouted);
     Collections.sort(open);
     RoutingResult result =
@@ -579,7 +609,7 @@ public final class Router {
     for (Pad p : board.pads) {
       netOf.put(p.padId, p.netId);
     }
-    TreeSet<Integer> left = new TreeSet<>(); // (py: set order)
+    TreeSet<Integer> left = new TreeSet<>();
     for (int p : buried) {
       if (netOf.get(p) >= 0) {
         left.add(netOf.get(p));
@@ -774,11 +804,9 @@ public final class Router {
     return HexFormat.of().formatHex(digest.digest());
   }
 
-  /**
-   * How good a routing is, least best: connections open, violations, copper (a shared trunk once).
-   */
+  /** How good a routing is ({@link Key}). */
   static Key key(Context ctx, Map<Integer, List<double[]>> lines, List<Drc.Violation> violations) {
-    Py.Sum copper = new Py.Sum();
+    double copper = 0.0;
     for (Layer layer : ctx.layers) {
       List<List<double[]>> on = new ArrayList<>();
       for (var e : lines.entrySet()) {
@@ -787,9 +815,10 @@ public final class Router {
           on.add(e.getValue());
         }
       }
-      copper.add(Relax.copperLength(on));
+      copper += Relax.copperLength(on);
     }
-    return new Key(ctx.unrouted.size(), violations.size(), Py.round(copper.value(), 3));
+    return new Key(
+        ctx.unrouted.size(), violations.size(), viasUsed(ctx, lines), Num.round(copper, 3));
   }
 
   /**
@@ -848,23 +877,60 @@ public final class Router {
     }
   }
 
-  /** What a raced variant hands back: how good its routing is, and the routing. */
-  record Outcome(Key key, Kept kept) {}
+  /** What a raced variant hands back: which it is, how good its routing is, and the routing. */
+  record Outcome(Raced raced, Kept kept) {
+    Key key() {
+      return raced.key();
+    }
+  }
+
+  /**
+   * One raced variant as it finished ({@link #routePortfolio}): its index into {@link #VARIANTS},
+   * its key (its vias counted before {@link #redundant} takes out the wires nothing needs, and
+   * without the vias to planes), and the seconds it took.
+   */
+  public record Raced(int variant, Key key, double seconds) {}
+
+  /** What {@link #routePortfolio} gives: the routing kept, and every variant raced for it. */
+  record Portfolio(Realized realized, List<Raced> race) {}
+
+  /** Vias the routing's wires go through: via pads that end a routed connection. */
+  static int viasUsed(Context ctx, Map<Integer, List<double[]>> lines) {
+    Set<Integer> ends = new HashSet<>();
+    for (int w : lines.keySet()) {
+      Connection c = ctx.conns.get(w);
+      if (c != null && c.layer != null) {
+        ends.add(c.src);
+        ends.add(c.dst);
+      }
+    }
+    int n = 0;
+    for (Pad p : Sites.viaPads(ctx.layers.get(0).pmap, ctx.board.rules)) {
+      if (ends.contains(p.padId)) {
+        n++;
+      }
+    }
+    return n;
+  }
 
   /**
    * One routing pass, raced over several variants (section 22).
    *
    * <p>How a pass ends depends strongly on small differences early on, so the spare cores each run
-   * the whole pass with a different search weighting and price growth. The first variant, in their
-   * fixed order, that connects everything is taken (the plain configuration is first, so nothing is
-   * lost when it succeeds); if none does, the best is kept: fewest open connections, then shortest.
-   * The choice does not depend on which finishes first.
+   * the whole pass with a different search weighting and price growth, in heats of {@link #HEAT}.
+   * Each heat is raced to its end, and once one has connected everything no further heat is raced;
+   * the best of all raced is kept ({@link Key}: fewest open, fewest violations, fewest vias, then
+   * copper). Taking the first variant that connected everything instead kept whatever vias it
+   * happened to have. Waiting for the whole heat costs the time of its slowest variant (RAM
+   * Selector Tree a third more, the other boards a second or less); a cut-off by time would save
+   * most of that but make the routing depend on the machine. The choice does not depend on which
+   * finishes first. With {@link Options#raceAll} every heat is raced.
    *
    * <p>Each variant works on a copy of the context ({@link Context#copy}, as the Python's forked
    * worker on its copy of the process); the sinks of progress and events are shared, so only the
    * plain variant reports progress, and live events come from all of them.
    */
-  static Realized routePortfolio(
+  static Portfolio routePortfolio(
       Context ctx, int drcRounds, boolean dropViolators, boolean resumed) {
     int count = ctx.options.portfolio;
     if (count <= 0) {
@@ -872,13 +938,14 @@ public final class Router {
       count = Math.max(1, Math.min(VARIANTS.length, workers));
     }
     if (count == 1 || Parallel.inside()) {
-      return routeOnce(ctx, drcRounds, dropViolators, resumed);
+      return new Portfolio(routeOnce(ctx, drcRounds, dropViolators, resumed), List.of());
     }
+    boolean all = ctx.options.raceAll;
     Context given = ctx;
     Parallel.StopFlag cancel = ctx.stop;
     // Raced in heats of four: more at once than that only slows each other
-    // down (shared caches, efficiency cores), and the plain variant is in the
-    // first heat, so an easy board is not held up by the rest.
+    // down (shared caches, efficiency cores), and an easy board ends with the
+    // first heat.
     List<Outcome> outcomes = new ArrayList<>();
     for (int start = 0; start < count; start += HEAT) {
       List<Integer> heat = new ArrayList<>();
@@ -898,7 +965,7 @@ public final class Router {
               (g, index) -> variantTask(g, drcRounds, dropViolators, stop, resumed, index),
               given,
               heat,
-              outcome -> outcome != null && outcome.key().complete(),
+              outcome -> false,
               heat.size(),
               stop,
               null);
@@ -910,25 +977,28 @@ public final class Router {
           outcomes.add(o);
         }
       }
-      if (!outcomes.isEmpty() && outcomes.get(outcomes.size() - 1).key().complete()) {
+      if (!all && outcomes.stream().anyMatch(o -> o.key().complete())) {
         break;
       }
     }
-    int best;
-    if (outcomes.get(outcomes.size() - 1).key().complete()) {
-      best = outcomes.size() - 1;
-    } else {
-      best = 0;
-      for (int i = 1; i < outcomes.size(); i++) {
-        if (outcomes.get(i).key().compareTo(outcomes.get(best).key()) < 0) {
-          best = i;
-        }
+    int best = 0;
+    for (int i = 1; i < outcomes.size(); i++) {
+      if (outcomes.get(i).key().compareTo(outcomes.get(best).key()) < 0) {
+        best = i;
       }
     }
     Kept kept = outcomes.get(best).kept();
     adopt(ctx, kept);
-    ctx.report(String.format(Locale.ROOT, "variant %d of %d kept", best + 1, count), 1.0, 1.0);
-    return new Realized(kept.lines, kept.violations, kept.wireNet);
+    ctx.report(
+        String.format(
+            Locale.ROOT, "variant %d of %d kept", outcomes.get(best).raced().variant() + 1, count),
+        1.0,
+        1.0);
+    List<Raced> race = new ArrayList<>();
+    for (Outcome o : outcomes) {
+      race.add(o.raced());
+    }
+    return new Portfolio(new Realized(kept.lines, kept.violations, kept.wireNet), race);
   }
 
   private static Outcome variantTask(
@@ -942,9 +1012,13 @@ public final class Router {
     ctx.stop = stop;
     ctx.seed += index;
     ctx.variant = index;
+    // The variants' settings are relative to the given ones (a heuristic weight set by the user, a
+    // perturbed run): the weighting multiplied, the growth scaled about the plain variant's. (The
+    // Python sets them outright, which drops a weight set by the user whenever variants race.)
     double[] v = VARIANTS[index % VARIANTS.length];
-    ctx.params.hWeight = v[0];
-    ctx.params.presGrowth = v[1];
+    ctx.params.hWeight = v[0] * ctx.params.hWeight;
+    ctx.params.presGrowth = v[1] * (ctx.params.presGrowth / VARIANTS[0][1]);
+    long t0 = System.nanoTime();
     if (index != 0) {
       // the console bar follows the plain variant; live events come from all of them
       ctx.progress = null;
@@ -956,7 +1030,8 @@ public final class Router {
       return null; // an earlier variant already connected everything
     }
     Kept kept = keep(ctx, r.polylines(), r.violations(), r.wireNet(), null);
-    return new Outcome(kept.key, kept);
+    Raced raced = new Raced(index, kept.key, (System.nanoTime() - t0) / 1e9);
+    return new Outcome(raced, kept);
   }
 
   /** {@link #routeOnce(Context, int, boolean, boolean)} from nothing. */
@@ -1021,10 +1096,9 @@ public final class Router {
     }
     // Whatever still violates is not a routed connection: drop it.
     while (!now.violations().isEmpty() && dropViolators) {
-      // (ripped in the order the Python's set gives: a rip that takes vias out frees slots of the
-      // map, which later sites take in turn. Which wires are dropped depends on the order of the
-      // violations, which is not the Python's where a wire is in several: see PORTING.md, realize.)
-      PySet dropped = new PySet();
+      // (ripped in the order found: a rip that takes vias out frees slots of the map, which later
+      // sites take in turn)
+      Set<Integer> dropped = new LinkedHashSet<>();
       for (Drc.Violation v : now.violations()) {
         boolean hit = false;
         int most = Integer.MIN_VALUE;
@@ -1036,7 +1110,7 @@ public final class Router {
           dropped.add(most);
         }
       }
-      for (int w : dropped.keys()) {
+      for (int w : dropped) {
         if (ctx.conns.containsKey(w)) { // not a piece of a connection ripped up a moment ago
           ctx.rip(w);
         }
@@ -1156,16 +1230,22 @@ public final class Router {
       if (paths.isEmpty()) {
         continue;
       }
-      // (the Python's sets, in their order: of gates as near as each other, the first is taken)
-      PySet pool0 = new PySet();
+      // The gates all the paths share, else every gate of any of them (by gate number: of gates
+      // as near to the violation as each other, the lowest is taken).
+      Set<Integer> pool0 = new TreeSet<>();
       if (paths.size() > 1) {
-        pool0 = PySet.of(paths.get(0).gates);
+        for (int g : paths.get(0).gates) {
+          pool0.add(g);
+        }
         for (GatePath p : paths.subList(1, paths.size())) {
-          pool0 = pool0.intersection(p.gates);
+          Set<Integer> theirs = new HashSet<>();
+          for (int g : p.gates) {
+            theirs.add(g);
+          }
+          pool0.retainAll(theirs);
         }
       }
       if (pool0.isEmpty()) {
-        pool0 = new PySet();
         for (GatePath p : paths) {
           for (int g : p.gates) {
             pool0.add(g);
@@ -1173,7 +1253,7 @@ public final class Router {
         }
       }
       List<Integer> pool = new ArrayList<>();
-      for (int g : pool0.keys()) {
+      for (int g : pool0) {
         if (pmap.edgeKind[g] == PlanarMap.GATE && state.usage(g) > 0) {
           pool.add(g);
         }

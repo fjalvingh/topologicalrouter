@@ -10,8 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import to.etc.weaveengine.geom.Edt;
-import to.etc.weaveengine.geom.PyMath;
-import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.geom.Geo;
 
 /**
  * The slot-aware topological search (topo/search.py, design section 8): one A*, in {@link Kernel}.
@@ -27,9 +26,6 @@ public final class Search {
   /** Node id is half_edge * 16 + slot; a gate with 15 wires is full. */
   public static final int SLOT_CAP = 15;
 
-  /** The longest route read back (the Python's walk-back buffer of 8192 nodes). */
-  public static final int CHAIN = 8192;
-
   /** Along the board's longer side: the coarse map of how far a net's copper is. */
   public static final int FAR_CELLS = 64;
 
@@ -43,7 +39,7 @@ public final class Search {
     /** Midpoint-to-midpoint estimate. */
     public double length;
 
-    /** Relaxed mode: wires it would cross. (py: a set; here in order of id) */
+    /** Relaxed mode: wires it would cross. (in order of id) */
     public Set<Integer> blocking = new TreeSet<>();
 
     /** Set by the planner. */
@@ -546,32 +542,19 @@ public final class Search {
       Kernel.astar(pmap, state, q, w);
       int goal = w.goal;
       if (goal >= 0) {
-        // (As the Python's walk-back buffer: a route of 8192 nodes or more is not read.)
-        int n = 0;
-        int node = goal;
-        while (true) {
-          n++;
-          int prev = w.parent[node];
-          if (prev < 0 || n == CHAIN) {
-            break;
+        int[] parent = w.parent;
+        byte[] parentTr = w.parentTr;
+        found = read(pmap, state, goal, new Parents() {
+          @Override
+          public int parent(int nd) {
+            return parent[nd];
           }
-          node = prev;
-        }
-        if (n < CHAIN) {
-          int[] parent = w.parent;
-          byte[] parentTr = w.parentTr;
-          found = read(pmap, state, goal, new Parents() {
-            @Override
-            public int parent(int nd) {
-              return parent[nd];
-            }
 
-            @Override
-            public int how(int nd) {
-              return parentTr[nd];
-            }
-          }, w.cost, relaxed);
-        }
+          @Override
+          public int how(int nd) {
+            return parentTr[nd];
+          }
+        }, w.cost, relaxed);
       }
       if (o.reach) {
         int nt = w.nTouched;
@@ -634,14 +617,14 @@ public final class Search {
             }
           }
         }
-        Py.Sum length = new Py.Sum();
+        double length = 0.0;
         for (int i = 0; i + 1 < n; i++) {
           int a = rev.get(i).edge();
           int b = rev.get(i + 1).edge();
-          length.add(PyMath.hypot(mids[2 * b] - mids[2 * a], mids[2 * b + 1] - mids[2 * a + 1]));
+          length += Geo.hypot(mids[2 * b] - mids[2 * a], mids[2 * b + 1] - mids[2 * a + 1]);
         }
         List<Step> steps = new ArrayList<>(rev.reversed());
-        Route piece = new Route(steps, 0.0, length.value());
+        Route piece = new Route(steps, 0.0, length);
         piece.pad = pmap.edgeOwner[rev.get(0).edge()];
         pieces.add(piece);
         rev = new ArrayList<>();

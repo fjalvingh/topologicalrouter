@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.util.IntList;
-import to.etc.weaveengine.util.PyRandom;
+import to.etc.weaveengine.util.Rng;
 
 /** tests/test_topo_state.py. */
 class TopoStateTest {
@@ -90,7 +90,7 @@ class TopoStateTest {
   void randomInsertRemoveKeepsInvariants() {
     PlanarMap pmap = SearchTest.grid();
     TopoState state = new TopoState(pmap);
-    PyRandom rng = new PyRandom(7);
+    Rng rng = new Rng(7);
     List<Integer> pads = SearchTest.pads(pmap);
     List<Integer> live = new ArrayList<>();
     int wire = 0;

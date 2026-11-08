@@ -66,9 +66,9 @@ class SessionTest {
     }
   }
 
-  /** The file is the Python's: written the same way, to the byte. */
+  /** The file: one setting per line, indented by two, in the order of the settings. */
   @Test
-  void settingsAreWrittenAsThePythonWritesThem(@TempDir Path tmp) throws Exception {
+  void settingsAreWrittenOnePerLine(@TempDir Path tmp) throws Exception {
     Settings custom = new Settings();
     custom.workers = 3;
     custom.margin = 0.02;
@@ -78,7 +78,7 @@ class SessionTest {
     assertTrue(text.startsWith("{\n  \"workers\": 3,\n  \"portfolio\": 0,\n"), text);
     assertTrue(text.contains("\n  \"margin\": 0.02,\n"));
     assertTrue(text.contains("\n  \"heuristic_weight\": 1.0,\n"));
-    assertTrue(text.contains("\n  \"teardrop_max_width\": 1e-05,\n"));
+    assertTrue(text.contains("\n  \"teardrop_max_width\": 1.0E-5,\n"));
     assertTrue(text.contains("\n  \"use_vias\": true,\n"));
     assertTrue(text.endsWith("\n  \"teardrop_breathing\": 1.5\n}\n"));
   }

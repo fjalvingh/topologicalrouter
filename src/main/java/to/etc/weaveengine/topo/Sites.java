@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,10 +15,9 @@ import org.locationtech.jts.geom.Point;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.geom.PyMath;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.util.IntList;
-import to.etc.weaveengine.util.PySet;
+import to.etc.weaveengine.util.Num;
+
 
 /**
  * Via sites created inside the planar map (topo/sites.py, design section 12.2).
@@ -157,7 +157,7 @@ public final class Sites {
       double ay = pmap.vy[a];
       double bx = pmap.vx[b];
       double by = pmap.vy[b];
-      double d = ((bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax)) / PyMath.hypot(bx - ax, by - ay);
+      double d = ((bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax)) / Geo.hypot(bx - ax, by - ay);
       if (d < best) {
         best = d;
       }
@@ -176,9 +176,9 @@ public final class Sites {
     double by = pmap.vy[b];
     double cx = pmap.vx[c];
     double cy = pmap.vy[c];
-    double la = PyMath.hypot(bx - cx, by - cy);
-    double lb = PyMath.hypot(ax - cx, ay - cy);
-    double lc = PyMath.hypot(ax - bx, ay - by);
+    double la = Geo.hypot(bx - cx, by - cy);
+    double lb = Geo.hypot(ax - cx, ay - cy);
+    double lc = Geo.hypot(ax - bx, ay - by);
     double s = la + lb + lc;
     return new double[] {(la * ax + lb * bx + lc * cx) / s, (la * ay + lb * by + lc * cy) / s};
   }
@@ -323,11 +323,11 @@ public final class Sites {
 
   // (the Python's _centroid: sum() of the three, then divided)
   private static double centroidX(PlanarMap pmap, int[] tri) {
-    return Py.sum(pmap.vx[tri[0]], pmap.vx[tri[1]], pmap.vx[tri[2]]) / 3.0;
+    return (pmap.vx[tri[0]] + pmap.vx[tri[1]] + pmap.vx[tri[2]]) / 3.0;
   }
 
   private static double centroidY(PlanarMap pmap, int[] tri) {
-    return Py.sum(pmap.vy[tri[0]], pmap.vy[tri[1]], pmap.vy[tri[2]]) / 3.0;
+    return (pmap.vy[tri[0]] + pmap.vy[tri[1]] + pmap.vy[tri[2]]) / 3.0;
   }
 
   private static void writeTriangle(PlanarMap pmap, int t, int[] verts, int[] edges, int[] nbrs) {
@@ -349,7 +349,7 @@ public final class Sites {
       PlanarMap pmap, int e, int a, int b, int t0, int t1, int kind, int owner, double width) {
     int u = Math.min(a, b);
     int v = Math.max(a, b);
-    double length = PyMath.hypot(pmap.vx[v] - pmap.vx[u], pmap.vy[v] - pmap.vy[u]);
+    double length = Geo.hypot(pmap.vx[v] - pmap.vx[u], pmap.vy[v] - pmap.vy[u]);
     double mx = (pmap.vx[u] + pmap.vx[v]) / 2.0;
     double my = (pmap.vy[u] + pmap.vy[v]) / 2.0;
     if (Double.isNaN(width)) {
@@ -448,7 +448,7 @@ public final class Sites {
     pmap.padEdges.put(site.pad, new ArrayList<>(List.of(hole[0], hole[1], hole[2])));
     pmap.padCentre.put(site.pad, site.centre);
     pmap.padNet.put(site.pad, site.net);
-    pmap.padRadius.put(site.pad, PyMath.hypot(holeXy[0][0] - site.centre[0], holeXy[0][1] - site.centre[1]));
+    pmap.padRadius.put(site.pad, Geo.hypot(holeXy[0][0] - site.centre[0], holeXy[0][1] - site.centre[1]));
     pmap.padObs.put(site.pad, site.obstacle);
     for (int i = 0; i < 3; i++) {
       pmap.vNbr.put(p[i], new int[] {p[(i + 2) % 3], p[(i + 1) % 3]});
@@ -509,7 +509,7 @@ public final class Sites {
     }
     double[] off = new double[3];
     for (int i = 0; i < 3; i++) {
-      off[i] = Py.mod(want[i] - want[0] + Math.PI, 2 * Math.PI) - Math.PI;
+      off[i] = Num.floorMod(want[i] - want[0] + Math.PI, 2 * Math.PI) - Math.PI;
     }
     double lo = Math.min(off[0], Math.min(off[1], off[2]));
     double hi = Math.max(off[0], Math.max(off[1], off[2]));
@@ -587,7 +587,7 @@ public final class Sites {
       for (int[] s : spokeOf) {
         int e = s[0];
         int top = s[1];
-        double width = PyMath.hypot(pmap.vx[top] - pmap.vx[a[i]], pmap.vy[top] - pmap.vy[a[i]]);
+        double width = Geo.hypot(pmap.vx[top] - pmap.vx[a[i]], pmap.vy[top] - pmap.vy[a[i]]);
         if (geom != null) {
           width = Math.min(width, here.distance(geom) + radius);
         }
@@ -776,7 +776,7 @@ public final class Sites {
    */
   public static Set<Integer> undo(PlanarMap pmap, TopoState state, int logLength, int journalLength) {
     List<Note> notes = journal(state);
-    Set<Integer> wires = new TreeSet<>(); // (py: set order)
+    Set<Integer> wires = new TreeSet<>();
     while (notes.size() > journalLength) {
       Note note = notes.remove(notes.size() - 1);
       switch (note) {
@@ -915,7 +915,7 @@ public final class Sites {
       }
       setCornerRow(state, big[i], old[i], old[j], 0);
       setCornerRow(state, small[i], old[i], 0, 0);
-      pmap.movedWires.update(nested.get(i));
+      pmap.movedWires.addAll(nested.get(i));
       if (notes != null) {
         notes.add(new WiresNote(pathsOf(state, nested.get(i))));
       }
@@ -1099,16 +1099,14 @@ public final class Sites {
     }
     int bpDq = c1p > c2p ? hi - lo : 0;
     int qbPd = c1p > c2p ? 0 : hi - lo;
-    // (the Python's set, in its order: the order the wires enter the map's moved wires, which is
-    // the order their gate paths are stored in, and the barrier welded in)
-    PySet wireSet = PySet.of(newRow).or(PySet.of(along));
+    // (the order the wires enter the map's moved wires, which is the order their gate paths are
+    // stored in, and the barrier welded in)
+    Set<Integer> wireSet = new LinkedHashSet<>(newRow);
+    wireSet.addAll(along);
     for (int edge : new int[] {eBp, eQb, ePd, eDq}) {
-      wireSet.update(list(state.gateOrder.get(edge)));
+      wireSet.addAll(list(state.gateOrder.get(edge)));
     }
-    List<Integer> wires = new ArrayList<>();
-    for (int w : wireSet.keys()) {
-      wires.add(w);
-    }
+    List<Integer> wires = new ArrayList<>(wireSet);
     Map<Integer, Integer> home = new HashMap<>();
     home.put(eBp, t1);
     home.put(ePd, t1);
@@ -1177,7 +1175,7 @@ public final class Sites {
       steps.clear();
       steps.addAll(out);
     }
-    pmap.movedWires.update(wireSet);
+    pmap.movedWires.addAll(wireSet);
     setRow(state.gateOrder.get(e), row);
     state.load[e] = state.tally(e);
     state.count[e] = row.size();
@@ -1895,7 +1893,7 @@ public final class Sites {
       int[] c = ce.getValue();
       setCornerRow(state, ce.getKey(), c[0], c[1], c[2]);
     }
-    pmap.movedWires.update(wires);
+    pmap.movedWires.addAll(wires);
     state.resize();
     // The fill is whatever cutting ears gave. Make its inner edges Delaunay, as the map's edges were
     // before the site came.

@@ -35,6 +35,7 @@ import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Port of tests/test_io.py.
@@ -464,7 +465,7 @@ class IoTest {
                     0.125))); // y up, mm
     List<String> hullPts = new ArrayList<>();
     for (Coordinate c : strip.convexHull().getCoordinates()) {
-      hullPts.add(Py.roundToLong(c.x * 1000) + " " + Py.roundToLong(c.y * 1000));
+      hullPts.add(Num.roundToLong(c.x * 1000) + " " + Num.roundToLong(c.y * 1000));
     }
     String dsn =
         """
@@ -559,11 +560,11 @@ class IoTest {
               + " "
               + (o.layers == null ? "None" : new TreeSet<>(o.layers).toString())
               + " "
-              + Py.round(o.clearance, 6)
+              + Num.round(o.clearance, 6)
               + " "
               + o.copper
               + " "
-              + Py.round(o.shape.getArea(), 9)
+              + Num.round(o.shape.getArea(), 9)
               + " "
               + o.shape.getNumPoints());
     }
@@ -941,26 +942,31 @@ class IoTest {
         .map(Check.Wire::net).distinct().count());
   }
 
-  /** Python's number formats and float(), as the readers and writers use them. */
+  /** The number formats and parsing the readers, writers and notes use. */
   @Test
-  void pythonNumbers() {
-    assertEquals("0.2", Py.formatG(0.2));
-    assertEquals("0.2001", Py.formatG(0.2001));
-    assertEquals("1e-05", Py.formatG(1e-5));
-    assertEquals("1.23457e+06", Py.formatG(1234567));
-    assertEquals("100", Py.formatG(100.0));
-    assertEquals("-0", Py.formatG(-0.0));
-    assertEquals("-0.0000", Py.formatFixed(-0.00001, 4));
-    assertEquals("2.5000", Py.formatFixed(2.5, 4));
-    assertEquals(1.5, Py.parseFloat(" 1_5e-1 "));
-    assertEquals(Double.NEGATIVE_INFINITY, Py.parseFloat("-inf"));
-    assertThrows(NumberFormatException.class, () -> Py.parseFloat("1f"));
-    assertThrows(NumberFormatException.class, () -> Py.parseFloat("0x10"));
-    assertEquals(0.123456, Py.round(0.1234565, 6));
-    assertEquals(2, Py.roundToLong(2.5));
-    assertEquals(1.0, Py.mod(-1.0, 2.0));
-    // correctly rounded, as glibc's (fdlibm's, Java's, is an ulp off here: -1.570796326794897)
-    assertEquals(-1.5707963267948968, Py.atan2(-1.2499999999999998, -2.220446049250313e-16));
+  void numbers() {
+    assertEquals("0.2", Num.g(0.2));
+    assertEquals("0.2001", Num.g(0.2001));
+    assertEquals("1e-05", Num.g(1e-5));
+    assertEquals("1.23457e+06", Num.g(1234567));
+    assertEquals("100", Num.g(100.0));
+    assertEquals("-0", Num.g(-0.0));
+    assertEquals("-0.0000", Num.fixed(-0.00001, 4));
+    assertEquals("2.5000", Num.fixed(2.5, 4));
+    assertEquals(1.5, Num.parse(" 15e-1 "));
+    assertEquals(-0.25, Num.parse("-.25"));
+    assertTrue(Num.isNumber("3."));
+    assertFalse(Num.isNumber("1f"));
+    assertThrows(NumberFormatException.class, () -> Num.parse("1f"));
+    assertThrows(NumberFormatException.class, () -> Num.parse("0x10"));
+    assertThrows(NumberFormatException.class, () -> Num.parse("inf"));
+    assertThrows(NumberFormatException.class, () -> Num.parse(List.of("1")));
+    assertEquals(0.123457, Num.round(0.12345678, 6));
+    assertEquals(1234.57, Num.round(1234.5678, 2));
+    assertEquals(2, Num.roundToLong(2.5));
+    assertEquals(4, Num.roundToLong(3.5));
+    assertEquals(1.0, Num.floorMod(-1.0, 2.0));
+    assertEquals(-1.0, Num.floorMod(1.0, -2.0));
   }
 
   // ---- the tests that need the router, the command line or the settings ----

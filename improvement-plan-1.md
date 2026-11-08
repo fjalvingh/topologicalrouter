@@ -1,0 +1,265 @@
+# Improvement plan 1: route quality and vias
+
+An assessment of where the Java port loses route quality and takes vias it
+does not need, and what to do about it. It rests on the design document of the
+Python (`../WeaveEngine/docs/design.md`, sections 11 to 13), the Java pipeline
+(`Router.routeOnce`, `plan.Ripup`, `topo.CostParams`) and the Java-against-Python
+bench (`bench/results-java.md`). Written 2026-11-08, against commit 23c374a.
+
+The Java is a faithful port, so it inherits the Python's quality ceiling. Every
+change below is to be measured as the design document measures: over perturbed
+runs (small changes of the margin, the search weighting and the price growth),
+median and range, copper compared only where completion is equal, and never a
+single run. The Java is deterministic, which makes A/B runs exact.
+
+## 1. Where quality is lost today
+
+The design document's own measurements name four causes, in order of weight.
+
+1. **Vias are a constant price inside a process that is not choosing** (12.6,
+   12.7). A via costs 1.7 times the cap on an over-full gate
+   (`CostParams.viaCost = 1.7 * presCap()`), a value found on one board. The via
+   count is governed by where rip-up happens to stop, not by the price: small
+   perturbations swing blinkSP1 between 32 and 48 vias at the same completion.
+2. **The layer question is never posed globally** (12.6). Choosing one way per
+   connection with the whole board in view removed 233 of 238 crossings on
+   blinkSP1 before any wire was laid. Carrying the choice out failed: a way
+   through vias cannot be replayed once vias have changed the map, and making
+   the chosen vias first choked the board (300 over-full gates). The code was
+   removed.
+3. **The search's cheapest path is often no route** (8.4, 12.7a). A third of
+   the ways found on RAM Selector Tree cross a gate twice (along one side of a
+   wire, round its end and back) and cannot be inserted. The connection then
+   floods via points and takes two vias where a moved neighbour would do. The
+   exact fix (a walk back along the path) made every board 1.3 to 3 times
+   slower with mixed results and was not kept.
+4. **Open connections have no standing in negotiation** (12.8). A routed wire
+   loads gates; an open one loads nothing, so nothing makes way for it.
+   Reserving room for them gave 4 more connections on RAM Selector Tree for a
+   quarter more time and was not kept.
+
+Two things are specific to the Java and cheap.
+
+- **The racing key ignores vias.** `Router.Key` ranks a routing by
+  (open, violations, copper). A variant with 19 vias beats one with 8 if its
+  copper is a millimetre less. The bench shows it: ALU 19 vias in Java against
+  7 in Python, Word of RAM 2 against 0, at equal completion. The Java's
+  triangulation (Tinfour) breaks ties between diagonals differently from
+  Triangle, so its variants are different draws; the key then picks the wrong
+  one among them.
+
+  *Corrected (2026-11-08):* on a board that is routed completely the key was
+  never consulted. The race took the first variant, in index order, that
+  connected everything, and stopped the others (`Parallel.firstAccepted`);
+  the key decided only when no variant completed. ALU's 19 vias were variant
+  0's on Tinfour's maps, not a wrong choice. The numbers above are also
+  stale: the working tree after 23c374a routes ALU with 9 vias and RAM
+  Selector Tree with 149 (PORTING.md).
+- **The Java has time to spend.** Wall time is about half the Python's on the
+  large boards, with threads instead of forked processes:
+
+  | Board | Python wall | Java wall |
+  |---|---|---|
+  | blinkSP1 | 29.7 s | 9.1 s |
+  | ulx3s | 37.0 s | 17.4 s |
+  | RAM Selector Tree | 471 s | 238 s |
+
+  That headroom buys deterministic breadth. The eight raced variants
+  (`Router.VARIANTS`) differ only in search weighting and price growth; the
+  seed changes nothing (22). Variants that differ in via price along the
+  measured plateau (130 to 170 mm), in `K`, or in the spanning tree would
+  explore different routings instead of repeating one.
+
+## 2. Fewer vias
+
+Ranked by expected gain against effort.
+
+### 2.1 Vias in the racing key (done, 2026-11-08)
+
+Proposed: rank a routing by open, violations, then copper plus vias times
+`Ripup.viaWorth` (about 2.4 mm), and let the key choose among complete
+variants, not only among incomplete ones.
+
+Measured first, before building: `bench.Perturb --race-all` (every variant of
+every run raced to its end, 6 boards x 9 perturbations) and every selection
+rule replayed on its records. The replay of the old rule matched the real
+runs in all 54. Copper plus vias at 2.4 mm chooses on copper: the variants
+differ by hundreds of millimetres of copper and a handful of vias, so ALU got
+3 % less copper and one via more. Vias drop only at about 30 times that worth
+or more; vias ranked before copper was as good as any weight.
+
+Built: `Router.Key` is (open, violations, vias, copper); each heat of four
+variants is raced to its end, the race stops after the first heat in which one
+connected everything, and the best of all raced is kept. Racing all eight
+gained almost nothing for nearly twice the time. A cut-off by time would save
+most of the cost but make the routing depend on the machine, so there is none.
+
+Measured against the old rule (`Perturb --compare`, 9 perturbations each,
+median and range; completion equal in all 54 runs, every SES checks as
+before; the same SES with 1 thread as with 4):
+
+| Board | Vias before | Vias after | Copper change | Wall before | Wall after |
+|---|---|---|---|---|---|
+| ALU | 10 (9 to 13) | 7 (5 to 9) | -0.3 % (-7.3 to +2.5) | 27.8 s | 26.5 s |
+| Micromouse2026PCB | 2 (0 to 2) | 0 (0 to 1) | -1.9 % (-3.9 to +8.8) | 5.0 s | 4.8 s |
+| RAM Selector Tree | 115 (85 to 149) | 99 (85 to 133) | 0.0 % (-6.1 to +0.2) | 290 s | 345 s |
+| Word of RAM | 0 (0 to 2) | 0 | -0.3 % (-0.9 to +1.7) | 4.7 s | 4.6 s |
+| blinkSP1 | 43 (35 to 49) | 39 (35 to 49) | 0.0 % (0.0 to +8.8) | 12.5 s | 11.9 s |
+| ulx3s (with 33 to planes) | 71 (66 to 74) | 68 (65 to 74) | 0.0 % (0.0 to +8.8) | 55.7 s | 55.4 s |
+
+(Wall times with ten runs sharing the machine.) The cost is RAM Selector
+Tree's time, a fifth more: the heat's slowest variant is waited for.
+
+### 2.2 A layer-aware spanning tree (a day or two)
+
+`Context.decompose` and `spanningPairs` pair a net's pads by distance alone.
+On blinkSP1, 30 connections cannot be routed on the top layer as decomposed,
+and each then needs two vias (12.4, "part of the via count is structural").
+The file's own routing joins more pins through through-hole pads, which are
+free layer changes.
+
+Weight a pair whose pads share no layer with a penalty of about one via's
+worth (`Rules`: via diameter plus clearance; or `viaWorth` once the map is
+built). A net with surface pads on top and a through-hole pad then joins
+through that pad rather than across the board. `Context.sharesLayer` exists
+already for touching pads.
+
+Expected: fewer forced vias on surface-mount boards, no change on through-hole
+boards (ALU, Word of RAM, RAM Selector Tree), where every pair shares both
+layers. Measure the Steiner-tree length as well: the design (11, `any-target`)
+found the drawn copper is 12 to 46 % above the spanning tree, so a slightly
+longer tree costs little.
+
+### 2.3 Untangle for vias (two or three days)
+
+`Ripup.replan` lifts one connection and plans it with fewer vias while every
+neighbour stays fixed, so a via whose via-free route is blocked by one wire is
+never removed. `Ripup.untangle` has the machinery to move neighbours: the
+relaxed search names the wires in the way (at most `MOST_MOVED`), they are
+lifted with the connection (`Context.lift`), the connection goes in by its
+short way under hard capacity, the moved wires are put back where they fit
+(`fill`), and the try is undone exactly (`Context.undo`) if the copper of the
+nets involved does not fall by a pitch.
+
+Run the same loop with the goal "one via fewer": for each connection through
+vias, plan the via-free (or one-via-fewer) route relaxed, lift its blockers,
+place, fill, keep if copper plus vias at worth falls. Order: most vias first.
+Three sweeps, in settle, after `untangle` and before `replan`. The check
+`WEAVEENGINE_CHECK_UNDO` (`Ripup.checkUndo`) verifies the exact undo.
+
+This is what Freerouting's optimizer does by shoving, done topologically.
+
+### 2.4 Junction replan (a few days)
+
+About a fifth of vias have their traces meeting at under 90 degrees, mostly
+where several connections of a net meet on one via (13.3a). Re-planning one
+connection cannot move or remove a via others end on, so `replan` and the
+shelved `reseat` passes could not touch them. Lift every connection that has a
+piece on the via together (`Connection.sites`), delete the via, and plan them
+as a group: first the longest, then the others starting from the copper the
+first laid (11, "its net's copper"). Keep if copper plus vias at worth falls.
+The same pass is the only way to straighten the shared sharp vias the board
+review flagged.
+
+### 2.5 The layer choice as a bias, not a plan (a week or more)
+
+Rerun the 12.6 selection: Phase 1 offers, besides its single-layer ways, one
+way underneath per other layer, and the selection chooses one per connection
+with a price per via and per crossing. Then hand the result to the commit and
+rip-up phases not as a plan to replay but as a per-connection layer
+preference: a discount on the chosen layer's gate costs and a surcharge on the
+others, passed into `Paths.find` and `Kernel.astar` as a per-layer factor on
+length. The live search still decides, so a via that does not fit is not
+forced and the map is never planned against. The two earlier failures
+(replaying ways through vias; making vias first) are avoided by construction.
+
+This is where the large via reductions are (238 crossings to 5 on blinkSP1,
+53 vias against 63 then, with a price that acts because it is paid where the
+choice is made). Build it only after 2.1 to 2.3 have set a new baseline, and
+sweep the discount: too strong, and it is the failed plan again.
+
+### 2.6 Reservation for open connections (re-measure)
+
+The trial of 12.8 (full gates on each open connection's cheapest route made
+one wire tighter for five rounds, then given back) gave 386 of 400 against
+382 on RAM Selector Tree for a quarter more time, and was not kept. With the
+Java's time budget and vias in the key, it is worth re-measuring as it stands.
+
+### 2.7 Not recommended
+
+- **Raising `viaCost` further.** Swept properly (12.6): outside the plateau
+  the result is worse in both directions.
+- **Vias only after single-layer routing has settled.** Measured (12.7): 46
+  against 48 connections, 44 vias. Connections with no legal single-layer
+  route sit on over-full gates for good.
+- **The exact search** (ways that cross each gate once, branch
+  `simple-search`). The right thing in principle, but on RAM Selector Tree one
+  run in two doubled the vias. Return to it only as part of one search over
+  all layers (12.7a, "the lever is the search"), which is a change of the
+  router, not a speed-up.
+
+## 3. Interleaving routing mechanisms
+
+### 3.1 Inside one pass: no
+
+The topological state has no coordinates until realisation, and a
+push-and-shove step reorders wires on gates. So a shove cannot run between two
+topological steps, and Freerouting's maze search cannot be given the
+topological state. The seam is at pass boundaries, with the board handed over
+as copper. Inside WeaveEngine the interleaving already exists and is where to
+add more: `settle` alternates refinement, filling, undoing detours and
+re-planning vias; 2.3 and 2.4 add two more passes to that loop, and 2.5
+couples the global selection to the local search through costs.
+
+### 3.2 With Freerouting: three seams, in order of value
+
+1. **WeaveEngine as Freerouting's router stage, Freerouting's optimizer after
+   it.** Freerouting's pipeline (`autoroute.pipeline.RoutingPipeline`) has two
+   named algorithm types, `ROUTER` and `OPTIMIZER`. WeaveEngine's result goes
+   into the `RoutingBoard` as traces and vias (through the SES it writes
+   already, or as items directly), and `BatchOptimizer` rips up one connection
+   at a time and reroutes it with a high via cost, moving neighbours where
+   `replan` cannot. Its pre-flight guards already skip boards with no vias to
+   remove. The cost is mixed geometry: the connections the optimizer touches
+   come back as Freerouting's 45-degree traces beside WeaveEngine's arcs.
+   Teardrops must be added last, after the optimizer, since Freerouting does
+   not know them (a teardrop written as a fan of traces is dangling copper to
+   it).
+2. **Freerouting for what WeaveEngine leaves open.** WeaveEngine writes its
+   traces as fixed wiring; Freerouting routes the remaining airwires with
+   shove, around copper it may not move. Gains on the bench boards are small
+   (the leftovers are mostly pads no router can reach, 4.1), but it would
+   close boards such as RAM Selector Tree with the user's settings, where 2 to
+   6 of 400 stay open.
+3. **Freerouting's fanout before WeaveEngine.** For fine-pitch and BGA parts
+   (`BatchFanout`): a stub and via per pin, locked, then exported. WeaveEngine
+   treats a via of a net as a free layer change (11), so the topological
+   search gains exactly the escape it is bad at making itself (RP2040 on
+   Corne: 950 s instead of 85, 4.1). This works today with no code, provided
+   the fixed wiring is written as plain `path`s: fixed `polyline_path`s are
+   not read (4, open).
+
+### 3.3 What the integration needs from the port first
+
+- A `RoutingBoard` to `Board` reader and a `RoutingResult` to items writer, so
+  that no SES round trip is needed inside one process.
+- `Router.Args.stop` and `Parallel.StopFlag` already fit Freerouting's rule
+  that a timeout may stop work but not change it.
+- Progress and events (`plan.Events`, `plan.Progress`) mapped to Freerouting's
+  `StageListener` and board-updated events.
+
+## 4. Order of work
+
+1. Vias in the racing key (2.1). Done.
+2. The layer-aware spanning tree (2.2).
+3. Untangle for vias (2.3).
+4. Re-measure the reservation (2.6) and run a baseline over all six boards,
+   perturbed, with the new key.
+5. Junction replan (2.4).
+6. The layer choice as a bias (2.5).
+7. Freerouting seams (3.2), optimizer first.
+
+Each of 1 to 3 is a day or two, measured with `bench.Perturb` (A/B over
+perturbed runs, `./gradlew perturb`), and attacks one of the two structural via sources the
+design document names: the decomposition, and a via that one fixed neighbour
+keeps in place.

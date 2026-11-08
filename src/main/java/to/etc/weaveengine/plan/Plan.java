@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.topo.Search;
 import to.etc.weaveengine.topo.Search.Route;
 
@@ -76,7 +75,7 @@ public final class Plan {
     return out;
   }
 
-  /** The wires the pieces would cross (relaxed mode). (py: a set; here in order of id) */
+  /** The wires the pieces would cross (relaxed mode). (in order of id) */
   public Set<Integer> blocking() {
     Set<Integer> out = new TreeSet<>();
     for (Route r : routes) {
@@ -86,10 +85,10 @@ public final class Plan {
   }
 
   public double length() {
-    Py.Sum s = new Py.Sum();
+    double s = 0.0;
     for (Route r : routes) {
-      s.add(r.length);
+      s += r.length;
     }
-    return s.value();
+    return s;
   }
 }

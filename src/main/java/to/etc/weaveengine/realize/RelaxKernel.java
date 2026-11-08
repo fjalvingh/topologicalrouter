@@ -1,6 +1,7 @@
 package to.etc.weaveengine.realize;
 
-import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.util.Num;
+
 
 /**
  * Compiled string pulling for the relaxation (realize/kernel.py, design sections 3 and 13.1).
@@ -133,7 +134,7 @@ public final class RelaxKernel {
     if (Math.abs(turn) <= 1e-12 && ahead >= 0.0) {
       return ahead > 0.0; // straight on: not held by the disc (no string at all: leave it)
     }
-    return Py.mod(Math.atan2(turn, ahead), TWO_PI) > most[b];
+    return Num.floorMod(Math.atan2(turn, ahead), TWO_PI) > most[b];
   }
 
   /** The first length {@link #reach} returns. */

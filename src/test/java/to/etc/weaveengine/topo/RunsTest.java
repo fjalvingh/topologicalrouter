@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.util.PyRandom;
+import to.etc.weaveengine.util.Rng;
 
 /** tests/test_runs.py. */
 class RunsTest {
@@ -21,7 +21,7 @@ class RunsTest {
   void crossCountMatchesGeometry() {
     PlanarMap pmap = SearchTest.grid();
     TopoState state = new TopoState(pmap);
-    PyRandom rng = new PyRandom(5);
+    Rng rng = new Rng(5);
     List<Integer> pads = SearchTest.pads(pmap);
     List<Wire> wires = new ArrayList<>();
     for (int wire = 0; wire < 40; wire++) {
@@ -81,7 +81,7 @@ class RunsTest {
   /** 17.1: union-find closure detection against brute-force connectivity. */
   @Test
   void barrierClosureMatchesConnectivity() {
-    PyRandom rng = new PyRandom(2);
+    Rng rng = new Rng(2);
     for (int round = 0; round < 50; round++) {
       Barrier barrier = new Barrier();
       List<int[]> edges = new ArrayList<>();

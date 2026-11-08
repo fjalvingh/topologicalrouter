@@ -30,6 +30,7 @@ import to.etc.weaveengine.board.Pour;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Spatial;
+import to.etc.weaveengine.util.Num;
 
 /**
  * What a KiCad board says that its Specctra export does not (io/kicad.py, design 4.1).
@@ -214,7 +215,7 @@ public final class Kicad {
         return p.getAsDouble();
       }
       String s = p.getAsString();
-      return s.isEmpty() ? 0.0 : Py.parseFloat(s);
+      return s.isEmpty() ? 0.0 : Num.parse(s);
     }
     if ((v.isJsonArray() && v.getAsJsonArray().isEmpty())
         || (v.isJsonObject() && v.getAsJsonObject().isEmpty())) {
@@ -264,7 +265,7 @@ public final class Kicad {
     }
     List<Object> root;
     try {
-      root = Dsn.parseSexpr(Py.readText(Path.of(stem + ".kicad_pcb")));
+      root = Dsn.parseSexpr(Dsn.readText(Path.of(stem + ".kicad_pcb")));
     } catch (IOException | IllegalArgumentException | IndexOutOfBoundsException e) {
       return null;
     }
@@ -290,7 +291,7 @@ public final class Kicad {
     List<Object> margin = setup != null ? child(setup, "pad_to_mask_clearance") : null;
     out.mask =
         margin != null && margin.size() > 1 && isNumber(margin.get(1))
-            ? Py.parseFloat(margin.get(1))
+            ? Num.parse(margin.get(1))
             : 0.0;
     for (Object x : root.subList(1, root.size())) {
       if (!(x instanceof List<?>)) {
@@ -324,7 +325,7 @@ public final class Kicad {
         || "none".equals(smoothing.get(1))
         || radius == null
         || !isNumber(radius.get(1))
-        || Py.parseFloat(radius.get(1)) <= 0) {
+        || Num.parse(radius.get(1)) <= 0) {
       return;
     }
     List<Object> net = child(item, "net_name");
@@ -336,7 +337,7 @@ public final class Kicad {
     for (List<Object> polygon : children(item, "polygon")) {
       List<double[]> pts = new ArrayList<>();
       for (List<Object> xy : children(child(polygon, "pts"), "xy")) {
-        pts.add(new double[] {Py.parseFloat(xy.get(1)), -Py.parseFloat(xy.get(2))});
+        pts.add(new double[] {Num.parse(xy.get(1)), -Num.parse(xy.get(2))});
       }
       if (pts.size() >= 3) {
         for (String layer : layers(item)) {
@@ -346,7 +347,7 @@ public final class Kicad {
                     name,
                     layer,
                     Geo.buffer(Geo.polygon(pts), 0),
-                    Py.parseFloat(radius.get(1)),
+                    Num.parse(radius.get(1)),
                     "chamfer".equals(smoothing.get(1))));
           }
         }
@@ -419,11 +420,12 @@ public final class Kicad {
       double lu = Geo.hypot(ux, uy);
       double ox = c[0] + ux / lu * h;
       double oy = c[1] + uy / lu * h;
-      double start = Py.atan2(c[1] + ay * d - oy, c[0] + ax * d - ox);
+      double start = Math.atan2(c[1] + ay * d - oy, c[0] + ax * d - ox);
       double sweep =
-          Py.mod(Py.atan2(c[1] + by * d - oy, c[0] + bx * d - ox) - start + Math.PI, 2.0 * Math.PI)
+          Num.floorMod(Math.atan2(c[1] + by * d - oy, c[0] + bx * d - ox) - start + Math.PI, 2.0 * Math.PI)
               - Math.PI;
-      int steps = Math.max(2, (int) Math.ceil(Math.abs(sweep) / (Math.PI / 16.0)));
+      // (a hair under, so that a quarter turn is 8 steps whatever the last bit of the angle)
+      int steps = Math.max(2, (int) Math.ceil(Math.abs(sweep) / (Math.PI / 16.0) - 1e-9));
       for (int k = 0; k <= steps; k++) {
         out.add(
             new double[] {
@@ -471,7 +473,7 @@ public final class Kicad {
       return out;
     }
     for (Object v : node.subList(1, Math.min(node.size(), 1 + n))) {
-      out.add(Py.parseFloat(v));
+      out.add(Num.parse(v));
     }
     return out;
   }
@@ -565,7 +567,7 @@ public final class Kicad {
   private static Double maskMargin(List<Object> item) {
     List<Object> node = child(item, "solder_mask_margin");
     return node != null && node.size() > 1 && isNumber(node.get(1))
-        ? Py.parseFloat(node.get(1))
+        ? Num.parse(node.get(1))
         : null;
   }
 
@@ -573,7 +575,7 @@ public final class Kicad {
     for (String name : new String[] {"clearance", "local_clearance"}) {
       List<Object> node = child(item, name);
       if (node != null && node.size() > 1) {
-        return Py.parseFloat(node.get(1));
+        return Num.parse(node.get(1));
       }
     }
     return 0.0;
@@ -655,7 +657,7 @@ public final class Kicad {
       List<Double> values = new ArrayList<>();
       for (Object v : drill.subList(1, drill.size())) {
         if (v instanceof String s && isNumber(s)) {
-          values.add(Py.parseFloat(s));
+          values.add(Num.parse(s));
         }
       }
       boolean oval = drill.subList(1, drill.size()).contains("oval");
@@ -732,7 +734,7 @@ public final class Kicad {
 
   /** {@code float(text)} would succeed (a list is not a number). */
   private static boolean isNumber(Object text) {
-    return text instanceof String s && Py.isFloat(s);
+    return text instanceof String s && Num.isNumber(s);
   }
 
   // -- what is drawn and written on copper -------------------------------------------
@@ -740,7 +742,7 @@ public final class Kicad {
   private static double width(List<Object> item) {
     List<Object> stroke = child(item, "stroke");
     List<Object> node = stroke != null ? child(stroke, "width") : child(item, "width");
-    return node != null && node.size() > 1 ? Py.parseFloat(node.get(1)) : 0.0;
+    return node != null && node.size() > 1 ? Num.parse(node.get(1)) : 0.0;
   }
 
   private static boolean filled(List<Object> item) {
@@ -775,11 +777,11 @@ public final class Kicad {
                 + (cx * cx + cy * cy) * (bx - ax))
             / d;
     double r = Geo.hypot(ax - ux, ay - uy);
-    double t0 = Py.atan2(start[1] - uy, start[0] - ux);
-    double t1 = Py.atan2(end[1] - uy, end[0] - ux);
-    double tm = Py.atan2(mid[1] - uy, mid[0] - ux);
-    double span = Py.mod(t1 - t0, 2 * Math.PI);
-    if (Py.mod(tm - t0, 2 * Math.PI) > span) { // mid is the other way round
+    double t0 = Math.atan2(start[1] - uy, start[0] - ux);
+    double t1 = Math.atan2(end[1] - uy, end[0] - ux);
+    double tm = Math.atan2(mid[1] - uy, mid[0] - ux);
+    double span = Num.floorMod(t1 - t0, 2 * Math.PI);
+    if (Num.floorMod(tm - t0, 2 * Math.PI) > span) { // mid is the other way round
       span -= 2 * Math.PI;
     }
     List<double[]> out = new ArrayList<>();
@@ -972,7 +974,7 @@ public final class Kicad {
       // its text first, which may be a number ("4")
       text = item.size() > 1 && item.get(1) instanceof String s ? s : "";
     }
-    if (Py.strip(text).isEmpty()) {
+    if (text.strip().isEmpty()) {
       return;
     }
     List<Object> font = effects != null ? child(effects, "font") : null;
@@ -980,7 +982,7 @@ public final class Kicad {
     double height = size.size() > 0 ? size.get(0) : 1.0;
     double width = size.size() > 1 ? size.get(1) : 1.0;
     List<Object> thickness = font != null ? child(font, "thickness") : null;
-    double thick = thickness != null ? Py.parseFloat(thickness.get(1)) : 0.15 * height;
+    double thick = thickness != null ? Num.parse(thickness.get(1)) : 0.15 * height;
     String[] lines = text.contains("\\n") ? text.split("\\\\n", -1) : text.split("\n", -1);
     int longest = 0;
     for (String line : lines) {
@@ -1026,7 +1028,7 @@ public final class Kicad {
     for (List<Object> polygon : children(item, "polygon")) {
       List<double[]> pts = new ArrayList<>();
       for (List<Object> xy : children(child(polygon, "pts"), "xy")) {
-        pts.add(new double[] {Py.parseFloat(xy.get(1)), -Py.parseFloat(xy.get(2))});
+        pts.add(new double[] {Num.parse(xy.get(1)), -Num.parse(xy.get(2))});
       }
       if (!pts.isEmpty()) {
         double[] b = {
@@ -1079,7 +1081,7 @@ public final class Kicad {
     rules.minWidth = Math.max(r.getOrDefault("min_track_width", 0.0), NARROWEST);
     if (r.getOrDefault("min_clearance", 0.0) > rules.clearance + 1e-9) {
       rules.clearance = r.get("min_clearance");
-      said.add("the board's minimum clearance, " + Py.formatG(rules.clearance) + " mm");
+      said.add("the board's minimum clearance, " + Num.g(rules.clearance) + " mm");
     }
     double drill = Math.max(rules.viaDrill, r.getOrDefault("min_drill", 0.0));
     double diameter =
@@ -1096,15 +1098,15 @@ public final class Kicad {
           "Via[0-"
               + (board.layers.size() - 1)
               + "]_"
-              + Py.roundToLong(diameter * 1000)
+              + Num.roundToLong(diameter * 1000)
               + ":"
-              + Py.roundToLong(drill * 1000)
+              + Num.roundToLong(drill * 1000)
               + "_um";
       said.add(
           "vias of "
-              + Py.formatG(diameter)
+              + Num.g(diameter)
               + "/"
-              + Py.formatG(drill)
+              + Num.g(drill)
               + " mm, the board's minimum ring and drill");
     }
     double hole = r.getOrDefault("hole_clearance", 0.0);
@@ -1252,7 +1254,7 @@ public final class Kicad {
     }
     if (!kept.isEmpty() && hole > 0) {
       said.add(
-          "the hole clearance, " + Py.formatG(hole) + " mm, kept from " + String.join(", ", kept));
+          "the hole clearance, " + Num.g(hole) + " mm, kept from " + String.join(", ", kept));
     } else if (holes > 0) {
       said.add(holes + " holes kept clear");
     }

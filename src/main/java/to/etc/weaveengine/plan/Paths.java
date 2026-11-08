@@ -10,7 +10,6 @@ import java.util.Map;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.geom.PyMath;
 import to.etc.weaveengine.topo.Kernel;
 import to.etc.weaveengine.topo.PlanarMap;
 import to.etc.weaveengine.topo.Search;
@@ -361,7 +360,7 @@ public final class Paths {
     List<Integer> at = new ArrayList<>();
     for (int k = 0; k < n; k++) {
       if (tris[k] >= 0
-          && cost[k] + onward * PyMath.npHypot(px[k] - goal[0], py[k] - goal[1]) < bound) {
+          && cost[k] + onward * Geo.hypot(px[k] - goal[0], py[k] - goal[1]) < bound) {
         at.add(k);
       }
     }

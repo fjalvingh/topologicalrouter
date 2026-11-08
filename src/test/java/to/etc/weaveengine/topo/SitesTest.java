@@ -25,27 +25,22 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.plan.Paths;
 import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.realize.Relax;
 import to.etc.weaveengine.realize.Terminals;
 import to.etc.weaveengine.util.IntList;
-import to.etc.weaveengine.util.PyRandom;
+import to.etc.weaveengine.util.Num;
+import to.etc.weaveengine.util.Rng;
 
 /**
- * Via sites created inside the map (tests/test_sites.py, design section 12.2; milestone M13).
+ * Via sites created inside the map (design section 12.2; milestone M13).
  *
- * <p>The maps are built from the Python's triangulation ({@link PythonMaps}): which site can be
- * deleted, and how many flips a site takes, depend on the map's detail, and Tinfour's triangulation
- * of these boards differs from Triangle's where four points are cocircular (on Tinfour's map one
- * site of {@code deletingEverySiteGivesTheMapBack} is refused, correctly: a wire would cross a new
- * edge twice). {@link #deletingEverySiteOnTinfoursMap} runs that test on Tinfour's map.
- *
- * <p>{@code test_hand_placed_via_realises_clean} and {@code test_a_moved_via_realises_clean}
- * (deferred until {@code plan.Paths.locate} and {@code realize} were ported) run on Tinfour's maps:
- * what they check holds on any map. {@code test_random_operations_keep_the_invariants} ends with
- * the Python's crossing oracle of the realised geometry.
+ * <p>The maps are Tinfour's triangulations of the test boards. Which site can be deleted, and how
+ * many flips a site takes, depend on the map's detail, so {@link #deletingEverySiteGivesTheMapBack}
+ * allows a deletion to be refused (a wire would cross a new edge twice) and checks that the rest
+ * give the map back and leave the state sound. {@link #randomOperationsKeepTheInvariants} ends
+ * with the crossing oracle of the realised geometry (design 17.1).
  */
 class SitesTest {
   /** Checks the map's tables against each other after it has been changed. */
@@ -150,7 +145,7 @@ class SitesTest {
       if (!idleEdges.contains(e)) {
         sb.append(e).append(':').append(pmap.edgeV[2 * e]).append(',').append(pmap.edgeV[2 * e + 1])
             .append(',').append(pmap.edgeT[2 * e]).append(',').append(pmap.edgeT[2 * e + 1]).append(',')
-            .append(pmap.edgeKind[e]).append(',').append(Py.round(pmap.edgeLen[e], 9));
+            .append(pmap.edgeKind[e]).append(',').append(Num.round(pmap.edgeLen[e], 9));
         for (int h = 2 * e; h <= 2 * e + 1; h++) {
           sb.append('|');
           for (int j = 0; j < pmap.trN[h]; j++) {
@@ -171,18 +166,18 @@ class SitesTest {
     return sb.append(spokes).toString();
   }
 
-  /** conftest's {@code grid_board(6, 10.0, seed=3)}, its map from the Python's triangulation. */
+  /** The 6 by 6 grid board with seed 3, and its map. */
   static PlanarMap gridMap() {
     return gridMap(TestBoards.gridBoard(6, 10.0, 3, 1.0));
   }
 
   static PlanarMap gridMap(Board board) {
-    return PythonMaps.build("grid_6_3", board);
+    return PlanarMap.build(board, 0);
   }
 
-  /** conftest's {@code grid} fixture, its map from the Python's triangulation. */
+  /** The map of a grid board. */
   static PlanarMap grid(Board board) {
-    return PythonMaps.build("grid_5_1", board);
+    return PlanarMap.build(board, 0);
   }
 
   static TopoState busyState(PlanarMap pmap, int[][] pairs) {
@@ -199,7 +194,7 @@ class SitesTest {
   static final int[][] PAIRS = {{0, 35}, {5, 30}, {2, 33}, {12, 17}, {6, 29}, {1, 34}, {18, 23}, {8, 27}};
 
   static List<Integer> roomyTriangles(PlanarMap pmap, int count, long seed) {
-    PyRandom rng = new PyRandom(seed);
+    Rng rng = new Rng(seed);
     List<Integer> order = new ArrayList<>();
     for (int t = 0; t < pmap.numTriangles; t++) {
       order.add(t);
@@ -402,7 +397,7 @@ class SitesTest {
     PlanarMap pmap = gridMap(board);
     int firstEdges = pmap.numEdges;
     TopoState state = new TopoState(pmap);
-    PyRandom rng = new PyRandom(11);
+    Rng rng = new Rng(11);
     double keep = Sites.keepOff(board.rules);
     List<Integer> pads = SearchTest.pads(pmap);
     Map<Integer, int[]> live = new LinkedHashMap<>();
@@ -986,21 +981,12 @@ class SitesTest {
   /**
    * M14b: sites are deleted in an order that has nothing to do with the order they were made in,
    * with wires routed among them. What is left is the map there was before any site, up to which
-   * diagonals its quadrilaterals have.
+   * diagonals its quadrilaterals have. A deletion may be refused (a wire passes the site's polygon
+   * twice and would cross a new edge twice); the rest go, and the map and the state stay sound.
    */
   @Test
   void deletingEverySiteGivesTheMapBack() {
-    deleteEverySite(gridMap(), true);
-  }
-
-  /**
-   * The same on Tinfour's map of the board: there one site cannot be taken out (a wire passes its
-   * polygon twice and would cross a new edge twice); the rest are, and the map and the state stay
-   * sound.
-   */
-  @Test
-  void deletingEverySiteOnTinfoursMap() {
-    deleteEverySite(PlanarMap.build(TestBoards.gridBoard(6, 10.0, 3, 1.0), 0), false);
+    deleteEverySite(gridMap(), false);
   }
 
   private static void deleteEverySite(PlanarMap pmap, boolean all) {
@@ -1028,7 +1014,7 @@ class SitesTest {
       }
     }
     assertTrue(made.stream().anyMatch(s -> s.spokes.stream().anyMatch(e -> !state.gateOrder.get(e).isEmpty())));
-    new PyRandom(5).shuffle(made);
+    new Rng(5).shuffle(made);
     List<Site> refused = new ArrayList<>();
     for (Site s : made) {
       if (!Sites.delete(pmap, state, s)) {
@@ -1139,7 +1125,7 @@ class SitesTest {
     for (Site s : made) {
       middleCentres.add(s.centre);
     }
-    PyRandom rng = new PyRandom(2);
+    Rng rng = new Rng(2);
     int moved = 0;
     for (int round = 0; round < 6; round++) {
       for (Site site : made) {

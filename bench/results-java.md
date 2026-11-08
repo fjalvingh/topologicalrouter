@@ -46,7 +46,7 @@ the order of two tied gates changed (a stable sort in `airwire_path`, see below)
 ulx3s fails the check in both, identically: a trace 0.1 mm inside a keepout (258 of its pads lie
 inside keepouts, and their connections are counted as open; `--ignore-keepouts` routes them).
 
-**Routed on the Python's maps the Java's routing is the Python's.** `RouteParityTest` (slow) builds
+**Routed on the Python's maps the Java's routing was the Python's** (at commit 23c374a, before the Java went its own way: PORTING.md, "Developed on its own"). `RouteParityTest`, since removed, built
 every layer's map from the Python's triangulation (dumped by `tools/dump_route.py`) and runs the
 whole command line, raced variants and all, with 8 threads and again with 1:
 

@@ -12,11 +12,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import to.etc.weaveengine.Router;
 import to.etc.weaveengine.RoutingResult;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.cli.Cli;
 import to.etc.weaveengine.realize.Drc;
-import to.etc.weaveengine.util.PyJson;
+import com.google.gson.GsonBuilder;
 
 /**
  * Routes a DSN with the command line and dumps the routing in the form of tools/dump_route.py
@@ -25,8 +26,13 @@ import to.etc.weaveengine.util.PyJson;
  *
  * <pre>
  * java -cp build/libs/weaveengine-1.0.0-all.jar to.etc.weaveengine.bench.DumpRoute out.json \
- *     board.dsn [cli arguments]
+ *     board.dsn [cli arguments] [--cost NAME=VALUE ...] [--race-all]
  * </pre>
+ *
+ * <p>Besides the command line's arguments: {@code --cost NAME=VALUE} sets a cost parameter by name
+ * ({@link to.etc.weaveengine.topo.CostParams#set}, e.g. {@code h_weight=1.05}), on top of the
+ * board's defaults and under every raced variant; {@code --race-all} races every variant to its end
+ * ({@link to.etc.weaveengine.plan.Options#raceAll}). Used by {@link Perturb}.
  */
 public final class DumpRoute {
   private DumpRoute() {}
@@ -59,7 +65,23 @@ public final class DumpRoute {
 
   public static void main(String[] argv) throws Exception {
     String out = argv[0];
-    List<String> args = new ArrayList<>(List.of(argv).subList(1, argv.length));
+    List<String> args = new ArrayList<>();
+    Map<String, Number> costs = new LinkedHashMap<>();
+    boolean raceAll = false;
+    for (int i = 1; i < argv.length; i++) {
+      if (argv[i].equals("--cost") && i + 1 < argv.length) {
+        String[] nv = argv[++i].split("=", 2);
+        if (nv.length != 2) {
+          throw new IllegalArgumentException("--cost wants NAME=VALUE, not " + argv[i]);
+        }
+        costs.put(nv[0], Double.parseDouble(nv[1]));
+      } else if (argv[i].equals("--race-all")) {
+        raceAll = true;
+      } else {
+        args.add(argv[i]);
+      }
+    }
+    boolean all = raceAll;
     Path tmp = Files.createTempDirectory("dump_route");
     if (!args.contains("-o")) {
       args.add("-o");
@@ -70,7 +92,15 @@ public final class DumpRoute {
     ByteArrayOutputStream text = new ByteArrayOutputStream();
     PrintStream both = tee(System.out, text);
     long t0 = System.nanoTime();
-    Cli.Outcome o = Cli.route(Cli.parse(run), both, both);
+    Cli.Outcome o =
+        Cli.route(
+            Cli.parse(run),
+            both,
+            both,
+            a -> {
+              a.overrides = costs;
+              a.options.raceAll = all;
+            });
     double wall = (System.nanoTime() - t0) / 1e9;
     both.flush();
     RoutingResult result = o.result();
@@ -94,8 +124,22 @@ public final class DumpRoute {
     stats.put("time_total", s.timeTotal);
     stats.put("triangles", s.triangles);
     stats.put("edges", s.edges);
+    List<Object> race = new ArrayList<>();
+    for (Router.Raced r : s.race) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("variant", r.variant());
+      m.put("open", r.key().open());
+      m.put("violations", r.key().violations());
+      m.put("copper", r.key().copper());
+      m.put("vias", r.key().vias());
+      m.put("seconds", r.seconds());
+      race.add(m);
+    }
+    stats.put("race", race);
     Map<String, Object> dump = new LinkedHashMap<>();
     dump.put("argv", args);
+    dump.put("costs", costs);
+    dump.put("race_all", raceAll);
     dump.put("status", o.status());
     dump.put("wall", wall);
     dump.put("stats", stats);
@@ -143,6 +187,15 @@ public final class DumpRoute {
     m.put("crossings", o.measured().crossings);
     dump.put("measured", m);
     dump.put("printed", text.toString(StandardCharsets.UTF_8));
-    Files.writeString(Path.of(out), PyJson.dumps(dump), StandardCharsets.UTF_8);
+    double peak = 0.0; // the heap at its fullest (the pools' peaks, which need not coincide)
+    for (var pool : java.lang.management.ManagementFactory.getMemoryPoolMXBeans()) {
+      if (pool.getType() == java.lang.management.MemoryType.HEAP) {
+        peak += pool.getPeakUsage().getUsed() / 1048576.0;
+      }
+    }
+    dump.put("heap_peak_mb", peak);
+    String json =
+        new GsonBuilder().serializeNulls().serializeSpecialFloatingPointValues().create().toJson(dump);
+    Files.writeString(Path.of(out), json, StandardCharsets.UTF_8);
   }
 }

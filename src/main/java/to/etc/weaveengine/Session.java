@@ -11,9 +11,9 @@ import java.util.function.Consumer;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.io.Design;
 import to.etc.weaveengine.io.Dsn;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.topo.CostParams;
 import to.etc.weaveengine.topo.PlanarMap;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Running the router for a front end: on its own thread, with live events and cancel (session.py).
@@ -77,13 +77,13 @@ public final class Session {
       notes.add(
           0,
           "rules: trace "
-              + Py.formatG(rules.traceWidth)
+              + Num.g(rules.traceWidth)
               + " mm, clearance "
-              + Py.formatG(applied.clearance())
+              + Num.g(applied.clearance())
               + " mm, via "
-              + Py.formatG(rules.viaDiameter)
+              + Num.g(rules.viaDiameter)
               + "/"
-              + Py.formatG(rules.viaDrill)
+              + Num.g(rules.viaDrill)
               + " mm; "
               + design.board.layers.size()
               + " layers, "

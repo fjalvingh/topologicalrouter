@@ -13,7 +13,7 @@ import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Spatial;
-import to.etc.weaveengine.io.Py;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Corner smoothing (realize/smooth.py; post-processing, M8).
@@ -72,7 +72,7 @@ public final class Smooth {
     double[] p2 = {b[0] + u2x * d, b[1] + u2y * d};
     double a1 = Math.atan2(p1[1] - cy, p1[0] - cx);
     double a2 = Math.atan2(p2[1] - cy, p2[0] - cx);
-    double sweep = Py.mod(a2 - a1 + Math.PI, 2 * Math.PI) - Math.PI;
+    double sweep = Num.floorMod(a2 - a1 + Math.PI, 2 * Math.PI) - Math.PI;
     int n = Math.max(2, (int) Math.ceil(turn / ARC_STEP));
     // Vertices on a slightly larger circle, so the chords do not cut inside the true arc.
     List<double[]> out = new ArrayList<>(n + 2);
@@ -152,7 +152,7 @@ public final class Smooth {
         double[] c = pts.get(i + 1);
         double h1 = Math.atan2(b[1] - a[1], b[0] - a[0]);
         double h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
-        double turn = Math.abs(Py.mod(h2 - h1 + Math.PI, 2 * Math.PI) - Math.PI);
+        double turn = Math.abs(Num.floorMod(h2 - h1 + Math.PI, 2 * Math.PI) - Math.PI);
         if (turn < minTurn) {
           fresh.add(b);
           continue;

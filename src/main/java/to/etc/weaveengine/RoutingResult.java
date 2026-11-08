@@ -77,6 +77,9 @@ public final class RoutingResult implements Ses.Routed {
      * Null: routed from nothing; else whether going on from the earlier routing gained anything.
      */
     public Boolean improved;
+
+    /** The variants raced for the routing, in their order ({@link Router.Raced}); empty if none. */
+    public List<Router.Raced> race = List.of();
   }
 
   public RoutingResult(

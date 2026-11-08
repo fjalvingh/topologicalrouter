@@ -165,7 +165,7 @@ public final class Terminals {
 
   /**
    * Hop wire ends round their pads until no end is pressed against a pad-edge corner (or nothing
-   * more can move). Returns the wires that were changed (in ascending order; py: set order).
+   * more can move). Returns the wires that were changed (in ascending order).
    */
   public static Set<Integer> straighten(TopoState state, Board board) {
     return straighten(state, board, 8);

@@ -45,10 +45,10 @@ import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.plan.Context;
 import to.etc.weaveengine.plan.Events;
 import to.etc.weaveengine.realize.Drc;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Picture of the board and its traces (app.py {@code BoardView}). Scene units are millimetres,
@@ -701,9 +701,9 @@ public final class BoardView extends JComponent {
             .put("layers", layers)
             .put(
                 "size",
-                Py.formatFixed(b.getMaxX() - b.getMinX(), 2)
+                Num.fixed(b.getMaxX() - b.getMinX(), 2)
                     + " × "
-                    + Py.formatFixed(b.getMaxY() - b.getMinY(), 2)
+                    + Num.fixed(b.getMaxY() - b.getMinY(), 2)
                     + " mm")
             .put(
                 "part",
@@ -755,14 +755,14 @@ public final class BoardView extends JComponent {
       Events.Wire w = wires.get(bestIndex);
       int net = w.net();
       double length = length(w.points());
-      Py.Sum total = new Py.Sum();
+      double total = 0.0;
       int same = 0;
       for (Events.Wire o : wires) {
         if (o.net() == net) {
           same++;
           List<double[]> p = o.points();
           for (int i = 0; i + 1 < p.size(); i++) {
-            total.add(Geo.hypot(p.get(i + 1)[0] - p.get(i)[0], p.get(i + 1)[1] - p.get(i)[1]));
+            total += Geo.hypot(p.get(i + 1)[0] - p.get(i)[0], p.get(i + 1)[1] - p.get(i)[1]);
           }
         }
       }
@@ -772,11 +772,11 @@ public final class BoardView extends JComponent {
               .put("layer", board.layers.get(w.layer()))
               .put(
                   "length",
-                  Py.formatFixed(length, 2)
+                  Num.fixed(length, 2)
                       + " mm"
                       + (last.rough() ? " (rough, still routing)" : ""))
-              .put("width", Py.formatG(board.rules.width(net)) + " mm")
-              .put("net total", Py.formatFixed(total.value(), 2) + " mm in " + same + " trace(s)")
+              .put("width", Num.g(board.rules.width(net)) + " mm")
+              .put("net total", Num.fixed(total, 2) + " mm in " + same + " trace(s)")
               .put("outline", List.of(w.points()))
               .put("trace", true)
               .put("layer index", w.layer());
@@ -806,8 +806,8 @@ public final class BoardView extends JComponent {
           .put("value", comp.value != null && !comp.value.isEmpty() ? comp.value : "(none)")
           .put("footprint", comp.footprint)
           .put("side", comp.side)
-          .put("position", Py.formatFixed(comp.x, 2) + ", " + Py.formatFixed(comp.y, 2) + " mm")
-          .put("rotation", Py.formatG(comp.rotation) + "°")
+          .put("position", Num.fixed(comp.x, 2) + ", " + Num.fixed(comp.y, 2) + " mm")
+          .put("rotation", Num.g(comp.rotation) + "°")
           .put("pads", String.valueOf(comp.pads.size()))
           .put("outline", comp.outlines);
     }
@@ -816,11 +816,11 @@ public final class BoardView extends JComponent {
 
   /** The length of a polyline (Python's compensated {@code sum} of {@code math.dist}). */
   static double length(List<double[]> pts) {
-    Py.Sum s = new Py.Sum();
+    double s = 0.0;
     for (int i = 0; i + 1 < pts.size(); i++) {
-      s.add(Geo.hypot(pts.get(i + 1)[0] - pts.get(i)[0], pts.get(i + 1)[1] - pts.get(i)[1]));
+      s += Geo.hypot(pts.get(i + 1)[0] - pts.get(i)[0], pts.get(i + 1)[1] - pts.get(i)[1]);
     }
-    return s.value();
+    return s;
   }
 
   public void highlight(Picked info) {

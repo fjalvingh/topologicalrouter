@@ -55,10 +55,10 @@ import to.etc.weaveengine.cli.Cli;
 import to.etc.weaveengine.io.Check;
 import to.etc.weaveengine.io.Design;
 import to.etc.weaveengine.io.Dsn;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Context;
 import to.etc.weaveengine.plan.Events;
+import to.etc.weaveengine.util.Num;
 import to.etc.weaveengine.viz.Svg;
 
 /**
@@ -440,7 +440,7 @@ public final class MainWindow {
       panel.banner(
           status.message()
               + (status.seconds() > 3
-                  ? " (compiled in " + Py.formatFixed(status.seconds(), 0) + " s)"
+                  ? " (compiled in " + Num.fixed(status.seconds(), 0) + " s)"
                   : ""),
           new Color(0x1f3d2a),
           new Color(0xb7e4c7),
@@ -818,7 +818,7 @@ public final class MainWindow {
     stats.get("rounds").setText(String.valueOf(snap.get("rounds")));
     stats.get("overflow").setText(String.valueOf(snap.get("overflow")));
     double length = ((Number) snap.get("length")).doubleValue();
-    stats.get("length").setText(Py.formatFixed(length, 0) + " mm (estimate)");
+    stats.get("length").setText(Num.fixed(length, 0) + " mm (estimate)");
     List<String> perLayer = new ArrayList<>();
     for (var e : ((Map<String, Object>) snap.get("per_layer")).entrySet()) {
       perLayer.add(e.getKey() + ": " + e.getValue());
@@ -864,9 +864,9 @@ public final class MainWindow {
             + " connections, "
             + stats.vias
             + " vias, length ratio "
-            + Py.formatFixed(stats.lengthRatio, 3)
+            + Num.fixed(stats.lengthRatio, 3)
             + ", "
-            + Py.formatFixed(seconds, 1)
+            + Num.fixed(seconds, 1)
             + " s");
     if (stats.fanout != 0) {
       say(stats.fanout + " vias placed to join pads to their net's plane");
@@ -936,9 +936,9 @@ public final class MainWindow {
     s.get("overflow").setText("0");
     s.get("length")
         .setText(
-            Py.formatFixed(stats.length, 0)
+            Num.fixed(stats.length, 0)
                 + " mm, "
-                + Py.formatFixed(stats.lengthRatio, 2)
+                + Num.fixed(stats.lengthRatio, 2)
                 + " × straight-line");
     List<String> perLayer = new ArrayList<>();
     for (var e : stats.wiresPerLayer.entrySet()) {
@@ -1010,7 +1010,7 @@ public final class MainWindow {
     if (Double.isInfinite(v)) {
       return v > 0 ? "inf" : "-inf";
     }
-    return Py.formatFixed(v, digits);
+    return Num.fixed(v, digits);
   }
 
   public boolean exportSes(String path) {
@@ -1033,11 +1033,11 @@ public final class MainWindow {
             + ", trace-trace "
             + fixed(m.trackToTrack, 4)
             + " (rule "
-            + Py.formatG(m.requiredClearance)
+            + Num.g(m.requiredClearance)
             + "), trace-edge "
             + fixed(m.trackToEdge, 4)
             + " (rule "
-            + Py.formatG(m.requiredEdge)
+            + Num.g(m.requiredEdge)
             + ")"
             + (m.trackToKeepout == Double.POSITIVE_INFINITY
                 ? ""

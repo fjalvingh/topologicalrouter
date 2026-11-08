@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,9 +21,7 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
-import to.etc.weaveengine.geom.PyMath;
 import to.etc.weaveengine.geom.Spatial;
-import to.etc.weaveengine.io.Py;
 import to.etc.weaveengine.topo.Barrier;
 import to.etc.weaveengine.topo.CostParams;
 import to.etc.weaveengine.topo.Kernel;
@@ -36,7 +35,7 @@ import to.etc.weaveengine.topo.Sites;
 import to.etc.weaveengine.topo.Step;
 import to.etc.weaveengine.topo.TopoState;
 import to.etc.weaveengine.util.IntList;
-import to.etc.weaveengine.util.PySet;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Shared routing context: layers, connections, demand map, airwire index, barrier (Phase 0)
@@ -79,8 +78,8 @@ public final class Context {
   /** Nets of two pads: a trace of theirs has no copper of its net to share. */
   public Set<Integer> pairs;
 
-  /** (the Python's set, in its order: rip-up's sort of what to reroute keeps it for ties) */
-  public PySet unrouted;
+  /** The connections not routed, in the order they became so. */
+  public Set<Integer> unrouted;
 
   public int rounds;
 
@@ -175,7 +174,7 @@ public final class Context {
       }
     }
     this.pairs = Set.copyOf(two);
-    this.unrouted = PySet.ofDictKeys(conns.keySet()); // (set(self.conns))
+    this.unrouted = new LinkedHashSet<>(conns.keySet());
     this.nextWire = conns.size() + 1;
     int maxPad = -1;
     for (Pad p : board.pads) {
@@ -217,7 +216,7 @@ public final class Context {
       c.conns.put(e.getKey(), e.getValue().copy());
     }
     c.pairs = pairs;
-    c.unrouted = unrouted.copy();
+    c.unrouted = new LinkedHashSet<>(unrouted);
     c.rounds = rounds;
     c.nextWire = nextWire;
     c.nextPad = nextPad;
@@ -242,7 +241,7 @@ public final class Context {
       double[] p = centre.get(pads.get(i));
       for (int j = 0; j < n; j++) {
         double[] q = centre.get(pads.get(j));
-        dist[i][j] = PyMath.npHypot(p[0] - q[0], p[1] - q[1]);
+        dist[i][j] = Geo.hypot(p[0] - q[0], p[1] - q[1]);
       }
     }
     int[] group = new int[n];
@@ -254,7 +253,7 @@ public final class Context {
         (x, y) ->
             x[0] != y[0]
                 ? Integer.compare(x[0], y[0])
-                : Integer.compare(x[1], y[1])); // (py: set order)
+                : Integer.compare(x[1], y[1]));
     for (int[] t : joined) {
       group[root(group, t[0])] = root(group, t[1]);
     }
@@ -637,10 +636,7 @@ public final class Context {
       if (layer.demand.length < layer.pmap.numEdges) {
         layer.demand = Arrays.copyOf(layer.demand, layer.pmap.numEdges);
       }
-      List<Integer> moved = new ArrayList<>(); // (the Python's set, in its order)
-      for (int w : layer.pmap.movedWires.keys()) {
-        moved.add(w);
-      }
+      List<Integer> moved = new ArrayList<>(layer.pmap.movedWires);
       layer.pmap.movedWires.clear();
       for (int w : moved) {
         List<Step> steps = layer.state.wirePath.get(w);
@@ -1316,7 +1312,7 @@ public final class Context {
         }
       }
     }
-    unrouted = new PySet();
+    unrouted = new LinkedHashSet<>();
     for (Connection c : conns.values()) {
       if (c.parent == null && !c.routed()) {
         waiting(c, true);
@@ -1472,7 +1468,7 @@ public final class Context {
       Geometry g = DouglasPeuckerSimplifier.simplify(Geo.F.createLineString(cs), tolerance);
       List<double[]> pts = new ArrayList<>();
       for (Coordinate c : g.getCoordinates()) {
-        pts.add(new double[] {Py.round(c.x, 3), Py.round(c.y, 3)});
+        pts.add(new double[] {Num.round(c.x, 3), Num.round(c.y, 3)});
       }
       out.add(pts);
     }
@@ -1551,12 +1547,12 @@ public final class Context {
    * net share is counted once.
    */
   public double estimatedLength() {
-    Py.Sum s = new Py.Sum();
+    double s = 0.0;
     for (Layer layer : layers) {
       for (int w : layer.state.wirePath.keySet()) {
-        s.add(wireCopper(layer, w, true));
+        s += wireCopper(layer, w, true);
       }
     }
-    return s.value();
+    return s;
   }
 }

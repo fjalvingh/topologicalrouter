@@ -12,6 +12,7 @@ import java.util.TreeSet;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.util.Num;
 
 /**
  * Specctra SES (session) writer: each wire is a polyline {@code path} with width (io/ses.py, design
@@ -242,7 +243,7 @@ public final class Ses {
         }
       }
       for (List<Object> desc : shapes) {
-        long size = Py.roundToLong(Py.parseFloat(desc.get(2)) * design.resolution);
+        long size = Num.roundToLong(Num.parse(desc.get(2)) * design.resolution);
         out.add("        (shape (circle " + Dsn.str(desc.get(1)) + " " + size + " 0 0))");
       }
       out.add("        (attach off)");
@@ -324,7 +325,7 @@ public final class Ses {
 
   /** mm in session units, rounded (halves to even). */
   private static String n(double v, double factor) {
-    return Long.toString(Py.roundToLong(v * factor));
+    return Long.toString(Num.roundToLong(v * factor));
   }
 
   /**
