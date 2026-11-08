@@ -675,7 +675,7 @@ See the table at the end of this file, kept up to date as packages are ported.
 
 | Python module | Java | Ported | Tests |
 |---|---|---|---|
-| `io/dsn.py` | `io.Dsn`, `io.Design` | yes | `io.IoTest`, `io.DsnParityTest` (all six boards identical) |
+| `io/dsn.py` | `io.Dsn`, `io.Design` | yes | `io.IoTest`, `io.DsnParityTest` (every board of `boards/` identical) |
 | `io/kicad.py` | `io.Kicad` | yes | `io.IoTest` |
 | `io/check.py` | `io.Check` | yes | `io.IoTest.sessionParity` |
 | `io/ses.py` | `io.Ses` | yes | `io.IoTest.sessionParity` (SES identical) |

@@ -27,7 +27,7 @@ In detail: [`../WeaveEngine/docs/design.md`](../WeaveEngine/docs/design.md).
 | [`docs/development.md`](docs/development.md) | how to change the router: measuring, parity tests, fixtures, style |
 | [`PORTING.md`](PORTING.md) | how the Python was translated, library by library and module by module, the end-to-end comparison, and what was changed when the Java went its own way |
 | [`improvement-plan-1.md`](improvement-plan-1.md) | an assessment of route quality and vias, and the planned work |
-| [`bench/results-java.md`](bench/results-java.md) | the Java against the Python on the six boards of `boards/` |
+| [`bench/results-java.md`](bench/results-java.md) | the Java against the Python on the six original boards of `boards/` |
 | [`../WeaveEngine/docs/design.md`](../WeaveEngine/docs/design.md) | the design: algorithms, what was tried, what was measured |
 
 ## Requirements
@@ -47,6 +47,7 @@ In detail: [`../WeaveEngine/docs/design.md`](../WeaveEngine/docs/design.md).
 ./gradlew installDist                  # build/install/weaveengine/bin/weaveengine
 ./gradlew fatJar                       # build/libs/weaveengine-1.0.0-all.jar
 ./gradlew run --args='"boards/Word of RAM.dsn" -o out.ses'
+./run ["boards/Word of RAM.dsn"]       # builds what changed, opens the application (with the board)
 ```
 
 The one program is the command line, the desktop application and the

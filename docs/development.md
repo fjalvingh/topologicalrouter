@@ -65,6 +65,23 @@ The boards (`boards/`), and what each is for:
 | ALU | 2 | 409 | large through-hole, no vias needed; design-rule repair; half a minute |
 | ulx3s | 4 | 462 (212 reachable) | planes, fanout to planes, pads in keepouts, narrowing |
 | RAM Selector Tree | 2 | 400 | nets of 73, 35 and 19 pins, many vias; minutes, for confirmation only |
+| km11g-small | 2 | 238 | a real dense two-layer board (KM11 clone, small), about 160 vias; a minute |
+| km11g-big | 2 | 399 | the same design, larger: about 320 vias, the race decides completion; ten minutes |
+| omnibone-bareboard | 2 | 33 | a small real board that needs a dozen vias; seconds |
+
+Real boards are exported from KiCad 10 unrouted (tracks removed from a copy
+of the board, the `.kicad_pro` beside it, `pcbnew.ExportSpecctraDSN`). Rule
+areas that forbid neither tracks, vias nor pads are removed from the copy as
+well: they only scope `.kicad_dru` rules, but the exporter writes every rule
+area as a full keepout (on omnibone-mainboard that walled off the FPGA's
+escape area and every neck-down, 239 pads).
+
+`boards-large/` holds a board too large for the perturbed runs, routed only
+on purpose (`bench.Perturb --boards-dir boards-large --heap 16g`):
+
+| Board | Layers | Connections | What it tests |
+|---|---|---|---|
+| omnibone-mainboard | 4 (2 planes) | 1236 | 3400 pads, a BGA, part and board keepouts, net classes, about 450 plane fanouts; about an hour and 14 GB per run |
 
 ## 3. The tests
 
@@ -91,7 +108,7 @@ Three kinds:
   threads, in batches, and with the exact-undo check on; `PlanRun` writes
   every decision as JSON so that the first difference is named.
 - **Fixture tests** against what the Python dumped when the port was made
-  (`src/test/resources/parity/`): `io.DsnParityTest` (six boards read the
+  (`src/test/resources/parity/`): `io.DsnParityTest` (every board of `boards/` reads the
   same), `IoTest.sessionParity` (a hand-made board's SES and its check),
   `realize.RelaxKernelParityTest`, `SmoothDrcParityTest`, `TeardropParityTest`
   (the geometry on given inputs, to a tolerance). They hold as long as the

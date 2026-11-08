@@ -1,0 +1,36 @@
+#!/bin/sh
+# Builds what changed and opens the WeaveEngine application.
+#   ./run                  the application
+#   ./run board.dsn        the application with a board open
+#   ./run --opt ...        anything else: passed to the command line as is
+# It runs the build's classes, as ./gradlew run does, so settings.json is kept in this folder.
+# It needs Java 25: JAVA_HOME is used only when it is 25 or newer, else the java on the PATH.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+
+major() { # the major version of the java given, 0 when there is none
+  "$1" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p' | grep . || echo 0
+}
+java=java
+if [ -n "$JAVA_HOME" ] && [ "$(major "$JAVA_HOME/bin/java")" -ge 25 ]; then
+  java="$JAVA_HOME/bin/java"
+elif [ "$(major java)" -lt 25 ]; then
+  echo "run: needs Java 25 or newer (set JAVA_HOME)" >&2
+  exit 1
+fi
+
+# installDist only for the libraries in build/install/weaveengine/lib (not its own jar)
+"$here/gradlew" -p "$here" -q classes installDist
+cp="$here/build/classes/java/main:$here/build/resources/main"
+for jar in "$here"/build/install/weaveengine/lib/*.jar; do
+  case "$(basename "$jar")" in
+    weaveengine-*) ;;
+    *) cp="$cp:$jar" ;;
+  esac
+done
+
+case "$1" in
+  "") exec "$java" -cp "$cp" to.etc.weaveengine.Main ;;
+  -*) exec "$java" -cp "$cp" to.etc.weaveengine.Main "$@" ;;
+  *) exec "$java" -cp "$cp" to.etc.weaveengine.Main --app "$@" ;;
+esac

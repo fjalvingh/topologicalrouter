@@ -237,6 +237,17 @@ one wire tighter for five rounds, then given back) gave 386 of 400 against
 382 on RAM Selector Tree for a quarter more time, and was not kept. With the
 Java's time budget and vias in the key, it is worth re-measuring as it stands.
 
+*Re-measured: nothing left for it (2026-11-08).* With 2.1 and 2.3 in, over 9
+perturbed runs, no connection that can be reached is open on ALU,
+Micromouse, RAM Selector Tree or Word of RAM; blinkSP1 has one open in one
+run, ulx3s 1 to 2 of 213 (the rest of its 462 are pads inside keepouts). The
+trial's gain came from RAM Selector Tree with an edge clearance of 1.5 mm,
+where 18 stayed open: routed so now, it is 400 of 400 in all 9 runs (110 vias,
+83 to 140, every check clean, 490 to 970 s). Single variants still leave 1 to
+10 open there, but every heat has one that completes and the race keeps it.
+Reserving room could only make more variants complete, giving the race more
+to choose from; not built.
+
 ### 2.7 Not recommended
 
 - **Raising `viaCost` further.** Swept properly (12.6): outside the plateau
@@ -307,7 +318,8 @@ couples the global selection to the local search through costs.
    are blocked top-to-top connections (2.3), ulx3s's mostly structural.
 3. Untangle for vias (2.3). Done: `Ripup.unvia`, trade 10.
 4. Re-measure the reservation (2.6) and run a baseline over all six boards,
-   perturbed, with the new key.
+   perturbed, with the new key. Done: the baseline is `build/perturb/E-unvia10`;
+   nothing is left open for a reservation to win, even at edge clearance 1.5 mm.
 5. Junction replan (2.4).
 6. The layer choice as a bias (2.5).
 7. Freerouting seams (3.2), optimizer first.
