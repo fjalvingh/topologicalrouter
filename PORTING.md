@@ -89,6 +89,10 @@ Changed since, on purpose:
   best by open connections, violations, vias, then copper. Chosen over pricing a via as the trace
   it is worth (`Ripup.viaWorth`, 2.4 mm), which left the choice to copper: see
   `improvement-plan-1.md`, 2.1.
+- **Vias that a wire in the way keeps are taken out** (`Ripup.unvia`, in settle after `untangle`):
+  the connection goes in with fewer vias, the wires in its way are moved, and the try is kept if
+  nothing is lost and the copper grows by less than ten via worths per via
+  (`improvement-plan-1.md`, 2.3). Not in the Python.
 
 ## Layout
 

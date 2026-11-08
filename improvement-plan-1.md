@@ -152,7 +152,7 @@ worths, ulx3s 69 and blinkSP1 42 against 39, completion slightly worse. The
 7 vias the tree could save are lost in how differently each run ends.
 Removed again; the patch is not in the repository.
 
-### 2.3 Untangle for vias (two or three days)
+### 2.3 Untangle for vias (done, 2026-11-08)
 
 `Ripup.replan` lifts one connection and plans it with fewer vias while every
 neighbour stays fixed, so a via whose via-free route is blocked by one wire is
@@ -170,6 +170,36 @@ Three sweeps, in settle, after `untangle` and before `replan`. The check
 `WEAVEENGINE_CHECK_UNDO` (`Ripup.checkUndo`) verifies the exact undo.
 
 This is what Freerouting's optimizer does by shoving, done topologically.
+
+*Built* as `Ripup.unvia`, in settle after `untangle` and before `replan`
+(`CostParams.unviaSweeps`, 3; 0 switches it off and gives 2.1's routing byte
+for byte). For each connection with vias of its own, most first, the relaxed
+search with fewer new vias names what is in the way; the try is kept if
+nothing more is open, no gate is over-full that was not, the board has fewer
+vias, and the copper of the nets involved grew by less than
+`CostParams.unviaTrade` via worths per via gone. The undo is exact
+(`WEAVEENGINE_CHECK_UNDO` on blinkSP1, ALU and ulx3s, and `PlanTest`).
+
+*What a via may cost.* At 1 worth, the measure the rest of settle uses,
+almost nothing is kept: the wires moved out of the way come back 10 to 20 mm
+longer per via (blinkSP1: 22 to 45 mm for two). Measured against 2.1 over the
+same 9 perturbations (median, and per run the change, where completion is
+equal):
+
+| Board | 2.1 | trade 1 | trade 10 (default) | trade 30 |
+|---|---|---|---|---|
+| ALU | 7 vias | 6, -1 per run | 4, -3 (-7 to -1), copper +0.0 % | 3, -5 (-7 to -4), -0.2 % |
+| RAM Selector Tree | 99 | 101, -8 (-27 to +10) | 77, -31 (-48 to +6), +0.3 % | 68, -39 (-63 to -27), +2.1 % |
+| blinkSP1 | 39 | 38, -1 | 38, -6 (-8 to -1), -0.2 % | 37, -6, +0.3 %; one run routes one fewer |
+| ulx3s | 68 | 68, 0 | 66, -3 (-4 to 0), +0.5 % | 67, -3, +3.9 % |
+| Micromouse, Word of RAM | 0 | 0 | 0 | 0 |
+
+At trade 10 no run routes fewer connections (blinkSP1 and ulx3s one more each)
+and every SES checks as before; time is up by 3 to 10 % on the large boards,
+a third on blinkSP1 (12 to 16 s). Trade 30 takes more vias off the
+through-hole boards for 2 % copper and a fifth more time on RAM Selector
+Tree, costs ulx3s copper for nothing, and lost a connection once: 10 is the
+default.
 
 ### 2.4 Junction replan (a few days)
 
@@ -275,7 +305,7 @@ couples the global selection to the local search through costs.
 1. Vias in the racing key (2.1). Done.
 2. The layer-aware spanning tree (2.2). Measured, not kept: blinkSP1's vias
    are blocked top-to-top connections (2.3), ulx3s's mostly structural.
-3. Untangle for vias (2.3).
+3. Untangle for vias (2.3). Done: `Ripup.unvia`, trade 10.
 4. Re-measure the reservation (2.6) and run a baseline over all six boards,
    perturbed, with the new key.
 5. Junction replan (2.4).

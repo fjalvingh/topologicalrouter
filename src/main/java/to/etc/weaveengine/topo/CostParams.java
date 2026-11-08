@@ -60,6 +60,18 @@ public final class CostParams {
   /** Vias one connection may take. */
   public int maxVias = 4;
 
+  /** Sweeps of {@code Ripup.unvia} in each settle (vias kept by a wire in the way); 0: none. */
+  public int unviaSweeps = 3;
+
+  /**
+   * What {@code Ripup.unvia} may pay in copper for each via it takes away, in via worths ({@code
+   * Ripup.viaWorth}). At 1, the measure the rest of settle uses, almost nothing is kept: the wires
+   * moved for a via typically come back 10 to 20 mm longer. At 10, over perturbed runs, ALU 7 to 4
+   * vias, RAM Selector Tree 99 to 77, blinkSP1 6 fewer per run, ulx3s 3, with copper within half a
+   * percent (improvement-plan-1.md, 2.3).
+   */
+  public double unviaTrade = 10.0;
+
   public CostParams() {}
 
   /** A copy ({@code dataclasses.replace(params)}). */
@@ -82,6 +94,8 @@ public final class CostParams {
     c.batch = batch;
     c.viaCost = viaCost;
     c.maxVias = maxVias;
+    c.unviaSweeps = unviaSweeps;
+    c.unviaTrade = unviaTrade;
     return c;
   }
 

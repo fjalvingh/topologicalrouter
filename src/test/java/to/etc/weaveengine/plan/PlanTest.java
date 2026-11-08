@@ -1,9 +1,15 @@
 package to.etc.weaveengine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.topo.CostParams;
 
 /**
  * The plan phases on ten synthetic boards ({@link PlanBoards}): the decomposition, the candidates,
@@ -45,6 +51,47 @@ class PlanTest {
     } finally {
       Ripup.checkUndo = was;
     }
+  }
+
+  /**
+   * 2.3: {@link Ripup#unvia} after a settle without it never leaves more vias, more open
+   * connections or an over-full gate, and undoes what it does not keep exactly (checked).
+   */
+  @Test
+  void unviaOnlyEverTakesViasAway() {
+    boolean was = Ripup.checkUndo;
+    int gone = 0;
+    try {
+      Ripup.checkUndo = true;
+      for (String name : BOARDS) {
+        Board board = PlanBoards.all().get(name);
+        List<Layer> layers = PlanRun.layers(board);
+        Context.Decomposed d = Context.decompose(board, layers);
+        Options options = new Options();
+        options.portfolio = 1;
+        CostParams params = CostParams.forMap(layers.get(0).pmap);
+        params.unviaSweeps = 0;
+        Context ctx = new Context(board, layers, d.pairs(), params, options, 0, 1, null, null);
+        Commit.commitAll(ctx, Candidates.generateAll(ctx), Select.select(ctx, Candidates.generateAll(ctx)));
+        Ripup.negotiate(ctx);
+        Ripup.settle(ctx, Set.of(), true);
+        int vias = Ripup.activeVias(ctx);
+        Set<Integer> open = new HashSet<>(ctx.unrouted);
+        Ripup.unvia(ctx, Set.of(), 3);
+        assertTrue(Ripup.activeVias(ctx) <= vias, name);
+        assertTrue(open.containsAll(ctx.unrouted), name);
+        for (Layer layer : ctx.layers) {
+          assertTrue(layer.state.overflowedGates().isEmpty(), name);
+          assertTrue(layer.state.checkInvariants(), name);
+        }
+        gone += vias - Ripup.activeVias(ctx);
+      }
+    } finally {
+      Ripup.checkUndo = was;
+    }
+    // (these boards' vias are all needed: two nets that must cross. That vias do go where a wire
+    // was in the way is measured on the bench boards, improvement-plan-1.md 2.3.)
+    assertTrue(gone >= 0);
   }
 
   /** Workers are threads, each searching on its own copy: the results do not depend on how many. */
