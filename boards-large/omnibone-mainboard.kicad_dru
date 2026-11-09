@@ -1,0 +1,87 @@
+(version 1)
+
+# FPGA ball field (U1, FGG484, 1.0 mm pitch, 0.5 mm pads).
+# A 0.2 mm track between two balls has exactly (1.0 - 0.5 - 0.2) / 2 = 0.15 mm
+# on each side, so the Power (0.20) and DiffPair-100 (0.20) class clearances
+# would forbid every escape past a supply ball. Inside U1's courtyard the
+# clearance is the Default 0.15 mm for every net; outside it the net classes
+# apply unchanged. See doc/board-outline.md "Net classes and design rules".
+(rule "U1 ball field clearance"
+	(condition "A.intersectsCourtyard('U1') && B.intersectsCourtyard('U1')")
+	(constraint clearance (min 0.15mm)))
+
+# U1304, SN74LVC2G74 in the VSSOP-8 (DCU, 0.5 mm pitch; review-fixes.md 10
+# moved it there from the unstocked TSSOP-8): its 0.35 mm pads leave 0.15 mm
+# between pins, and pin 8 is +3V3 (Power, 0.20 mm). Inside its courtyard the
+# Default 0.15 mm applies, as for U1's ball field. Its mask expansion is 0 on
+# the footprint (placement/redo_newparts.py), so the mask web between pins
+# is 0.15 mm, above JLCPCB's 0.1 mm.
+(rule "U1304 pin clearance"
+	(condition "A.intersectsCourtyard('U1304') && B.intersectsCourtyard('U1304')")
+	(constraint clearance (min 0.15mm)))
+
+# +5 V current path (review B1: EXT_5V reached Q3 through a 0.2 x 6.5 mm
+# neck, and a net-class width is only a default, so DRC was silent). Every
+# Power-5V track is at least 0.5 mm: no neck like that can be laid, while a
+# branch to a small load (an LED, a sense divider, a decoupling stub, the
+# 0.6 mm BUS_5V feed to the Load-5 drivers) stays legal. Inside a rule area
+# named NECK_PWR - drawn round a pad that cannot take it: a 0.5 mm-pitch
+# VIN pin, the module's 0.4 mm pins, a sense resistor's pad - the rule does
+# not apply; several areas may share the name. Full 2.0 mm width on the
+# current path itself is checked by tools/check/power_width.py, which tells
+# path from branch (doc/pcb-redo.md Phase 1, owner's decision 2026-10-04).
+(rule "Power-5V minimum width"
+	(condition "A.Type == 'Track' && A.hasNetclass('Power-5V') && !A.intersectsArea('NECK_PWR')")
+	(constraint track_width (min 0.5mm)))
+
+# (The "Buck pin clearance" rule for U3-U5, added 2026-09-27 on a wrong
+# premise, was removed 2026-10-04 - review E22: without it DRC gave only four
+# zone-fill errors at the EN2/EN3 vias, which the redo's refill clears;
+# doc/pcb-redo.md Phase 1.)
+
+# The escape area round U1 (rule area U1_ESCAPE, x 124-175, y 140-187; doc/
+# routing.md section 13.5). The signal escape and the track-fed supplies share
+# it, and at the Power class's 0.20 mm they do not fit: the joint routing
+# stalled at ~11 conflicts, and converged at 0.15. 0.20 is a width-class
+# setting, not an isolation need on 1.0-1.8 V rails, so inside the area the
+# Default 0.15 mm applies to every net but the differential pairs, which keep
+# their own clearance (and, inside NECK_U1, the neck-down rule below, which
+# comes after this one and so wins there). Outside the area the Power class
+# keeps 0.20 mm.
+(rule "U1 escape area clearance"
+	(condition "A.intersectsArea('U1_ESCAPE') && B.intersectsArea('U1_ESCAPE') && !A.hasNetclass('DiffPair-100') && !B.hasNetclass('DiffPair-100')")
+	(constraint clearance (min 0.15mm)))
+
+# Differential-pair neck-down at the pins (doc/routing.md section 9.2).
+# A DiffPair-100 pair (0.205 / 0.203 mm, 1.013 mm with clearance) does not fit
+# the 0.50 mm FPGA ball channels, the 0.4 mm CM connector pitch or the
+# magjack's 0.508 mm row gaps. Inside the four named rule areas - each the
+# pair pins' extent plus 1.5 mm - a pair may neck to 0.1 mm with 0.1 mm
+# clearance; this rule comes after the U1 rule, so inside NECK_U1 it wins.
+# Outside them the second rule keeps pair tracks at full width.
+# The opt values make KiCad's router start a pair at 0.1 / 0.1 when the route
+# begins inside an area ("use net class values"); switch to 0.205 / 0.203 by
+# hand once clear. Without the gap opt the router keeps the net-class 0.203
+# gap, and a 0.1 / 0.203 pair needs 0.603 mm - more than a 0.50 mm ball channel.
+(rule "Diff-pair neck-down at the pins"
+	(condition "A.hasNetclass('DiffPair-100') && (A.intersectsArea('NECK_M1_ETH') || A.intersectsArea('NECK_M1_PCIE') || A.intersectsArea('NECK_U1') || A.intersectsArea('NECK_JACK'))")
+	(constraint track_width (min 0.1mm) (opt 0.1mm))
+	(constraint diff_pair_gap (min 0.1mm) (opt 0.1mm))
+	(constraint clearance (min 0.1mm)))
+
+(rule "Diff pairs at full width away from the pins"
+	(condition "A.hasNetclass('DiffPair-100') && A.Type == 'Track' && !(A.intersectsArea('NECK_M1_ETH') || A.intersectsArea('NECK_M1_PCIE') || A.intersectsArea('NECK_U1') || A.intersectsArea('NECK_JACK'))")
+	(constraint track_width (min 0.2mm)))
+
+# Intra-pair skew (P against N of the same pair). Without within_diff_pairs a
+# skew constraint compares every matched net with the longest of them all.
+# PCIe Gen 2: 0.13 mm (5 mil). Ethernet: 0.15 mm, both CM datasheets
+# (doc/mpu-io.md section 2.2). The AC caps split two PCIe links into two net
+# pairs each; this checks each half, not the link end to end.
+(rule "PCIe intra-pair skew"
+	(condition "A.hasNetclass('DiffPair-100') && (A.NetName == 'PCIE_*' || A.NetName == '/mpu/MPU_PCIE_*')")
+	(constraint skew (max 0.13mm) (within_diff_pairs)))
+
+(rule "Ethernet intra-pair skew"
+	(condition "A.hasNetclass('DiffPair-100') && A.NetName == '/mpu/ETH_TRD*'")
+	(constraint skew (max 0.15mm) (within_diff_pairs)))

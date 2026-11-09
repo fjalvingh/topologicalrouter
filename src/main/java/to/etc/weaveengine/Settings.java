@@ -516,7 +516,7 @@ public final class Settings {
       rules.traceWidth = traceWidth;
     }
     if (clearance > 0) {
-      rules.clearance = clearance;
+      rules.setClearance(clearance); // one for every net
     }
     if (viaDiameter > 0) {
       rules.viaDiameter = viaDiameter;
@@ -537,7 +537,7 @@ public final class Settings {
     if (edgeClearance > 0) {
       rules.edgeClearance = edgeClearance;
     } else if (found.get("edge_clearance").value() != null) {
-      rules.edgeClearance = Math.max(found.get("edge_clearance").value(), rules.clearance);
+      rules.edgeClearance = Math.max(found.get("edge_clearance").value(), rules.widestClearance());
       notes.add(
           "edge clearance "
               + Num.g(rules.edgeClearance)
@@ -557,10 +557,9 @@ public final class Settings {
               + String.join(", ", planes));
     }
     double wantClearance = rules.clearance;
-    double wantEdge = rules.edgeClearance == null ? rules.clearance : rules.edgeClearance;
-    rules.clearance = wantClearance + margin;
+    double wantEdge = rules.edgeClearanceOrDefault();
+    rules.addMargin(margin);
     rules.edgeClearance = wantEdge + margin;
-    rules.margin = margin;
     return new Applied(wantClearance, wantEdge, notes);
   }
 
@@ -639,7 +638,7 @@ public final class Settings {
               "a DSN does not carry it and "
                   + where
                   + "; the clearance is used ("
-                  + Num.g(rules.clearance)
+                  + Num.g(rules.widestClearance())
                   + " mm unless set)"));
     }
     return out;

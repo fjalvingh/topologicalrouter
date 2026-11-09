@@ -54,7 +54,7 @@ class CopyTest {
     // A site there already, awake, with a wire to it: the copy must have its own.
     int t0 = SitesTest.roomyTriangles(pmap, 1, 3).get(0);
     Site site0 = Sites.create(pmap, state, t0, Sites.incentre(pmap, t0));
-    Sites.setNet(pmap, state, site0, 4, Sites.keepOff(board.rules));
+    Sites.setNet(pmap, state, site0, 4, Sites.keepOff(board.rules, -1));
     state.insert(50, toSite(pmap, state, site0).steps, 1.0, 4);
     Sites.journal(state);
     Search.route(pmap, state, 0, 1, Search.options().net(4)); // caches attached to the original

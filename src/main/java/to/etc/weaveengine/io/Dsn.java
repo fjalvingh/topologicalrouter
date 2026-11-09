@@ -631,13 +631,26 @@ public final class Dsn {
         }
       }
     }
-    List<Double> clearances = new ArrayList<>();
-    if (truthy(clearance)) {
-      clearances.add(clearance);
-    }
+    // The default class's clearance (the class named kicad_default or default, else the structure
+    // rule's) is the clearance of every net no other class gives one; a net of a class that asks
+    // another keeps that (Rules.netClearance). With neither, the largest of the classes' stands for
+    // the default, as safe as it gets. (The Python takes the largest of all for every net.)
+    Double defaultClearance = truthy(clearance) ? clearance : null;
     for (NetClass c : classes) {
-      if (truthy(c.clearance())) {
-        clearances.add(c.clearance());
+      if (c.cls().size() > 1
+          && ("kicad_default".equals(c.cls().get(1)) || "default".equals(c.cls().get(1)))
+          && truthy(c.clearance())) {
+        defaultClearance = c.clearance();
+      }
+    }
+    List<Double> clearances = new ArrayList<>();
+    if (defaultClearance != null) {
+      clearances.add(defaultClearance);
+    } else {
+      for (NetClass c : classes) {
+        if (truthy(c.clearance())) {
+          clearances.add(c.clearance());
+        }
       }
     }
     // A DSN need not carry rules (section 4): whatever is missing takes the built-in default.
@@ -762,6 +775,15 @@ public final class Dsn {
         for (Object name : c.cls().subList(Math.min(2, c.cls().size()), c.cls().size())) {
           if (name instanceof String s && design.netIds.containsKey(s)) {
             board.rules.netWidth.put(design.netIds.get(s), c.width());
+          }
+        }
+      }
+    }
+    for (NetClass c : classes) {
+      if (truthy(c.clearance()) && Math.abs(c.clearance() - board.rules.clearance) > 1e-9) {
+        for (Object name : c.cls().subList(Math.min(2, c.cls().size()), c.cls().size())) {
+          if (name instanceof String s && design.netIds.containsKey(s)) {
+            board.rules.netClearance.put(design.netIds.get(s), c.clearance());
           }
         }
       }

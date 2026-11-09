@@ -78,13 +78,13 @@ public final class Exits {
     double apart = Double.NEGATIVE_INFINITY;
     for (Obstacle o : keepouts) {
       shapes.add(o.shape);
-      apart = Math.max(apart, rules.apart(o.clearance));
+      apart = Math.max(apart, rules.apart(-1, o.clearance));
     }
     double widest = rules.traceWidth;
     for (double v : rules.netWidth.values()) {
       widest = Math.max(widest, v);
     }
-    double far = apart + widest / 2.0;
+    double far = Math.max(apart, rules.widestClearance()) + widest / 2.0;
     Spatial.Tree tree = new Spatial.Tree(shapes);
     for (Pad pad : board.padsOn(layer)) {
       int[] near = tree.dwithin(pad.shape, far); // (in index order)
@@ -97,7 +97,7 @@ public final class Exits {
       Point centre = Geo.point(c[0], c[1]);
       boolean inside = false;
       for (int k = 0; k < near.length; k++) {
-        need[k] = rules.apart(keepouts.get(near[k]).clearance) + half;
+        need[k] = rules.against(pad.netId, rules.apart(-1, keepouts.get(near[k]).clearance)) + half;
         inside |= centre.distance(keepouts.get(near[k]).shape) < need[k] - SLACK;
       }
       if (!inside) {
@@ -138,7 +138,7 @@ public final class Exits {
    */
   public record Windows(Map<Integer, double[]> windows, List<Integer> dead) {}
 
-  private record Copper(Geometry shape, int net, int padId, double more) {}
+  private record Copper(Geometry shape, int net, int padId, double asks) {}
 
   public static Windows exitWindows(Board board, int layer, PlanarMap pmap) {
     Rules rules = board.rules;
@@ -148,10 +148,10 @@ public final class Exits {
     }
     List<Copper> copper = new ArrayList<>();
     for (Pad p : pads.values()) {
-      copper.add(new Copper(p.shape, p.netId, p.padId, rules.apart(p.clearance) - rules.clearance));
+      copper.add(new Copper(p.shape, p.netId, p.padId, rules.apart(p.netId, p.clearance)));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, -1, rules.apart(o.clearance) - rules.clearance));
+      copper.add(new Copper(o.shape, o.netId, -1, rules.apart(o.netId, o.clearance)));
     }
     List<Integer> edges = new ArrayList<>();
     for (int e = 0; e < pmap.numEdges; e++) {
@@ -163,24 +163,25 @@ public final class Exits {
       return new Windows(new LinkedHashMap<>(), new ArrayList<>());
     }
     List<Geometry> shapes = new ArrayList<>();
-    double maxMore = Double.NEGATIVE_INFINITY;
+    double maxAsks = Double.NEGATIVE_INFINITY;
     for (Copper c : copper) {
       shapes.add(c.shape());
-      maxMore = Math.max(maxMore, c.more());
+      maxAsks = Math.max(maxAsks, c.asks());
     }
     Spatial.Tree tree = new Spatial.Tree(shapes);
     double[] fractions = new double[SAMPLES];
     for (int i = 0; i < SAMPLES; i++) {
       fractions[i] = i * (1.0 / (SAMPLES - 1)); // np.linspace(0, 1, SAMPLES)
     }
-    double[] need = new double[edges.size()];
-    double maxNeed = Double.NEGATIVE_INFINITY;
+    // (a stub keeps the larger of its net's clearance and what the copper asks, plus half its width)
+    double[] half = new double[edges.size()];
+    double maxHalf = Double.NEGATIVE_INFINITY;
     for (int n = 0; n < edges.size(); n++) {
       Pad pad = pads.get(pmap.edgeOwner[edges.get(n)]);
-      need[n] = rules.clearance + rules.width(pad.netId) / 2.0;
-      maxNeed = Math.max(maxNeed, need[n]);
+      half[n] = rules.width(pad.netId) / 2.0;
+      maxHalf = Math.max(maxHalf, half[n]);
     }
-    double reachAll = maxNeed + maxMore;
+    double reachAll = Math.max(maxAsks, rules.widestClearance()) + maxHalf;
     boolean[] legal = new boolean[edges.size() * SAMPLES];
     java.util.Arrays.fill(legal, true);
     for (int n = 0; n < edges.size(); n++) {
@@ -203,7 +204,7 @@ public final class Exits {
           if (cu.padId() == pad.padId || (cu.net() >= 0 && cu.net() == pad.netId)) {
             continue;
           }
-          if (line.distance(cu.shape()) < need[n] + cu.more() - SLACK) {
+          if (line.distance(cu.shape()) < rules.against(pad.netId, cu.asks()) + half[n] - SLACK) {
             legal[i] = false;
             break;
           }

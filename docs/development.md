@@ -90,14 +90,20 @@ The boards (`boards/`), and what each is for:
 
 Real boards are exported from KiCad 10 unrouted with `tools/export_dsn.py`,
 run with a `python3` that has KiCad's `pcbnew` module (tracks removed from a
-copy of the board, the `.kicad_pro` beside it, `pcbnew.ExportSpecctraDSN`). Rule
+copy of the board, the `.kicad_pro` beside it, `pcbnew.ExportSpecctraDSN`; the
+stripped board, saved by `pcbnew`, and its `.kicad_pro` and `.kicad_dru` are
+written beside the DSN, which is where the router looks for them). Rule
 areas that forbid neither tracks, vias nor pads are removed from the copy as
 well: they only scope `.kicad_dru` rules, but the exporter writes every rule
 area as a full keepout (on omnibone-mainboard that walled off the FPGA's
 escape area and every neck-down, 239 pads).
 
 `boards-large/` holds a board too large for the perturbed runs, routed only
-on purpose (`bench.Perturb --boards-dir boards-large --heap 16g`):
+on purpose (`bench.Perturb --boards-dir boards-large --heap 16g`). Its KiCad
+files sit beside the DSN (since 2026-11-09; the runs before had none): custom
+pad shapes, local and hole clearances, the 0.3 mm edge clearance and the
+minimum track width, which lets nets be narrowed. The boards of `boards/` have
+none.
 
 | Board | Layers | Connections | What it tests |
 |---|---|---|---|

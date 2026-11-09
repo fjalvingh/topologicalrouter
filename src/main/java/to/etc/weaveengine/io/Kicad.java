@@ -1079,9 +1079,15 @@ public final class Kicad {
     java.util.function.Function<String, Integer> on =
         canonical -> index.get(kicad.layerNames.getOrDefault(canonical, canonical));
     rules.minWidth = Math.max(r.getOrDefault("min_track_width", 0.0), NARROWEST);
-    if (r.getOrDefault("min_clearance", 0.0) > rules.clearance + 1e-9) {
-      rules.clearance = r.get("min_clearance");
-      said.add("the board's minimum clearance, " + Num.g(rules.clearance) + " mm");
+    // (a floor under every class's clearance)
+    double least = r.getOrDefault("min_clearance", 0.0);
+    if (least > rules.baseClearance() + 1e-9) {
+      if (least > rules.clearance + 1e-9) {
+        rules.clearance = least;
+      }
+      rules.netClearance.replaceAll((n, c) -> Math.max(c, least));
+      rules.netClearance.values().removeIf(c -> Math.abs(c - rules.clearance) < 1e-12);
+      said.add("the board's minimum clearance, " + Num.g(least) + " mm");
     }
     double drill = Math.max(rules.viaDrill, r.getOrDefault("min_drill", 0.0));
     double diameter =
@@ -1179,18 +1185,19 @@ public final class Kicad {
         continue;
       }
       double need = kp.clearance;
-      if (kp.clearance > rules.clearance + 1e-9) {
+      double cl = rules.clearance(pad.netId); // what its class asks already
+      if (kp.clearance > cl + 1e-9) {
         local++;
       }
       // Foreign copper inside a pad's solder-mask opening is bared beside it: KiCad's "solder
       // mask bridge".
       double opening = kp.mask == null ? kicad.mask : kp.mask;
-      if (opening > rules.clearance - rules.margin + 1e-9) {
+      if (opening > cl - rules.margin + 1e-9) {
         masked++;
         need = Math.max(need, opening);
       }
       if (kp.drill != 0.0 && kp.plated && hole > (kp.size - kp.drill) / 2.0 + 1e-9) {
-        if (hole - (kp.size - kp.drill) / 2.0 > rules.clearance + 1e-9) {
+        if (hole - (kp.size - kp.drill) / 2.0 > cl + 1e-9) {
           narrow++;
         }
         need = Math.max(need, hole - (kp.size - kp.drill) / 2.0);

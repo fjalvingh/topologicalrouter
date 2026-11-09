@@ -47,7 +47,7 @@ of the same name; the module's functions are its static methods in camelCase.
 | Class | Role |
 |---|---|
 | `Board` | outline (JTS polygon with holes for cutouts), layer names, `Rules`, pads, obstacles, pours, nets, components; `Board.rectangle` for synthetic boards |
-| `Rules` | trace width, clearance, via diameter, drill and clearance, edge clearance, the routing margin, per-net widths (`netWidth`), the board's minimum track width from the KiCad project (`minWidth`), the width a narrowed net is drawn at (`netDrawn`); the built-in defaults live here |
+| `Rules` | trace width, clearance, via diameter, drill and clearance, edge clearance, the routing margin, per-net widths and clearances of the nets in other classes (`netWidth`, `netClearance`; two items keep the larger of their classes' clearances, `between`, `against`, `apart`; the map is built for the smallest, `baseClearance`, and a stricter class's traces carry the difference, `clearanceExtra`), the board's minimum track width from the KiCad project (`minWidth`), the width a narrowed net is drawn at (`netDrawn`); the built-in defaults live here |
 | `Pad` | a pad or via: shape per layer, net, hole, local and hole clearance, component |
 | `Obstacle` | copper that is not a pad: keepout, fixed trace, text, drawing; with its net (or none) and layers |
 | `Pour` | a zone: its outline, net and layer; a net with a pour is not routed as traces |

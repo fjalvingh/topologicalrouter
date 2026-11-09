@@ -88,7 +88,10 @@ The known limitations are the Python's, listed in
 [`../WeaveEngine/README.md`](../WeaveEngine/README.md): keep the KiCad files
 beside the DSN; custom design rules (`.kicad_dru`) are not read; one via size
 for the whole board; drawings on the Margin layer are not board edge; always
-run KiCad's design rules check before ordering.
+run KiCad's design rules check before ordering. Unlike the Python, which
+routes every net at the largest clearance of any class, this one keeps each
+net class's clearance (the larger of two where two classes meet, as KiCad
+checks it).
 
 ### Command line options
 
@@ -102,7 +105,7 @@ run KiCad's design rules check before ordering.
 | `--no-fanout` | no vias joining pads to their net's plane |
 | `--no-narrowing` | never route a net narrower than its class to reach fine-pitch pins |
 | `--edge-clearance MM`, `--kicad-pro FILE` | the copper-to-edge clearance, or the KiCad project to take it from |
-| `--trace-width MM`, `--clearance MM`, `--via DIAMETER DRILL` | override the DSN's rules |
+| `--trace-width MM`, `--clearance MM`, `--via DIAMETER DRILL` | override the DSN's rules (`--clearance` sets one clearance for every net, its class's or not) |
 | `--ignore-keepouts` | drop the DSN's keepout areas |
 | `--margin MM` | extra clearance routed with, so nothing sits on a limit (default 0.01) |
 | `--workers N` | threads (default: all cores; 1 = no parallelism) |

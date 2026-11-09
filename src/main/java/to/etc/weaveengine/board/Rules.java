@@ -4,9 +4,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Design rules (board.py ``Rules``). {@code traceWidth} is the default class; {@code netWidth}
- * holds the widths of nets in other classes. One clearance {@code s} applies to all classes (the
- * largest in the design, so it is conservative).
+ * Design rules (board.py ``Rules``). {@code traceWidth} and {@code clearance} are the default
+ * class's; {@code netWidth} and {@code netClearance} hold the nets of other classes whose width or
+ * clearance differs. Two items of different nets keep the larger of their two clearances apart, as
+ * KiCad checks it; an item with no net (a keepout, text on copper) asks the default.
+ *
+ * <p>The planar map is built for the narrowest trace at the smallest clearance ({@link #baseWidth},
+ * {@link #baseClearance}); what a net asks beyond that, its traces carry with them ({@link
+ * #extra}, {@link #clearanceExtra}), and what an item asks of foreign copper is in {@link #apart}.
+ * Everything that needs a clearance asks it here, by net, so that rules that hold only in a part of
+ * the board (a courtyard, a rule area) can be added in this one place: the base is then the
+ * smallest clearance anywhere, and the extras depend on where an item is.
  *
  * <p>The values here are the built-in defaults (design section 4): what a DSN that does not give a
  * rule is routed with.
@@ -19,6 +27,13 @@ public final class Rules {
   public Double edgeClearance = null;
 
   public Map<Integer, Double> netWidth = new LinkedHashMap<>();
+
+  /**
+   * The clearances of nets whose class asks other than {@code clearance}, the margin included as
+   * there (Python: one clearance for every net, the largest).
+   */
+  public Map<Integer, Double> netClearance = new LinkedHashMap<>();
+
   public double viaDiameter = 0.6;
   public double viaDrill = 0.3;
 
@@ -46,6 +61,7 @@ public final class Rules {
     Rules r = new Rules(traceWidth, clearance);
     r.edgeClearance = edgeClearance;
     r.netWidth = new LinkedHashMap<>(netWidth);
+    r.netClearance = new LinkedHashMap<>(netClearance);
     r.viaDiameter = viaDiameter;
     r.viaDrill = viaDrill;
     r.viaClearance = viaClearance;
@@ -86,26 +102,81 @@ public final class Rules {
     return (width(netId) - baseWidth()) / 2.0;
   }
 
+  /** The clearance of a net's class (-1, no net: the default's), the margin included. */
+  public double clearance(int netId) {
+    Double c = netClearance.get(netId);
+    return c == null ? clearance : c;
+  }
+
+  /** Smallest clearance of any net: the one the planar map is built for. */
+  public double baseClearance() {
+    double m = clearance;
+    for (double c : netClearance.values()) {
+      m = Math.min(m, c);
+    }
+    return m;
+  }
+
+  /** Largest clearance of any net. */
+  public double widestClearance() {
+    double m = clearance;
+    for (double c : netClearance.values()) {
+      m = Math.max(m, c);
+    }
+    return m;
+  }
+
+  /** What a net's class asks beyond the base clearance. */
+  public double clearanceExtra(int netId) {
+    return clearance(netId) - baseClearance();
+  }
+
+  /** The clearance two items of these nets keep: the larger of their classes'. */
+  public double between(int netA, int netB) {
+    return Math.max(clearance(netA), clearance(netB));
+  }
+
+  /** The clearance a trace of {@code netId} keeps from an item that asks {@code apart} of it. */
+  public double against(int netId, double apart) {
+    return Math.max(clearance(netId), apart);
+  }
+
+  /** Every clearance {@code by} more (the safety margin, which they then include). */
+  public void addMargin(double by) {
+    clearance += by;
+    netClearance.replaceAll((n, c) -> c + by);
+    margin = by;
+  }
+
+  /** One clearance for every net (an override of the board's). */
+  public void setClearance(double c) {
+    clearance = c;
+    netClearance.clear();
+  }
+
   public double pitch() {
-    return baseWidth() + clearance;
+    return baseWidth() + baseClearance();
   }
 
   /**
-   * The clearance foreign copper keeps from an item that asks {@code own} of it (a local clearance
-   * of its part, or what the hole clearance needs where its copper ring is narrow), or only the
-   * rule's if that is more or {@code own} is 0. KiCad checks the larger of the two.
+   * The clearance foreign copper keeps from an item of {@code netId} (-1: none) that asks {@code
+   * own} of it (a local clearance of its part, or what the hole clearance needs where its copper
+   * ring is narrow): its class's, or {@code own} if that is more. KiCad checks the larger of the
+   * two.
    */
-  public double apart(double own) {
-    return own > 0 ? Math.max(clearance, own + margin) : clearance;
+  public double apart(int netId, double own) {
+    double c = clearance(netId);
+    return own > 0 ? Math.max(c, own + margin) : c;
   }
 
   /** Centreline keep-off distance from foreign copper for a base-width trace: s + t/2. */
   public double inflation() {
-    return clearance + baseWidth() / 2.0;
+    return baseClearance() + baseWidth() / 2.0;
   }
 
+  /** The edge clearance, or where none is known, the largest clearance (as safe as it gets). */
   public double edgeClearanceOrDefault() {
-    return edgeClearance == null ? clearance : edgeClearance;
+    return edgeClearance == null ? widestClearance() : edgeClearance;
   }
 
   public double outlineInset() {

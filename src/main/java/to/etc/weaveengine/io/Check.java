@@ -160,7 +160,11 @@ public final class Check {
     // without copper as a keepout that includes the hole clearance already). The router keeps
     // the clearance from keepouts as well, except where a pad of the design meets one.
     // Copper of no net (text, a logo) is held to the clearance like a pad. What an item
-    // asks beyond the rule (a local clearance, a hole's) counts against the gap to it.
+    // asks beyond the rule (a local clearance, a hole's, its net's class) counts against the gap to
+    // it, and a trace of a class that asks more than both keeps that: every gap is given as against
+    // the default class's rule.
+    java.util.function.IntToDoubleFunction classWant =
+        net -> rules.netClearance.containsKey(net) ? rules.netClearance.get(net) - rules.margin : cl;
     List<Layered> pads = new ArrayList<>();
     List<String> padNet = new ArrayList<>();
     List<Double> beyond = new ArrayList<>();
@@ -171,14 +175,14 @@ public final class Check {
               : p.shape;
       pads.add(new Layered(g, p.layers, false));
       padNet.add(p.netId >= 0 ? netNames.getOrDefault(p.netId, "") : null);
-      beyond.add(Math.max(0.0, p.clearance - cl));
+      beyond.add(Math.max(0.0, Math.max(p.clearance, classWant.applyAsDouble(p.netId)) - cl));
     }
     List<Obstacle> keepouts = new ArrayList<>();
     for (Obstacle o : board.obstacles) {
       if (o.netId >= 0 || o.copper) {
         pads.add(new Layered(o.shape, o.layers, false));
         padNet.add(o.netId >= 0 ? netNames.getOrDefault(o.netId, "") : null);
-        beyond.add(Math.max(0.0, o.clearance - cl));
+        beyond.add(Math.max(0.0, Math.max(o.clearance, classWant.applyAsDouble(o.netId)) - cl));
       } else {
         keepouts.add(o);
       }
@@ -187,14 +191,18 @@ public final class Check {
       Geometry circle = Geo.buffer(Geo.point(v.x(), v.y()), rules.viaDiameter / 2.0, 32);
       pads.add(new Layered(circle, null, true));
       padNet.add(v.net());
-      beyond.add(Math.max(0.0, rules.viaClearance - cl));
+      beyond.add(
+          Math.max(
+              0.0,
+              Math.max(rules.viaClearance, classWant.applyAsDouble(design.netIds.getOrDefault(v.net(), -1)))
+                  - cl));
     }
     List<Geometry> geoms = new ArrayList<>();
     for (Layered l : pads) {
       geoms.add(l.shape());
     }
     Spatial.Tree tree = new Spatial.Tree(geoms);
-    record Item(String net, double width, LineString line) {}
+    record Item(String net, double width, LineString line, double beyond) {}
     Map<String, List<Item>> byLayer = new LinkedHashMap<>();
     for (Wire w : session.wires()) {
       String net = w.net();
@@ -210,18 +218,20 @@ public final class Check {
         out.wrongWidth.add(net);
       }
       LineString line = Geo.line(w.points());
-      byLayer.computeIfAbsent(w.layer(), k -> new ArrayList<>()).add(new Item(net, width, line));
+      double mine = Math.max(0.0, classWant.applyAsDouble(design.netIds.getOrDefault(net, -1)) - cl);
+      byLayer.computeIfAbsent(w.layer(), k -> new ArrayList<>()).add(new Item(net, width, line, mine));
       out.trackToEdge = Math.min(out.trackToEdge, line.distance(outline) - width / 2.0);
       for (Obstacle o : keepouts) {
         if (o.on(layer)) {
           out.trackToKeepout = Math.min(out.trackToKeepout, line.distance(o.shape) - width / 2.0);
         }
       }
-      for (int i : tree.dwithin(line, rules.clearance + width / 2.0 + 1.0)) {
+      for (int i : tree.dwithin(line, rules.widestClearance() + width / 2.0 + 1.0)) {
         if (!Objects.equals(padNet.get(i), net) && pads.get(i).on(layer)) {
           out.trackToPad =
               Math.min(
-                  out.trackToPad, line.distance(pads.get(i).shape()) - width / 2.0 - beyond.get(i));
+                  out.trackToPad,
+                  line.distance(pads.get(i).shape()) - width / 2.0 - Math.max(beyond.get(i), mine));
         }
       }
     }
@@ -232,7 +242,7 @@ public final class Check {
       }
       Spatial.Tree t = new Spatial.Tree(lines);
       for (int i = 0; i < lines.size(); i++) {
-        for (int j : t.dwithin(lines.get(i), rules.clearance + 2.0)) {
+        for (int j : t.dwithin(lines.get(i), rules.widestClearance() + 2.0)) {
           if (i < j && !items.get(i).net().equals(items.get(j).net())) {
             if (lines.get(i).crosses(lines.get(j))) {
               out.crossings++;
@@ -241,7 +251,8 @@ public final class Check {
                 Math.min(
                     out.trackToTrack,
                     lines.get(i).distance(lines.get(j))
-                        - (items.get(i).width() + items.get(j).width()) / 2.0);
+                        - (items.get(i).width() + items.get(j).width()) / 2.0
+                        - Math.max(items.get(i).beyond(), items.get(j).beyond()));
           }
         }
       }

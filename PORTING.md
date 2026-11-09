@@ -101,6 +101,21 @@ Changed since, on purpose:
   km11g-big routes 395 of 399 instead of 393 (median over nine perturbations), two runs all
   399; the other boards route as many, every result checks clean against the board's rules
   (`improvement-plan-1.md`, section 5). The Python checks to 1 µm.
+- **Each net class keeps its own clearance** (`Rules.netClearance`, read from the DSN's classes).
+  The Python routes every net at the largest class clearance of the board, which on
+  omnibone-mainboard (Default 0.15 mm, Power and DiffPair-100 0.2) shut the FPGA's ball field. Two
+  items of different nets keep the larger of their classes' clearances, as KiCad checks it; an item
+  of no net (a keepout, text on copper) asks the default. The planar map is built for the smallest
+  clearance (`baseClearance`); a pad or via asks its own class's of foreign copper (`apart`, which
+  inflates it by that much more), and a trace of a stricter class carries the difference with it
+  (`clearanceExtra`: in its capacity weight, and in the relaxation's spacing, which takes the larger
+  of two neighbours' extras). The geometry checks (`Drc`, `Smooth`, `Teardrop`, `Exits`, `Fanout`)
+  and the measure of the written file (`Check`) are exact per pair; the capacity counts the extra
+  of two strict-class items that meet twice, and the region where a via may stand (`Legal`) is
+  drawn for the strictest via. The edge clearance, where no KiCad project gives one, stays the
+  largest clearance. `--clearance` sets one clearance for every net. On a board whose classes all
+  keep the same clearance nothing changes (the nine boards of `boards/` route to the same SES,
+  byte for byte).
 
 ## Layout
 

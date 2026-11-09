@@ -240,6 +240,9 @@ public final class Relax {
     final Map<Integer, int[]> ends = new LinkedHashMap<>();
     final Map<Integer, Integer> wireNet = new LinkedHashMap<>();
     final Map<Integer, Double> half = new LinkedHashMap<>();
+
+    /** Per wire: what its net's class asks beyond the base clearance ({@link Rules#clearanceExtra}). */
+    final Map<Integer, Double> more = new LinkedHashMap<>();
     final Map<Integer, Set<Integer>> ring = new LinkedHashMap<>();
     final Map<Integer, Set<Integer>> own = new HashMap<>();
     final Map<Integer, Sites.Keep> viaKeep;
@@ -279,6 +282,7 @@ public final class Relax {
       // Half of each wire's width beyond the base width the map was inflated for.
       for (var e : wireNet.entrySet()) {
         half.put(e.getKey(), board.rules.extra(e.getValue()));
+        more.put(e.getKey(), board.rules.clearanceExtra(e.getValue()));
       }
       // Corners of each wire's own two pads. A wire owes its own pad no clearance, so it is not
       // held away from them (that would bend it right after the pad).
@@ -306,15 +310,25 @@ public final class Relax {
     }
 
     /**
-     * Centreline distance two neighbouring wires must keep. Wires of one net owe each other
-     * nothing: side by side they merge into one trace.
+     * Centreline distance two neighbouring wires must keep: the larger of their classes' clearances
+     * and half of each one's width. Wires of one net owe each other nothing: side by side they merge
+     * into one trace.
      */
     double spacing(int w1, int w2) {
       int n1 = wireNet.get(w1);
       if (n1 == wireNet.get(w2) && n1 >= 0) {
         return 0.0;
       }
-      return d + half.get(w1) + half.get(w2);
+      return d + half.get(w1) + half.get(w2) + pyMax(more.get(w1), more.get(w2));
+    }
+
+    /**
+     * What a wire keeps from a vertex of the map beyond the base trace there: its extra width, and
+     * its class's extra clearance (in full: the copper the vertex is on was inflated for its own
+     * clearance, which may be the base).
+     */
+    double beside(int w) {
+      return half.get(w) + more.get(w);
     }
 
     /**
@@ -336,7 +350,7 @@ public final class Relax {
         Sites.Keep vk = viaKeep.get(vertex);
         double via = vk == null ? 0.0 : vk.keep();
         int net = vk == null ? -1 : vk.net();
-        double total = own.get(row[0]).contains(vertex) ? 0.0 : half.get(row[0]);
+        double total = own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0]);
         double[] out = new double[n];
         for (int i = 0; i < n; i++) {
           int w = row[i];
@@ -344,7 +358,7 @@ public final class Relax {
             total += spacing(row[i - 1], w);
           }
           if (via != 0.0 && wireNet.get(w) != net && !own.get(w).contains(vertex)) {
-            total = pyMax(total, via + half.get(w));
+            total = pyMax(total, via + beside(w));
           }
           out[i] = total;
         }
@@ -939,7 +953,11 @@ public final class Relax {
     }
   }
 
-  private record RulesKey(double pitch, double clearance, TreeMap<Integer, Double> widths) {}
+  private record RulesKey(
+      double pitch,
+      double clearance,
+      TreeMap<Integer, Double> widths,
+      TreeMap<Integer, Double> clearances) {}
 
   private record KeptStore(RulesKey key, Map<Integer, Kept> kept) {}
 
@@ -952,7 +970,12 @@ public final class Relax {
    */
   static Map<Integer, Kept> kept(TopoState state, Board board) {
     Rules rules = board.rules;
-    RulesKey key = new RulesKey(rules.pitch(), rules.clearance, new TreeMap<>(rules.netWidth));
+    RulesKey key =
+        new RulesKey(
+            rules.pitch(),
+            rules.clearance,
+            new TreeMap<>(rules.netWidth),
+            new TreeMap<>(rules.netClearance));
     Object got = state.attached.get("_relaxed");
     KeptStore store = got instanceof KeptStore ks ? ks : null;
     if (store == null || !store.key().equals(key)) {
@@ -1133,19 +1156,26 @@ public final class Relax {
         continue;
       }
       // ... and clear of the vias, which are not part of the free space.
-      double need = rules.clearance + rules.width(wireNet.get(w)) / 2.0;
+      int net = wireNet.get(w);
+      double halfWidth = rules.width(net) / 2.0;
       boolean ok = true;
       for (Pad p : vias) {
-        if (!(p.netId == wireNet.get(w)
-            || seg.distance(p.shape) >= need + rules.apart(p.clearance) - rules.clearance)) {
+        if (!(p.netId == net
+            || seg.distance(p.shape) >= rules.against(net, rules.apart(p.netId, p.clearance)) + halfWidth)) {
           ok = false;
           break;
         }
       }
-      for (int j : tree.dwithin(seg, rules.pitch() + 2 * widestHalf + 1e-3)) {
+      for (int j :
+          tree.dwithin(
+              seg,
+              rules.pitch() + 2 * widestHalf + rules.widestClearance() - rules.baseClearance() + 1e-3)) {
         int other = ids.get(j);
         if (other != w && !wireNet.get(other).equals(wireNet.get(w))) {
-          if (seg.distance(lines.get(j)) < rules.pitch() + half.get(w) + half.get(other) - 1e-6) {
+          if (seg.distance(lines.get(j))
+              < rules.between(net, wireNet.get(other))
+                  + (rules.width(net) + rules.width(wireNet.get(other))) / 2.0
+                  - 1e-6) {
             ok = false;
             break;
           }

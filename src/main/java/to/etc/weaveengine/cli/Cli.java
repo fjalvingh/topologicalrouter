@@ -56,7 +56,7 @@ public final class Cli {
       return "outside";
     }
     Rules rules = board.rules;
-    double edge = rules.edgeClearance == null ? rules.clearance : rules.edgeClearance;
+    double edge = rules.edgeClearanceOrDefault();
     List<Integer> layers = new ArrayList<>();
     if (pad.layers == null) {
       for (int i = 0; i < board.layers.size(); i++) {
@@ -517,7 +517,7 @@ public final class Cli {
       rules.traceWidth = args.traceWidth;
     }
     if (args.clearance != null && args.clearance != 0.0) {
-      rules.clearance = args.clearance;
+      rules.setClearance(args.clearance); // one for every net
     }
     if (args.via != null) {
       rules.viaDiameter = args.via[0];
@@ -547,7 +547,7 @@ public final class Cli {
         "rules: trace "
             + Num.g(rules.traceWidth)
             + " mm, clearance "
-            + Num.g(rules.clearance)
+            + clearances(design)
             + " mm, via "
             + Num.g(rules.viaDiameter)
             + "/"
@@ -565,7 +565,7 @@ public final class Cli {
       rules.edgeClearance = args.edgeClearance;
     } else if (Files.exists(Path.of(pro))) {
       Map<String, Double> project = Check.kicadProjectRules(pro);
-      rules.edgeClearance = Math.max(project.get("edge_clearance"), rules.clearance);
+      rules.edgeClearance = Math.max(project.get("edge_clearance"), rules.widestClearance());
       String stem = rsplitExt(pro);
       double hole = project.getOrDefault("hole_clearance", 0.0);
       out.println(
@@ -584,7 +584,7 @@ public final class Cli {
     } else {
       out.println(
           "edge clearance "
-              + Num.g(rules.clearance)
+              + Num.g(rules.widestClearance())
               + " mm (the DSN does not carry one; set it with --edge-clearance or --kicad-pro)");
     }
     if (!design.board.planeNets.isEmpty()) {
@@ -601,10 +601,9 @@ public final class Cli {
     }
     // Route slightly wider than the rules; report against the rules themselves.
     double wantClearance = rules.clearance;
-    double wantEdge = rules.edgeClearance == null ? rules.clearance : rules.edgeClearance;
-    rules.clearance = wantClearance + args.margin;
+    double wantEdge = rules.edgeClearanceOrDefault();
+    rules.addMargin(args.margin);
     rules.edgeClearance = wantEdge + args.margin;
-    rules.margin = args.margin;
     Options options = new Options();
     options.vias = !args.noVias;
     options.teardrops = !args.noTeardrops;
@@ -734,6 +733,27 @@ public final class Cli {
     out.flush();
     return new Outcome(
         result.unrouted.isEmpty() && stats.buriedPads.isEmpty() ? 0 : 1, result, m, output);
+  }
+
+  /**
+   * The clearance as the rules line gives it: the default class's, and the others with the number
+   * of nets that keep each ("0.15 (0.2 for 34 nets)").
+   */
+  static String clearances(Design design) {
+    Rules rules = design.board.rules;
+    java.util.TreeMap<Double, Integer> others = new java.util.TreeMap<>();
+    for (double c : rules.netClearance.values()) {
+      others.merge(c, 1, Integer::sum);
+    }
+    StringBuilder out = new StringBuilder(Num.g(rules.clearance));
+    if (!others.isEmpty()) {
+      List<String> parts = new ArrayList<>();
+      for (var e : others.entrySet()) {
+        parts.add(Num.g(e.getKey()) + " for " + e.getValue() + (e.getValue() == 1 ? " net" : " nets"));
+      }
+      out.append(" (").append(String.join(", ", parts)).append(")");
+    }
+    return out.toString();
   }
 
   /** {@code path.rsplit(".", 1)[0]}. */

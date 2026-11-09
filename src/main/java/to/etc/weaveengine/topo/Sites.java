@@ -137,12 +137,12 @@ public final class Sites {
   /**
    * Distance a foreign base-width centreline keeps from a vertex of an active site: via copper (as
    * the polygon it is checked as), clearance, half a trace, and the hole's own radius, since the
-   * vertices are not at the centre. (The clearance is the via's own where it asks more: {@link
-   * Rules#viaClearance}.)
+   * vertices are not at the centre. (The clearance is the via's net's, or its own where it asks
+   * more: {@link Rules#viaClearance}. A trace of a class that asks more carries that itself.)
    */
-  public static double keepOff(Rules rules) {
+  public static double keepOff(Rules rules, int net) {
     return rules.viaDiameter / 2.0 / Math.cos(Math.PI / 16.0)
-        + rules.apart(rules.viaClearance)
+        + rules.apart(net, rules.viaClearance)
         + rules.baseWidth() / 2.0
         + SITE_RADIUS;
   }

@@ -152,7 +152,7 @@ public final class Context {
       double[] a = centre.get(np.a());
       double[] b = centre.get(np.b());
       c.airLen = Geo.hypot(a[0] - b[0], a[1] - b[1]);
-      c.weight = 1.0 + 2.0 * rules.extra(np.net()) / rules.pitch();
+      c.weight = 1.0 + 2.0 * (rules.extra(np.net()) + rules.clearanceExtra(np.net())) / rules.pitch();
       IntList on = new IntList();
       for (Layer l : layers) {
         if (l.pmap.padEdges.containsKey(np.a()) && l.pmap.padEdges.containsKey(np.b())) {
@@ -579,7 +579,7 @@ public final class Context {
       if (!legal().exactly(point[0], point[1])) {
         return false;
       }
-      double spacing = rules.viaDiameter + rules.clearance + 0.02;
+      double spacing = rules.viaDiameter + rules.widestClearance() + 0.02;
       List<double[]> others = new ArrayList<>();
       for (Site s : layers.get(0).pmap.sites.values()) {
         if (s.active() && s.pad != pad) {
@@ -776,7 +776,7 @@ public final class Context {
       }
       return true;
     }
-    double keep = Sites.keepOff(board.rules);
+    double keep = Sites.keepOff(board.rules, conn.netId);
     boolean[] isNew =
         new boolean[joints.size()]; // per joint: a via to be made (else copper that is there)
     int[] pads = new int[joints.size() + 2];

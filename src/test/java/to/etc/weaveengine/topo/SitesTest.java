@@ -303,7 +303,7 @@ class SitesTest {
     for (int e : site.spokes) {
       asleep.add(state.cap[e]);
     }
-    double keep = Sites.keepOff(board.rules);
+    double keep = Sites.keepOff(board.rules, -1);
     Sites.setNet(pmap, state, site, 3, keep);
     assertTrue(site.active() && pmap.padNet.get(site.pad) == 3);
     // Asleep it already keeps half a pitch (wires pass it on both sides); awake, the via's keep-off.
@@ -335,7 +335,7 @@ class SitesTest {
     TopoState state = new TopoState(pmap);
     int t = roomiest(pmap);
     Site site = Sites.create(pmap, state, t, Sites.incentre(pmap, t));
-    Sites.setNet(pmap, state, site, 3, Sites.keepOff(board.rules));
+    Sites.setNet(pmap, state, site, 3, Sites.keepOff(board.rules, -1));
     Search.Route r = Search.route(pmap, state, 0, site.pad, Search.options().net(3));
     state.insert(1, r.steps, 1.0, 3);
     List<Integer> spokes = new ArrayList<>();
@@ -398,7 +398,7 @@ class SitesTest {
     int firstEdges = pmap.numEdges;
     TopoState state = new TopoState(pmap);
     Rng rng = new Rng(11);
-    double keep = Sites.keepOff(board.rules);
+    double keep = Sites.keepOff(board.rules, -1);
     List<Integer> pads = SearchTest.pads(pmap);
     Map<Integer, int[]> live = new LinkedHashMap<>();
     List<Site> made = new ArrayList<>();
@@ -679,7 +679,7 @@ class SitesTest {
       PlanarMap pmap = maps.get(i);
       int t = Paths.locate(pmap, viaAt[0], viaAt[1]);
       Site site = Sites.create(pmap, states.get(i), t, viaAt, via);
-      Sites.setNet(pmap, states.get(i), site, 1, Sites.keepOff(board.rules));
+      Sites.setNet(pmap, states.get(i), site, 1, Sites.keepOff(board.rules, -1));
     }
     List<int[]> all = new ArrayList<>();
     all.add(new int[] {0, 0, via});
@@ -865,7 +865,7 @@ class SitesTest {
       if (t < pmap.numTriangles && Sites.room(pmap, t, Sites.incentre(pmap, t)) > 0.3) {
         made.add(Sites.create(pmap, state, t, Sites.incentre(pmap, t)));
         Site last = made.getLast();
-        Sites.setNet(pmap, state, last, 500 + made.size(), Sites.fits(pmap, state, last, 0.5) ? Sites.keepOff(board.rules) : 0.0);
+        Sites.setNet(pmap, state, last, 500 + made.size(), Sites.fits(pmap, state, last, 0.5) ? Sites.keepOff(board.rules, -1) : 0.0);
       }
     }
     int spokes = 0;
@@ -1110,8 +1110,8 @@ class SitesTest {
       made.add(Sites.create(theirs, state, t, Sites.incentre(theirs, t)));
     }
     for (int n = 0; n < made.size(); n++) {
-      if (Sites.fits(theirs, state, made.get(n), Sites.keepOff(board.rules))) {
-        Sites.setNet(theirs, state, made.get(n), 700 + n, Sites.keepOff(board.rules));
+      if (Sites.fits(theirs, state, made.get(n), Sites.keepOff(board.rules, -1))) {
+        Sites.setNet(theirs, state, made.get(n), 700 + n, Sites.keepOff(board.rules, -1));
       }
     }
     assertTrue(made.stream().anyMatch(s -> s.spokes.stream().anyMatch(e -> !state.gateOrder.get(e).isEmpty()))); // wires pass the sites that move

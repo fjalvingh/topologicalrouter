@@ -109,16 +109,15 @@ public final class Smooth {
     Spatial.Tree wireTree = lines.isEmpty() ? null : new Spatial.Tree(lines);
     List<Copper> copper = new ArrayList<>();
     for (Pad p : board.padsOn(layer)) {
-      copper.add(new Copper(p.shape, p.netId, rules.apart(p.clearance)));
+      copper.add(new Copper(p.shape, p.netId, rules.apart(p.netId, p.clearance)));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, rules.apart(o.clearance)));
+      copper.add(new Copper(o.shape, o.netId, rules.apart(o.netId, o.clearance)));
     }
     Spatial.Tree copperTree = null;
-    double farthest = rules.clearance;
+    double farthest = rules.widestClearance();
     if (!copper.isEmpty()) {
       List<Geometry> shapes = new ArrayList<>();
-      farthest = Double.NEGATIVE_INFINITY;
       for (Copper c : copper) {
         shapes.add(c.shape());
         farthest = Relax.pyMax(farthest, c.apart());
@@ -211,7 +210,7 @@ public final class Smooth {
     if (copperTree != null) {
       for (int i : copperTree.dwithin(line, farthest + half + SLACK)) {
         if ((copper.get(i).net() != net || net < 0)
-            && line.distance(copper.get(i).shape()) < copper.get(i).apart() + half + SLACK) {
+            && line.distance(copper.get(i).shape()) < rules.against(net, copper.get(i).apart()) + half + SLACK) {
           return false;
         }
       }
@@ -221,10 +220,11 @@ public final class Smooth {
         }
       }
     }
-    for (int j : wireTree.dwithin(line, rules.clearance + half + widest / 2.0 + SLACK)) {
+    for (int j : wireTree.dwithin(line, rules.widestClearance() + half + widest / 2.0 + SLACK)) {
       int other = ids.get(j);
       if (other != w && wireNet.get(other) != net) {
-        if (line.distance(lines.get(j)) < rules.clearance + half + rules.width(wireNet.get(other)) / 2.0 + SLACK) {
+        if (line.distance(lines.get(j))
+            < rules.between(net, wireNet.get(other)) + half + rules.width(wireNet.get(other)) / 2.0 + SLACK) {
           return false;
         }
       }

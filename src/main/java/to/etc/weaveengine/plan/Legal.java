@@ -35,13 +35,16 @@ public final class Legal {
 
   public Legal(Context ctx) {
     Rules rules = ctx.board.rules;
-    // (A via that asks more than the rule's clearance of fixed copper keeps that much more off it.)
+    // (A via that asks more than the base clearance of fixed copper keeps that much more off it.
+    // The region is one for every net, so it is drawn for the via that asks the most: a via of the
+    // strictest class, beside copper that asks no more than the base.)
+    double strictest = rules.viaClearance > 0 ? rules.viaClearance + rules.margin : 0.0;
     double margin =
         rules.viaDiameter / 2.0 / Math.cos(Math.PI / 16.0)
             - rules.baseWidth() / 2.0
             + 0.01
-            + rules.apart(rules.viaClearance)
-            - rules.clearance;
+            + Math.max(rules.widestClearance(), strictest)
+            - rules.baseClearance();
     for (Layer layer : ctx.layers) {
       Geometry region = Geo.buffer(layer.pmap.freeSpace.free(), -margin);
       regions.add(region);

@@ -83,10 +83,10 @@ public final class Drc {
     Rules rules = board.rules;
     List<Copper> copper = new ArrayList<>();
     for (Pad p : board.padsOn(layer)) {
-      copper.add(new Copper(p.shape, p.netId, rules.apart(p.clearance)));
+      copper.add(new Copper(p.shape, p.netId, rules.apart(p.netId, p.clearance)));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, rules.apart(o.clearance)));
+      copper.add(new Copper(o.shape, o.netId, rules.apart(o.netId, o.clearance)));
     }
     return copper;
   }
@@ -116,11 +116,12 @@ public final class Drc {
     }
     double edge = rules.outlineInset() - rules.baseWidth() / 2.0;
 
-    // Trace centreline to foreign copper and keepouts: at least s + t/2.
+    // Trace centreline to foreign copper and keepouts: at least s + t/2, s the larger of what the
+    // copper asks and the trace's class.
     List<Copper> copper = copper(board, layer);
     if (!copper.isEmpty()) {
       List<Geometry> shapes = new ArrayList<>();
-      double far = Double.NEGATIVE_INFINITY;
+      double far = rules.widestClearance();
       for (Copper c : copper) {
         shapes.add(c.shape());
         far = Math.max(far, c.apart());
@@ -132,7 +133,7 @@ public final class Drc {
           if (net >= 0 && net == wireNet.getOrDefault(ids.get(i), -1)) {
             continue;
           }
-          double need = copper.get(c).apart() + half[i];
+          double need = rules.against(wireNet.getOrDefault(ids.get(i), -1), copper.get(c).apart()) + half[i];
           double dist = lines.get(i).distance(copper.get(c).shape());
           if (dist < need - slack) {
             out.add(
@@ -162,15 +163,19 @@ public final class Drc {
     }
 
     // Wire to wire: independent crossing oracle (17.1) for every pair, and copper-to-copper spacing
-    // s between different nets.
+    // s between different nets, the larger of their classes'.
     Spatial.Tree tree = new Spatial.Tree(lines);
+    double reach = rules.widestClearance() + 2 * widest - slack;
     for (int i = 0; i < lines.size(); i++) {
-      for (int j : tree.dwithin(lines.get(i), rules.clearance + 2 * widest - slack)) {
+      for (int j : tree.dwithin(lines.get(i), reach)) {
         if (i >= j) {
           continue;
         }
         int[] pair = {ids.get(i), ids.get(j)};
-        double need = rules.clearance + half[i] + half[j];
+        double need =
+            rules.between(wireNet.getOrDefault(pair[0], -1), wireNet.getOrDefault(pair[1], -1))
+                + half[i]
+                + half[j];
         if (wireNet.getOrDefault(pair[0], -1).equals(wireNet.getOrDefault(pair[1], -2))) {
           continue; // one net: its traces may touch, overlap and share a trunk
         }

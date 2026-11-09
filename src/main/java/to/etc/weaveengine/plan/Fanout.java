@@ -129,7 +129,10 @@ public final class Fanout {
       return new Result(List.of(), List.of(), List.of());
     }
     double r = rules.viaDiameter / 2.0;
-    double keep = rules.apart(rules.viaClearance); // what a via keeps from foreign copper
+    // what a via of a net keeps from foreign copper, and the most any via keeps
+    java.util.function.IntToDoubleFunction keepOf = net -> rules.apart(net, rules.viaClearance);
+    double keepMost =
+        Math.max(rules.widestClearance(), rules.viaClearance > 0 ? rules.viaClearance + rules.margin : 0.0);
     double edge = rules.edgeClearanceOrDefault();
     Geometry insideVia = Geo.buffer(board.outline, -(edge + r));
     Geometry inEdge = Geo.buffer(board.outline, -edge);
@@ -151,14 +154,14 @@ public final class Fanout {
     for (Pad p : board.pads) {
       for (int i = 0; i < nlayers; i++) {
         if (p.on(i)) {
-          things.get(i).add(new Thing(p.shape, p.netId, p.isVia ? keep : rules.apart(p.clearance)));
+          things.get(i).add(new Thing(p.shape, p.netId, p.isVia ? keepOf.applyAsDouble(p.netId) : rules.apart(p.netId, p.clearance)));
         }
       }
     }
     for (Obstacle o : board.obstacles) {
       for (int i = 0; i < nlayers; i++) {
         if (o.on(i)) {
-          things.get(i).add(new Thing(o.shape, (o.copper || o.netId >= 0) ? o.netId : KEEPOUT, rules.apart(o.clearance)));
+          things.get(i).add(new Thing(o.shape, (o.copper || o.netId >= 0) ? o.netId : KEEPOUT, rules.apart(o.netId, o.clearance)));
         }
       }
     }
@@ -167,12 +170,12 @@ public final class Fanout {
       List<double[]> line = e.getValue();
       if (line.size() >= 2 && wireLayer.containsKey(w)) {
         int net = wireNet.get(w);
-        things.get(wireLayer.get(w)).add(new Thing(stroke(line, rules.drawn(net) / 2.0), net, rules.clearance));
+        things.get(wireLayer.get(w)).add(new Thing(stroke(line, rules.drawn(net) / 2.0), net, rules.clearance(net)));
       }
     }
     if (shapes != null) {
       for (Shape s : shapes) {
-        things.get(s.layer()).add(new Thing(s.shape(), s.net(), rules.clearance));
+        things.get(s.layer()).add(new Thing(s.shape(), s.net(), rules.clearance(s.net())));
       }
     }
     // (shapely geometries compare by their coordinates, as JTS's equals(Object) does)
@@ -186,7 +189,7 @@ public final class Fanout {
     for (List<Thing> ts : things) {
       trees.add(tree(ts));
     }
-    double widest = Math.max(keep, rules.clearance);
+    double widest = keepMost;
     for (List<Thing> ts : things) {
       for (Thing t : ts) {
         widest = Math.max(widest, t.asks());
@@ -277,6 +280,8 @@ public final class Fanout {
       }
       final int layer = layer0;
       double half = rules.drawn(pad.netId) / 2.0;
+      double keep = keepOf.applyAsDouble(pad.netId);
+      double clearance = rules.clearance(pad.netId);
       // (not from a centre in a keepout)
       double[] start =
           anchors != null && anchors.get(layer).containsKey(pad.padId)
@@ -292,7 +297,7 @@ public final class Fanout {
             if (marginF != null && stub.difference(pad.shape).intersects(marginF)) {
               return false;
             }
-            return inEdge.contains(stub) && clear.test(stub, pad.netId, layer, rules.clearance, false);
+            return inEdge.contains(stub) && clear.test(stub, pad.netId, layer, clearance, false);
           };
 
       List<Pad> near = new ArrayList<>();
@@ -340,7 +345,8 @@ public final class Fanout {
             }
             for (Pad v : vias) {
               double[] vc = v.centre();
-              if (Geo.hypot(x - vc[0], y - vc[1]) < 2 * r + (v.netId == pad.netId ? 0.0 : keep) - 1e-9) {
+              if (Geo.hypot(x - vc[0], y - vc[1])
+                  < 2 * r + (v.netId == pad.netId ? 0.0 : Math.max(keep, keepOf.applyAsDouble(v.netId))) - 1e-9) {
                 return false;
               }
             }
@@ -369,7 +375,7 @@ public final class Fanout {
       }
       if (into != null) {
         traces.add(new Trace(pad.netId, layer, List.of(start, into)));
-        things.get(layer).add(new Thing(stroke(List.of(start, into), half), pad.netId, rules.clearance));
+        things.get(layer).add(new Thing(stroke(List.of(start, into), half), pad.netId, clearance));
         trees.set(layer, tree(things.get(layer)));
         continue;
       }
@@ -387,7 +393,7 @@ public final class Fanout {
       for (int i = 0; i < nlayers; i++) {
         things.get(i).add(new Thing(via.shape, pad.netId, keep));
       }
-      things.get(layer).add(new Thing(stroke(List.of(start, spot), half), pad.netId, rules.clearance));
+      things.get(layer).add(new Thing(stroke(List.of(start, spot), half), pad.netId, clearance));
       for (int i = 0; i < nlayers; i++) {
         trees.set(i, tree(things.get(i)));
       }

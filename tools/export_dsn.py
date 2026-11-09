@@ -1,7 +1,9 @@
 """Export an unrouted Specctra DSN of a KiCad board, from a copy: tracks, arcs and vias removed.
 
 usage: export_dsn.py SRC_DIR NAME OUT_DIR
-Copies NAME.kicad_pcb/.kicad_pro/.kicad_dru into OUT_DIR/NAME/, strips the copy, writes OUT_DIR/NAME.dsn.
+Copies NAME.kicad_pcb/.kicad_pro/.kicad_dru into OUT_DIR/NAME/, strips the copy, writes OUT_DIR/NAME.dsn
+and, beside it, the stripped board as OUT_DIR/NAME.kicad_pcb (saved by pcbnew) with the project and the
+custom rules (NAME.kicad_pro, NAME.kicad_dru): what WeaveEngine reads beside a DSN.
 The source is only read.
 Rule areas that forbid neither tracks, vias nor pads (they only scope .kicad_dru rules) are removed
 too: ExportSpecctraDSN writes every rule area as a full keepout, whatever it forbids.
@@ -34,6 +36,10 @@ for t in tracks + areas:                     # remove last, keep them referenced
     removed.append(t)
 dsn = os.path.join(out, name + '.dsn')
 ok = pcbnew.ExportSpecctraDSN(board, dsn)
+pcbnew.SaveBoard(os.path.join(out, name + '.kicad_pcb'), board)
+for ext in ('.kicad_pro', '.kicad_dru'):
+    if os.path.exists(os.path.join(work, name + ext)):
+        shutil.copy2(os.path.join(work, name + ext), os.path.join(out, name + ext))
 pads = sum(len(list(f.Pads())) for f in board.GetFootprints())
 print('%s: removed %s, scoping rule areas %s; %d footprints, %d pads, %d nets, net classes %s, %d copper layers, %d zones; export %s -> %s' % (
     name, kinds, area_names, len(board.GetFootprints()), pads, board.GetNetCount(), sorted(classes),

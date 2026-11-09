@@ -122,7 +122,8 @@ class DsnParityTest {
 
     JsonObject r = want.getAsJsonObject("rules");
     same("trace_width", num(r.get("trace_width")), rules.traceWidth);
-    same("clearance", num(r.get("clearance")), rules.clearance);
+    // (the Python's one clearance is the largest of the classes')
+    same("clearance", num(r.get("clearance")), rules.widestClearance());
     same("edge_clearance", num(r.get("edge_clearance")), rules.edgeClearance);
     List<String> wantWidths = new ArrayList<>();
     r.getAsJsonArray("net_width")

@@ -269,6 +269,7 @@ public final class Paths {
    */
   static Points viaPoints(
       Context ctx,
+      int net,
       int la,
       Reach seen,
       double[] goal,
@@ -293,7 +294,7 @@ public final class Paths {
             pmap.vy,
             ctx.layers.get(la).state.corner,
             pmap.pitch,
-            Sites.keepOff(rules),
+            Sites.keepOff(rules, net),
             Sites.MIN_ROOM * Sites.SITE_RADIUS,
             legal.grid,
             legal.nx,
@@ -303,7 +304,7 @@ public final class Paths {
             GRID,
             taken[0],
             taken[1],
-            rules.viaDiameter + rules.clearance + 0.02);
+            rules.viaDiameter + rules.widestClearance() + 0.02);
     if (v.x().length == 0) {
       return null;
     }
@@ -322,6 +323,7 @@ public final class Paths {
    */
   static SeedSet seeds(
       Context ctx,
+      int net,
       Map<Integer, Points> sources,
       Layer onto,
       double[] goal,
@@ -380,7 +382,7 @@ public final class Paths {
             pmap.vy,
             onto.state.corner,
             pmap.pitch,
-            Sites.keepOff(ctx.board.rules),
+            Sites.keepOff(ctx.board.rules, net),
             Sites.MIN_ROOM * Sites.SITE_RADIUS,
             t1,
             x1,
@@ -542,7 +544,15 @@ public final class Paths {
             sources.put(
                 e.getKey(),
                 viaPoints(
-                    ctx, e.getKey(), e.getValue().seen(), goal, limit, taken, viaCost, onward));
+                    ctx,
+                    conn.netId,
+                    e.getKey(),
+                    e.getValue().seen(),
+                    goal,
+                    limit,
+                    taken,
+                    viaCost,
+                    onward));
           }
         }
       }
@@ -567,7 +577,7 @@ public final class Paths {
       }
       reached = new LinkedHashMap<>();
       for (Layer layer : ctx.layers) {
-        SeedSet seeds = seeds(ctx, sources, layer, goal, limit, onward);
+        SeedSet seeds = seeds(ctx, conn.netId, sources, layer, goal, limit, onward);
         // A pad the net has on this layer too is where the route may go on here, unless a search
         // has been at it here for less.
         Map<Integer, PadAt> starts = new LinkedHashMap<>();

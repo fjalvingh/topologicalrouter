@@ -237,7 +237,7 @@ public final class Teardrop {
         board, polylines, wireNet, wirePads, layer, MAX_LENGTH, MAX_WIDTH, BREATHING, Map.of());
   }
 
-  private record Copper(Geometry shape, int net, double beyond) {}
+  private record Copper(Geometry shape, int net, double asks) {}
 
   private record End(Pad pad, List<double[]> pts, double reach, double size) {}
 
@@ -278,22 +278,22 @@ public final class Teardrop {
       double breathing,
       Map<Integer, double[]> anchors) {
     Rules rules = board.rules;
-    double roomy = rules.clearance * Relax.pyMax(1.0, breathing);
     Map<Integer, Pad> pads = new LinkedHashMap<>();
     for (Pad p : board.padsOn(layer)) {
       pads.put(p.padId, p);
     }
-    // (with what each asks beyond the rule's clearance: Rules.apart)
+    // (with what each asks of foreign copper: Rules.apart; a teardrop keeps the larger of that and
+    // its net's clearance)
     List<Copper> copper = new ArrayList<>();
     for (Pad p : pads.values()) {
-      copper.add(new Copper(p.shape, p.netId, rules.apart(p.clearance) - rules.clearance));
+      copper.add(new Copper(p.shape, p.netId, rules.apart(p.netId, p.clearance)));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, rules.apart(o.clearance) - rules.clearance));
+      copper.add(new Copper(o.shape, o.netId, rules.apart(o.netId, o.clearance)));
     }
-    double beyond = 0.0;
-    for (int i = 0; i < copper.size(); i++) {
-      beyond = i == 0 ? copper.get(i).beyond() : Relax.pyMax(beyond, copper.get(i).beyond());
+    double beyond = rules.widestClearance() - rules.baseClearance(); // the most any asks beyond a net's
+    for (Copper c : copper) {
+      beyond = Relax.pyMax(beyond, c.asks() - rules.baseClearance());
     }
     List<Integer> ids = new ArrayList<>(polylines.keySet());
     List<LineString> lines = new ArrayList<>();
@@ -320,7 +320,7 @@ public final class Teardrop {
     double beyondK = 0.0;
     for (int i = 0; i < keepouts.size(); i++) {
       keepShapes.add(keepouts.get(i).shape);
-      double a = rules.apart(keepouts.get(i).clearance);
+      double a = rules.apart(-1, keepouts.get(i).clearance);
       beyondK = i == 0 ? a : Relax.pyMax(beyondK, a);
     }
     Spatial.Tree treeK = keepouts.isEmpty() ? null : new Spatial.Tree(keepShapes);
@@ -337,8 +337,8 @@ public final class Teardrop {
                   if (treeK != null) {
                     for (int i : treeK.dwithin(pad.shape, beyondKeep)) {
                       Obstacle o = keepouts.get(i);
-                      if (pad.shape.distance(o.shape) < rules.apart(o.clearance)) {
-                        zone.add(Inflate.inflate(o.shape, rules.apart(o.clearance)));
+                      if (pad.shape.distance(o.shape) < rules.apart(-1, o.clearance)) {
+                        zone.add(Inflate.inflate(o.shape, rules.apart(-1, o.clearance)));
                       }
                     }
                   }
@@ -353,6 +353,8 @@ public final class Teardrop {
         continue; // routed with part of its margin given up: none to spare for a teardrop
       }
       double half = rules.width(net) / 2.0;
+      double clearance = rules.clearance(net);
+      double roomy = clearance * Relax.pyMax(1.0, breathing);
       // Each end: its pad, the trace seen from it, how far along the trace the pad reaches, the
       // pad's size.
       List<End> ends = new ArrayList<>(2);
@@ -422,8 +424,8 @@ public final class Teardrop {
         double[] mid = pointAt(ends.get(0).pts(), ends.get(0).reach() + share);
         double[][] tries = {
           {maxWidth, roomy},
-          {maxWidth, rules.clearance},
-          {Relax.pyMin(maxWidth, 2.0 * Relax.pyMin(sizeA, sizeB)) / 2.0, rules.clearance}
+          {maxWidth, clearance},
+          {Relax.pyMin(maxWidth, 2.0 * Relax.pyMin(sizeA, sizeB)) / 2.0, clearance}
         };
         for (double[] tr : tries) {
           double widest = tr[0];
@@ -474,8 +476,8 @@ public final class Teardrop {
         double[][] tries = {
           {LENGTH, maxWidth, roomy},
           {LENGTH / 2.0, maxWidth, roomy},
-          {LENGTH / 2.0, maxWidth, rules.clearance},
-          {LENGTH / 2.0, Relax.pyMin(maxWidth, 2.0 * end.size()) / 2.0, rules.clearance}
+          {LENGTH / 2.0, maxWidth, clearance},
+          {LENGTH / 2.0, Relax.pyMin(maxWidth, 2.0 * end.size()) / 2.0, clearance}
         };
         for (double[] tr : tries) {
           double[] p =
@@ -533,6 +535,7 @@ public final class Teardrop {
      * lies outside its keepouts and their clearance is the pad's ({@code ownCopper}).
      */
     boolean test(Geometry shape, List<Pad> own, double room) {
+      double mine = rules.clearance(net); // room is this, or more (breathing)
       if (!shape.isValid()
           || !board.outline.contains(shape)
           || shape.distance(boundary) < edge - 1e-6) {
@@ -548,14 +551,17 @@ public final class Teardrop {
       if (treeC != null) {
         for (int c : treeC.dwithin(added, room + beyond - 1e-6)) {
           if (copper.get(c).net() != net
-              && added.distance(copper.get(c).shape()) < room + copper.get(c).beyond() - 1e-6) {
+              && added.distance(copper.get(c).shape())
+                  < room + Math.max(0.0, copper.get(c).asks() - mine) - 1e-6) {
             return false;
           }
         }
       }
-      for (int j : treeW.dwithin(added, room + widestNet)) {
+      for (int j : treeW.dwithin(added, room + beyond + widestNet)) {
         int other = wireNet.get(ids.get(j));
-        if (other != net && added.distance(lines.get(j)) < room + rules.width(other) / 2.0 - 1e-6) {
+        if (other != net
+            && added.distance(lines.get(j))
+                < room + Math.max(0.0, rules.clearance(other) - mine) + rules.width(other) / 2.0 - 1e-6) {
           return false;
         }
       }

@@ -41,15 +41,16 @@ public final class Inflate {
     Rules rules = board.rules;
     double delta = rules.inflation();
 
-    // (An item that asks more than the rule's clearance of foreign copper is inflated by that much
-    // more.)
+    // (An item that asks more than the base clearance of foreign copper, by its class or its own,
+    // is inflated by that much more.)
+    double base = rules.baseClearance();
     Map<Integer, Geometry> inflatedPads = new LinkedHashMap<>();
     for (Pad p : board.padsOn(layer)) {
-      inflatedPads.put(p.padId, inflate(p.shape, delta + rules.apart(p.clearance) - rules.clearance));
+      inflatedPads.put(p.padId, inflate(p.shape, delta + rules.apart(p.netId, p.clearance) - base));
     }
     List<Geometry> inflated = new ArrayList<>(inflatedPads.values());
     for (Obstacle o : board.obstaclesOn(layer)) {
-      inflated.add(inflate(o.shape, delta + rules.apart(o.clearance) - rules.clearance));
+      inflated.add(inflate(o.shape, delta + rules.apart(o.netId, o.clearance) - base));
     }
 
     Geometry region =
