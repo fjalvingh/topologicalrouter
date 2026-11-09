@@ -8,6 +8,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Polygon;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
@@ -91,7 +92,7 @@ public final class Smooth {
     return smooth(board, polylines, wireNet, layer, MIN_TURN);
   }
 
-  private record Copper(Geometry shape, int net, double apart) {}
+  private record Copper(Geometry shape, int net, double apart, double own, Locals.Side side) {}
 
   /** Returns (smoothed polylines, corners rounded, sharp corners left as they were). */
   public static Result smooth(
@@ -109,10 +110,29 @@ public final class Smooth {
     Spatial.Tree wireTree = lines.isEmpty() ? null : new Spatial.Tree(lines);
     List<Copper> copper = new ArrayList<>();
     for (Pad p : board.padsOn(layer)) {
-      copper.add(new Copper(p.shape, p.netId, rules.apart(p.netId, p.clearance)));
+      copper.add(
+          new Copper(p.shape, p.netId, rules.apart(p.netId, p.clearance), p.clearance,
+              Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, layer, rules.maskOf(p.shape, layer))));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, rules.apart(o.netId, o.clearance)));
+      copper.add(
+          new Copper(o.shape, o.netId, rules.apart(o.netId, o.clearance), o.clearance,
+              Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer))));
+    }
+    // (With local rules, other traces are checked piece by piece: each with its width and place.)
+    List<Drc.Piece> pieces = new ArrayList<>();
+    Spatial.Tree pieceTree = null;
+    if (rules.local()) {
+      for (int w : ids) {
+        if (polylines.get(w).size() >= 2) {
+          pieces.addAll(Drc.pieces(rules, w, wireNet.get(w), polylines.get(w), layer));
+        }
+      }
+      List<Geometry> pl = new ArrayList<>();
+      for (Drc.Piece p : pieces) {
+        pl.add(p.line());
+      }
+      pieceTree = pl.isEmpty() ? null : new Spatial.Tree(pl);
     }
     Spatial.Tree copperTree = null;
     double farthest = rules.widestClearance();
@@ -123,6 +143,9 @@ public final class Smooth {
         farthest = Relax.pyMax(farthest, c.apart());
       }
       copperTree = new Spatial.Tree(shapes);
+    }
+    if (rules.local()) {
+      farthest = Relax.pyMax(farthest, rules.widestAny());
     }
     double widest = rules.traceWidth;
     for (double w : rules.netWidth.values()) {
@@ -162,9 +185,11 @@ public final class Smooth {
         for (double part : TRIES) {
           List<double[]> arc = reach * part > 1e-4 ? arc(a, b, c, reach * part) : null;
           if (arc != null
-              && fits(
-                  w, net, half, arc, b, ids, lines, wireTree, copper, copperTree, farthest, widest,
-                  edge, boundary, rules, wireNet)) {
+              && (rules.local()
+                  ? fitsHere(w, net, arc, b, pieces, pieceTree, copper, copperTree, farthest, widest, edge, boundary, rules, wireNet, layer)
+                  : fits(
+                      w, net, half, arc, b, ids, lines, wireTree, copper, copperTree, farthest, widest,
+                      edge, boundary, rules, wireNet))) {
             fresh.addAll(arc);
             rounded++;
             done = true;
@@ -232,6 +257,78 @@ public final class Smooth {
     for (int j : wireTree.intersects(swept)) {
       if (ids.get(j) != w && wireNet.get(ids.get(j)) != net) {
         return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * {@link #fits} where local rules hold: the arc's width and clearances are those of the places it
+   * may be in (its two ends and its corner), and the other traces are checked piece by piece.
+   */
+  private static boolean fitsHere(
+      int w,
+      int net,
+      List<double[]> arc,
+      double[] corner,
+      List<Drc.Piece> pieces,
+      Spatial.Tree pieceTree,
+      List<Copper> copper,
+      Spatial.Tree copperTree,
+      double farthest,
+      double widest,
+      double edge,
+      Geometry boundary,
+      Rules rules,
+      Map<Integer, Integer> wireNet,
+      int layer) {
+    double[][] at = {arc.get(0), corner, arc.get(arc.size() - 1)};
+    long in = -1L;
+    long maybe = 0L;
+    double half = 0.0;
+    for (double[] p : at) {
+      long m = rules.maskAt(p[0], p[1], layer);
+      in &= m;
+      maybe |= m;
+      half = Relax.pyMax(half, rules.widthIn(net, layer, m) / 2.0);
+    }
+    Locals.Side side = new Locals.Side(net, Locals.TRACK, layer, in, in, maybe);
+    widest = Relax.pyMax(widest, 2 * half);
+    LineString line = Geo.line(arc);
+    List<double[]> ring = new ArrayList<>(arc.size() + 1);
+    ring.add(corner);
+    ring.addAll(arc);
+    Polygon swept = Geo.polygon(ring);
+    if (line.distance(boundary) < edge + half + SLACK) {
+      return false;
+    }
+    if (copperTree != null) {
+      for (int i : copperTree.dwithin(line, farthest + half + SLACK)) {
+        Copper c = copper.get(i);
+        if ((c.net() != net || net < 0)
+            && line.distance(c.shape()) < Drc.need(rules, side, c.side(), c.own()) + half + SLACK) {
+          return false;
+        }
+      }
+      for (int i : copperTree.intersects(swept)) {
+        if (copper.get(i).net() != net || net < 0) {
+          return false; // something foreign sits in the corner: cutting it would pass it on the other side
+        }
+      }
+    }
+    if (pieceTree != null) {
+      for (int j : pieceTree.dwithin(line, farthest + half + widest / 2.0 + SLACK)) {
+        Drc.Piece p = pieces.get(j);
+        if (p.wire() != w && wireNet.get(p.wire()) != net
+            && line.distance(p.line()) < rules.pair(side, p.side()) + half + p.half() + SLACK) {
+          return false;
+        }
+      }
+      for (int j : pieceTree.intersects(swept)) {
+        Drc.Piece p = pieces.get(j);
+        if (p.wire() != w && wireNet.get(p.wire()) != net) {
+          return false;
+        }
       }
     }
     return true;

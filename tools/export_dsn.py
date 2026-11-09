@@ -6,7 +6,8 @@ and, beside it, the stripped board as OUT_DIR/NAME.kicad_pcb (saved by pcbnew) w
 custom rules (NAME.kicad_pro, NAME.kicad_dru): what WeaveEngine reads beside a DSN.
 The source is only read.
 Rule areas that forbid neither tracks, vias nor pads (they only scope .kicad_dru rules) are removed
-too: ExportSpecctraDSN writes every rule area as a full keepout, whatever it forbids.
+before the export too: ExportSpecctraDSN writes every rule area as a full keepout, whatever it forbids.
+The board saved beside the DSN keeps them, for the rules that name them.
 """
 import os, shutil, sys
 import pcbnew
@@ -31,12 +32,16 @@ areas = [z for z in board.Zones() if z.GetIsRuleArea()
          and not (z.GetDoNotAllowTracks() or z.GetDoNotAllowVias() or z.GetDoNotAllowPads())]
 area_names = sorted(z.GetZoneName() or '(unnamed)' for z in areas)
 removed = []
-for t in tracks + areas:                     # remove last, keep them referenced
+for t in tracks:                             # remove last, keep them referenced
+    board.Remove(t)
+    removed.append(t)
+# The board beside the DSN keeps the scoping rule areas: the .kicad_dru rules name them.
+pcbnew.SaveBoard(os.path.join(out, name + '.kicad_pcb'), board)
+for t in areas:
     board.Remove(t)
     removed.append(t)
 dsn = os.path.join(out, name + '.dsn')
 ok = pcbnew.ExportSpecctraDSN(board, dsn)
-pcbnew.SaveBoard(os.path.join(out, name + '.kicad_pcb'), board)
 for ext in ('.kicad_pro', '.kicad_dru'):
     if os.path.exists(os.path.join(work, name + ext)):
         shutil.copy2(os.path.join(work, name + ext), os.path.join(out, name + ext))

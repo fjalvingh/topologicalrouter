@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Set;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
@@ -202,6 +204,10 @@ public final class Check {
       geoms.add(l.shape());
     }
     Spatial.Tree tree = new Spatial.Tree(geoms);
+    if (rules.local()) {
+      measureLocal(design, session, out, cl, outline, layerIndex, pads, padNet, keepouts, tree);
+      return out;
+    }
     record Item(String net, double width, LineString line, double beyond) {}
     Map<String, List<Item>> byLayer = new LinkedHashMap<>();
     for (Wire w : session.wires()) {
@@ -258,6 +264,120 @@ public final class Check {
       }
     }
     return out;
+  }
+
+  /**
+   * The traces measured where local rules hold ({@code board.Locals}): segment by segment, as KiCad
+   * holds each, the clearance of a pair being what the rules give the two (which may be less than
+   * the default class's, or more); every gap is still given as against the default class's rule.
+   */
+  private static void measureLocal(
+      Design design,
+      Session session,
+      Measured out,
+      double cl,
+      Geometry outline,
+      Map<String, Integer> layerIndex,
+      List<Layered> pads,
+      List<String> padNet,
+      List<Obstacle> keepouts,
+      Spatial.Tree tree) {
+    Board board = design.board;
+    Rules rules = board.rules;
+    // The rules' side of each pad, obstacle and via (in the order of pads), per layer.
+    List<Integer> net = new ArrayList<>();
+    List<Integer> kind = new ArrayList<>();
+    List<Double> own = new ArrayList<>();
+    for (Pad p : board.pads) {
+      net.add(p.netId);
+      kind.add(p.isVia ? Locals.VIA : Locals.PAD);
+      own.add(p.clearance);
+    }
+    for (Obstacle o : board.obstacles) {
+      if (o.netId >= 0 || o.copper) {
+        net.add(o.netId);
+        kind.add(Locals.OTHER);
+        own.add(o.clearance);
+      }
+    }
+    for (Via v : session.vias()) {
+      net.add(design.netIds.getOrDefault(v.net(), -1));
+      kind.add(Locals.VIA);
+      own.add(rules.viaClearance);
+    }
+    Map<Long, Locals.Side> sides = new HashMap<>();
+    java.util.function.BiFunction<Integer, Integer, Locals.Side> sideOf =
+        (i, layer) ->
+            sides.computeIfAbsent(
+                ((long) i << 8) | layer,
+                k -> Rules.side(net.get(i), kind.get(i), layer, rules.maskOf(pads.get(i).shape(), layer)));
+    record Item(String net, double width, LineString line, Locals.Side side) {}
+    Map<String, List<Item>> byLayer = new LinkedHashMap<>();
+    for (Wire w : session.wires()) {
+      String name = w.net();
+      int id = design.netIds.getOrDefault(name, -1);
+      double width = w.width();
+      int layer = layerIndex.getOrDefault(w.layer(), 0);
+      out.widths.computeIfAbsent(name, k -> new LinkedHashSet<>()).add(Num.round(width, 6));
+      List<double[]> pts = w.points();
+      double want = Double.POSITIVE_INFINITY;
+      for (int s = 0; s + 1 < pts.size(); s++) {
+        LineString seg = Geo.line(pts.get(s), pts.get(s + 1));
+        if (seg.getLength() == 0.0) {
+          continue;
+        }
+        long[] mask = rules.maskOf(seg, layer);
+        // narrowed to reach its pads, or by a local rule: down to the rules' least
+        want =
+            Math.min(
+                want,
+                Math.min(
+                    rules.widthIn(id, layer, mask[0]),
+                    rules.minWidth != 0.0 ? rules.minWidth : Double.POSITIVE_INFINITY));
+        Locals.Side side = Rules.side(id, Locals.TRACK, layer, mask);
+        byLayer.computeIfAbsent(w.layer(), k -> new ArrayList<>()).add(new Item(name, width, seg, side));
+        out.trackToEdge = Math.min(out.trackToEdge, seg.distance(outline) - width / 2.0);
+        for (Obstacle o : keepouts) {
+          if (o.on(layer)) {
+            out.trackToKeepout = Math.min(out.trackToKeepout, seg.distance(o.shape) - width / 2.0);
+          }
+        }
+        for (int i : tree.dwithin(seg, rules.widestAny() + width / 2.0 + 1.0)) {
+          if (!Objects.equals(padNet.get(i), name) && pads.get(i).on(layer)) {
+            double pair = rules.pair(side, sideOf.apply(i, layer)) - rules.margin;
+            double asks = own.get(i) > 0 ? Math.max(pair, own.get(i)) : pair;
+            out.trackToPad =
+                Math.min(out.trackToPad, seg.distance(pads.get(i).shape()) - width / 2.0 - (asks - cl));
+          }
+        }
+      }
+      if (width < want - 1e-6) { // wider is fine: teardrops are written as short, wide traces
+        out.wrongWidth.add(name);
+      }
+    }
+    for (List<Item> items : byLayer.values()) {
+      List<LineString> lines = new ArrayList<>();
+      for (Item it : items) {
+        lines.add(it.line());
+      }
+      Spatial.Tree t = new Spatial.Tree(lines);
+      for (int i = 0; i < lines.size(); i++) {
+        for (int j : t.dwithin(lines.get(i), rules.widestAny() + 2.0)) {
+          if (i < j && !items.get(i).net().equals(items.get(j).net())) {
+            if (lines.get(i).crosses(lines.get(j))) {
+              out.crossings++;
+            }
+            double pair = rules.pair(items.get(i).side(), items.get(j).side()) - rules.margin;
+            out.trackToTrack =
+                Math.min(
+                    out.trackToTrack,
+                    lines.get(i).distance(lines.get(j))
+                        - (items.get(i).width() + items.get(j).width()) / 2.0
+                        - (pair - cl));
+          }
+        }
+      }
+    }
   }
 
   /** {@code float(rules.get(key, 0.0))} of a JSON value (null is a TypeError). */

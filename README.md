@@ -86,12 +86,19 @@ A pad its pour does not reach gets a via beside it down to the pour.
 
 The known limitations are the Python's, listed in
 [`../WeaveEngine/README.md`](../WeaveEngine/README.md): keep the KiCad files
-beside the DSN; custom design rules (`.kicad_dru`) are not read; one via size
-for the whole board; drawings on the Margin layer are not board edge; always
-run KiCad's design rules check before ordering. Unlike the Python, which
-routes every net at the largest clearance of any class, this one keeps each
-net class's clearance (the larger of two where two classes meet, as KiCad
-checks it).
+beside the DSN; one via size for the whole board; drawings on the Margin
+layer are not board edge; always run KiCad's design rules check before
+ordering. Unlike the Python, which routes every net at the largest clearance
+of any class, this one keeps each net class's clearance (the larger of two
+where two classes meet, as KiCad checks it), and reads the custom design rules
+(`.kicad_dru`) beside the board: their clearance and track width rules, with
+conditions on rule areas, courtyards, net classes, net names, the kind of
+copper and the layer (a rule with any other condition is left out, and the
+summary says so); skew, length and the other constraints are left to KiCad's
+check. Inside a fine-pitch part (a BGA's ball field) whose pads are too close
+for a trace of the default width to pass between them, but not for one the
+board's minimum width allows, traces are necked down within its courtyard
+(`--no-narrowing` turns that off with the other narrowing).
 
 ### Command line options
 

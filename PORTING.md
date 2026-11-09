@@ -116,6 +116,22 @@ Changed since, on purpose:
   largest clearance. `--clearance` sets one clearance for every net. On a board whose classes all
   keep the same clearance nothing changes (the nine boards of `boards/` route to the same SES,
   byte for byte).
+- **Custom design rules and neck-downs** (`board.Locals`, read by `io.Dru` and `io.Kicad`). The
+  `.kicad_dru` beside the board gives clearances and track widths that hold in rule areas or
+  courtyards, for some net classes, net names, kinds of copper or layers; as KiCad checks them, the
+  last rule that holds for a pair (either way round) gives its clearance, replacing the classes',
+  and a track width rule clamps the class's width. `Router.neck` adds neck-downs inside fine-pitch
+  parts (a BGA whose balls are too close for a default trace, not for the board's minimum). The
+  checks (`Drc`, `Check`, `Exits`, `Smooth`, `Teardrop`, `Fanout`) take each stretch of trace with
+  the rules of the place it is in, exactly, the traces being cut where they cross an area's edge
+  (`Locals.split`); the plans take places as a range of what an item and the copper near it may be
+  in (`Locals.Place`), the rules being true, false or unknown there, and keep the larger clearance
+  where unknown: the map inflates each fixed item by what it asks where it is, part by part where
+  that changes (`Locals.parts`); a gate's capacity is scaled by the room a wire takes there
+  (`Locals.View.capacity`); the relaxation spaces traces by the widths and clearances at each
+  vertex. A via's keep-off and the region where a via may stand stay those of the classes. Without
+  local rules every answer is the classes': the nine boards of `boards/` route to the same SES,
+  byte for byte. Not in the Python.
 
 ## Layout
 

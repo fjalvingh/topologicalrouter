@@ -579,7 +579,7 @@ public final class Context {
       if (!legal().exactly(point[0], point[1])) {
         return false;
       }
-      double spacing = rules.viaDiameter + rules.widestClearance() + 0.02;
+      double spacing = rules.viaDiameter + rules.widestAny() + 0.02;
       List<double[]> others = new ArrayList<>();
       for (Site s : layers.get(0).pmap.sites.values()) {
         if (s.active() && s.pad != pad) {

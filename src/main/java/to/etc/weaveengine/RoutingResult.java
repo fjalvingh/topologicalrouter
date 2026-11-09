@@ -58,6 +58,9 @@ public final class RoutingResult implements Ses.Routed {
     /** Net -> the width its traces were narrowed to, to reach its pads ({@link Router#reach}). */
     public Map<Integer, Double> narrowed = Map.of();
 
+    /** The parts inside which every trace was necked down, and to what ({@link Router#neck}; "": none). */
+    public String necked = "";
+
     /** Vias placed to join pads to their net's plane ({@code plan.Fanout}). */
     public int fanout;
 

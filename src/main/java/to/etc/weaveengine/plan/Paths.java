@@ -304,7 +304,7 @@ public final class Paths {
             GRID,
             taken[0],
             taken[1],
-            rules.viaDiameter + rules.widestClearance() + 0.02);
+            rules.viaDiameter + rules.widestAny() + 0.02);
     if (v.x().length == 0) {
       return null;
     }

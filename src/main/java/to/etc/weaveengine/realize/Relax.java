@@ -14,6 +14,7 @@ import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
@@ -243,6 +244,11 @@ public final class Relax {
 
     /** Per wire: what its net's class asks beyond the base clearance ({@link Rules#clearanceExtra}). */
     final Map<Integer, Double> more = new LinkedHashMap<>();
+
+    /** Where local rules hold: the answers about places, and each vertex's place (else null). */
+    final Locals.View view;
+
+    final Map<Integer, Locals.Place> placeV = new HashMap<>();
     final Map<Integer, Set<Integer>> ring = new LinkedHashMap<>();
     final Map<Integer, Set<Integer>> own = new HashMap<>();
     final Map<Integer, Sites.Keep> viaKeep;
@@ -263,6 +269,7 @@ public final class Relax {
       this.cuts = cuts;
       this.pmap = state.map;
       this.d = board.rules.pitch();
+      this.view = board.rules.view(board.nets().keySet());
       this.order = state.gateOrder;
       // Where each trace ends on its pad: the centre, or the anchor of a pad whose centre lies in a
       // keepout.
@@ -314,12 +321,24 @@ public final class Relax {
      * and half of each one's width. Wires of one net owe each other nothing: side by side they merge
      * into one trace.
      */
-    double spacing(int w1, int w2) {
+    double spacing(int w1, int w2, int vertex) {
       int n1 = wireNet.get(w1);
       if (n1 == wireNet.get(w2) && n1 >= 0) {
         return 0.0;
       }
-      return d + half.get(w1) + half.get(w2) + pyMax(more.get(w1), more.get(w2));
+      if (view == null) {
+        return d + half.get(w1) + half.get(w2) + pyMax(more.get(w1), more.get(w2));
+      }
+      // (where local rules hold: the two traces' widths there, and what the rules give the pair)
+      Locals.Place p = place(vertex);
+      int n2 = wireNet.get(w2);
+      return (view.width(n1, p, true) + view.width(n2, p, true)) / 2.0 + view.between(n1, n2, p);
+    }
+
+    /** The place of a vertex of the map, for the local rules. */
+    Locals.Place place(int vertex) {
+      return placeV.computeIfAbsent(
+          vertex, v -> board.rules.locals.placeAt(pmap.vx[v], pmap.vy[v], pmap.layer));
     }
 
     /**
@@ -327,8 +346,15 @@ public final class Relax {
      * its class's extra clearance (in full: the copper the vertex is on was inflated for its own
      * clearance, which may be the base).
      */
-    double beside(int w) {
-      return half.get(w) + more.get(w);
+    double beside(int w, int vertex) {
+      if (view == null) {
+        return half.get(w) + more.get(w);
+      }
+      Locals.Place p = place(vertex);
+      int n = wireNet.get(w);
+      return (view.width(n, p, true) - view.baseWidth(p)) / 2.0
+          + view.ask(n, Locals.TRACK, p)
+          - view.baseClearance(p);
     }
 
     /**
@@ -350,15 +376,15 @@ public final class Relax {
         Sites.Keep vk = viaKeep.get(vertex);
         double via = vk == null ? 0.0 : vk.keep();
         int net = vk == null ? -1 : vk.net();
-        double total = own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0]);
+        double total = own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0], vertex);
         double[] out = new double[n];
         for (int i = 0; i < n; i++) {
           int w = row[i];
           if (i != 0) {
-            total += spacing(row[i - 1], w);
+            total += spacing(row[i - 1], w, vertex);
           }
           if (via != 0.0 && wireNet.get(w) != net && !own.get(w).contains(vertex)) {
-            total = pyMax(total, via + beside(w));
+            total = pyMax(total, via + beside(w, vertex));
           }
           out[i] = total;
         }
@@ -574,7 +600,7 @@ public final class Relax {
       }
       double sum = 0.0; // (Python's sum(): compensated)
       for (int i = 0; i + 1 < row.size(); i++) {
-        sum += spacing(row.get(i), row.get(i + 1));
+        sum += spacing(row.get(i), row.get(i + 1), vertex);
       }
       return sum;
     }
@@ -957,7 +983,8 @@ public final class Relax {
       double pitch,
       double clearance,
       TreeMap<Integer, Double> widths,
-      TreeMap<Integer, Double> clearances) {}
+      TreeMap<Integer, Double> clearances,
+      Object locals) {}
 
   private record KeptStore(RulesKey key, Map<Integer, Kept> kept) {}
 
@@ -975,7 +1002,10 @@ public final class Relax {
             rules.pitch(),
             rules.clearance,
             new TreeMap<>(rules.netWidth),
-            new TreeMap<>(rules.netClearance));
+            new TreeMap<>(rules.netClearance),
+            rules.locals == null
+                ? null
+                : List.of(new TreeMap<>(rules.locals.necks), List.copyOf(rules.locals.rules), rules.locals.clearances));
     Object got = state.attached.get("_relaxed");
     KeptStore store = got instanceof KeptStore ks ? ks : null;
     if (store == null || !store.key().equals(key)) {
@@ -1157,6 +1187,12 @@ public final class Relax {
       }
       // ... and clear of the vias, which are not part of the free space.
       int net = wireNet.get(w);
+      if (rules.local()) {
+        if (clearHere(seg, w, net, vias, result, wireNet, rules, pmap.layer)) {
+          result.put(w, simplify(fresh));
+        }
+        continue;
+      }
       double halfWidth = rules.width(net) / 2.0;
       boolean ok = true;
       for (Pad p : vias) {
@@ -1185,6 +1221,54 @@ public final class Relax {
         result.put(w, simplify(fresh));
       }
     }
+  }
+
+  /**
+   * Where local rules hold: whether the segment, at the widths and clearances of the places it may
+   * be in (its two ends), keeps clear of the vias and of the other traces, piece by piece.
+   */
+  static boolean clearHere(
+      LineString seg,
+      int w,
+      int net,
+      List<Pad> vias,
+      Map<Integer, List<double[]>> result,
+      Map<Integer, Integer> wireNet,
+      Rules rules,
+      int layer) {
+    long in = -1L;
+    long maybe = 0L;
+    double half = 0.0;
+    for (org.locationtech.jts.geom.Coordinate c : seg.getCoordinates()) {
+      long m = rules.maskAt(c.x, c.y, layer);
+      in &= m;
+      maybe |= m;
+      half = pyMax(half, rules.widthIn(net, layer, m) / 2.0);
+    }
+    Locals.Side side = new Locals.Side(net, Locals.TRACK, layer, in, in, maybe);
+    for (Pad p : vias) {
+      if (p.netId != net
+          && seg.distance(p.shape)
+              < Drc.need(rules, side, Rules.side(p.netId, Locals.VIA, layer, rules.maskOf(p.shape, layer)), p.clearance) + half) {
+        return false;
+      }
+    }
+    double reach = rules.widestAny() + 2 * half + 1.0;
+    for (var e : result.entrySet()) {
+      int other = e.getKey();
+      if (other == w || wireNet.get(other).equals(net) || e.getValue().size() < 2) {
+        continue;
+      }
+      if (Geo.line(e.getValue()).distance(seg) > reach) {
+        continue;
+      }
+      for (Drc.Piece p : Drc.pieces(rules, other, wireNet.get(other), e.getValue(), layer)) {
+        if (seg.distance(p.line()) < rules.pair(side, p.side()) + half + p.half() - 1e-6) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   /** Pad whose centre (or anchor) the given end of the polyline sits on. */
@@ -1293,7 +1377,7 @@ public final class Relax {
     double bestSum = 0.0;
     for (int round = 0; round < repairRounds + 1; round++) {
       Report report = new Report();
-      Map<Integer, List<double[]>> lines = relax(state, board, cuts, report);
+      Map<Integer, List<double[]>> lines = board.rules.split(relax(state, board, cuts, report), pmap.layer);
       List<Drc.Violation> violations = Drc.check(board, lines, wireNet, pmap.layer);
       double compensated = 0.0; // (Python's sum(): compensated)
       for (Drc.Violation v : violations) {

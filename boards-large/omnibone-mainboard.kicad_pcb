@@ -158478,6 +158478,130 @@
 		)
 	)
 	(zone
+		(layer "F.Cu")
+		(uuid "022807ce-c472-42d1-9d3e-f0f1cb30622e")
+		(name "NECK_PWR")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 247.999999 149.565) (xy 251.999999 149.565) (xy 251.999999 153.705) (xy 247.999999 153.705)
+			)
+		)
+	)
+	(zone
+		(layer "F.Cu")
+		(uuid "40c2637a-a221-4d18-9681-6c56bf8fd65f")
+		(name "NECK_PWR")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 240 140.295) (xy 244 140.295) (xy 244 144.435) (xy 240 144.435)
+			)
+		)
+	)
+	(zone
+		(layer "F.Cu")
+		(uuid "6a3dd658-821f-41f1-808f-7633d297e93f")
+		(name "NECK_PWR")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 230 143.75) (xy 229.5 143.75) (xy 229.5 141.9) (xy 230 141.9)
+			)
+		)
+	)
+	(zone
+		(layer "F.Cu")
+		(uuid "9a1817e7-0917-46f5-ad1d-367829aae531")
+		(name "NECK_PWR")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 106.07 96.3) (xy 110.77 96.3) (xy 110.77 102.5) (xy 106.07 102.5)
+			)
+		)
+	)
+	(zone
 		(net "/power/EXT_IN")
 		(layer "F.Cu")
 		(uuid "a92e3a70-7ede-44cf-a004-19ac1db13927")
@@ -158592,6 +158716,254 @@
 				(xy 241.612724 57.644966) (xy 241.613062 57.644263) (xy 241.617843 57.618761) (xy 241.619308 57.6122)
 				(xy 241.625811 57.587118) (xy 241.625804 57.586326) (xy 241.627496 57.567276) (xy 241.765594 56.830753)
 				(xy 241.794901 56.777046) (xy 241.850181 56.75082) (xy 241.862898 56.75) (xy 241.88746 56.75)
+			)
+		)
+	)
+	(zone
+		(layer "F.Cu")
+		(uuid "aa8d72e4-bd64-41c2-a125-c795e14c7b13")
+		(name "NECK_PWR")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 216.5 143.75) (xy 216 143.75) (xy 216 141.9) (xy 216.5 141.9)
+			)
+		)
+	)
+	(zone
+		(layer "F.Cu")
+		(uuid "f6ab5d38-3bab-48f1-8ac3-e69610ae1c8b")
+		(name "NECK_PWR")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 201.5 143.75) (xy 201 143.75) (xy 201 141.9) (xy 201.5 141.9)
+			)
+		)
+	)
+	(zone
+		(layers "F.Cu" "B.Cu")
+		(uuid "16288223-c55a-4326-9621-50581dd5aed2")
+		(name "NECK_JACK")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 34.6 68.88) (xy 56.4 68.88) (xy 56.4 78.62) (xy 34.6 78.62)
+			)
+		)
+	)
+	(zone
+		(layers "F.Cu" "B.Cu")
+		(uuid "390548ef-94bf-4f54-ac71-4aa3bb7ad7cb")
+		(name "U1_ESCAPE")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 173 122) (xy 173 173) (xy 126 173) (xy 126 122)
+			)
+		)
+	)
+	(zone
+		(layers "F.Cu" "B.Cu")
+		(uuid "936ddb82-4396-43b8-8ee5-a8c79662ad10")
+		(name "NECK_U1")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 148.25 133.955) (xy 148.25 144.25) (xy 140.75 144.25) (xy 140.75 133.955)
+			)
+		)
+	)
+	(zone
+		(layers "F.Cu" "B.Cu")
+		(uuid "b008ca59-7f59-4f50-b3ef-253fdb9fe65b")
+		(name "NECK_M1_ETH")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 106.57 82) (xy 113.35 82) (xy 113.35 86.8) (xy 106.57 86.8)
+			)
+		)
+	)
+	(zone
+		(layers "F.Cu" "B.Cu")
+		(uuid "d2cc53b2-8698-4995-bfc9-e379864137de")
+		(name "SHOULDER_KEEPIN")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints not_allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 23.952 230.505) (xy 289.56 230.505) (xy 289.56 232) (xy 23.952 232)
+			)
+		)
+	)
+	(zone
+		(layers "F.Cu" "B.Cu")
+		(uuid "f12e3a9c-11d6-438c-a473-5b2bf748a4aa")
+		(name "NECK_M1_PCIE")
+		(hatch edge 0.508)
+		(connect_pads
+			(clearance 0)
+		)
+		(min_thickness 0.2)
+		(keepout
+			(tracks allowed)
+			(vias allowed)
+			(pads allowed)
+			(copperpour allowed)
+			(footprints allowed)
+		)
+		(placement
+			(enabled no)
+			(sheetname "")
+		)
+		(fill
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+			(island_removal_mode 0)
+		)
+		(polygon
+			(pts
+				(xy 143.65 83.2) (xy 148.4 83.2) (xy 148.4 89.2) (xy 143.65 89.2)
 			)
 		)
 	)

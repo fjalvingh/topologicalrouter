@@ -779,6 +779,18 @@ public final class Dsn {
         }
       }
     }
+    // The class of each net by name, for the KiCad rules that name classes (io/Kicad, board/Locals).
+    for (NetClass c : classes) {
+      String cls = c.cls().size() > 1 ? str(c.cls().get(1)) : "";
+      if (cls.isEmpty() || cls.equals("kicad_default") || cls.equals("default")) {
+        continue;
+      }
+      for (Object name : c.cls().subList(Math.min(2, c.cls().size()), c.cls().size())) {
+        if (name instanceof String s && design.netIds.containsKey(s)) {
+          board.rules.netClass.put(design.netIds.get(s), cls);
+        }
+      }
+    }
     for (NetClass c : classes) {
       if (truthy(c.clearance()) && Math.abs(c.clearance() - board.rules.clearance) > 1e-9) {
         for (Object name : c.cls().subList(Math.min(2, c.cls().size()), c.cls().size())) {

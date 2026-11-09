@@ -11,6 +11,7 @@ import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.operation.union.UnaryUnionOp;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
@@ -44,13 +45,23 @@ public final class Inflate {
     // (An item that asks more than the base clearance of foreign copper, by its class or its own,
     // is inflated by that much more.)
     double base = rules.baseClearance();
+    // (Where local rules hold, by what it asks where it is, for the narrowest trace that may come
+    // near it: Locals.View.)
+    Locals.View view = rules.view(board.nets().keySet());
     Map<Integer, Geometry> inflatedPads = new LinkedHashMap<>();
     for (Pad p : board.padsOn(layer)) {
-      inflatedPads.put(p.padId, inflate(p.shape, delta + rules.apart(p.netId, p.clearance) - base));
+      inflatedPads.put(
+          p.padId,
+          view == null
+              ? inflate(p.shape, delta + rules.apart(p.netId, p.clearance) - base)
+              : here(view, rules, p.shape, p.netId, p.isVia ? Locals.VIA : Locals.PAD, p.clearance, layer));
     }
     List<Geometry> inflated = new ArrayList<>(inflatedPads.values());
     for (Obstacle o : board.obstaclesOn(layer)) {
-      inflated.add(inflate(o.shape, delta + rules.apart(o.netId, o.clearance) - base));
+      inflated.add(
+          view == null
+              ? inflate(o.shape, delta + rules.apart(o.netId, o.clearance) - base)
+              : here(view, rules, o.shape, o.netId, Locals.OTHER, o.clearance, layer));
     }
 
     Geometry region =
@@ -135,6 +146,25 @@ public final class Inflate {
               : Geo.F.createMultiLineString(rs.toArray(new LineString[0])));
     }
     return new FreeSpace(free, rings, ringObs, ringOwner, obsGeom, inflatedPads);
+  }
+
+  /**
+   * A fixed item inflated where local rules hold: by what it asks of foreign copper there (or of
+   * its own, if more), and half the narrowest trace that may come near it; part by part where what
+   * is near it changes ({@link Locals#parts}).
+   */
+  public static Geometry here(
+      Locals.View view, Rules rules, Geometry shape, int net, int kind, double own, int layer) {
+    List<Geometry> grown = new ArrayList<>();
+    for (var part : rules.locals.parts(shape, layer)) {
+      Locals.Place place = part.getValue();
+      double ask = view.ask(net, kind, place);
+      if (own > 0) {
+        ask = Math.max(ask, own + rules.margin);
+      }
+      grown.add(inflate(part.getKey(), view.baseWidthNear(place) / 2.0 + ask));
+    }
+    return grown.size() == 1 ? grown.get(0) : UnaryUnionOp.union(grown);
   }
 
   /** The exterior ring of a polygon (of the largest piece, should a buffer give several). */

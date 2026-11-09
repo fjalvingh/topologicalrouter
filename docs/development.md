@@ -95,15 +95,19 @@ stripped board, saved by `pcbnew`, and its `.kicad_pro` and `.kicad_dru` are
 written beside the DSN, which is where the router looks for them). Rule
 areas that forbid neither tracks, vias nor pads are removed from the copy as
 well: they only scope `.kicad_dru` rules, but the exporter writes every rule
-area as a full keepout (on omnibone-mainboard that walled off the FPGA's
-escape area and every neck-down, 239 pads).
+area as a full keepout; the board saved beside the DSN keeps them, for those
+rules (since 2026-11-09). (On omnibone-mainboard the full keepouts walled off the FPGA's
+escape area and every neck-down, 239 pads.)
 
 `boards-large/` holds a board too large for the perturbed runs, routed only
 on purpose (`bench.Perturb --boards-dir boards-large --heap 16g`). Its KiCad
 files sit beside the DSN (since 2026-11-09; the runs before had none): custom
 pad shapes, local and hole clearances, the 0.3 mm edge clearance and the
-minimum track width, which lets nets be narrowed. The boards of `boards/` have
-none.
+minimum track width, which lets nets be narrowed; and its custom rules
+(`.kicad_dru`) with the rule areas they name, which relax the clearances in
+the FPGA's ball field and escape area and neck the differential pairs down at
+their pins, and the FPGA's courtyard, inside which traces neck down. The
+boards of `boards/` have none.
 
 | Board | Layers | Connections | What it tests |
 |---|---|---|---|

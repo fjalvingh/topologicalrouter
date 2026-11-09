@@ -9,9 +9,11 @@ import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.topo.PlanarMap;
 
 /**
@@ -84,20 +86,23 @@ public final class Exits {
     for (double v : rules.netWidth.values()) {
       widest = Math.max(widest, v);
     }
-    double far = Math.max(apart, rules.widestClearance()) + widest / 2.0;
+    double far = Math.max(apart, rules.widestAny()) + widest / 2.0;
     Spatial.Tree tree = new Spatial.Tree(shapes);
     for (Pad pad : board.padsOn(layer)) {
       int[] near = tree.dwithin(pad.shape, far); // (in index order)
       if (near.length == 0) {
         continue;
       }
-      double half = rules.width(pad.netId) / 2.0;
-      double[] need = new double[near.length];
       double[] c = pad.centre();
+      long here = rules.maskAt(c[0], c[1], layer);
+      double half = rules.widthIn(pad.netId, layer, here) / 2.0;
+      Locals.Side stub = Rules.track(pad.netId, layer, here);
+      double[] need = new double[near.length];
       Point centre = Geo.point(c[0], c[1]);
       boolean inside = false;
       for (int k = 0; k < near.length; k++) {
-        need[k] = rules.against(pad.netId, rules.apart(-1, keepouts.get(near[k]).clearance)) + half;
+        Obstacle o = keepouts.get(near[k]);
+        need[k] = Drc.need(rules, stub, Rules.side(-1, Locals.OTHER, layer, rules.maskOf(o.shape, layer)), o.clearance) + half;
         inside |= centre.distance(keepouts.get(near[k]).shape) < need[k] - SLACK;
       }
       if (!inside) {
@@ -138,7 +143,7 @@ public final class Exits {
    */
   public record Windows(Map<Integer, double[]> windows, List<Integer> dead) {}
 
-  private record Copper(Geometry shape, int net, int padId, double asks) {}
+  private record Copper(Geometry shape, int net, int padId, double asks, double own, Locals.Side side) {}
 
   public static Windows exitWindows(Board board, int layer, PlanarMap pmap) {
     Rules rules = board.rules;
@@ -148,10 +153,14 @@ public final class Exits {
     }
     List<Copper> copper = new ArrayList<>();
     for (Pad p : pads.values()) {
-      copper.add(new Copper(p.shape, p.netId, p.padId, rules.apart(p.netId, p.clearance)));
+      copper.add(
+          new Copper(p.shape, p.netId, p.padId, rules.apart(p.netId, p.clearance), p.clearance,
+              Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, layer, rules.maskOf(p.shape, layer))));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, -1, rules.apart(o.netId, o.clearance)));
+      copper.add(
+          new Copper(o.shape, o.netId, -1, rules.apart(o.netId, o.clearance), o.clearance,
+              Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer))));
     }
     List<Integer> edges = new ArrayList<>();
     for (int e = 0; e < pmap.numEdges; e++) {
@@ -174,14 +183,20 @@ public final class Exits {
       fractions[i] = i * (1.0 / (SAMPLES - 1)); // np.linspace(0, 1, SAMPLES)
     }
     // (a stub keeps the larger of its net's clearance and what the copper asks, plus half its width)
+    // (where local rules hold, with the width and clearances of the place the pad's end is in)
     double[] half = new double[edges.size()];
+    Locals.Side[] stub = new Locals.Side[edges.size()];
     double maxHalf = Double.NEGATIVE_INFINITY;
     for (int n = 0; n < edges.size(); n++) {
       Pad pad = pads.get(pmap.edgeOwner[edges.get(n)]);
-      half[n] = rules.width(pad.netId) / 2.0;
+      double[] c =
+          pmap.padAnchor.containsKey(pad.padId) ? pmap.padAnchor.get(pad.padId) : pad.centre();
+      long here = rules.maskAt(c[0], c[1], layer);
+      half[n] = rules.widthIn(pad.netId, layer, here) / 2.0;
+      stub[n] = Rules.track(pad.netId, layer, here);
       maxHalf = Math.max(maxHalf, half[n]);
     }
-    double reachAll = Math.max(maxAsks, rules.widestClearance()) + maxHalf;
+    double reachAll = Math.max(maxAsks, rules.widestAny()) + maxHalf;
     boolean[] legal = new boolean[edges.size() * SAMPLES];
     java.util.Arrays.fill(legal, true);
     for (int n = 0; n < edges.size(); n++) {
@@ -204,7 +219,7 @@ public final class Exits {
           if (cu.padId() == pad.padId || (cu.net() >= 0 && cu.net() == pad.netId)) {
             continue;
           }
-          if (line.distance(cu.shape()) < rules.against(pad.netId, cu.asks()) + half[n] - SLACK) {
+          if (line.distance(cu.shape()) < Drc.need(rules, stub[n], cu.side(), cu.own()) + half[n] - SLACK) {
             legal[i] = false;
             break;
           }

@@ -25,6 +25,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Polygon;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Pour;
 import to.etc.weaveengine.board.Rules;
@@ -141,6 +142,9 @@ public final class Kicad {
    */
   public record Opening(Geometry shape, String layer, boolean widened) {}
 
+  /** A named rule area: its shape and the canonical copper layers it is on ("*.Cu": all). */
+  public record Area(String name, Geometry shape, List<String> layers) {}
+
   /** A zone whose fill has its corners rounded or cut. */
   public record Rounded(
       String net, String layer, Geometry outline, double radius, boolean chamfered) {}
@@ -172,6 +176,15 @@ public final class Kicad {
 
     /** Zones whose fill has its corners rounded or cut. */
     public List<Rounded> rounded = new ArrayList<>();
+
+    /** Rule areas that have a name (several may share one), for the custom rules. */
+    public List<Area> areas = new ArrayList<>();
+
+    /** Each part's courtyard (reference -> front, back; either null), for the custom rules. */
+    public Map<String, Geometry[]> courtyards = new LinkedHashMap<>();
+
+    /** The custom rules file beside the board (null: none). */
+    public String dru;
   }
 
   // -- the project ------------------------------------------------------------------
@@ -278,6 +291,13 @@ public final class Kicad {
         out.rules = projectRules(stem + ".kicad_pro");
       } catch (IOException
           | RuntimeException e) { // (OSError, ValueError, KeyError, TypeError)
+        // left without
+      }
+    }
+    if (Files.exists(Path.of(stem + ".kicad_dru"))) {
+      try {
+        out.dru = Dsn.readText(Path.of(stem + ".kicad_dru"));
+      } catch (IOException e) {
         // left without
       }
     }
@@ -538,6 +558,7 @@ public final class Kicad {
     }
     double own = localClearance(item);
     Double mask = maskMargin(item);
+    List<List<Geometry>> yard = List.of(new ArrayList<>(), new ArrayList<>());
     for (List<Object> pad : children(item, "pad")) {
       pad(pad, place, angle, ref, own, out);
       boolean opening = false;
@@ -560,8 +581,108 @@ public final class Kicad {
         text(x, place, out, (String) head, angle, ref);
       } else if (Dsn.str(head).startsWith("fp_")) {
         drawing(x, place, out, (String) head, ref);
+        List<String> on = layers(x);
+        for (int side = 0; side < 2; side++) {
+          if (on.contains(side == 0 ? "F.CrtYd" : "B.CrtYd")) {
+            Geometry line = outline(x, place, (String) head);
+            if (line != null) {
+              yard.get(side).add(line);
+            }
+          }
+        }
       }
     }
+    if (!ref.isEmpty()) {
+      Geometry[] both = new Geometry[2];
+      for (int side = 0; side < 2; side++) {
+        both[side] = enclosed(yard.get(side));
+      }
+      if (both[0] != null || both[1] != null) {
+        out.courtyards.put(ref, both);
+      }
+    }
+  }
+
+  /**
+   * The outline of a drawn line, rectangle, circle, arc or polygon as drawn (its centre line, or a
+   * closed shape), placed by {@code place}; null if it is none of those.
+   */
+  private static Geometry outline(List<Object> item, Place place, String kind) {
+    String name = kind.length() > 3 ? kind.substring(3) : "";
+    switch (name) {
+      case "line" -> {
+        double[] a = pt(child(item, "start"), place);
+        double[] b = pt(child(item, "end"), place);
+        return a != null && b != null ? Geo.line(a, b) : null;
+      }
+      case "rect" -> {
+        List<Double> a = numbers(child(item, "start"), 2);
+        List<Double> b = numbers(child(item, "end"), 2);
+        if (a.size() != 2 || b.size() != 2) {
+          return null;
+        }
+        return Geo.polygon(
+            List.of(
+                place.at(a.get(0), a.get(1)),
+                place.at(b.get(0), a.get(1)),
+                place.at(b.get(0), b.get(1)),
+                place.at(a.get(0), b.get(1))));
+      }
+      case "circle" -> {
+        double[] c = pt(child(item, "center"), place);
+        double[] e = pt(child(item, "end"), place);
+        return c != null && e != null
+            ? Geo.buffer(Geo.point(c[0], c[1]), Geo.hypot(c[0] - e[0], c[1] - e[1]), ARC_STEPS / 4)
+            : null;
+      }
+      case "arc" -> {
+        double[] start = pt(child(item, "start"), place);
+        double[] mid = pt(child(item, "mid"), place);
+        double[] end = pt(child(item, "end"), place);
+        return start != null && mid != null && end != null ? Geo.line(arc(start, mid, end)) : null;
+      }
+      case "poly" -> {
+        List<double[]> pts = new ArrayList<>();
+        for (List<Object> xy : children(child(item, "pts"), "xy")) {
+          pts.add(need(pt(xy, place)));
+        }
+        return pts.size() >= 3 ? Geo.polygon(pts) : null;
+      }
+      default -> {
+        return null;
+      }
+    }
+  }
+
+  /** The area the outlines enclose (lines joined end to end, and closed shapes): null if none. */
+  static Geometry enclosed(List<Geometry> outlines) {
+    if (outlines.isEmpty()) {
+      return null;
+    }
+    List<Geometry> areas = new ArrayList<>();
+    List<Geometry> lines = new ArrayList<>();
+    for (Geometry g : outlines) {
+      if (g instanceof Polygon) {
+        areas.add(g);
+      } else {
+        lines.add(g);
+      }
+    }
+    if (!lines.isEmpty()) {
+      org.locationtech.jts.operation.polygonize.Polygonizer poly =
+          new org.locationtech.jts.operation.polygonize.Polygonizer();
+      // (ends that miss each other by a hair still close the outline)
+      Geometry noded = Geo.union(lines);
+      poly.add(noded);
+      for (Object o : poly.getPolygons()) {
+        areas.add((Geometry) o);
+      }
+    }
+    if (areas.isEmpty()) {
+      return null;
+    }
+    Geometry all = Geo.buffer(Geo.union(areas), 0);
+    return all.isEmpty() ? null : all;
   }
 
   private static Double maskMargin(List<Object> item) {
@@ -1020,6 +1141,27 @@ public final class Kicad {
       zone(item, out);
       return; // a copper zone, not a rule area
     }
+    List<Object> named = child(item, "name");
+    if (named != null && named.size() > 1 && named.get(1) instanceof String name && !name.isEmpty()) {
+      List<String> on = new ArrayList<>();
+      for (String l : layers(item)) {
+        if (l.endsWith(".Cu")) {
+          on.add(l);
+        }
+      }
+      for (List<Object> polygon : children(item, "polygon")) {
+        List<double[]> pts = new ArrayList<>();
+        for (List<Object> xy : children(child(polygon, "pts"), "xy")) {
+          pts.add(new double[] {Num.parse(xy.get(1)), -Num.parse(xy.get(2))});
+        }
+        if (pts.size() >= 3) {
+          Geometry shape = Geo.buffer(Geo.polygon(pts), 0);
+          if (!shape.isEmpty()) {
+            out.areas.add(new Area(name, shape, on));
+          }
+        }
+      }
+    }
     for (List<Object> rule : children(keepout, "tracks")) {
       if (rule.size() > 1 && "not_allowed".equals(rule.get(1))) {
         return; // it does keep traces out
@@ -1341,6 +1483,10 @@ public final class Kicad {
       said.add(opened + " openings in the solder mask");
     }
     board.margin = new ArrayList<>(kicad.margin);
+    String custom = locals(design, kicad, on, least);
+    if (!custom.isEmpty()) {
+      said.add(custom);
+    }
     // A pour whose fill has rounded corners has no copper in the corners of its outline
     // (plan.Fanout).
     for (int k = 0; k < board.pours.size(); k++) {
@@ -1363,5 +1509,242 @@ public final class Kicad {
       }
     }
     return String.join(", ", said);
+  }
+
+  // -- custom rules -------------------------------------------------------------------
+
+  /**
+   * The custom rules ({@code .kicad_dru}) and the courtyards, as {@link Locals} on the board's
+   * rules (none: left null). Returns what was taken, or "".
+   */
+  static String locals(
+      Design design,
+      KicadBoard kicad,
+      java.util.function.Function<String, Integer> on,
+      double least) {
+    Board board = design.board;
+    Rules rules = board.rules;
+    if (kicad.dru == null && kicad.courtyards.isEmpty()) {
+      return "";
+    }
+    Locals l = new Locals();
+    l.courtyards.putAll(kicad.courtyards);
+    l.netClass.putAll(rules.netClass);
+    l.netNames = board.netNames;
+    l.floor = least;
+    Map<Integer, String> canonical = new LinkedHashMap<>();
+    for (var e : kicad.layerNames.entrySet()) {
+      Integer i = on.apply(e.getKey());
+      if (i != null) {
+        canonical.put(i, e.getKey());
+      }
+    }
+    for (int i = 0; i < board.layers.size(); i++) {
+      l.layerNames.add(canonical.getOrDefault(i, board.layers.get(i)));
+    }
+    List<String> used = new ArrayList<>();
+    if (kicad.dru != null) {
+      List<Dru.Rule> raw;
+      try {
+        raw = Dru.parse(kicad.dru);
+      } catch (RuntimeException e) {
+        l.notes.add("the custom rules could not be read: " + e.getMessage());
+        raw = List.of();
+      }
+      for (Dru.Rule r : raw) {
+        Dru.Limits clearance = r.constraints().get("clearance");
+        Dru.Limits width = r.constraints().get("track_width");
+        if (clearance == null && width == null) {
+          continue; // nothing the router keeps to
+        }
+        for (String u : r.unitless()) {
+          l.notes.add("rule '" + r.name() + "': " + u + " has no unit, so KiCad ignores it too");
+        }
+        if (r.severity().equals("ignore")) {
+          l.notes.add("rule '" + r.name() + "' is set to be ignored");
+          continue;
+        }
+        Locals.Cond cond;
+        try {
+          cond = compile(Dru.parseCondition(r.condition()), l, kicad, on);
+        } catch (IllegalArgumentException e) {
+          l.notes.add("rule '" + r.name() + "' not used: " + e.getMessage());
+          continue;
+        }
+        Set<Integer> layers = null;
+        if (r.layers() != null) {
+          layers = new TreeSet<>();
+          for (String name : r.layers()) {
+            for (int i = 0; i < l.layerNames.size(); i++) {
+              boolean outer = i == 0 || i == l.layerNames.size() - 1;
+              if (name.equals("outer") ? outer : name.equals("inner") ? !outer : Dru.matches(name, l.layerNames.get(i))) {
+                layers.add(i);
+              }
+            }
+          }
+        }
+        double c = clearance == null ? Double.NaN : clearance.min();
+        double[] w =
+            width == null
+                ? new double[] {Double.NaN, Double.NaN, Double.NaN}
+                : new double[] {width.min(), width.opt(), width.max()};
+        Locals.Rule rule = new Locals.Rule(r.name(), cond, layers, c, w[0], w[1], w[2]);
+        if (Double.isNaN(c) && !rule.width()) {
+          continue;
+        }
+        l.rules.add(rule);
+        used.add(r.name());
+      }
+    }
+    l.prepare(reach(rules, l));
+    rules.locals = l;
+    List<String> out = new ArrayList<>();
+    if (!used.isEmpty()) {
+      out.add(used.size() + " custom rules for clearances and track widths (" + String.join(", ", used) + ")");
+    }
+    for (String n : l.notes) {
+      out.add(n);
+    }
+    return String.join(", ", out);
+  }
+
+  /**
+   * How far copper may reach towards an item, beyond which it cannot meet it: the largest clearance
+   * any rule asks (a margin's worth more), and a trace of the default width.
+   */
+  public static double reach(Rules rules, Locals l) {
+    double c = rules.widestClearance();
+    for (Locals.Rule r : l.rules) {
+      if (!Double.isNaN(r.clearance())) {
+        c = Math.max(c, r.clearance());
+      }
+    }
+    return c + 0.02 + rules.traceWidth;
+  }
+
+  /** The condition as the rules evaluate it, its areas named on the board. */
+  static Locals.Cond compile(
+      Dru.Expr e, Locals l, KicadBoard kicad, java.util.function.Function<String, Integer> on) {
+    switch (e) {
+      case Dru.Literal lit -> {
+        int v = lit.value() ? 1 : 0;
+        return (a, b) -> v;
+      }
+      case Dru.Not n -> {
+        Locals.Cond inner = compile(n.inner(), l, kicad, on);
+        return (a, b) -> {
+          int v = inner.eval(a, b);
+          return v == 2 ? 2 : 1 - v;
+        };
+      }
+      case Dru.And and -> {
+        Locals.Cond x = compile(and.left(), l, kicad, on);
+        Locals.Cond y = compile(and.right(), l, kicad, on);
+        return (a, b) -> {
+          int u = x.eval(a, b);
+          if (u == 0) {
+            return 0;
+          }
+          int v = y.eval(a, b);
+          return v == 0 ? 0 : u == 1 && v == 1 ? 1 : 2;
+        };
+      }
+      case Dru.Or or -> {
+        Locals.Cond x = compile(or.left(), l, kicad, on);
+        Locals.Cond y = compile(or.right(), l, kicad, on);
+        return (a, b) -> {
+          int u = x.eval(a, b);
+          if (u == 1) {
+            return 1;
+          }
+          int v = y.eval(a, b);
+          return v == 1 ? 1 : u == 0 && v == 0 ? 0 : 2;
+        };
+      }
+      case Dru.Call call -> {
+        boolean first = call.side() == 'A';
+        String what = Dru.FUNCTIONS.get(call.function().toLowerCase(java.util.Locale.ROOT));
+        String arg = call.argument();
+        if (what.equals("class")) {
+          return (a, b) -> {
+            Locals.Side s = first ? a : b;
+            return s.kind() < 0 ? 0 : Dru.matches(arg, l.classOf(s.net())) ? 1 : 0;
+          };
+        }
+        long mask = 0;
+        if (what.equals("area") || what.equals("enclosed")) {
+          for (Area area : kicad.areas) {
+            if (area.name().equals(arg)) {
+              Set<Integer> layers = new TreeSet<>();
+              boolean all = false;
+              for (String name : area.layers()) {
+                if (name.equals("*.Cu") || name.equals("F&B.Cu")) {
+                  all = true;
+                }
+                Integer i = on.apply(name);
+                if (i != null) {
+                  layers.add(i);
+                }
+              }
+              mask |= 1L << l.area(arg, area.shape(), all ? null : layers);
+            }
+          }
+          if (mask == 0) {
+            l.notes.add("no rule area named '" + arg + "'");
+          }
+        } else {
+          Geometry[] yard = kicad.courtyards.get(arg);
+          for (int side = 0; side < 2; side++) {
+            boolean wanted = what.equals("courtyard") || what.equals(side == 0 ? "front" : "back");
+            if (wanted && yard != null && yard[side] != null) {
+              mask |= 1L << l.area("courtyard of " + arg + (side == 0 ? " (front)" : " (back)"), yard[side], null);
+            }
+          }
+          if (mask == 0) {
+            l.notes.add("no courtyard of '" + arg + "'");
+          }
+        }
+        long m = mask;
+        boolean whole = what.equals("enclosed");
+        return (a, b) -> {
+          Locals.Side s = first ? a : b;
+          if (s.kind() < 0) {
+            return 0;
+          }
+          if (((whole ? s.whole() : s.in()) & m) != 0) {
+            return 1;
+          }
+          return (s.maybe() & m) == 0 ? 0 : 2;
+        };
+      }
+      case Dru.Compare cmp -> {
+        boolean first = cmp.side() == 'A';
+        boolean equal = cmp.equal();
+        String value = cmp.value();
+        String prop = cmp.property().toLowerCase(java.util.Locale.ROOT);
+        int pattern = prop.equals("netname") ? l.name(value) : -1;
+        return (a, b) -> {
+          Locals.Side s = first ? a : b;
+          if (s.kind() < 0) {
+            return 0;
+          }
+          int v;
+          switch (prop) {
+            case "type" -> {
+              String[] names = {"track", "via", "pad"};
+              if (s.kind() == Locals.OTHER) {
+                v = value.equalsIgnoreCase("track") || value.equalsIgnoreCase("via") || value.equalsIgnoreCase("pad") ? 0 : 2;
+              } else {
+                v = Dru.matches(value, names[s.kind()]) ? 1 : 0;
+              }
+            }
+            case "netclass" -> v = Dru.matches(value, l.classOf(s.net())) ? 1 : 0;
+            case "netname" -> v = Dru.matches(value, l.nameOf(s.net())) ? 1 : 0;
+            default -> v = s.layer() >= 0 && s.layer() < l.layerNames.size() && Dru.matches(value, l.layerNames.get(s.layer())) ? 1 : 0;
+          }
+          return v == 2 ? 2 : equal ? v : 1 - v;
+        };
+      }
+    }
   }
 }

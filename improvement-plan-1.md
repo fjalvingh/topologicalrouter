@@ -426,6 +426,8 @@ pads: KiCad's `ExportSpecctraDSN` writes every rule area as a full keepout,
 whatever it forbids, and the board scopes its `.kicad_dru` rules (the
 FPGA's 0.15 mm escape clearance, the diff-pair neck-downs, the Power-5V
 exemptions) with rule areas that forbid nothing. The export now removes
-those from the copy first; the real keepouts stay. The rules themselves do
-not reach WeaveEngine (it does not read `.kicad_dru`), so some fine-pitch
-pads stay out of reach at the global clearance.
+those from the copy first; the real keepouts stay. The rules themselves did
+not reach WeaveEngine then (it did not read `.kicad_dru`), so some fine-pitch
+pads stayed out of reach at the global clearance. Since 2026-11-09 it keeps
+each class's clearance and reads the custom rules (`board.Locals`), and necks
+traces down inside the FPGA's courtyard; not measured on the mainboard yet.

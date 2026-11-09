@@ -11,6 +11,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Point;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
@@ -237,7 +238,7 @@ public final class Teardrop {
         board, polylines, wireNet, wirePads, layer, MAX_LENGTH, MAX_WIDTH, BREATHING, Map.of());
   }
 
-  private record Copper(Geometry shape, int net, double asks) {}
+  private record Copper(Geometry shape, int net, double asks, double own, Locals.Side side) {}
 
   private record End(Pad pad, List<double[]> pts, double reach, double size) {}
 
@@ -286,10 +287,14 @@ public final class Teardrop {
     // its net's clearance)
     List<Copper> copper = new ArrayList<>();
     for (Pad p : pads.values()) {
-      copper.add(new Copper(p.shape, p.netId, rules.apart(p.netId, p.clearance)));
+      copper.add(
+          new Copper(p.shape, p.netId, rules.apart(p.netId, p.clearance), p.clearance,
+              Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, layer, rules.maskOf(p.shape, layer))));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, rules.apart(o.netId, o.clearance)));
+      copper.add(
+          new Copper(o.shape, o.netId, rules.apart(o.netId, o.clearance), o.clearance,
+              Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer))));
     }
     double beyond = rules.widestClearance() - rules.baseClearance(); // the most any asks beyond a net's
     for (Copper c : copper) {
@@ -306,6 +311,21 @@ public final class Teardrop {
     }
     Spatial.Tree treeC = copper.isEmpty() ? null : new Spatial.Tree(shapes);
     Spatial.Tree treeW = lines.isEmpty() ? null : new Spatial.Tree(lines);
+    // (where local rules hold, the traces piece by piece, each with its width and place)
+    List<Drc.Piece> pieces = new ArrayList<>();
+    if (rules.local()) {
+      for (int w : ids) {
+        if (polylines.get(w).size() >= 2) {
+          pieces.addAll(Drc.pieces(rules, w, wireNet.get(w), polylines.get(w), layer));
+        }
+      }
+      beyond = Relax.pyMax(beyond, rules.widestAny() - rules.baseClearance());
+    }
+    List<Geometry> pieceLines = new ArrayList<>();
+    for (Drc.Piece p : pieces) {
+      pieceLines.add(p.line());
+    }
+    Spatial.Tree treeP = pieceLines.isEmpty() ? null : new Spatial.Tree(pieceLines);
     double edge = rules.outlineInset() - rules.baseWidth() / 2.0;
     // max(rules.net_width.values(), default=rules.trace_width)
     double widestNet = rules.traceWidth;
@@ -355,6 +375,14 @@ public final class Teardrop {
       double half = rules.width(net) / 2.0;
       double clearance = rules.clearance(net);
       double roomy = clearance * Relax.pyMax(1.0, breathing);
+      // (Where local rules hold: none at an end where the trace is narrowed there.)
+      boolean[] narrowed = new boolean[2];
+      if (rules.local() && line.size() >= 2) {
+        for (int s = 0; s < 2; s++) {
+          double[] q = s == 0 ? line.get(0) : line.get(line.size() - 1);
+          narrowed[s] = rules.widthAt(net, layer, q[0], q[1]) != rules.width(net);
+        }
+      }
       // Each end: its pad, the trace seen from it, how far along the trace the pad reaches, the
       // pad's size.
       List<End> ends = new ArrayList<>(2);
@@ -364,7 +392,7 @@ public final class Teardrop {
       for (int s = 0; s < 2; s++) {
         List<double[]> pts = s == 0 ? line : back;
         Pad pad = pads.get(padIds[s]);
-        if (pad == null) {
+        if (pad == null || narrowed[s]) {
           ends.add(new End(null, pts, 0.0, 0.0));
         } else if (pad.radius != null && !anchors.containsKey(padIds[s])) {
           ends.add(new End(pad, pts, pad.radius, pad.radius));
@@ -397,7 +425,7 @@ public final class Teardrop {
       Fits fits =
           new Fits(
               board, boundary, edge, treeC, copper, net, beyond, treeW, ids, lines, wireNet, rules,
-              widestNet, ownCopper);
+              widestNet, ownCopper, layer, pieces, treeP);
 
       // Of the trace between its two pads each end's teardrop may take half: on a trace shorter
       // than two teardrops they would otherwise reach past each other, each with its point inside
@@ -526,7 +554,10 @@ public final class Teardrop {
       Map<Integer, Integer> wireNet,
       Rules rules,
       double widestNet,
-      Function<Pad, Geometry> ownCopper) {
+      Function<Pad, Geometry> ownCopper,
+      int layer,
+      List<Drc.Piece> pieces,
+      Spatial.Tree treeP) {
     /**
      * Whether the copper {@code shape} adds to the pads {@code own} is on the board and keeps
      * {@code room} from foreign copper and traces. What has to keep its distance is what is added:
@@ -548,6 +579,9 @@ public final class Teardrop {
       if (added.isEmpty()) {
         return false;
       }
+      if (rules.local()) {
+        return clearHere(added, room, mine);
+      }
       if (treeC != null) {
         for (int c : treeC.dwithin(added, room + beyond - 1e-6)) {
           if (copper.get(c).net() != net
@@ -563,6 +597,35 @@ public final class Teardrop {
             && added.distance(lines.get(j))
                 < room + Math.max(0.0, rules.clearance(other) - mine) + rules.width(other) / 2.0 - 1e-6) {
           return false;
+        }
+      }
+      return true;
+    }
+
+    /**
+     * {@link #test}'s clearances where local rules hold: what the rules give the added copper (as a
+     * trace's, where it is) and each foreign item, beyond what the net's class asks of every one.
+     */
+    boolean clearHere(Geometry added, double room, double mine) {
+      Locals.Side side = Rules.side(net, Locals.TRACK, layer, rules.maskOf(added, layer));
+      if (treeC != null) {
+        for (int c : treeC.dwithin(added, room + beyond - 1e-6)) {
+          Copper cu = copper.get(c);
+          if (cu.net() != net
+              && added.distance(cu.shape())
+                  < room + Math.max(0.0, Drc.need(rules, side, cu.side(), cu.own()) - mine) - 1e-6) {
+            return false;
+          }
+        }
+      }
+      if (treeP != null) {
+        for (int j : treeP.dwithin(added, room + beyond + widestNet)) {
+          Drc.Piece p = pieces.get(j);
+          if (p.net() != net
+              && added.distance(p.line())
+                  < room + Math.max(0.0, rules.pair(side, p.side()) - mine) + p.half() - 1e-6) {
+            return false;
+          }
         }
       }
       return true;

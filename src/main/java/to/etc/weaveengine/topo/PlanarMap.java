@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Capacity;
@@ -80,6 +81,12 @@ public final class PlanarMap {
 
   /** [E] width estimate behind edgeCap. */
   public double[] edgeWidth;
+
+  /**
+   * Where local rules hold ({@code board.Locals}), the answers about places that scale a gate's
+   * capacity ({@link #capacity}); null without.
+   */
+  public Locals.View view;
 
   public Map<Integer, double[]> padCentre = new LinkedHashMap<>();
 
@@ -208,6 +215,7 @@ public final class PlanarMap {
     m.edgeKind = edgeKind.clone();
     m.edgeOwner = edgeOwner.clone();
     m.edgeWidth = edgeWidth.clone();
+    m.view = view;
     m.padCentre = copyArrays(padCentre);
     m.padAnchor = copyArrays(padAnchor);
     m.padNet = new LinkedHashMap<>(padNet);
@@ -354,6 +362,12 @@ public final class PlanarMap {
         fromTriangles(
             tri.verts(), tri.tris(), tri.vObs(), tri.segs(), board.rules.pitch(), fs.obsGeom(),
             centres, nets, layer, tri.vNbr(), fs);
+    pmap.view = board.rules.view(board.nets().keySet());
+    if (pmap.view != null) {
+      for (int e = 0; e < pmap.numEdges; e++) {
+        pmap.edgeCap[e] = pmap.edgeKind[e] == WALL_EDGE ? 0 : pmap.capInt(e, pmap.edgeWidth[e]);
+      }
+    }
     pmap.padAnchor = Exits.anchors(board, layer);
     // A pad edge from which no trace can legally leave is a wall (13.1, step 4).
     Exits.Windows w = Exits.exitWindows(board, layer, pmap);
@@ -721,6 +735,28 @@ public final class PlanarMap {
     numEdges = e0 + ne;
     numTriangles = t0 + nt;
     return new int[] {v0, e0, t0};
+  }
+
+  /**
+   * The capacity of gate e if it were {@code width} wide, in wires of weight 1: {@code width / pitch
+   * + 1}, or where local rules hold, that for the base and the room of a wire where the gate is
+   * ({@link Locals.View#capacity}).
+   */
+  public double capacity(int e, double width) {
+    if (view == null) {
+      return width / pitch + 1.0;
+    }
+    double[] u = {vx[edgeV[2 * e]], vy[edgeV[2 * e]]};
+    double[] v = {vx[edgeV[2 * e + 1]], vy[edgeV[2 * e + 1]]};
+    return view.capacity(width, view.gate(u, v, layer), pitch);
+  }
+
+  /** {@link #capacity} whole: {@code floor(width / pitch) + 1} without local rules. */
+  public int capInt(int e, double width) {
+    if (view == null) {
+      return (int) Math.floor(width / pitch + 1e-9) + 1;
+    }
+    return (int) Math.floor(capacity(e, width) - 1.0 + 1e-9) + 1;
   }
 
   /** The room the tables have for edges (the kernel's workspace is sized by it). */

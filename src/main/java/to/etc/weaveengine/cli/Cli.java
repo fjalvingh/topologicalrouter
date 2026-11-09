@@ -238,7 +238,8 @@ public final class Cli {
           + "  --no-fanout           no vias joining pads to their net's plane: those pads are\n"
           + "                        left for the pour, or for you, to reach\n"
           + "  --no-narrowing        never route a net narrower than its class, even where its\n"
-          + "                        pads cannot be reached otherwise\n"
+          + "                        pads cannot be reached otherwise, nor neck traces down\n"
+          + "                        inside a BGA (custom rules still set their widths)\n"
           + "  --no-ses-teardrops    keep teardrops out of the SES (they are written as short\n"
           + "                        widening traces; leave them out to use the CAD tool's own\n"
           + "                        teardrops instead)\n"
@@ -696,6 +697,9 @@ public final class Cli {
     }
     if (!stats.planeLeft.isEmpty()) {
       out.println("  " + planeLeftNote(stats.planeLeft, result.board));
+    }
+    if (!stats.necked.isEmpty()) {
+      out.println("  " + stats.necked);
     }
     if (!stats.narrowed.isEmpty()) {
       out.println("  " + narrowedNote(stats.narrowed, names));

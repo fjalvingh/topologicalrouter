@@ -1,6 +1,7 @@
 package to.etc.weaveengine.board;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -12,9 +13,9 @@ import java.util.Map;
  * <p>The planar map is built for the narrowest trace at the smallest clearance ({@link #baseWidth},
  * {@link #baseClearance}); what a net asks beyond that, its traces carry with them ({@link
  * #extra}, {@link #clearanceExtra}), and what an item asks of foreign copper is in {@link #apart}.
- * Everything that needs a clearance asks it here, by net, so that rules that hold only in a part of
- * the board (a courtyard, a rule area) can be added in this one place: the base is then the
- * smallest clearance anywhere, and the extras depend on where an item is.
+ * Everything that needs a clearance asks it here, by net, or by item and place where some rules
+ * hold only in a part of the board (a courtyard, a rule area) or for some items: {@link #locals},
+ * whose planning answers ({@link #view}) give the base and the extras by place.
  *
  * <p>The values here are the built-in defaults (design section 4): what a DSN that does not give a
  * rule is routed with.
@@ -49,6 +50,15 @@ public final class Rules {
   /** Width written for a net routed narrower than drawn ({@code Router.reach}). */
   public Map<Integer, Double> netDrawn = new LinkedHashMap<>();
 
+  /** Net -> its class's name (KiCad's), for nets not of the default class; for the {@link #locals}. */
+  public Map<Integer, String> netClass = new LinkedHashMap<>();
+
+  /**
+   * Rules that hold only in places or for some items (a {@code .kicad_dru}, the neck-downs of fine
+   * pitch parts); null: none. See {@link #local}.
+   */
+  public Locals locals;
+
   public Rules() {}
 
   public Rules(double traceWidth, double clearance) {
@@ -68,8 +78,109 @@ public final class Rules {
     r.margin = margin;
     r.minWidth = minWidth;
     r.netDrawn = new LinkedHashMap<>(netDrawn);
+    r.netClass = new LinkedHashMap<>(netClass);
+    r.locals = locals == null ? null : locals.copy();
     return r;
   }
+
+  /**
+   * Whether some rule holds only in places or for some items ({@link #locals}). Without, every
+   * question below that takes a place gets the answer of the classes.
+   */
+  public boolean local() {
+    return locals != null && locals.active();
+  }
+
+  /** The areas on {@code layer} that hold a point (0 without local rules). */
+  public long maskAt(double x, double y, int layer) {
+    return local() ? locals.at(x, y, layer) : 0L;
+  }
+
+  /** The areas a shape touches, and those that hold it all ({0, 0} without local rules). */
+  public long[] maskOf(org.locationtech.jts.geom.Geometry shape, int layer) {
+    return local() ? locals.of(shape, layer) : new long[] {0L, 0L};
+  }
+
+  /** An item as the rules see it: net, kind ({@link Locals#TRACK}...), layer, its areas. */
+  public static Locals.Side side(int net, int kind, int layer, long[] mask) {
+    return Locals.Side.exact(net, kind, layer, mask[1], mask[0]);
+  }
+
+  /** A stretch of trace inside the areas of {@code mask} (a segment lies in or out of each). */
+  public static Locals.Side track(int net, int layer, long mask) {
+    return Locals.Side.exact(net, Locals.TRACK, layer, mask, mask);
+  }
+
+  /**
+   * The clearance two items keep, the margin in it, not what either asks of its own ({@link
+   * #apart}): by the local rules, else the larger of their classes'.
+   */
+  public double pair(Locals.Side a, Locals.Side b) {
+    return local() ? locals.pair(this, a, b) : between(a.net(), b.net());
+  }
+
+  /** A net's trace width in the areas of {@code mask} on {@code layer}. */
+  public double widthIn(int netId, int layer, long mask) {
+    return local() ? locals.width(this, netId, layer, mask) : width(netId);
+  }
+
+  /** The width a net's trace is written with there ({@link #drawn}, unless a local rule says less). */
+  public double drawnIn(int netId, int layer, long mask) {
+    if (!local()) {
+      return drawn(netId);
+    }
+    double w = locals.width(this, netId, layer, mask);
+    return w == width(netId) ? drawn(netId) : w;
+  }
+
+  /** The width of a net's trace at a point. */
+  public double widthAt(int netId, int layer, double x, double y) {
+    return local() ? widthIn(netId, layer, maskAt(x, y, layer)) : width(netId);
+  }
+
+  /**
+   * The traces of a layer with a vertex where each crosses the edge of an area ({@link
+   * Locals#split}): every segment then lies in or out of each area, and has the width and the
+   * clearances of where it is. The same map without local rules.
+   */
+  public Map<Integer, java.util.List<double[]>> split(Map<Integer, java.util.List<double[]>> lines, int layer) {
+    if (!local()) {
+      return lines;
+    }
+    Map<Integer, java.util.List<double[]>> out = new LinkedHashMap<>();
+    for (var e : lines.entrySet()) {
+      out.put(e.getKey(), locals.split(e.getValue(), layer));
+    }
+    return out;
+  }
+
+  /**
+   * Answers about places for planning, for these nets; null without local rules. The last one made
+   * is kept while the nets and the rules are as they were.
+   */
+  public Locals.View view(Iterable<Integer> nets) {
+    if (!local()) {
+      return null;
+    }
+    List<Object> key = new java.util.ArrayList<>();
+    List<Integer> list = new java.util.ArrayList<>();
+    nets.forEach(list::add);
+    key.add(list);
+    key.add(new java.util.HashMap<>(netWidth));
+    key.add(new java.util.HashMap<>(netClearance));
+    key.add(List.of(traceWidth, clearance, margin));
+    key.add(locals);
+    Object[] got = viewCache;
+    if (got != null && got[0].equals(key)) {
+      return (Locals.View) got[1];
+    }
+    Locals.View v = new Locals.View(this, list);
+    viewCache = new Object[] {key, v};
+    return v;
+  }
+
+  /** {key, view} of {@link #view}. */
+  private volatile Object[] viewCache;
 
   public double width(int netId) {
     Double w = netWidth.get(netId);
@@ -117,6 +228,19 @@ public final class Rules {
     return m;
   }
 
+  /** Largest clearance of any net, or any local rule (the margin in it): how far a check looks. */
+  public double widestAny() {
+    double m = widestClearance();
+    if (local()) {
+      for (Locals.Rule r : locals.rules) {
+        if (!Double.isNaN(r.clearance())) {
+          m = Math.max(m, Math.max(r.clearance(), locals.floor) + margin);
+        }
+      }
+    }
+    return m;
+  }
+
   /** Largest clearance of any net. */
   public double widestClearance() {
     double m = clearance;
@@ -148,10 +272,14 @@ public final class Rules {
     margin = by;
   }
 
-  /** One clearance for every net (an override of the board's). */
+  /** One clearance for every net (an override of the board's, and of the local rules'). */
   public void setClearance(double c) {
     clearance = c;
     netClearance.clear();
+    if (locals != null) {
+      locals = locals.copy();
+      locals.clearances = false;
+    }
   }
 
   public double pitch() {

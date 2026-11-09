@@ -47,7 +47,8 @@ of the same name; the module's functions are its static methods in camelCase.
 | Class | Role |
 |---|---|
 | `Board` | outline (JTS polygon with holes for cutouts), layer names, `Rules`, pads, obstacles, pours, nets, components; `Board.rectangle` for synthetic boards |
-| `Rules` | trace width, clearance, via diameter, drill and clearance, edge clearance, the routing margin, per-net widths and clearances of the nets in other classes (`netWidth`, `netClearance`; two items keep the larger of their classes' clearances, `between`, `against`, `apart`; the map is built for the smallest, `baseClearance`, and a stricter class's traces carry the difference, `clearanceExtra`), the board's minimum track width from the KiCad project (`minWidth`), the width a narrowed net is drawn at (`netDrawn`); the built-in defaults live here |
+| `Rules` | trace width, clearance, via diameter, drill and clearance, edge clearance, the routing margin, per-net widths and clearances of the nets in other classes (`netWidth`, `netClearance`; two items keep the larger of their classes' clearances, `between`, `against`, `apart`; the map is built for the smallest, `baseClearance`, and a stricter class's traces carry the difference, `clearanceExtra`), the board's minimum track width from the KiCad project (`minWidth`), the width a narrowed net is drawn at (`netDrawn`), the rules that hold only in places or for some items (`locals`; `pair`, `widthIn`, `maskAt`, `split`, `view` answer with them, and as the classes without); the built-in defaults live here |
+| `Locals` | custom design rules and neck-downs: the areas they name (rule areas, courtyards) as bits, the rules in file order (the last that holds wins, tested both ways round), a condition being true, false or unknown for an item (`Side`: what it surely and maybe is in); `pair` and `width` exactly for laid copper, `View` for plans: what an item asks at a `Place`, the base width and clearance there, the scale of a gate's capacity; `split` cuts a trace where it crosses an area's edge |
 | `Pad` | a pad or via: shape per layer, net, hole, local and hole clearance, component |
 | `Obstacle` | copper that is not a pad: keepout, fixed trace, text, drawing; with its net (or none) and layers |
 | `Pour` | a zone: its outline, net and layer; a net with a pour is not routed as traces |
@@ -61,7 +62,8 @@ Units are millimetres as `double`, epsilon 1e-6.
 |---|---|
 | `Dsn` | the Specctra DSN reader (s-expressions, `parseSexpr`): structure, placement, library, network, wiring; rule defaults when a DSN leaves them out (design 4); `writeDsn` for tests |
 | `Design` | what `readDsn` returns: the `Board`, the DSN's name, unit and resolution, net ids and names, placements, via shapes, what was defaulted |
-| `Kicad` | reads the `.kicad_pcb` and `.kicad_pro` beside a DSN for what the DSN leaves out (design 4.1): local and hole clearances, drills, text and drawings on copper, custom pad outlines, mask openings, project minimums; `apply` puts them on the `Design` |
+| `Kicad` | reads the `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` beside a DSN for what the DSN leaves out (design 4.1): local and hole clearances, drills, text and drawings on copper, custom pad outlines, mask openings, project minimums, named rule areas, courtyards and the custom rules; `apply` puts them on the `Design` (the rules as `Rules.locals`) |
+| `Dru` | the `.kicad_dru` reader: rules, their layers and constraints (values with units, as KiCad reads them), and the conditions understood (`parseCondition`) |
 | `Ses` | the Specctra session writer: wires as polyline paths, vias, teardrops as fans of short traces (`teardropTracks`) |
 | `Check` | the independent check of a written SES against the rules: reads the session back and measures every trace against pads, keepouts, fixed copper and the board edge |
 
@@ -155,6 +157,8 @@ This is the core (design 6 to 9, 12.2).
 
 `Router.routeBoard` (design 10, 22, 23a):
 
+0. **Neck.** `Router.neck` necks traces down inside the courtyards of
+   fine-pitch parts (needs the KiCad board: courtyards and the minimum width).
 1. **Reach.** `Router.reach` builds the layers, finds pads no trace can reach
    at their class's width, and narrows those nets step by step down to the
    board's minimum (`Rules.netDrawn`), rebuilding the maps each step.

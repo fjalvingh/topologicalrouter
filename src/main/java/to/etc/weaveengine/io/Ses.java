@@ -270,22 +270,56 @@ public final class Ses {
       List<Integer> wires = new ArrayList<>(byNet.getOrDefault(net, List.of()));
       wires.sort(null);
       for (int wire : wires) {
-        String layer = board.layers.get(result.wireLayer().getOrDefault(wire, 0));
-        // Points that coincide after rounding would make zero-length segments.
-        List<String> pts = new ArrayList<>();
-        for (double[] p : result.polylines().get(wire)) {
-          String s = n(p[0], factor) + " " + n(p[1], factor);
-          if (pts.isEmpty() || !s.equals(pts.get(pts.size() - 1))) {
-            pts.add(s);
+        int index = result.wireLayer().getOrDefault(wire, 0);
+        String layer = board.layers.get(index);
+        // A trace as one path, or where local rules hold, one path for each run of one width.
+        List<double[]> line = result.polylines().get(wire);
+        List<List<double[]>> runs = new ArrayList<>();
+        List<String> widths = new ArrayList<>();
+        if (!board.rules.local()) {
+          runs.add(line);
+          widths.add(width);
+        } else {
+          line = board.rules.locals.split(line, index);
+          int from = 0;
+          String was = null;
+          for (int k = 0; k + 1 < line.size(); k++) {
+            double[] a = line.get(k);
+            double[] b = line.get(k + 1);
+            long mask = board.rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, index);
+            String w = n(board.rules.drawnIn(net, index, mask), factor);
+            if (was != null && !w.equals(was)) {
+              runs.add(line.subList(from, k + 1));
+              widths.add(was);
+              from = k;
+            }
+            was = w;
           }
+          runs.add(line.subList(from, line.size()));
+          widths.add(was == null ? width : was);
         }
-        if (pts.size() < 2) {
-          continue;
+        for (int k = 0; k < runs.size(); k++) {
+          // Points that coincide after rounding would make zero-length segments.
+          List<String> pts = new ArrayList<>();
+          for (double[] p : runs.get(k)) {
+            String s = n(p[0], factor) + " " + n(p[1], factor);
+            if (pts.isEmpty() || !s.equals(pts.get(pts.size() - 1))) {
+              pts.add(s);
+            }
+          }
+          if (pts.size() < 2) {
+            continue;
+          }
+          out.add("        (wire (path " + layer + " " + widths.get(k) + " " + String.join(" ", pts) + "))");
         }
-        out.add("        (wire (path " + layer + " " + width + " " + String.join(" ", pts) + "))");
         if (teardrops) {
           for (List<double[]> poly : result.teardrops().getOrDefault(wire, List.of())) {
-            for (Track t : teardropTracks(poly, board.rules.drawn(net))) {
+            double[] at = poly.get(0);
+            double drawn =
+                board.rules.local()
+                    ? board.rules.drawnIn(net, index, board.rules.maskAt(at[0], at[1], index))
+                    : board.rules.drawn(net);
+            for (Track t : teardropTracks(poly, drawn)) {
               String ax = n(t.start()[0], factor);
               String ay = n(t.start()[1], factor);
               String bx = n(t.end()[0], factor);

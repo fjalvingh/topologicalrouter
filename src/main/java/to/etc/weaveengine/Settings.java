@@ -118,7 +118,8 @@ public final class Settings {
         "narrow_to_reach",
         "Narrow traces to reach fine-pitch pins",
         "Where a net's pads cannot be reached at its class's width, route it "
-            + "narrower, down to the board's minimum track width (from the KiCad project)",
+            + "narrower, down to the board's minimum track width (from the KiCad project); "
+            + "and neck traces down inside a BGA whose balls are too close for the default width",
         "Routing");
     d(
         "fanout_to_planes",

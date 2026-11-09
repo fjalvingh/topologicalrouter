@@ -210,7 +210,7 @@ public final class Sites {
       setCapacity(pmap, state, e);
     }
     for (int e : site.hole) {
-      state.cap[e] = pmap.edgeWidth[e] / pmap.pitch + 1.0;
+      state.cap[e] = pmap.capacity(e, pmap.edgeWidth[e]);
     }
     carryWires(pmap, state, site);
     if (settle) {
@@ -355,9 +355,9 @@ public final class Sites {
     if (Double.isNaN(width)) {
       width = width(pmap, u, v, length);
     }
-    int cap = kind == PlanarMap.WALL_EDGE ? 0 : (int) Math.floor(width / pmap.pitch + 1e-9) + 1;
     pmap.edgeV[2 * e] = u;
     pmap.edgeV[2 * e + 1] = v;
+    int cap = kind == PlanarMap.WALL_EDGE ? 0 : pmap.capInt(e, width);
     pmap.edgeT[2 * e] = t0;
     pmap.edgeT[2 * e + 1] = t1;
     pmap.edgeLen[e] = length;
@@ -1991,7 +1991,7 @@ public final class Sites {
         keep += site.active() ? site.keep : asleepKeep(pmap);
       }
     }
-    state.cap[e] = (pmap.edgeWidth[e] - keep) / pmap.pitch + 1.0;
+    state.cap[e] = pmap.capacity(e, pmap.edgeWidth[e] - keep);
   }
 
   /**

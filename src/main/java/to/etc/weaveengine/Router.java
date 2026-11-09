@@ -19,9 +19,12 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.geom.Spatial;
+import to.etc.weaveengine.io.Kicad;
 import to.etc.weaveengine.plan.Candidates;
 import to.etc.weaveengine.plan.Candidates.Candidate;
 import to.etc.weaveengine.plan.Commit;
@@ -256,6 +259,12 @@ public final class Router {
     long t0 = System.nanoTime();
     Options options = a.options != null ? a.options : new Options();
     Integer workers = a.workers;
+    String necked = "";
+    if (options.narrow) {
+      Necked n = neck(board);
+      board = n.board();
+      necked = n.said();
+    }
     List<Layer> layers = layers(board, workers, a.maps);
     Context.Decomposed d = Context.decompose(board, layers);
     Map<Integer, Double> narrowed = new LinkedHashMap<>();
@@ -523,6 +532,7 @@ public final class Router {
     stats.viaSites = ctx.layers.get(0).pmap.sites.size();
     stats.buriedPads = List.copyOf(buried);
     stats.narrowed = narrowed;
+    stats.necked = necked;
     stats.fanout = planed.size();
     stats.planeLeft = unplaned.stream().map(p -> p.padId).toList();
     stats.unreachable = unreachable;
@@ -584,6 +594,147 @@ public final class Router {
     return out;
   }
 
+  /** What {@link #neck} gives: the board, and what was done ("" for nothing). */
+  public record Necked(Board board, String said) {}
+
+  /** mm a neck-down leaves between two pads beyond the clearances: what drawing pads as polygons and inflating them takes. */
+  static final double NECK_SLACK = 0.03;
+
+  /**
+   * Neck-downs inside fine-pitch area arrays ({@link #array}): where the pads of one are too close together for a trace
+   * of the default width to pass between two of them with its clearance either side, but a trace of
+   * at least the narrowest width the board allows ({@code Rules.minWidth}) would, every trace inside
+   * the part's courtyard is narrowed to the widest that passes (a BGA's ball field, say; a designer
+   * necks down there by hand). The gap of a part is the median of the distances from each of its pads
+   * to the nearest other; the clearance is what the rules give a default trace beside its pads. The
+   * rules' own minimum widths still hold (a class that may not be narrower keeps its width). Needs
+   * the board's minimum width and the courtyards (a KiCad board beside the DSN); returns the board
+   * as it was without them, or where no part needs it.
+   */
+  public static Necked neck(Board board) {
+    Rules rules = board.rules;
+    if (rules.minWidth == 0.0 || rules.locals == null || rules.locals.courtyards.isEmpty()) {
+      return new Necked(board, "");
+    }
+    Map<Integer, Pad> byId = new HashMap<>();
+    for (Pad p : board.pads) {
+      byId.put(p.padId, p);
+    }
+    Locals l = rules.locals.copy();
+    List<String> parts = new ArrayList<>();
+    for (to.etc.weaveengine.board.Component c : board.components) {
+      Geometry[] yard = l.courtyards.get(c.reference);
+      if (yard == null || c.pads.size() < 16) {
+        continue;
+      }
+      Geometry shape = "back".equals(c.side) && yard[1] != null ? yard[1] : yard[0] != null ? yard[0] : yard[1];
+      List<Pad> pads = new ArrayList<>();
+      for (int id : c.pads) {
+        Pad p = byId.get(id);
+        if (p != null && !p.isVia) {
+          pads.add(p);
+        }
+      }
+      if (pads.size() < 16 || !array(pads)) {
+        continue;
+      }
+      List<Geometry> shapes = new ArrayList<>();
+      for (Pad p : pads) {
+        shapes.add(p.shape);
+      }
+      Spatial.Tree tree = new Spatial.Tree(shapes);
+      double[] gaps = new double[pads.size()];
+      for (int i = 0; i < pads.size(); i++) {
+        double best = Double.POSITIVE_INFINITY;
+        for (int j : tree.dwithin(pads.get(i).shape, 2.0)) {
+          if (j != i) {
+            best = Math.min(best, pads.get(i).shape.distance(pads.get(j).shape));
+          }
+        }
+        gaps[i] = best;
+      }
+      java.util.Arrays.sort(gaps);
+      double gap = gaps[gaps.length / 2];
+      if (!Double.isFinite(gap)) {
+        continue;
+      }
+      // the clearance a default trace keeps from the part's pads, there
+      double clearance = 0.0;
+      for (Pad p : pads) {
+        int layer = p.layers == null || p.layers.isEmpty() ? 0 : p.layers.iterator().next();
+        double[] at = p.centre();
+        long mask = rules.maskAt(at[0], at[1], layer);
+        Locals.Side pad = Rules.side(p.netId, Locals.PAD, layer, rules.maskOf(p.shape, layer));
+        clearance = Math.max(clearance, Drc.need(rules, Rules.track(Locals.NEUTRAL, layer, mask), pad, p.clearance));
+      }
+      double fit = gap - 2.0 * clearance - NECK_SLACK;
+      if (fit >= rules.traceWidth - 1e-9 || fit < rules.minWidth - 1e-9) {
+        continue;
+      }
+      double width = Math.max(rules.minWidth, Math.floor(fit / 0.005 + 1e-9) * 0.005);
+      int bit = l.area("neck-down of " + c.reference, shape, null);
+      l.necks.put(bit, width);
+      parts.add(c.reference + " to " + Num.g(width) + " mm");
+    }
+    if (parts.isEmpty()) {
+      return new Necked(board, "");
+    }
+    l.prepare(Kicad.reach(rules, l));
+    Board out = board.shallowCopy();
+    out.rules = rules.copy();
+    out.rules.locals = l;
+    return new Necked(out, "traces necked down inside " + String.join(", ", parts));
+  }
+
+  /**
+   * Whether the pads are an area array (a BGA's balls): of at least a quarter of them, a
+   * neighbour at the array's pitch (the median distance to the nearest other, give or take a fifth)
+   * on each of the four sides. A row of pins, two rows of a header or a connector's staggered rows
+   * are not.
+   */
+  static boolean array(List<Pad> pads) {
+    int n = pads.size();
+    double[][] c = new double[n][];
+    for (int i = 0; i < n; i++) {
+      c[i] = pads.get(i).centre();
+    }
+    double[] nearest = new double[n];
+    for (int i = 0; i < n; i++) {
+      double best = Double.POSITIVE_INFINITY;
+      for (int j = 0; j < n; j++) {
+        if (j != i) {
+          best = Math.min(best, Math.hypot(c[j][0] - c[i][0], c[j][1] - c[i][1]));
+        }
+      }
+      nearest[i] = best;
+    }
+    double[] sorted = nearest.clone();
+    java.util.Arrays.sort(sorted);
+    double pitch = sorted[n / 2];
+    if (!(pitch > 1e-6)) {
+      return false;
+    }
+    int inner = 0;
+    for (int i = 0; i < n; i++) {
+      int sides = 0;
+      for (int j = 0; j < n; j++) {
+        double dx = c[j][0] - c[i][0];
+        double dy = c[j][1] - c[i][1];
+        if (j == i || Math.hypot(dx, dy) > 1.2 * pitch) {
+          continue;
+        }
+        // the side it is on: right, up, left, down (each a quarter turn round it)
+        double a = Math.toDegrees(Math.atan2(dy, dx));
+        int side = (int) Math.floor(((a + 45.0) % 360.0 + 360.0) % 360.0 / 90.0);
+        sides |= 1 << side;
+      }
+      if (sides == 0b1111) {
+        inner++;
+      }
+    }
+    return 4 * inner >= n;
+  }
+
   /** What {@link #reach} gives: the board, its layers, and the nets narrowed with their width. */
   public record Reached(Board board, List<Layer> layers, Map<Integer, Double> narrowed) {}
 
@@ -601,10 +752,12 @@ public final class Router {
   public static Reached reach(
       Board board, List<Layer> layers, List<Integer> buried, Integer workers, MapBuilder maps) {
     Rules rules = board.rules;
-    double floor = rules.minWidth;
-    if (floor == 0.0) {
+    if (rules.minWidth == 0.0) {
       return new Reached(board, layers, Map.of());
     }
+    // (never below a minimum width a custom rule may ask of the net somewhere)
+    java.util.function.IntToDoubleFunction floorOf =
+        n -> rules.locals == null ? rules.minWidth : Math.max(rules.minWidth, rules.locals.leastWidth(n));
     Map<Integer, Integer> netOf = new HashMap<>();
     for (Pad p : board.pads) {
       netOf.put(p.padId, p.netId);
@@ -617,9 +770,9 @@ public final class Router {
     }
     List<Function<Integer, double[]>> steps =
         List.of(
-            n -> new double[] {(rules.width(n) + floor) / 2.0, Double.NaN},
-            n -> new double[] {floor, Double.NaN},
-            n -> new double[] {floor - rules.margin, floor});
+            n -> new double[] {(rules.width(n) + floorOf.applyAsDouble(n)) / 2.0, Double.NaN},
+            n -> new double[] {floorOf.applyAsDouble(n), Double.NaN},
+            n -> new double[] {floorOf.applyAsDouble(n) - rules.margin, floorOf.applyAsDouble(n)});
     Board trial = board.shallowCopy();
     trial.rules = rules.copy();
     Map<Integer, double[]> done = new LinkedHashMap<>();
@@ -1204,6 +1357,7 @@ public final class Router {
   static Smooth.Result smoothTask(
       Board board, Map<Integer, Integer> wireNet, Map<Integer, List<double[]>> onLayer, int index) {
     Smooth.Result r = Smooth.smooth(board, onLayer, wireNet, index);
+    r = new Smooth.Result(board.rules.split(r.polylines(), index), r.rounded(), r.kept());
     if (!Drc.check(board, r.polylines(), wireNet, index).isEmpty()) {
       return new Smooth.Result(onLayer, 0, r.rounded() + r.kept());
     }

@@ -1,0 +1,309 @@
+package to.etc.weaveengine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import to.etc.weaveengine.board.Locals;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.io.Check;
+import to.etc.weaveengine.io.Design;
+import to.etc.weaveengine.io.Dru;
+import to.etc.weaveengine.io.Dsn;
+import to.etc.weaveengine.io.Ses;
+import to.etc.weaveengine.realize.Drc;
+
+/**
+ * Design rules that hold in places or for some items: KiCad's custom rules ({@code .kicad_dru})
+ * read beside a board, as KiCad checks them, and the neck-downs inside fine-pitch parts.
+ */
+class LocalRulesTest {
+  @TempDir Path tmp;
+
+  @Test
+  void theRulesFileIsReadWithItsUnitsAndConditions() {
+    List<Dru.Rule> rules =
+        Dru.parse(
+            """
+            (version 1)
+            # a comment
+            (rule "a"
+              (layer outer)
+              (condition "A.intersectsArea('X') && !B.hasNetclass('Power')")
+              (constraint clearance (min 0.1mm)))
+            (rule "b" (constraint track_width (min 4mil) (opt 0.15mm) (max 0.3)))
+            """);
+    assertEquals(2, rules.size());
+    assertEquals(List.of("outer"), rules.get(0).layers());
+    assertEquals(0.1, rules.get(0).constraints().get("clearance").min(), 1e-12);
+    Dru.Limits w = rules.get(1).constraints().get("track_width");
+    assertEquals(0.1016, w.min(), 1e-12);
+    assertEquals(0.15, w.opt(), 1e-12);
+    assertTrue(Double.isNaN(w.max())); // no unit: KiCad ignores it, and says nothing
+    assertEquals(1, rules.get(1).unitless().size());
+
+    assertTrue(Dru.parseCondition("A.Type == 'Track' || (B.NetName != '/x*' && A.Layer == 'F.Cu')") != null);
+    assertThrows(IllegalArgumentException.class, () -> Dru.parseCondition("A.Width > 0.2mm"));
+    assertThrows(IllegalArgumentException.class, () -> Dru.parseCondition("A.isPlated()"));
+    assertTrue(Dru.matches("PCIE_*", "pcie_rx_p"));
+    assertTrue(Dru.matches("/mpu/ETH_TRD?_N", "/mpu/ETH_TRD3_N"));
+    assertFalse(Dru.matches("PCIE_*", "/PCIE_RX"));
+  }
+
+  /** The omnibone mainboard's own rules: clearances relaxed in the FPGA's courtyard and escape area. */
+  @Test
+  void theMainboardsRulesHoldWhereTheySay() throws Exception {
+    Design design = Dsn.readDsn("boards-large/omnibone-mainboard.dsn");
+    Rules rules = design.board.rules;
+    assertTrue(rules.local());
+    assertTrue(design.kicad.contains("6 custom rules"), design.kicad);
+    int power = design.netIds.get("+1V8");
+    int pair = design.netIds.get("/mpu/ETH_TRD0_N");
+    int plain = design.netIds.get("/+15");
+    int five = design.netIds.get("+5V");
+    long u1 = rules.maskAt(139.5, -137.5, 0); // ball A1 of the FPGA: its courtyard and escape area
+    long none = rules.maskAt(10, -10, 0);
+    assertEquals(0.15, rules.pair(Rules.track(power, 0, u1), Rules.track(plain, 0, u1)), 1e-9);
+    assertEquals(0.2, rules.pair(Rules.track(power, 0, none), Rules.track(plain, 0, none)), 1e-9);
+    assertEquals(0.15, rules.pair(Rules.track(plain, 0, none), Rules.track(plain + 1, 0, none)), 1e-9);
+    // In the escape area (not the courtyard) a pair keeps its class against a power net.
+    long escape = rules.maskAt(130, -165, 0);
+    assertEquals(0.2, rules.pair(Rules.track(pair, 0, escape), Rules.track(power, 0, escape)), 1e-9);
+    assertEquals(0.15, rules.pair(Rules.track(plain, 0, escape), Rules.track(power, 0, escape)), 1e-9);
+    // A pair necks down to 0.1 / 0.1 at the FPGA's pins, and keeps its width away from them.
+    long neck = rules.maskAt(144, -140, 0);
+    assertEquals(0.1, rules.widthIn(pair, 0, neck), 1e-9);
+    assertEquals(0.1, rules.pair(Rules.track(pair, 0, neck), Rules.track(plain, 0, neck)), 1e-9);
+    assertEquals(0.205, rules.widthIn(pair, 0, none), 1e-9);
+    // +5V may not be narrower than 0.5 mm, wherever it may be (but in a NECK_PWR area).
+    assertEquals(2.0, rules.widthIn(five, 0, none), 1e-9);
+    assertEquals(0.5, rules.locals.leastWidth(five), 1e-9);
+    assertEquals(0.0, rules.locals.leastWidth(plain), 1e-9);
+  }
+
+  /**
+   * A plan near the edge of an area keeps what either side of it asks: where a vertex may be in the
+   * area or not, a power trace there may be held to its class.
+   */
+  @Test
+  void aPlaceNearTheEdgeOfAnAreaAsksTheLargerClearance() throws Exception {
+    Design design = Dsn.readDsn("boards-large/omnibone-mainboard.dsn");
+    Rules rules = design.board.rules;
+    Locals.View view = rules.view(design.board.nets().keySet());
+    int power = design.netIds.get("+1V8");
+    Locals.Place deep = rules.locals.placeAt(150, -148, 0);
+    Locals.Place edge = rules.locals.placeAt(126, -148, 0); // on the escape area's edge
+    Locals.Place out = rules.locals.placeAt(100, -60, 0);
+    assertEquals(0.15, view.ask(power, Locals.TRACK, deep), 1e-9);
+    assertEquals(0.2, view.ask(power, Locals.TRACK, edge), 1e-9); // the area's rule may not hold
+    assertEquals(0.2, view.ask(power, Locals.TRACK, out), 1e-9);
+    assertEquals(1.0, view.scale(out), 1e-12); // nothing changed there
+    assertTrue(view.scale(deep) <= 1.0);
+  }
+
+  /** The traces checked as KiCad does: the rule of the place each stretch is in. */
+  @Test
+  void theCheckOfTracesKeepsTheRuleOfThePlaceTheyAreIn() throws Exception {
+    Design design = gapBoard(true);
+    Rules rules = design.board.rules;
+    assertTrue(rules.local());
+    // A trace through the gap, 0.175 from each wall: clean in the area, where 0.15 holds.
+    List<double[]> through = List.of(new double[] {2, -5}, new double[] {18, -5});
+    assertTrue(Drc.check(design.board, java.util.Map.of(1, through), java.util.Map.of(1, 0), 0).isEmpty());
+    // The same trace without the rules is too close to the walls.
+    design = gapBoard(false);
+    assertFalse(Drc.check(design.board, java.util.Map.of(1, through), java.util.Map.of(1, 0), 0).isEmpty());
+  }
+
+  /** A gap only the area's rule lets a trace through: routed with it, not without. */
+  @Test
+  void anAreaThatRelaxesTheClearanceLetsATraceThrough() throws Exception {
+    for (boolean withRules : new boolean[] {false, true}) {
+      Design design = gapBoard(withRules);
+      RoutingResult result = Router.routeBoard(design.board);
+      assertEquals(withRules ? 0 : 1, result.unrouted.size(), "with the rules " + withRules);
+      assertTrue(result.violations.isEmpty(), result.violations::toString);
+      if (withRules) {
+        Path ses = tmp.resolve("gap.ses");
+        Ses.writeSes(design, result, ses.toString());
+        Check.Measured m = Check.measure(design, ses.toString());
+        assertTrue(m.ok(), m::toString);
+      }
+    }
+  }
+
+  /**
+   * A ball field at 1.0 mm with 0.5 mm balls, the clearance 0.16: a 0.2 mm trace cannot pass
+   * between two balls, so the middle ball (two rings in) is unreachable on one layer. Necked down inside the
+   * part's courtyard, its trace passes, and is written narrower there and at its width outside.
+   */
+  @Test
+  void aTraceNecksDownBetweenTheBallsOfAFinePitchPart() throws Exception {
+    Design design = ballBoard(true);
+    Router.Necked n = Router.neck(design.board);
+    assertTrue(n.said().contains("U1 to 0.14 mm"), n.said()); // (the balls are 16-gons round them)
+    RoutingResult result = Router.routeBoard(design.board);
+    assertEquals(0, result.unrouted.size(), result.stats.necked);
+    assertTrue(result.violations.isEmpty(), result.violations::toString);
+    Path ses = tmp.resolve("balls.ses");
+    Ses.writeSes(design, result, ses.toString(), false);
+    String text = Files.readString(ses);
+    Matcher m = Pattern.compile("\\(wire \\(path F\\.Cu (\\d+) ").matcher(text);
+    java.util.Set<String> widths = new java.util.TreeSet<>();
+    while (m.find()) {
+      widths.add(m.group(1));
+    }
+    assertEquals(java.util.Set.of("1400", "2000"), widths, text); // 0.1 um units
+    Check.Measured measured = Check.measure(design, ses.toString());
+    assertTrue(measured.ok(), measured::toString);
+
+    // Without the board's minimum width (no KiCad files), nothing is necked: unreachable.
+    Design plain = ballBoard(false);
+    assertNull(plain.board.rules.locals);
+    assertEquals("", Router.neck(plain.board).said());
+    assertEquals(1, Router.routeBoard(plain.board).unrouted.size());
+  }
+
+  // -- boards ------------------------------------------------------------------------------
+
+  /**
+   * 20 x 10 mm, one layer, pads of net A at x 2 and 18; a wall across at x 10 with a gap of 0.55 mm
+   * round y -5: a 0.2 mm trace at the clearance of 0.2 needs 0.6. With the rules, a rule area GAP
+   * over the gap where the clearance is 0.15.
+   */
+  private Design gapBoard(boolean withRules) throws Exception {
+    Path dir = Files.createDirectories(tmp.resolve(withRules ? "gap-rules" : "gap"));
+    String dsn =
+        """
+        (pcb gap
+          (parser (host_cad weaveengine))
+          (resolution um 10)
+          (unit um)
+          (structure
+            (layer F.Cu (type signal))
+            (boundary (path pcb 0 0 0 20000 0 20000 -10000 0 -10000 0 0))
+            (keepout "" (polygon F.Cu 0 9500 1000 10500 1000 10500 -4725 9500 -4725))
+            (keepout "" (polygon F.Cu 0 9500 -5275 10500 -5275 10500 -11000 9500 -11000))
+            (rule (width 200) (clearance 200))
+          )
+          (placement
+            (component IMG (place P1 2000 -5000 front 0) (place P2 18000 -5000 front 0))
+          )
+          (library
+            (image IMG (pin SQ 1 0 0))
+            (padstack SQ (shape (polygon F.Cu 0 -400 -400 400 -400 400 400 -400 400 -400 -400)) (attach off))
+          )
+          (network
+            (net A (pins P1-1 P2-1))
+            (class kicad_default A (rule (width 200) (clearance 200)))
+          )
+          (wiring)
+        )
+        """;
+    Files.writeString(dir.resolve("gap.dsn"), dsn, StandardCharsets.UTF_8);
+    if (withRules) {
+      Files.writeString(
+          dir.resolve("gap.kicad_pcb"),
+          """
+          (kicad_pcb (version 20240108) (generator "test")
+            (layers (0 "F.Cu" signal))
+            (zone (net 0) (net_name "") (layers "F.Cu") (name "GAP")
+              (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+              (polygon (pts (xy 9 4) (xy 11 4) (xy 11 6) (xy 9 6))))
+          )
+          """,
+          StandardCharsets.UTF_8);
+      Files.writeString(
+          dir.resolve("gap.kicad_dru"),
+          """
+          (version 1)
+          (rule "gap"
+            (condition "A.intersectsArea('GAP') && B.intersectsArea('GAP')")
+            (constraint clearance (min 0.15mm)))
+          """,
+          StandardCharsets.UTF_8);
+    }
+    return Dsn.readDsn(dir.resolve("gap.dsn").toString());
+  }
+
+  /**
+   * One layer; a part U1 of 25 0.5 mm balls at 1.0 mm round (10, -5), each of its own net but the
+   * middle one, which goes to a pad at (18, -5); the clearance 0.16, the width 0.2. With the KiCad
+   * board, U1's courtyard (6 x 6 mm) and the board's minimum width (0.127).
+   */
+  private Design ballBoard(boolean withKicad) throws Exception {
+    Path dir = Files.createDirectories(tmp.resolve(withKicad ? "balls-kicad" : "balls"));
+    StringBuilder pins = new StringBuilder();
+    StringBuilder nets = new StringBuilder();
+    int k = 0;
+    for (int i = -2; i <= 2; i++) {
+      for (int j = -2; j <= 2; j++) {
+        k++;
+        pins.append("(pin RND ").append(k).append(' ').append(i * 1000).append(' ').append(j * 1000).append(") ");
+        if (i != 0 || j != 0) {
+          nets.append("(net N").append(k).append(" (pins U1-").append(k).append(")) ");
+        }
+      }
+    }
+    String dsn =
+        """
+        (pcb balls
+          (parser (host_cad weaveengine))
+          (resolution um 10)
+          (unit um)
+          (structure
+            (layer F.Cu (type signal))
+            (boundary (path pcb 0 0 0 20000 0 20000 -10000 0 -10000 0 0))
+            (rule (width 200) (clearance 160))
+          )
+          (placement
+            (component BGA (place U1 10000 -5000 front 0))
+            (component PADS (place P1 18000 -5000 front 0))
+          )
+          (library
+            (image BGA %s)
+            (image PADS (pin SQ 1 0 0))
+            (padstack RND (shape (circle F.Cu 500)) (attach off))
+            (padstack SQ (shape (polygon F.Cu 0 -400 -400 400 -400 400 400 -400 400 -400 -400)) (attach off))
+          )
+          (network
+            (net MID (pins U1-13 P1-1))
+            %s
+            (class kicad_default MID (rule (width 200) (clearance 160)))
+          )
+          (wiring)
+        )
+        """
+            .formatted(pins, nets);
+    Files.writeString(dir.resolve("balls.dsn"), dsn, StandardCharsets.UTF_8);
+    if (withKicad) {
+      Files.writeString(
+          dir.resolve("balls.kicad_pcb"),
+          """
+          (kicad_pcb (version 20240108) (generator "test")
+            (layers (0 "F.Cu" signal))
+            (footprint "BGA" (layer "F.Cu") (at 10 5)
+              (property "Reference" "U1" (at 0 0) (layer "F.SilkS"))
+              (fp_rect (start -3 -3) (end 3 3) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd")))
+          )
+          """,
+          StandardCharsets.UTF_8);
+    }
+    Design d = Dsn.readDsn(dir.resolve("balls.dsn").toString());
+    for (Pad p : d.board.pads) {
+      assertTrue(p.radius == null || Math.abs(p.radius - 0.25) < 1e-9);
+    }
+    return d;
+  }
+}

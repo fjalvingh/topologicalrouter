@@ -11,6 +11,7 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.linearref.LengthIndexedLine;
 import org.locationtech.jts.operation.distance.DistanceOp;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
@@ -76,19 +77,63 @@ public final class Drc {
     }
   }
 
-  private record Copper(Geometry shape, int net, double apart) {}
+  /**
+   * Copper of a layer: its shape and net, what it asks of its own beyond the rules ({@link
+   * Rules#apart}: 0, nothing) and what it is to them.
+   */
+  private record Copper(Geometry shape, int net, double own, Locals.Side side) {}
 
-  /** The copper of a layer: pads, then obstacles, each with the clearance it asks. */
+  /** The copper of a layer: pads, then obstacles. */
   private static List<Copper> copper(Board board, int layer) {
     Rules rules = board.rules;
     List<Copper> copper = new ArrayList<>();
     for (Pad p : board.padsOn(layer)) {
-      copper.add(new Copper(p.shape, p.netId, rules.apart(p.netId, p.clearance)));
+      int kind = p.isVia ? Locals.VIA : Locals.PAD;
+      copper.add(new Copper(p.shape, p.netId, p.clearance, Rules.side(p.netId, kind, layer, rules.maskOf(p.shape, layer))));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, rules.apart(o.netId, o.clearance)));
+      copper.add(new Copper(o.shape, o.netId, o.clearance, Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer))));
     }
     return copper;
+  }
+
+  /**
+   * A stretch of a trace that lies inside or outside each area all along (the whole trace, without
+   * local rules): its line, half its width there, and what it is to the rules.
+   */
+  public record Piece(int wire, int net, LineString line, double half, Locals.Side side) {}
+
+  /** The pieces of a trace on {@code layer} ({@link Locals#split}), in order. */
+  public static List<Piece> pieces(Rules rules, int wire, int net, List<double[]> polyline, int layer) {
+    if (!rules.local()) {
+      return List.of(new Piece(wire, net, Geo.line(polyline), rules.width(net) / 2.0, Rules.track(net, layer, 0L)));
+    }
+    List<double[]> line = rules.locals.split(polyline, layer);
+    List<Piece> out = new ArrayList<>();
+    int from = 0;
+    long mask = -1;
+    for (int s = 0; s + 1 < line.size(); s++) {
+      double[] a = line.get(s);
+      double[] b = line.get(s + 1);
+      long m = rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, layer);
+      if (s > 0 && m != mask) {
+        out.add(piece(rules, wire, net, line.subList(from, s + 1), layer, mask));
+        from = s;
+      }
+      mask = m;
+    }
+    out.add(piece(rules, wire, net, line.subList(from, line.size()), layer, mask));
+    return out;
+  }
+
+  private static Piece piece(Rules rules, int wire, int net, List<double[]> pts, int layer, long mask) {
+    return new Piece(wire, net, Geo.line(pts), rules.widthIn(net, layer, mask) / 2.0, Rules.track(net, layer, mask));
+  }
+
+  /** What a trace keeps from foreign copper: the rules' clearance, or what the copper asks of its own. */
+  public static double need(Rules rules, Locals.Side trace, Locals.Side copper, double own) {
+    double c = rules.pair(trace, copper);
+    return own > 0 ? Math.max(c, own + rules.margin) : c;
   }
 
   /** Checks the traces of one layer against that layer's copper, the board edge and each other. */
@@ -97,52 +142,48 @@ public final class Drc {
     Rules rules = board.rules;
     double slack = Math.max(TOL, rules.margin * MARGIN_SLACK);
     List<Violation> out = new ArrayList<>();
-    List<Integer> ids = new ArrayList<>();
+    List<Piece> pieces = new ArrayList<>();
     for (var e : polylines.entrySet()) {
       if (e.getValue().size() >= 2) {
-        ids.add(e.getKey());
+        pieces.addAll(pieces(rules, e.getKey(), wireNet.getOrDefault(e.getKey(), -1), e.getValue(), layer));
       }
     }
-    if (ids.isEmpty()) {
+    if (pieces.isEmpty()) {
       return out;
     }
-    List<LineString> lines = new ArrayList<>();
-    double[] half = new double[ids.size()];
     double widest = Double.NEGATIVE_INFINITY;
-    for (int i = 0; i < ids.size(); i++) {
-      lines.add(Geo.line(polylines.get(ids.get(i))));
-      half[i] = rules.width(wireNet.getOrDefault(ids.get(i), -1)) / 2.0;
-      widest = Math.max(widest, half[i]);
+    for (Piece p : pieces) {
+      widest = Math.max(widest, p.half());
     }
     double edge = rules.outlineInset() - rules.baseWidth() / 2.0;
 
     // Trace centreline to foreign copper and keepouts: at least s + t/2, s the larger of what the
-    // copper asks and the trace's class.
+    // copper asks and the trace's class (or what the local rules say for the two).
     List<Copper> copper = copper(board, layer);
     if (!copper.isEmpty()) {
       List<Geometry> shapes = new ArrayList<>();
-      double far = rules.widestClearance();
+      double far = rules.widestAny();
       for (Copper c : copper) {
         shapes.add(c.shape());
-        far = Math.max(far, c.apart());
+        far = Math.max(far, rules.apart(c.net(), c.own()));
       }
       Spatial.Tree tree = new Spatial.Tree(shapes);
-      for (int i = 0; i < lines.size(); i++) {
-        for (int c : tree.dwithin(lines.get(i), far + widest - slack)) {
+      for (Piece p : pieces) {
+        for (int c : tree.dwithin(p.line(), far + widest - slack)) {
           int net = copper.get(c).net();
-          if (net >= 0 && net == wireNet.getOrDefault(ids.get(i), -1)) {
+          if (net >= 0 && net == p.net()) {
             continue;
           }
-          double need = rules.against(wireNet.getOrDefault(ids.get(i), -1), copper.get(c).apart()) + half[i];
-          double dist = lines.get(i).distance(copper.get(c).shape());
+          double need = need(rules, p.side(), copper.get(c).side(), copper.get(c).own()) + p.half();
+          double dist = p.line().distance(copper.get(c).shape());
           if (dist < need - slack) {
             out.add(
                 new Violation(
                     "clearance",
-                    new int[] {ids.get(i)},
+                    new int[] {p.wire()},
                     dist,
                     need,
-                    closest(lines.get(i), copper.get(c).shape()),
+                    closest(p.line(), copper.get(c).shape()),
                     layer));
           }
         }
@@ -151,41 +192,47 @@ public final class Drc {
 
     // Trace to board edge.
     Geometry boundary = board.outline.getBoundary(); // the edge and its cutouts
-    for (int i = 0; i < lines.size(); i++) {
-      LineString line = lines.get(i);
-      double need = edge + half[i];
+    for (Piece p : pieces) {
+      LineString line = p.line();
+      double need = edge + p.half();
       double dist = line.distance(boundary);
       if (dist < need - slack || !board.outline.contains(line)) {
         out.add(
             new Violation(
-                "outline", new int[] {ids.get(i)}, dist, need, closest(line, boundary), layer));
+                "outline", new int[] {p.wire()}, dist, need, closest(line, boundary), layer));
       }
     }
 
     // Wire to wire: independent crossing oracle (17.1) for every pair, and copper-to-copper spacing
-    // s between different nets, the larger of their classes'.
+    // s between different nets, the larger of their classes' (or the local rules').
+    List<LineString> lines = new ArrayList<>();
+    for (Piece p : pieces) {
+      lines.add(p.line());
+    }
     Spatial.Tree tree = new Spatial.Tree(lines);
-    double reach = rules.widestClearance() + 2 * widest - slack;
-    for (int i = 0; i < lines.size(); i++) {
-      for (int j : tree.dwithin(lines.get(i), reach)) {
+    double reach = rules.widestAny() + 2 * widest - slack;
+    for (int i = 0; i < pieces.size(); i++) {
+      Piece a = pieces.get(i);
+      for (int j : tree.dwithin(a.line(), reach)) {
         if (i >= j) {
           continue;
         }
-        int[] pair = {ids.get(i), ids.get(j)};
-        double need =
-            rules.between(wireNet.getOrDefault(pair[0], -1), wireNet.getOrDefault(pair[1], -1))
-                + half[i]
-                + half[j];
+        Piece b = pieces.get(j);
+        if (a.wire() == b.wire()) {
+          continue;
+        }
+        int[] pair = {a.wire(), b.wire()};
+        double need = rules.pair(a.side(), b.side()) + a.half() + b.half();
         if (wireNet.getOrDefault(pair[0], -1).equals(wireNet.getOrDefault(pair[1], -2))) {
           continue; // one net: its traces may touch, overlap and share a trunk
         }
-        if (lines.get(i).crosses(lines.get(j))) {
-          Point pt = Geo.intersection(lines.get(i), lines.get(j)).getInteriorPoint();
+        if (a.line().crosses(b.line())) {
+          Point pt = Geo.intersection(a.line(), b.line()).getInteriorPoint();
           out.add(new Violation("crossing", pair, 0.0, need, new double[] {pt.getX(), pt.getY()}, layer));
         } else {
-          double dist = lines.get(i).distance(lines.get(j));
+          double dist = a.line().distance(b.line());
           if (dist < need - slack) {
-            out.add(new Violation("spacing", pair, dist, need, closest(lines.get(i), lines.get(j)), layer));
+            out.add(new Violation("spacing", pair, dist, need, closest(a.line(), b.line()), layer));
           }
         }
       }

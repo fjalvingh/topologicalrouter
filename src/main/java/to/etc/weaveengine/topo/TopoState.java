@@ -124,7 +124,7 @@ public final class TopoState {
   }
 
   private double capOf(int e) {
-    return map.edgeKind[e] == PlanarMap.WALL_EDGE ? 0.0 : map.edgeWidth[e] / map.pitch + 1.0;
+    return map.edgeKind[e] == PlanarMap.WALL_EDGE ? 0.0 : map.capacity(e, map.edgeWidth[e]);
   }
 
   /**
