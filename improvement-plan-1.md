@@ -353,6 +353,7 @@ the `.kicad_pro` beside it). One run each, as the race gives it, at commit b0367
 | omnibone-bareboard | 2 | 33 / 33 | 12 | 1.02 m | 4 s | 1.1 GB |
 | kmdisp (not added: nothing to learn) | 2 | 27 / 27 | 0 | 0.59 m | 2 s | 0.6 GB |
 | omnibone-mainboard (`boards-large/`, first export) | 4 | 923 / 1236 | 961 (454 fanout) | 18.1 m | 3393 s | 14 GB |
+| omnibone-mainboard (second export, rule areas freed; commit 40884ca) | 4 | 1030 / 1235 | 1142 (570 fanout) | 21.9 m | 6640 s | 17.7 GB |
 
 The perturbed baseline over all nine boards (`build/perturb/G-base`, 9
 perturbations each, commit b036735; the six old boards give exactly what
@@ -415,9 +416,12 @@ violations, as in the Python) can stay as it is while no variant hands it
 a violation it did not have to.
 
 omnibone-mainboard is too large for nine perturbations at a time (an hour and
-14 GB a run on the first export; on the second, which frees the rule areas,
-a run had not finished after 90 minutes, at 18 GB, on a loaded machine) and
-lives in `boards-large/`. Its first export walled off 239
+14 GB a run on the first export, nearly two hours and 18 GB on the second:
+no variant connects everything, so both heats of the race run, about 55
+minutes each) and lives in `boards-large/`. On the second export it routes
+1030 of 1235, clean; of the 205 left open, 59 are pads no trace reaches at
+the global clearance (fine-pitch parts routed in KiCad under `.kicad_dru`
+rules), 146 are left by the best variant (the eight leave 146 to 172). Its first export walled off 239
 pads: KiCad's `ExportSpecctraDSN` writes every rule area as a full keepout,
 whatever it forbids, and the board scopes its `.kicad_dru` rules (the
 FPGA's 0.15 mm escape clearance, the diff-pair neck-downs, the Power-5V

@@ -101,7 +101,7 @@ on purpose (`bench.Perturb --boards-dir boards-large --heap 16g`):
 
 | Board | Layers | Connections | What it tests |
 |---|---|---|---|
-| omnibone-mainboard | 4 (2 planes) | 1236 | 3400 pads, a BGA, part and board keepouts, net classes, about 450 plane fanouts; more than an hour and a half and 18 GB per run since the export frees the rule areas (not yet routed to the end) |
+| omnibone-mainboard | 4 (2 planes) | 1236 | 3400 pads, a BGA, part and board keepouts, net classes, about 570 plane fanouts; about two hours and 18 GB per run (no variant connects everything, so both heats of the race run) |
 
 ## 3. The tests
 
