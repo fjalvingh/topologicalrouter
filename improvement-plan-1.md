@@ -8,7 +8,10 @@ bench (`bench/results-java.md`). Written 2026-11-08, against commit 23c374a.
 
 **Status (2026-11-08):** 2.1 and 2.3 are done and on main; 2.2 and 2.6 were
 measured and not built; next is 2.4. Three real boards joined the bench, and
-a fourth, too large for it, sits in `boards-large/` (section 5).
+a fourth, too large for it, sits in `boards-large/` (section 5). Two fixes
+came out of them: `Slide` no longer hands back a routing with violations,
+and the design-rule check lets a trace into half the routing margin, which
+completes km11g-big for the first time (section 5).
 
 The Java is a faithful port, so it inherits the Python's quality ceiling. Every
 change below is to be measured as the design document measures: over perturbed
@@ -325,7 +328,8 @@ couples the global selection to the local search through costs.
    perturbed, with the new key. Done: the baseline is `build/perturb/E-unvia10`;
    nothing is left open for a reservation to win, even at edge clearance 1.5 mm.
    Real boards added to the bench since (section 5); the baseline over all
-   nine is `build/perturb/G-base`.
+   nine is `build/perturb/G-base`; with the `Slide` fix and the check's
+   margin slack (section 5) it is `build/perturb/I-slack`.
 5. Junction replan (2.4).
 6. The layer choice as a bias (2.5).
 7. Freerouting seams (3.2), optimizer first.
@@ -360,23 +364,60 @@ perturbations each, commit b036735; the six old boards give exactly what
 | km11g-big | 393 (389 to 398) / 399 | 323 (317 to 356) | 11.76 (11.45 to 12.31) | 676 (600 to 751) |
 | omnibone-bareboard | 33 / 33 in all 9 | 12 | 1.01 | 4 |
 
-km11g-big is the first board that no run completes: every run races all
-eight variants, and the best leaves 1 to 10 connections open (median 6). It
-is the board to judge completion on from here; its vias and km11g-small's
-are the next targets for 2.4.
+In that baseline km11g-big was the first board no run completed: every run
+raced all eight variants, and the best left 1 to 10 connections open
+(median 6). The opens are not structural. Followed through one run, every
+variant's topology after settle leaves 1 to 15 open; its first geometry has
+34 to 68 violations, design-rule repair clears them by tearing connections
+up (8 to 20 open after it), and the settle-again tries that bring the opens
+down again are refused for the few violations they leave. Of variant 0's 37
+first violations, 22 were near misses inside the routing margin (0.409 mm
+from a trace's centre line where 0.410 was needed with the margin, beside
+the DIP pins of U5, U2, U12), every one clear of the board's rule; about a
+dozen were real (0.05 of 0.335, one crossing).
 
-The baseline also shows something older, in every set since `A-current`:
-one blinkSP1 run in nine writes a routing with violations (now `base`:
-smallest gaps -0.075 mm trace to pad, -0.087 trace to trace). The race kept
-variant 5 (0 open, 3 violations) over variant 2 (1 open, none), because
-`Router.Key` ranks open connections before violations, as the Python does.
-A routing that fails its check is worth less to a user than a clean one with
-one connection to draw by hand; ranking violations first, or keeping a
-variant with violations only when no clean one exists, is the fix to weigh
-(not made yet).
+**The check lets a trace into half the margin** (`Drc.MARGIN_SLACK`, 0.5:
+with the default margin of 0.01 mm a gap is a violation only if it is more
+than 5 µm short of rule plus margin, instead of 1 µm). The margin is there
+so that nothing is written on a rule; the realised geometry falls short of
+its aim by a few micrometres (the relaxation's tolerance), and repair should
+not tear connections up for that. Measured over the nine boards
+(`build/perturb/I-slack` against `H-slide`, the same code without it):
+
+| Board | Routed before | Routed after | After more / same / fewer | Vias before | Vias after | Wall before | Wall after |
+|---|---|---|---|---|---|---|---|
+| km11g-big | 393 (389 to 398) | 395 (391 to 399) | 6 / 2 / 1 | 323 (317 to 356) | 328 (303 to 346) | 635 s | 533 s |
+
+Two of the nine runs route all 399 (in 233 s and 298 s: the race stops at
+the first heat that connects everything). The other eight boards route as
+many in every perturbation; blinkSP1, ulx3s, ALU, Word of RAM, Micromouse
+and omnibone-bareboard give the same vias and copper (one blinkSP1 run
+4.5 % less copper), km11g-small and RAM Selector Tree differ run by run
+with a median change of 0 vias and 0.0 % copper. All 81 written files check
+clean against the board's own rules; the smallest gap seen is 0.2061 mm
+trace to trace on a rule of 0.2, still above rule plus half the margin.
+km11g-big is still the board to judge completion on; its vias and
+km11g-small's are the next targets for 2.4.
+
+The baseline also showed something older, in every set since `A-current`:
+one blinkSP1 run in nine (`base`) wrote a routing with violations (smallest
+gaps -0.075 mm trace to pad, -0.087 trace to trace). It was not the race's
+ranking: variant 6 left settle clean and came back from `Slide.slide` with
+three violations. A round of `Slide` that did not help moved its vias back
+with `moveVia`, but a move and its reverse do not leave the map as it was
+(the flips of the move stay), so the traces realised differently and worse.
+A round that does not help is now undone from a `Context.snapshot` and
+`Slide` returns what it was given (`H-slide` against `G-base`: the one
+failing run is clean, every other run is identical;
+`RouterTest.slidingViasLeavesTheCheckClean` races blinkSP1 and requires
+every variant clean). The race's ranking (open connections before
+violations, as in the Python) can stay as it is while no variant hands it
+a violation it did not have to.
 
 omnibone-mainboard is too large for nine perturbations at a time (an hour and
-14 GB a run) and lives in `boards-large/`. Its first export walled off 239
+14 GB a run on the first export; on the second, which frees the rule areas,
+a run had not finished after 90 minutes, at 18 GB, on a loaded machine) and
+lives in `boards-large/`. Its first export walled off 239
 pads: KiCad's `ExportSpecctraDSN` writes every rule area as a full keepout,
 whatever it forbids, and the board scopes its `.kicad_dru` rules (the
 FPGA's 0.15 mm escape clearance, the diff-pair neck-downs, the Power-5V

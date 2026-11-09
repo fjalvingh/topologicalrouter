@@ -741,6 +741,37 @@ class RouterTest {
 
   static final Path RAM = Path.of("boards", "Word of RAM.dsn");
 
+  /**
+   * Sliding the vias never leaves the check worse. On blinkSP1, raced as the command line races it,
+   * variant 6 of 8 came back from {@code Slide.slide} with three violations: a round that did not
+   * help moved its vias back, but a via moved and moved back does not leave the map as it was, and
+   * the traces realised differently. The race then kept it (nothing open) over clean variants.
+   */
+  @Test
+  @Tag("slow")
+  void slidingViasLeavesTheCheckClean(@TempDir Path tmp) throws Exception {
+    java.io.PrintStream quiet = new java.io.PrintStream(java.io.OutputStream.nullOutputStream());
+    to.etc.weaveengine.cli.Cli.Outcome o =
+        to.etc.weaveengine.cli.Cli.route(
+            to.etc.weaveengine.cli.Cli.parse(
+                List.of(
+                    "boards/blinkSP1.dsn",
+                    "-o",
+                    tmp.resolve("blink.ses").toString(),
+                    "--workers",
+                    "4",
+                    "--portfolio",
+                    "8",
+                    "--quiet")),
+            quiet,
+            quiet);
+    for (Router.Raced r : o.result().stats.race) {
+      assertEquals(0, r.key().violations(), "variant " + r.variant());
+    }
+    assertTrue(o.result().violations.isEmpty());
+    assertTrue(o.measured().ok());
+  }
+
   /** A real two-layer KiCad board: through-hole relays, two net classes. */
   @Test
   @Tag("slow")

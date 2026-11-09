@@ -29,6 +29,15 @@ public final class Drc {
   /** mm. Traces are simplified to within half a micron, so allow one micron. */
   public static final double TOL = 1e-3;
 
+  /**
+   * The part of the routing margin ({@code Rules.margin}, already in every clearance) a trace may
+   * come into before the check objects. The margin is there so that nothing is written exactly on
+   * a rule; the realised geometry falls short of its aim by a few micrometres here and there (the
+   * relaxation's tolerance), and on km11g-big 22 of a variant's 37 violations were such, every one
+   * still clear of the board's own rule, and design-rule repair tore connections up for them.
+   */
+  public static final double MARGIN_SLACK = 0.5;
+
   private Drc() {}
 
   /** One violation: "clearance", "outline", "spacing" or "crossing". */
@@ -86,6 +95,7 @@ public final class Drc {
   public static List<Violation> check(
       Board board, Map<Integer, List<double[]>> polylines, Map<Integer, Integer> wireNet, int layer) {
     Rules rules = board.rules;
+    double slack = Math.max(TOL, rules.margin * MARGIN_SLACK);
     List<Violation> out = new ArrayList<>();
     List<Integer> ids = new ArrayList<>();
     for (var e : polylines.entrySet()) {
@@ -117,14 +127,14 @@ public final class Drc {
       }
       Spatial.Tree tree = new Spatial.Tree(shapes);
       for (int i = 0; i < lines.size(); i++) {
-        for (int c : tree.dwithin(lines.get(i), far + widest - TOL)) {
+        for (int c : tree.dwithin(lines.get(i), far + widest - slack)) {
           int net = copper.get(c).net();
           if (net >= 0 && net == wireNet.getOrDefault(ids.get(i), -1)) {
             continue;
           }
           double need = copper.get(c).apart() + half[i];
           double dist = lines.get(i).distance(copper.get(c).shape());
-          if (dist < need - TOL) {
+          if (dist < need - slack) {
             out.add(
                 new Violation(
                     "clearance",
@@ -144,7 +154,7 @@ public final class Drc {
       LineString line = lines.get(i);
       double need = edge + half[i];
       double dist = line.distance(boundary);
-      if (dist < need - TOL || !board.outline.contains(line)) {
+      if (dist < need - slack || !board.outline.contains(line)) {
         out.add(
             new Violation(
                 "outline", new int[] {ids.get(i)}, dist, need, closest(line, boundary), layer));
@@ -155,7 +165,7 @@ public final class Drc {
     // s between different nets.
     Spatial.Tree tree = new Spatial.Tree(lines);
     for (int i = 0; i < lines.size(); i++) {
-      for (int j : tree.dwithin(lines.get(i), rules.clearance + 2 * widest - TOL)) {
+      for (int j : tree.dwithin(lines.get(i), rules.clearance + 2 * widest - slack)) {
         if (i >= j) {
           continue;
         }
@@ -169,7 +179,7 @@ public final class Drc {
           out.add(new Violation("crossing", pair, 0.0, need, new double[] {pt.getX(), pt.getY()}, layer));
         } else {
           double dist = lines.get(i).distance(lines.get(j));
-          if (dist < need - TOL) {
+          if (dist < need - slack) {
             out.add(new Violation("spacing", pair, dist, need, closest(lines.get(i), lines.get(j)), layer));
           }
         }

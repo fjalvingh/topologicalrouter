@@ -93,6 +93,14 @@ Changed since, on purpose:
   the connection goes in with fewer vias, the wires in its way are moved, and the try is kept if
   nothing is lost and the copper grows by less than ten via worths per via
   (`improvement-plan-1.md`, 2.3). Not in the Python.
+- **A round of `Slide` that does not help is undone from a snapshot** (`Context.snapshot`,
+  `restore`) instead of moving its vias back, which does not leave the map as it was: one
+  blinkSP1 run in nine wrote three violations that way (`improvement-plan-1.md`, section 5).
+- **The design-rule check lets a trace into half the routing margin** (`Drc.MARGIN_SLACK`):
+  repair no longer tears connections up for gaps a few micrometres short of rule plus margin.
+  km11g-big routes 395 of 399 instead of 393 (median over nine perturbations), two runs all
+  399; the other boards route as many, every result checks clean against the board's rules
+  (`improvement-plan-1.md`, section 5). The Python checks to 1 µm.
 
 ## Layout
 

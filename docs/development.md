@@ -85,7 +85,7 @@ The boards (`boards/`), and what each is for:
 | ulx3s | 4 | 462 (212 reachable) | planes, fanout to planes, pads in keepouts, narrowing |
 | RAM Selector Tree | 2 | 400 | nets of 73, 35 and 19 pins, many vias; minutes, for confirmation only |
 | km11g-small | 2 | 238 | a real dense two-layer board (the km11-2 project), about 160 vias; a minute |
-| km11g-big | 2 | 399 | the same project, larger: about 320 vias; no run completes yet (1 to 10 open), the board to judge completion on; eleven minutes |
+| km11g-big | 2 | 399 | the same project, larger: about 330 vias; two runs in nine complete (0 to 8 open), the board to judge completion on; nine minutes |
 | omnibone-bareboard | 2 | 33 | a small real board that needs a dozen vias; seconds |
 
 Real boards are exported from KiCad 10 unrouted with `tools/export_dsn.py`,
@@ -101,7 +101,7 @@ on purpose (`bench.Perturb --boards-dir boards-large --heap 16g`):
 
 | Board | Layers | Connections | What it tests |
 |---|---|---|---|
-| omnibone-mainboard | 4 (2 planes) | 1236 | 3400 pads, a BGA, part and board keepouts, net classes, about 450 plane fanouts; about an hour and 14 GB per run |
+| omnibone-mainboard | 4 (2 planes) | 1236 | 3400 pads, a BGA, part and board keepouts, net classes, about 450 plane fanouts; more than an hour and a half and 18 GB per run since the export frees the rule areas (not yet routed to the end) |
 
 ## 3. The tests
 

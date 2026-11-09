@@ -70,6 +70,10 @@ public final class Slide {
     }
     Set<Integer> held = new HashSet<>(); // vias the check has sent back once: they stay
     for (int round = 0; round < (legs.isEmpty() ? 0 : ROUNDS); round++) {
+      // (a via moved and moved back does not leave the map as it was: the flips of the move stay,
+      // and the traces realise differently, once with three violations on blinkSP1. A round that
+      // has not helped is undone from this snapshot, and gives back what it was handed.)
+      Context.Snapshot before = ctx.snapshot();
       Map<Integer, double[]> was = new LinkedHashMap<>();
       for (var e : legs.entrySet()) {
         int pad = e.getKey();
@@ -141,10 +145,8 @@ public final class Slide {
       }
       if (fresh.violations().size() > violations.size()
           || copper(fresh.polylines()) > copper(lines) - 1e-6) {
-        for (var e : was.entrySet()) { // this round has not helped: as before it, and no further
-          ctx.moveVia(e.getKey(), e.getValue(), true);
-        }
-        return was.isEmpty() ? fresh : realize.apply(ctx);
+        ctx.restore(before); // this round has not helped: as before it, and no further
+        return now;
       }
       now = fresh;
       lines = fresh.polylines();
