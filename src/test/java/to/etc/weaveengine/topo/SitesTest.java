@@ -282,6 +282,38 @@ class SitesTest {
         () -> Sites.create(pmap, state, sliver, new double[] {pmap.triCen[2 * sliver], pmap.triCen[2 * sliver + 1]}));
   }
 
+  /**
+   * The steps {@link Sites#leave} gives go by the triangles the site was made with. A second site
+   * made in one of them splits it, and those steps no longer fit the map: the commit of a plan with
+   * two new vias close together must see that (it found one on omnibone-mainboard).
+   */
+  @Test
+  void leavingASiteGoesByTheTrianglesItWasMadeWith() {
+    PlanarMap pmap = gridMap();
+    TopoState state = new TopoState(pmap);
+    int t = roomiest(pmap);
+    Site a = Sites.create(pmap, state, t, Sites.incentre(pmap, t), 98, Sites.SITE_RADIUS, false);
+    for (int k = 0; k < 3; k++) {
+      Step first = new Step(a.outerEdges[k], -1, -1, 0);
+      assertEquals(null, state.pathWrong(Sites.leave(pmap, state, a, first)), "fresh site, edge " + k);
+    }
+    int big = a.tris[0];
+    for (int i = 1; i < 3; i++) {
+      if (Sites.room(pmap, a.tris[i], Sites.incentre(pmap, a.tris[i])) > Sites.room(pmap, big, Sites.incentre(pmap, big))) {
+        big = a.tris[i];
+      }
+    }
+    Sites.create(pmap, state, big, Sites.incentre(pmap, big), 99, Sites.SITE_RADIUS, false);
+    int misfits = 0;
+    for (int k = 0; k < 3; k++) {
+      Step first = new Step(a.outerEdges[k], -1, -1, 0);
+      if (state.pathWrong(Sites.leave(pmap, state, a, first)) != null) {
+        misfits++;
+      }
+    }
+    assertTrue(misfits > 0, "a site made in one of its triangles leaves leave()'s steps stale");
+  }
+
   private static int roomiest(PlanarMap pmap) {
     int best = 0;
     for (int t = 1; t < pmap.numTriangles; t++) {

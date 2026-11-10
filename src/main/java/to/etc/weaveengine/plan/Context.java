@@ -574,6 +574,13 @@ public final class Context {
    * sure}: no test, to put a via back where it was.
    */
   public boolean moveVia(int pad, double[] point, boolean sure) {
+    checkTouched("before move of via " + pad);
+    boolean done = moveViaTo(pad, point, sure);
+    checkTouched((done ? "after move of via " : "after failed move of via ") + pad);
+    return done;
+  }
+
+  private boolean moveViaTo(int pad, double[] point, boolean sure) {
     Rules rules = board.rules;
     if (!sure) {
       if (!legal().exactly(point[0], point[1])) {
@@ -756,6 +763,13 @@ public final class Context {
    * whether the result will do; if it says no, that too leaves nothing changed.
    */
   public boolean commit(Connection conn, Plan how, Predicate<List<Connection>> within) {
+    checkTouched("before commit of " + conn.wireId);
+    boolean done = commitPlan(conn, how, within);
+    checkTouched((done ? "after commit of " : "after failed commit of ") + conn.wireId);
+    return done;
+  }
+
+  private boolean commitPlan(Connection conn, Plan how, Predicate<List<Connection>> within) {
     List<Route> routes = how.routes;
     List<Plan.Joint> joints = how.joints;
     int nextsWire = nextWire;
@@ -838,6 +852,7 @@ public final class Context {
             split.get(l.index).add(where[i]);
           }
           made.put(n, here);
+          checkTouched("after making via " + pads[n + 1] + " in commit of " + conn.wireId);
         }
         Layer layer = layers.get(r.layer);
         List<Step> steps = new ArrayList<>(r.steps);
@@ -896,14 +911,29 @@ public final class Context {
               Sites.arrive(
                   layer.pmap, layer.state, made.get(n).get(r.layer), steps.get(steps.size() - 1)));
         }
+        // (Leaving a via made for this plan goes by the triangles it was made with; a via made
+        // since, close by, may have split one of them.)
+        String misfit = layer.state.pathWrong(steps);
+        if (misfit != null) {
+          if (PlanarMap.TRACK) {
+            System.err.println("commit of " + conn.wireId + " refused: piece " + n + " of " + routes.size()
+                + " does not fit the map: " + misfit + "; " + r.steps.size() + " planned steps, "
+                + steps.size() + " in all" + (made.containsKey(n - 1) ? ", leaves a new via (3 steps for 1)" : "")
+                + (made.containsKey(n) ? ", arrives at a new via (2 steps added)" : "")
+                + (common ? ", searched again beside the other pieces" : ""));
+          }
+          throw new Refused("a piece does not fit the map as it now is: " + misfit);
+        }
         lay(pieces.get(n), r.layer, steps);
         laid.add(pieces.get(n));
+        checkTouched("after laying piece " + n + " (wire " + pieces.get(n).wireId + ") in commit of " + conn.wireId);
       }
       settled = mark();
       for (List<Site> here : made.values()) {
         for (int i = 0; i < layers.size(); i++) {
           Layer l = layers.get(i);
           Sites.legalise(l.pmap, l.state, here.get(i));
+          checkTouched("after settling via " + here.get(i).pad + " on layer " + i + " in commit of " + conn.wireId);
         }
       }
       for (List<Site> here : made.values()) {
@@ -990,6 +1020,63 @@ public final class Context {
     }
   }
 
+  private static final boolean CHECK = Boolean.getBoolean("we.check");
+
+  private static final java.util.concurrent.atomic.AtomicBoolean TOLD = new java.util.concurrent.atomic.AtomicBoolean();
+
+  /** Counts the checks of {@link #checkTouched}, to say how far a run had got. */
+  private long checked;
+
+  /**
+   * With {@code -Dwe.check.local=true}: the wires on every edge changed since the last call, and
+   * those put in since, must still agree with the map; throws, saying after what, if one does not.
+   */
+  public void checkTouched(String when) {
+    if (!PlanarMap.TRACK) {
+      return;
+    }
+    checked++;
+    for (int i = 0; i < layers.size(); i++) {
+      TopoState state = layers.get(i).state;
+      PlanarMap pmap = layers.get(i).pmap;
+      TreeSet<Integer> wires = new TreeSet<>(state.fresh);
+      for (int e : pmap.touched) {
+        if (e < state.gateOrder.size()) {
+          for (int w : state.gateOrder.get(e).toArray()) {
+            wires.add(w);
+          }
+        }
+      }
+      for (int w : wires) {
+        if (state.wirePath.containsKey(w)) {
+          String wrong = state.inconsistency(w);
+          if (wrong != null) {
+            throw new IllegalStateException(
+                "check " + checked + ", " + when + ", layer " + i + ": " + wrong);
+          }
+        }
+      }
+      if (!wires.isEmpty() && !TOLD.getAndSet(true)) {
+        System.err.println("local state check on: " + wires.size() + " wires checked at " + when);
+      }
+      state.fresh.clear();
+      pmap.touched.clear();
+    }
+  }
+
+  /** With {@code -Dwe.check=true}: throws if any layer's state has come apart from its map. */
+  public void checkState(String when) {
+    if (!CHECK) {
+      return;
+    }
+    for (int i = 0; i < layers.size(); i++) {
+      String wrong = layers.get(i).state.inconsistency();
+      if (wrong != null) {
+        throw new IllegalStateException(when + ", layer " + i + ": " + wrong);
+      }
+    }
+  }
+
   /** From here on, every {@code commit} notes how to take it out again ({@link #undo}). */
   public void record() {
     trail = new ArrayList<>();
@@ -1004,7 +1091,8 @@ public final class Context {
     trail = null;
     for (int i = t.size() - 1; i >= 0; i--) {
       t.get(i).run();
-    }
+    }    checkState("after undo");
+    checkTouched("after undo");
   }
 
   /**
@@ -1013,6 +1101,8 @@ public final class Context {
    * round.
    */
   public void rip(int wireId) {
+    checkState("before rip of " + wireId);
+    checkTouched("before rip of " + wireId);
     Connection conn = conns.get(wireId);
     if (conn.parent != null) {
       conn = conns.get(conn.parent);
@@ -1058,6 +1148,8 @@ public final class Context {
     conn.layer = null;
     conn.pieces = new int[0];
     conn.sites = new int[0];
+    checkState("after rip of " + wireId);
+    checkTouched("after rip of " + wireId);
     waiting(conn, true);
   }
 
@@ -1084,6 +1176,7 @@ public final class Context {
    * logs had got.
    */
   public Lifted lift(Connection conn) {
+    checkTouched("before lift of " + conn.wireId);
     List<LiftedPiece> pieces = new ArrayList<>();
     int[] wires = conn.pieces.length > 0 ? conn.pieces : new int[] {conn.wireId};
     for (int n = 0; n < wires.length; n++) {
@@ -1154,6 +1247,7 @@ public final class Context {
     conn.pieces = saved.ofPieces();
     conn.sites = saved.ofSites();
     waiting(conn, false);
+    checkTouched("after putBack of " + conn.wireId);
   }
 
   private void weld(Layer layer, Connection conn, GatePath path) {

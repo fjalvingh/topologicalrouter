@@ -111,6 +111,26 @@ public final class Fanout {
   }
 
   /**
+   * A stub's copper as it is written: with local rules each part has the width of where it lies
+   * (io.Ses writes it so), which past the edge of an area may be more than at the pad it starts
+   * from; else one stroke of {@code half}.
+   */
+  private static Geometry stub(Rules rules, boolean local, int net, int layer, List<double[]> line, double half) {
+    if (!local) {
+      return stroke(line, half);
+    }
+    List<double[]> pts = rules.locals.split(line, layer);
+    List<Geometry> parts = new ArrayList<>();
+    for (int k = 0; k + 1 < pts.size(); k++) {
+      double[] a = pts.get(k);
+      double[] b = pts.get(k + 1);
+      double w = rules.drawnIn(net, layer, rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, layer));
+      parts.add(stroke(List.of(a, b), w / 2.0));
+    }
+    return parts.isEmpty() ? stroke(line, half) : Geo.union(parts);
+  }
+
+  /**
    * For the routed {@code board} (its vias among its pads), its traces and other copper {@code
    * shapes} (teardrops): the vias to add, the traces to add, and the pads that were left with no
    * place for one. {@code anchors}: per layer, where traces end on the pads whose centre lies in a
@@ -333,7 +353,7 @@ public final class Fanout {
       }
       Xy stubOk =
           (x, y) -> {
-            Geometry stub = stroke(List.of(start, new double[] {x, y}), half);
+            Geometry stub = stub(rules, local, pad.netId, layer, List.of(start, new double[] {x, y}), half);
             if (marginF != null && stub.difference(pad.shape).intersects(marginF)) {
               return false;
             }
@@ -427,7 +447,7 @@ public final class Fanout {
       }
       if (into != null) {
         traces.add(new Trace(pad.netId, layer, List.of(start, into)));
-        Geometry stub = stroke(List.of(start, into), half);
+        Geometry stub = stub(rules, local, pad.netId, layer, List.of(start, into), half);
         things.get(layer).add(
             new Thing(stub, pad.netId, clearance, 0.0,
                 local ? Rules.side(pad.netId, Locals.TRACK, layer, rules.maskOf(stub, layer)) : null));
@@ -450,7 +470,7 @@ public final class Fanout {
             new Thing(via.shape, pad.netId, keep, rules.viaClearance,
                 local ? Rules.side(pad.netId, Locals.VIA, i, rules.maskOf(via.shape, i)) : null));
       }
-      Geometry stub = stroke(List.of(start, spot), half);
+      Geometry stub = stub(rules, local, pad.netId, layer, List.of(start, spot), half);
       things.get(layer).add(
           new Thing(stub, pad.netId, clearance, 0.0,
               local ? Rules.side(pad.netId, Locals.TRACK, layer, rules.maskOf(stub, layer)) : null));

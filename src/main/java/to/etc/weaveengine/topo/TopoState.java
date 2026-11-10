@@ -69,6 +69,9 @@ public final class TopoState {
    */
   public List<Sites.Note> journal;
 
+  /** With {@link PlanarMap#TRACK}: wires put in since they were last checked. */
+  public Set<Integer> fresh = new HashSet<>();
+
   public TopoState(PlanarMap planarMap) {
     this.map = planarMap;
     int ne = planarMap.numEdges;
@@ -273,6 +276,9 @@ public final class TopoState {
 
   /** {@code netId} null: the net this wire had when it was last in (or none). */
   public void insert(int wireId, List<Step> steps, double w, Integer netId) {
+    if (PlanarMap.TRACK) {
+      fresh.add(wireId);
+    }
     if (wirePath.containsKey(wireId)) {
       throw new IllegalArgumentException("wire " + wireId + " already exists");
     }
@@ -319,6 +325,87 @@ public final class TopoState {
       }
     }
     wirePath.put(wireId, new ArrayList<>(steps));
+  }
+
+  /**
+   * What is wrong with the state, or null: every wire's steps run through the triangles between
+   * their gates, and every gate holds exactly the wires whose paths cross it. (A check for tests
+   * and for {@code -Dwe.check=true}; it walks everything.)
+   */
+  public String inconsistency() {
+    for (int w : wirePath.keySet()) {
+      String wrong = inconsistency(w);
+      if (wrong != null) {
+        return wrong;
+      }
+    }
+    return gatesWrong();
+  }
+
+  /** What is wrong with wire {@code w}'s path against the map and the gates, or null. */
+  public String inconsistency(int w) {
+    List<Step> steps = wirePath.get(w);
+    if (steps == null) {
+      return "wire " + w + " has no path";
+    }
+    for (int k = 0; k < steps.size(); k++) {
+      Step s = steps.get(k);
+      if (s.edge() >= 0 && s.edge() < gateOrder.size() && gateOrder.get(s.edge()).index(w) < 0) {
+        return "wire " + w + " step " + k + ": edge " + s.edge() + " does not hold it";
+      }
+    }
+    String wrong = pathWrong(steps);
+    return wrong == null ? null : "wire " + w + " " + wrong;
+  }
+
+  /**
+   * What is wrong with {@code steps} as a path on the map, or null: each step's triangle has the
+   * edge crossed before it and its own.
+   */
+  public String pathWrong(List<Step> steps) {
+    for (int k = 0; k < steps.size(); k++) {
+      Step s = steps.get(k);
+      if (s.edge() < 0 || s.edge() >= map.numEdges) {
+        return "step " + k + ": no edge " + s.edge();
+      }
+      if (k == 0) {
+        continue;
+      }
+      int t = s.tri();
+      if (t < 0 || t >= map.numTriangles) {
+        return "step " + k + ": no triangle " + t;
+      }
+      int before = steps.get(k - 1).edge();
+      boolean in = false;
+      boolean out = false;
+      for (int i = 0; i < 3; i++) {
+        in |= map.triE[3 * t + i] == before;
+        out |= map.triE[3 * t + i] == s.edge();
+      }
+      if (!in || !out) {
+        return "step " + k + ": triangle " + t + " lacks edge " + (in ? s.edge() : before);
+      }
+    }
+    return null;
+  }
+
+  private String gatesWrong() {
+    for (int e = 0; e < gateOrder.size(); e++) {
+      IntList row = gateOrder.get(e);
+      for (int i = 0; i < row.size(); i++) {
+        List<Step> steps = wirePath.get(row.get(i));
+        boolean found = false;
+        if (steps != null) {
+          for (Step s : steps) {
+            found |= s.edge() == e;
+          }
+        }
+        if (!found) {
+          return "edge " + e + " holds wire " + row.get(i) + " whose path does not cross it";
+        }
+      }
+    }
+    return null;
   }
 
   public void remove(int wireId) {

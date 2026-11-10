@@ -41,7 +41,7 @@ public final class Cli {
     WHY_BURIED.put(
         "crowded",
         "sit closer to other copper than the clearance and the narrowest trace allow (a fine-pitch"
-            + " part, routed in KiCad under a custom rule, which WeaveEngine does not read)");
+            + " part: a custom rule in the board's .kicad_dru for an area round it can allow less)");
   }
 
   /**

@@ -156,6 +156,11 @@ public final class PlanarMap {
   /** Edges changed since the transitions were last brought up to date. */
   public Set<Integer> stale = new HashSet<>();
 
+  /** With {@code -Dwe.check.local=true}: edges changed since the wires on them were last checked. */
+  public static final boolean TRACK = Boolean.getBoolean("we.check.local");
+
+  public Set<Integer> touched = new HashSet<>();
+
   /** Triangles changed since the grid for locating points was filled. */
   public boolean moved = true;
 

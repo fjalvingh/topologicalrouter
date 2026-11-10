@@ -429,6 +429,9 @@ public final class Sites {
     for (int e : edges) {
       pmap.stale.add(e);
       pmap.edgeChanged[e] = pmap.changes;
+      if (PlanarMap.TRACK) {
+        pmap.touched.add(e);
+      }
     }
   }
 
@@ -1755,6 +1758,12 @@ public final class Sites {
       wireSet.addAll(list(order.get(e)));
     }
     List<Integer> wires = new ArrayList<>(wireSet);
+    for (int w : wires) {
+      String wrong = state.inconsistency(w);
+      if (wrong != null) {
+        throw new IllegalStateException("deleting the site of pad " + site.pad + ": " + wrong);
+      }
+    }
     List<Run> runs = new ArrayList<>();
     for (int w : wires) {
       List<Step> steps = state.wirePath.get(w);
@@ -1768,7 +1777,20 @@ public final class Sites {
         while (m + 1 < steps.size() && roundHole.contains(steps.get(m + 1).tri())) {
           m++;
         }
-        runs.add(new Run(w, first, m, steps.get(first - 1).edge(), steps.get(m).edge()));
+        Run run = new Run(w, first, m, steps.get(first - 1).edge(), steps.get(m).edge());
+        for (int e : new int[] {run.came(), run.leave()}) {
+          if (!at.containsKey(e)) {
+            boolean ofHole = false;
+            for (int h : site.hole) {
+              ofHole |= h == e;
+            }
+            throw new IllegalStateException("deleting the site of pad " + site.pad + ": wire " + w + " (steps "
+                + first + ".." + m + " of " + steps.size() + ") passes by edge " + e + ", not on the ring"
+                + (ofHole ? " but of the hole, which holds " + order.get(e).size() + " wires" : "")
+                + "; kind " + pmap.edgeKind[e] + "; " + state.inconsistency());
+          }
+        }
+        runs.add(run);
         m++;
       }
     }
