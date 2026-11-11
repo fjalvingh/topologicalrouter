@@ -53,14 +53,10 @@ public final class Fanout {
   /** mm between a pad and its via. */
   public static final double GAP = 0.05;
 
-  /** mm a via keeps from a through-hole pad of its own net (drill to drill: KiCad's default minimum). */
-  public static final double HOLES = 0.25;
-
   /** mm: a pour's fill is not narrower than this (KiCad's default zone minimum width). */
   public static final double FILL = 0.25;
 
-  /** Net -2: a keepout. */
-  private static final int KEEPOUT = -2;
+  private static final int KEEPOUT = Room.KEEPOUT;
 
   private Fanout() {}
 
@@ -72,16 +68,6 @@ public final class Fanout {
 
   /** The vias to add, the traces to add, and the pads that were left with no place for one. */
   public record Result(List<Pad> vias, List<Trace> traces, List<Pad> left) {}
-
-  /**
-   * Something on a layer to keep clear of: shape, net (-2: keepout), what it asks of foreign copper,
-   * and for the local rules, what it asks of its own ({@link Rules#apart}) and what it is to them.
-   */
-  private record Thing(Geometry shape, int net, double asks, double own, Locals.Side side) {
-    Thing(Geometry shape, int net, double asks) {
-      this(shape, net, asks, 0.0, null);
-    }
-  }
 
   /** Whether a plane of the pad's net reaches the pad on a layer it has copper on. */
   public static boolean covered(Board board, Pad pad) {
@@ -95,39 +81,8 @@ public final class Fanout {
     return false;
   }
 
-  private static Spatial.Tree tree(List<Thing> ts) {
-    if (ts.isEmpty()) {
-      return null;
-    }
-    List<Geometry> g = new ArrayList<>(ts.size());
-    for (Thing t : ts) {
-      g.add(t.shape());
-    }
-    return new Spatial.Tree(g);
-  }
-
-  private static Geometry stroke(List<double[]> line, double half) {
-    return Geo.buffer(Geo.line(line), half, 4);
-  }
-
-  /**
-   * A stub's copper as it is written: with local rules each part has the width of where it lies
-   * (io.Ses writes it so), which past the edge of an area may be more than at the pad it starts
-   * from; else one stroke of {@code half}.
-   */
   private static Geometry stub(Rules rules, boolean local, int net, int layer, List<double[]> line, double half) {
-    if (!local) {
-      return stroke(line, half);
-    }
-    List<double[]> pts = rules.locals.split(line, layer);
-    List<Geometry> parts = new ArrayList<>();
-    for (int k = 0; k + 1 < pts.size(); k++) {
-      double[] a = pts.get(k);
-      double[] b = pts.get(k + 1);
-      double w = rules.drawnIn(net, layer, rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, layer));
-      parts.add(stroke(List.of(a, b), w / 2.0));
-    }
-    return parts.isEmpty() ? stroke(line, half) : Geo.union(parts);
+    return Room.stub(rules, local, net, layer, line, half);
   }
 
   /**
@@ -158,10 +113,8 @@ public final class Fanout {
       return new Result(List.of(), List.of(), List.of());
     }
     double r = rules.viaDiameter / 2.0;
-    // what a via of a net keeps from foreign copper, and the most any via keeps
-    java.util.function.IntToDoubleFunction keepOf = net -> rules.apart(net, rules.viaClearance);
-    double keepMost =
-        Math.max(rules.widestAny(), rules.viaClearance > 0 ? rules.viaClearance + rules.margin : 0.0);
+    Room room = new Room(board);
+    java.util.function.IntToDoubleFunction keepOf = room::keepOf;
     boolean local = rules.local();
     double edge = rules.edgeClearanceOrDefault();
     Geometry insideVia = Geo.buffer(board.outline, -(edge + r));
@@ -175,76 +128,14 @@ public final class Fanout {
       margin = UnaryUnionOp.union(ms);
     }
     int nlayers = board.layers.size();
-    // Everything a via or a stub must keep clear of, per layer: (shape, net, what it asks; -2 =
-    // keepout).
-    List<List<Thing>> things = new ArrayList<>();
-    for (int i = 0; i < nlayers; i++) {
-      things.add(new ArrayList<>());
-    }
-    for (Pad p : board.pads) {
-      for (int i = 0; i < nlayers; i++) {
-        if (p.on(i)) {
-          double own = p.isVia ? rules.viaClearance : p.clearance;
-          things.get(i).add(
-              new Thing(p.shape, p.netId, p.isVia ? keepOf.applyAsDouble(p.netId) : rules.apart(p.netId, p.clearance), own,
-                  local ? Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, i, rules.maskOf(p.shape, i)) : null));
-        }
-      }
-    }
-    for (Obstacle o : board.obstacles) {
-      for (int i = 0; i < nlayers; i++) {
-        if (o.on(i)) {
-          things.get(i).add(
-              new Thing(o.shape, (o.copper || o.netId >= 0) ? o.netId : KEEPOUT, rules.apart(o.netId, o.clearance), o.clearance,
-                  local ? Rules.side(o.netId, Locals.OTHER, i, rules.maskOf(o.shape, i)) : null));
-        }
-      }
-    }
-    for (var e : lines.entrySet()) {
-      int w = e.getKey();
-      List<double[]> line = e.getValue();
-      if (line.size() >= 2 && wireLayer.containsKey(w)) {
-        int net = wireNet.get(w);
-        int at = wireLayer.get(w);
-        if (!local) {
-          things.get(at).add(new Thing(stroke(line, rules.drawn(net) / 2.0), net, rules.clearance(net)));
-        } else {
-          for (var piece : to.etc.weaveengine.realize.Drc.pieces(rules, w, net, line, at)) {
-            List<double[]> pts = new ArrayList<>();
-            for (org.locationtech.jts.geom.Coordinate c : piece.line().getCoordinates()) {
-              pts.add(new double[] {c.x, c.y});
-            }
-            double drawn = rules.drawnIn(net, at, piece.side().in());
-            things.get(at).add(new Thing(stroke(pts, drawn / 2.0), net, rules.clearance(net), 0.0, piece.side()));
-          }
-        }
-      }
-    }
+    room.addLines(lines, wireNet, wireLayer);
     if (shapes != null) {
       for (Shape s : shapes) {
-        things.get(s.layer()).add(
-            new Thing(s.shape(), s.net(), rules.clearance(s.net()), 0.0,
-                local ? Rules.side(s.net(), Locals.TRACK, s.layer(), rules.maskOf(s.shape(), s.layer())) : null));
+        room.addTrack(s.shape(), s.net(), s.layer());
       }
     }
-    // (shapely geometries compare by their coordinates, as JTS's equals(Object) does)
-    Set<Geometry> through = new HashSet<>();
-    for (Pad p : board.pads) {
-      if (!p.isVia && (p.layers == null || (p.layers.size() == nlayers && nlayers > 1))) {
-        through.add(p.shape);
-      }
-    }
-    List<Spatial.Tree> trees = new ArrayList<>();
-    for (List<Thing> ts : things) {
-      trees.add(tree(ts));
-    }
-    double widest = keepMost;
-    for (List<Thing> ts : things) {
-      for (Thing t : ts) {
-        widest = Math.max(widest, t.asks());
-      }
-    }
-    final double widestF = widest;
+    room.measure();
+    final double widestF = room.widest;
 
     // net -> (layer, its fill, for a trace that ends in it; its outline drawn in by a via's radius,
     // for a via: the fill flows round a via of its net, wherever there is room for the via among
@@ -259,11 +150,11 @@ public final class Fanout {
       if (wanted.contains(pour.net())) {
         // Roughly where KiCad's fill of a pour of ``net`` will be: its outline, held off the board
         // edge and foreign copper, without the parts narrower than a fill's minimum width.
-        Spatial.Tree t = trees.get(pour.layer());
+        Spatial.Tree t = room.tree(pour.layer());
         List<Geometry> held = new ArrayList<>();
         if (t != null) {
           for (int i : t.dwithin(pour.outline(), widestF)) {
-            Thing th = things.get(pour.layer()).get(i);
+            Room.Thing th = room.things.get(pour.layer()).get(i);
             if (th.net() != pour.net()) {
               held.add(Geo.buffer(th.shape(), th.net() != KEEPOUT ? th.asks() : 0.0, 4));
             }
@@ -277,45 +168,6 @@ public final class Fanout {
         pours.computeIfAbsent(pour.net(), k -> new ArrayList<>()).add(new PourFill(pour.layer(), fill, Geo.buffer(pour.outline(), -r)));
       }
     }
-
-    interface Clear {
-      /**
-       * Whether {@code shape} (copper of {@code net}) keeps {@code need} from everything foreign on
-       * {@code layer}, and, if {@code drilled} (a via), {@code HOLES} from every through-hole pad.
-       */
-      boolean test(Geometry shape, int net, int layer, double need, boolean drilled);
-    }
-    Clear clear =
-        (shape, net, layer, need, drilled) -> {
-          // (where local rules hold, the pair's clearance by the rules: the new copper as a via or
-          // a trace where it is, what it asks of its own beyond them as {@code need} does)
-          Locals.Side mine =
-              local
-                  ? Rules.side(net, drilled ? Locals.VIA : Locals.TRACK, layer, rules.maskOf(shape, layer))
-                  : null;
-          Spatial.Tree t = trees.get(layer);
-          if (t == null) {
-            return true;
-          }
-          for (int i : t.dwithin(shape, widestF + need)) {
-            Thing th = things.get(layer).get(i);
-            if (th.net() == net) {
-              if (drilled && through.contains(th.shape()) && shape.distance(th.shape()) < HOLES - 1e-9) {
-                return false; // (drill to drill, even within the net)
-              }
-              continue;
-            }
-            if (th.net() == KEEPOUT) {
-              if (shape.intersects(th.shape())) {
-                return false;
-              }
-            } else if (shape.distance(th.shape())
-                < (local ? fromHere(rules, mine, th, drilled) : Math.max(need, th.asks())) - 1e-9) {
-              return false;
-            }
-          }
-          return true;
-        };
 
     List<Pad> vias = new ArrayList<>();
     List<Trace> traces = new ArrayList<>();
@@ -357,7 +209,7 @@ public final class Fanout {
             if (marginF != null && stub.difference(pad.shape).intersects(marginF)) {
               return false;
             }
-            return inEdge.contains(stub) && clear.test(stub, pad.netId, layer, clearance, false);
+            return inEdge.contains(stub) && room.clear(stub, pad.netId, layer, clearance, false);
           };
 
       List<Pad> near = new ArrayList<>();
@@ -405,25 +257,13 @@ public final class Fanout {
             }
             for (Pad v : vias) {
               double[] vc = v.centre();
-              double apart;
-              if (v.netId == pad.netId) {
-                apart = 0.0;
-              } else if (local) {
-                apart = 0.0;
-                for (int i = 0; i < nlayers; i++) {
-                  Locals.Side a = Rules.side(pad.netId, Locals.VIA, i, rules.maskOf(disc, i));
-                  Locals.Side b = Rules.side(v.netId, Locals.VIA, i, rules.maskOf(v.shape, i));
-                  apart = Math.max(apart, to.etc.weaveengine.realize.Drc.need(rules, a, b, rules.viaClearance));
-                }
-              } else {
-                apart = Math.max(keep, keepOf.applyAsDouble(v.netId));
-              }
+              double apart = room.viaApart(pad.netId, disc, v.netId, v.shape);
               if (Geo.hypot(x - vc[0], y - vc[1]) < 2 * r + apart - 1e-9) {
                 return false;
               }
             }
             for (int i = 0; i < nlayers; i++) {
-              if (!clear.test(disc, pad.netId, i, keep, true)) {
+              if (!room.clear(disc, pad.netId, i, keep, true)) {
                 return false;
               }
             }
@@ -447,11 +287,7 @@ public final class Fanout {
       }
       if (into != null) {
         traces.add(new Trace(pad.netId, layer, List.of(start, into)));
-        Geometry stub = stub(rules, local, pad.netId, layer, List.of(start, into), half);
-        things.get(layer).add(
-            new Thing(stub, pad.netId, clearance, 0.0,
-                local ? Rules.side(pad.netId, Locals.TRACK, layer, rules.maskOf(stub, layer)) : null));
-        trees.set(layer, tree(things.get(layer)));
+        room.addTrack(stub(rules, local, pad.netId, layer, List.of(start, into), half), pad.netId, layer);
         continue;
       }
       double[] spot = spot(pad, r, legal::test);
@@ -465,29 +301,10 @@ public final class Fanout {
       vias.add(via);
       traces.add(new Trace(pad.netId, layer, List.of(start, spot)));
       // (later vias and stubs keep clear of this one and its stub)
-      for (int i = 0; i < nlayers; i++) {
-        things.get(i).add(
-            new Thing(via.shape, pad.netId, keep, rules.viaClearance,
-                local ? Rules.side(pad.netId, Locals.VIA, i, rules.maskOf(via.shape, i)) : null));
-      }
-      Geometry stub = stub(rules, local, pad.netId, layer, List.of(start, spot), half);
-      things.get(layer).add(
-          new Thing(stub, pad.netId, clearance, 0.0,
-              local ? Rules.side(pad.netId, Locals.TRACK, layer, rules.maskOf(stub, layer)) : null));
-      for (int i = 0; i < nlayers; i++) {
-        trees.set(i, tree(things.get(i)));
-      }
+      room.addVia(via);
+      room.addTrack(stub(rules, local, pad.netId, layer, List.of(start, spot), half), pad.netId, layer);
     }
     return new Result(vias, traces, left);
-  }
-
-  /**
-   * What new copper ({@code mine}: a via if {@code drilled}, else a trace) keeps from a thing where
-   * local rules hold: the rules' clearance for the two, or what either asks of its own if more.
-   */
-  private static double fromHere(Rules rules, Locals.Side mine, Thing th, boolean drilled) {
-    double c = to.etc.weaveengine.realize.Drc.need(rules, mine, th.side(), th.own());
-    return drilled && rules.viaClearance > 0 ? Math.max(c, rules.viaClearance + rules.margin) : c;
   }
 
   /**
@@ -497,7 +314,7 @@ public final class Fanout {
   public static List<Pad> lonely(Board board) {
     Map<Integer, List<Pad>> byNet = new TreeMap<>();
     for (Pad p : board.pads) {
-      if (board.planeNets.contains(p.netId) && !p.isVia) {
+      if (board.planeNets.contains(p.netId) && !p.isVia && p.terminal()) { // (a dog-bone is in its plane)
         byNet.computeIfAbsent(p.netId, k -> new ArrayList<>()).add(p);
       }
     }

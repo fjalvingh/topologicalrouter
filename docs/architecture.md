@@ -16,6 +16,8 @@ explain why the code is as it is.
     ▼
  io.Design { board.Board: outline, layers, Rules, Pads, Obstacles, Pours, nets }
     │  Router.routeBoard
+    │     Router.neck: traces necked down inside fine-pitch parts
+    │     plan.Dogbone.place: vias in the gaps of BGAs for deep balls and plane balls
     │     Router.reach: nets narrowed to reach fine-pitch pins (design 4.1)
     │     per layer: geom.Inflate/FreeSpace → geom.Triangulate → topo.PlanarMap (+ geom.Capacity, geom.Exits)
     │               topo.TopoState (the wires on the gates)
@@ -28,7 +30,7 @@ explain why the code is as it is.
     │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, unvia, replan
     │        geometry Router.realize: realize.Terminals, Relax, Drc, Smooth, Teardrop; repair rounds
     │        plan.Slide.slide: vias moved where traces run straighter
-    │     plan.Fanout.fanout: vias from pads to their net's plane
+    │     plan.Fanout.fanout: vias from pads to their net's plane (after routing)
     │     Router.redundant: what to draw of each net (a tree)
     ▼
  RoutingResult { polylines per wire, vias, teardrops, violations, unrouted, Stats, Kept }
@@ -107,7 +109,9 @@ This is the core (design 6 to 9, 12.2).
 | `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `unvia` (vias that a wire in the way keeps: the wire is moved), `replan` (vias where a trace would do), `viaWorth` |
 | `Slide` | vias moved towards the line between their traces' corners, with the geometry checked (design 13.3) |
 | `Fanout` | after routing, a via beside each pad its net's pour does not reach (design 11.2) |
-| `Options` | the feature switches (phases, vias, slide, smooth, untangle, narrow, fanout, teardrops, portfolio) |
+| `Dogbone` | before routing, a via in a gap of an area array (BGA) for each deep ball and each ball of a plane net, joined by a stub: the lattice of the array (`lattice`), the gaps by a least-cost assignment (`assign`, the gap away from the array's middle cheapest), each via and stub kept clear of everything (`Room`); the stub is a pad of the ball's net, the via stands for the ball in its connections (`Pad.boned`, `Pad.boneOf`, `Pad.terminal`) |
+| `Room` | what a via and stub put down by themselves keep clear of, per layer, and the test of it (`Fanout`, `Dogbone`) |
+| `Options` | the feature switches (phases, vias, slide, smooth, untangle, narrow, fanout, dogbone, teardrops, portfolio) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
 
 ### `realize`: topology to coordinates
@@ -159,6 +163,9 @@ This is the core (design 6 to 9, 12.2).
 
 0. **Neck.** `Router.neck` necks traces down inside the courtyards of
    fine-pitch parts (needs the KiCad board: courtyards and the minimum width).
+   **Dog-bones.** `Dogbone.place` puts vias in the gaps of area arrays for
+   their deep balls and their plane balls, each joined to its ball by a stub;
+   the via is the ball's end in its net's connections.
 1. **Reach.** `Router.reach` builds the layers, finds pads no trace can reach
    at their class's width, and narrows those nets step by step down to the
    board's minimum (`Rules.netDrawn`), rebuilding the maps each step.
@@ -197,7 +204,9 @@ This is the core (design 6 to 9, 12.2).
 5. **Fanout** (`Fanout.fanout`): vias from pads to their plane, placed last so
    that they take no room a trace needed.
 6. **Result.** `redundant` chooses what to draw of each net (a tree over
-   pads and vias, shortest wires first); `RoutingResult` with `Stats` and the
+   pads and vias, shortest wires first; a dog-bone's ball, stub and via are one
+   piece, and its via is no dead end); a dog-bone of a routed net that no trace
+   ends at is left off, the stubs of the others are written as traces; `RoutingResult` with `Stats` and the
    `Kept` routing.
 
 **Going on from a routing** (`Args.resume`, design 23a): the maps are built

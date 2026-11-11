@@ -465,7 +465,13 @@ public final class Context {
     List<Integer> buried = new ArrayList<>();
     for (var e : new TreeMap<>(board.nets()).entrySet()) {
       int netId = e.getKey();
-      List<Integer> pads = e.getValue();
+      // (a ball's dog-bone via stands for it, and the stub between them is neither)
+      List<Integer> pads = new ArrayList<>();
+      for (int p : e.getValue()) {
+        if (byId.get(p).terminal()) {
+          pads.add(p);
+        }
+      }
       List<int[]> touching = List.of();
       if (pads.size() >= 2) {
         List<Pad> ps = new ArrayList<>();

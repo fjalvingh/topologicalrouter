@@ -100,6 +100,16 @@ for a trace of the default width to pass between them, but not for one the
 board's minimum width allows, traces are necked down within its courtyard
 (`--no-narrowing` turns that off with the other narrowing).
 
+Before routing, the balls of a BGA (an area array of pads) get dog-bone vias:
+each ball from the array's third ring in whose net is routed, and each ball of
+a net with a plane that the plane does not reach on the ball's own layer, gets
+a via in one of the gaps between the balls round it (the one away from the
+middle of the array if it is free and legal; a plane ball's via only where it
+lands in the plane), joined to the ball by a short trace. The router routes the
+ball's connections from the via, on any layer. A dog-bone of a routed net that
+no trace ends at is left off the board. `--dogbone-depth N` sets the ring from
+which balls get one, `--no-dogbone` turns it off.
+
 ### Command line options
 
 | Option | What it does |
@@ -110,6 +120,7 @@ board's minimum width allows, traces are necked down within its courtyard
 | `--no-vias` | every connection stays on one layer |
 | `--no-teardrops`, `--no-ses-teardrops` | no teardrops at all, or teardrops drawn but kept out of the SES |
 | `--no-fanout` | no vias joining pads to their net's plane |
+| `--no-dogbone`, `--dogbone-depth N` | no dog-bone vias under BGAs before routing, or the ring of the array from which balls get one (default 3) |
 | `--no-narrowing` | never route a net narrower than its class to reach fine-pitch pins |
 | `--edge-clearance MM`, `--kicad-pro FILE` | the copper-to-edge clearance, or the KiCad project to take it from |
 | `--trace-width MM`, `--clearance MM`, `--via DIAMETER DRILL` | override the DSN's rules (`--clearance` sets one clearance for every net, its class's or not) |

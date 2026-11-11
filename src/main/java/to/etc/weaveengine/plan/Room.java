@@ -1,0 +1,254 @@
+package to.etc.weaveengine.plan;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Locals;
+import to.etc.weaveengine.board.Obstacle;
+import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.geom.Spatial;
+import to.etc.weaveengine.realize.Drc;
+
+/**
+ * Everything on each layer that new copper put down by itself (a via and the stub to it: {@link
+ * Fanout}, {@link Dogbone}) must keep clear of, and the test of whether it does: the board's pads,
+ * keepouts and fixed copper, then what is added (traces, teardrops, the new vias and stubs).
+ */
+final class Room {
+  /** Net -2: a keepout. */
+  static final int KEEPOUT = -2;
+
+  /** mm a via keeps from a through-hole pad of its own net (drill to drill: KiCad's default minimum). */
+  static final double HOLES = 0.25;
+
+  /**
+   * Something on a layer to keep clear of: shape, net (-2: keepout), what it asks of foreign copper,
+   * and for the local rules, what it asks of its own ({@link Rules#apart}) and what it is to them.
+   */
+  record Thing(Geometry shape, int net, double asks, double own, Locals.Side side) {
+    Thing(Geometry shape, int net, double asks) {
+      this(shape, net, asks, 0.0, null);
+    }
+  }
+
+  final Rules rules;
+  final boolean local;
+  final int nlayers;
+  final List<List<Thing>> things = new ArrayList<>();
+  private final List<Spatial.Tree> trees = new ArrayList<>();
+  private final boolean[] stale;
+
+  /** The through-hole pads (a drill a via keeps {@link #HOLES} from, even within the net). */
+  private final Set<Geometry> through = new HashSet<>();
+
+  /** mm: the most anything asks (what a test looks round a shape for). */
+  double widest;
+
+  /** The pads and obstacles of {@code board}. */
+  Room(Board board) {
+    rules = board.rules;
+    local = rules.local();
+    nlayers = board.layers.size();
+    stale = new boolean[nlayers];
+    for (int i = 0; i < nlayers; i++) {
+      things.add(new ArrayList<>());
+      trees.add(null);
+      stale[i] = true;
+    }
+    for (Pad p : board.pads) {
+      for (int i = 0; i < nlayers; i++) {
+        if (p.on(i)) {
+          double own = p.isVia ? rules.viaClearance : p.clearance;
+          things.get(i).add(
+              new Thing(p.shape, p.netId, p.isVia ? keepOf(p.netId) : rules.apart(p.netId, p.clearance), own,
+                  local ? Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, i, rules.maskOf(p.shape, i)) : null));
+        }
+      }
+    }
+    for (Obstacle o : board.obstacles) {
+      for (int i = 0; i < nlayers; i++) {
+        if (o.on(i)) {
+          things.get(i).add(
+              new Thing(o.shape, (o.copper || o.netId >= 0) ? o.netId : KEEPOUT, rules.apart(o.netId, o.clearance), o.clearance,
+                  local ? Rules.side(o.netId, Locals.OTHER, i, rules.maskOf(o.shape, i)) : null));
+        }
+      }
+    }
+    for (Pad p : board.pads) {
+      if (!p.isVia && (p.layers == null || (p.layers.size() == nlayers && nlayers > 1))) {
+        through.add(p.shape);
+      }
+    }
+  }
+
+  /** What a via of {@code net} keeps from foreign copper. */
+  double keepOf(int net) {
+    return rules.apart(net, rules.viaClearance);
+  }
+
+  /** The traces {@code lines} (wire -> points), at the width they are drawn at where they are. */
+  void addLines(Map<Integer, List<double[]>> lines, Map<Integer, Integer> wireNet, Map<Integer, Integer> wireLayer) {
+    for (var e : lines.entrySet()) {
+      int w = e.getKey();
+      List<double[]> line = e.getValue();
+      if (line.size() >= 2 && wireLayer.containsKey(w)) {
+        int net = wireNet.get(w);
+        int at = wireLayer.get(w);
+        if (!local) {
+          add(at, new Thing(stroke(line, rules.drawn(net) / 2.0), net, rules.clearance(net)));
+        } else {
+          for (var piece : Drc.pieces(rules, w, net, line, at)) {
+            List<double[]> pts = new ArrayList<>();
+            for (Coordinate c : piece.line().getCoordinates()) {
+              pts.add(new double[] {c.x, c.y});
+            }
+            double drawn = rules.drawnIn(net, at, piece.side().in());
+            add(at, new Thing(stroke(pts, drawn / 2.0), net, rules.clearance(net), 0.0, piece.side()));
+          }
+        }
+      }
+    }
+  }
+
+  /** Other copper of {@code net} on {@code layer} that is like a trace (a teardrop, a stub). */
+  void addTrack(Geometry shape, int net, int layer) {
+    add(layer, new Thing(shape, net, rules.clearance(net), 0.0,
+        local ? Rules.side(net, Locals.TRACK, layer, rules.maskOf(shape, layer)) : null));
+  }
+
+  /** A via of {@code net}, on every layer. */
+  void addVia(Pad via) {
+    for (int i = 0; i < nlayers; i++) {
+      add(i, new Thing(via.shape, via.netId, keepOf(via.netId), rules.viaClearance,
+          local ? Rules.side(via.netId, Locals.VIA, i, rules.maskOf(via.shape, i)) : null));
+    }
+  }
+
+  void add(int layer, Thing t) {
+    things.get(layer).add(t);
+    stale[layer] = true;
+  }
+
+  /** {@link #widest} as the board's own things and the rules make it. */
+  void measure() {
+    double keepMost =
+        Math.max(rules.widestAny(), rules.viaClearance > 0 ? rules.viaClearance + rules.margin : 0.0);
+    double w = keepMost;
+    for (List<Thing> ts : things) {
+      for (Thing t : ts) {
+        w = Math.max(w, t.asks());
+      }
+    }
+    widest = w;
+  }
+
+  /** The tree of a layer's things (null: none). */
+  Spatial.Tree tree(int layer) {
+    if (stale[layer]) {
+      List<Thing> ts = things.get(layer);
+      if (ts.isEmpty()) {
+        trees.set(layer, null);
+      } else {
+        List<Geometry> g = new ArrayList<>(ts.size());
+        for (Thing t : ts) {
+          g.add(t.shape());
+        }
+        trees.set(layer, new Spatial.Tree(g));
+      }
+      stale[layer] = false;
+    }
+    return trees.get(layer);
+  }
+
+  /**
+   * Whether {@code shape} (copper of {@code net}) keeps {@code need} from everything foreign on
+   * {@code layer}, and, if {@code drilled} (a via), {@link #HOLES} from every through-hole pad.
+   * Where local rules hold, the pair's clearance by the rules: the new copper as a via or a trace
+   * where it is, what it asks of its own beyond them as {@code need} does.
+   */
+  boolean clear(Geometry shape, int net, int layer, double need, boolean drilled) {
+    Locals.Side mine =
+        local ? Rules.side(net, drilled ? Locals.VIA : Locals.TRACK, layer, rules.maskOf(shape, layer)) : null;
+    Spatial.Tree t = tree(layer);
+    if (t == null) {
+      return true;
+    }
+    for (int i : t.dwithin(shape, widest + need)) {
+      Thing th = things.get(layer).get(i);
+      if (th.net() == net) {
+        if (drilled && through.contains(th.shape()) && shape.distance(th.shape()) < HOLES - 1e-9) {
+          return false; // (drill to drill, even within the net)
+        }
+        continue;
+      }
+      if (th.net() == KEEPOUT) {
+        if (shape.intersects(th.shape())) {
+          return false;
+        }
+      } else if (shape.distance(th.shape()) < (local ? fromHere(mine, th, drilled) : Math.max(need, th.asks())) - 1e-9) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * What new copper ({@code mine}: a via if {@code drilled}, else a trace) keeps from a thing where
+   * local rules hold: the rules' clearance for the two, or what either asks of its own if more.
+   */
+  private double fromHere(Locals.Side mine, Thing th, boolean drilled) {
+    double c = Drc.need(rules, mine, th.side(), th.own());
+    return drilled && rules.viaClearance > 0 ? Math.max(c, rules.viaClearance + rules.margin) : c;
+  }
+
+  /**
+   * How far apart two vias of {@code net} and {@code other} (at {@code mine} and {@code theirs})
+   * stand at least beyond their radii: nothing within a net.
+   */
+  double viaApart(int net, Geometry mine, int other, Geometry theirs) {
+    if (other == net) {
+      return 0.0;
+    }
+    if (local) {
+      double apart = 0.0;
+      for (int i = 0; i < nlayers; i++) {
+        Locals.Side a = Rules.side(net, Locals.VIA, i, rules.maskOf(mine, i));
+        Locals.Side b = Rules.side(other, Locals.VIA, i, rules.maskOf(theirs, i));
+        apart = Math.max(apart, Drc.need(rules, a, b, rules.viaClearance));
+      }
+      return apart;
+    }
+    return Math.max(keepOf(net), keepOf(other));
+  }
+
+  static Geometry stroke(List<double[]> line, double half) {
+    return Geo.buffer(Geo.line(line), half, 4);
+  }
+
+  /**
+   * A stub's copper as it is written: with local rules each part has the width of where it lies
+   * (io.Ses writes it so), which past the edge of an area may be more than at the pad it starts
+   * from; else one stroke of {@code half}.
+   */
+  static Geometry stub(Rules rules, boolean local, int net, int layer, List<double[]> line, double half) {
+    if (!local) {
+      return stroke(line, half);
+    }
+    List<double[]> pts = rules.locals.split(line, layer);
+    List<Geometry> parts = new ArrayList<>();
+    for (int k = 0; k + 1 < pts.size(); k++) {
+      double[] a = pts.get(k);
+      double[] b = pts.get(k + 1);
+      double w = rules.drawnIn(net, layer, rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, layer));
+      parts.add(stroke(List.of(a, b), w / 2.0));
+    }
+    return parts.isEmpty() ? stroke(line, half) : Geo.union(parts);
+  }
+}

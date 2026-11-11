@@ -160,6 +160,9 @@ class RouterTest {
       assertTrue(
           board.outline.getExteriorRing().distance(line) >= rules.clearance + half.get(w) - 1.1e-3);
       Connection conn = result.connections.get(w);
+      if (conn == null) { // (a stub of a dog-bone or a fanout: no connection of its own)
+        continue;
+      }
       assertTrue(pads.get(conn.src).on(layer) && pads.get(conn.dst).on(layer));
       List<double[]> p = result.polylines.get(w);
       // (where a pad's centre lies in a keepout)
@@ -1496,6 +1499,85 @@ class RouterTest {
     // the board routed is left as it was
     assertTrue(board.rules.netWidth.isEmpty() && board.rules.netDrawn.isEmpty());
     assertClean(board, result);
+  }
+
+  /**
+   * A 6 x 6 BGA: the four balls of its third ring get dog-bone vias before routing, and their
+   * connections are routed from those; the stubs and vias are in the result, and everything keeps
+   * its clearances.
+   */
+  @Test
+  void theDeepBallsOfABgaAreRoutedFromTheirDogbones() {
+    Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty(), () -> "open: " + result.unrouted);
+    assertEquals(4, result.stats.dogbones);
+    assertEquals("dog-bone vias under U1 4 of 4", result.stats.dogboned);
+    Map<Integer, Pad> pads = pads(result.board);
+    Set<Integer> deep = Set.of(14, 15, 20, 21);
+    int stubs = 0;
+    for (Pad p : result.board.pads) {
+      if (deep.contains(p.padId)) {
+        Pad via = pads.get(p.boned);
+        assertTrue(result.vias.contains(via));
+        boolean ends = false;
+        for (Connection c : result.connections.values()) {
+          if (c.layer != null && (c.src == via.padId || c.dst == via.padId)) {
+            ends = true;
+          }
+        }
+        assertTrue(ends, "a trace ends at the via of " + p.name);
+        for (var e : result.polylines.entrySet()) {
+          List<double[]> line = e.getValue();
+          if (!result.connections.containsKey(e.getKey())
+              && dist(line.get(0), p.centre()) < 1e-9
+              && dist(line.get(line.size() - 1), via.centre()) < 1e-9) {
+            assertEquals(0, result.wireLayer.get(e.getKey()));
+            stubs++;
+          }
+        }
+      } else if (p.padId < 36) {
+        assertEquals(-1, p.boned);
+      }
+    }
+    assertEquals(4, stubs);
+    assertClean(board, result);
+    // without them the board routes as it did
+    Options plain = new Options();
+    plain.dogbone = false;
+    RoutingResult without = route(board, plain);
+    assertEquals(0, without.stats.dogbones);
+    assertEquals("", without.stats.dogboned);
+  }
+
+  /**
+   * A deep ball whose other end is fenced in on every layer: its connection stays open, and its
+   * dog-bone stays on the board for routing by hand, the open connection ending at the via.
+   */
+  @Test
+  void theDogboneOfAnOpenConnectionIsKept() {
+    Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
+    double[] o = pads(board).get(36 + 14).centre(); // ball 14's other end
+    double x = o[0];
+    double y = o[1];
+    double[][][] boxes = {
+      {{x - 2, y - 2}, {x + 2, y - 2}, {x + 2, y - 1.5}, {x - 2, y - 1.5}},
+      {{x - 2, y + 1.5}, {x + 2, y + 1.5}, {x + 2, y + 2}, {x - 2, y + 2}},
+      {{x - 2, y - 2}, {x - 1.5, y - 2}, {x - 1.5, y + 2}, {x - 2, y + 2}},
+      {{x + 1.5, y - 2}, {x + 2, y - 2}, {x + 2, y + 2}, {x + 1.5, y + 2}}
+    };
+    for (double[][] box : boxes) {
+      board.addKeepout(List.of(box), null);
+    }
+    RoutingResult result = route(board);
+    assertEquals(1, result.unrouted.size(), () -> "open: " + result.unrouted);
+    assertEquals(4, result.stats.dogbones);
+    Map<Integer, Pad> pads = pads(result.board);
+    Connection open = result.connections.get(result.unrouted.get(0));
+    Pad via = pads.get(pads.get(14).boned);
+    assertTrue(open.src == via.padId || open.dst == via.padId);
+    assertTrue(pads.containsKey(open.src) && pads.containsKey(open.dst));
+    assertTrue(result.vias.contains(via));
   }
 
   /**

@@ -877,6 +877,9 @@ public final class MainWindow {
     if (!stats.narrowed.isEmpty()) {
       say(Cli.narrowedNote(stats.narrowed, routedDesign.netNames()));
     }
+    if (!stats.dogboned.isEmpty()) {
+      say(stats.dogboned + "; " + stats.dogbones + " kept");
+    }
     if (!stats.buriedPads.isEmpty()) {
       say(Cli.unreachableNote(stats.buriedPads, r.board));
     }

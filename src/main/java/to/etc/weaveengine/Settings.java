@@ -125,7 +125,14 @@ public final class Settings {
         "fanout_to_planes",
         "Join pads to planes with vias",
         "A pad of a poured net (GND, say) that its pour does not reach on its "
-            + "own layer gets a via beside it down to the pour, routed before the other traces",
+            + "own layer gets a via beside it down to the pour, placed after the other traces",
+        "Routing");
+    d(
+        "dogbone_bgas",
+        "Dog-bone vias under BGAs",
+        "Before routing, the balls of a BGA from its third ring in, and those of a poured net in "
+            + "any ring, get a via in a gap between the balls beside them, joined by a short "
+            + "trace; their connections are routed from those vias",
         "Routing");
     d(
         "slide_vias",
@@ -205,6 +212,7 @@ public final class Settings {
   public boolean untangle = true;
   public boolean narrowToReach = true;
   public boolean fanoutToPlanes = true;
+  public boolean dogboneBgas = true;
   public boolean smoothCorners = true;
   public boolean showOutlines = true;
   public boolean showNames = true;
@@ -244,6 +252,7 @@ public final class Settings {
           "untangle",
           "narrow_to_reach",
           "fanout_to_planes",
+          "dogbone_bgas",
           "smooth_corners",
           "show_outlines",
           "show_names",
@@ -468,6 +477,7 @@ public final class Settings {
     o.untangle = untangle;
     o.narrow = narrowToReach;
     o.fanout = fanoutToPlanes;
+    o.dogbone = dogboneBgas;
     o.teardrops = teardrops;
     o.teardropMaxLength = teardropMaxLength;
     o.teardropMaxWidth = teardropMaxWidth;

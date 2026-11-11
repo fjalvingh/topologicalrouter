@@ -30,6 +30,7 @@ import to.etc.weaveengine.plan.Candidates.Candidate;
 import to.etc.weaveengine.plan.Commit;
 import to.etc.weaveengine.plan.Connection;
 import to.etc.weaveengine.plan.Context;
+import to.etc.weaveengine.plan.Dogbone;
 import to.etc.weaveengine.plan.Events;
 import to.etc.weaveengine.plan.Fanout;
 import to.etc.weaveengine.plan.Layer;
@@ -265,6 +266,11 @@ public final class Router {
       board = n.board();
       necked = n.said();
     }
+    Dogbone.Result boned = new Dogbone.Result(board, List.of(), "");
+    if (options.dogbone && options.vias) {
+      boned = Dogbone.place(board, options.dogboneDepth);
+      board = boned.board();
+    }
     List<Layer> layers = layers(board, workers, a.maps);
     Context.Decomposed d = Context.decompose(board, layers);
     Map<Integer, Double> narrowed = new LinkedHashMap<>();
@@ -328,11 +334,11 @@ public final class Router {
         ctx.boardWithVias(); // the input board is not modified: the vias are pads of a copy
     Set<Integer> viaPads = new HashSet<>();
     for (Pad p : work.pads) {
-      if (p.isVia) {
+      if (p.isVia && p.boneOf < 0) { // (a dog-bone's via is its ball's end, not a dead end)
         viaPads.add(p.padId);
       }
     }
-    Set<Integer> loops = redundant(ctx, lines, viaPads);
+    Set<Integer> loops = redundant(ctx, lines, viaPads, boned.bones());
     Map<Integer, List<double[]>> kept = new LinkedHashMap<>();
     for (var e : lines.entrySet()) { // (not a piece of no length)
       if (!loops.contains(e.getKey()) && Relax.polylineLength(e.getValue()) > 1e-9) {
@@ -375,9 +381,42 @@ public final class Router {
       used.add(ctx.conns.get(w).src);
       used.add(ctx.conns.get(w).dst);
     }
+    // A dog-bone of a plane net joins its ball to the plane; one of a routed net is kept if a
+    // trace ends at it, or a connection left open does (where routing by hand starts), else left
+    // off the board.
+    for (int w : ctx.unrouted) {
+      used.add(ctx.conns.get(w).src);
+      used.add(ctx.conns.get(w).dst);
+    }
+    List<Dogbone.Bone> bones = new ArrayList<>();
+    Set<Integer> dropped = new HashSet<>();
+    for (Dogbone.Bone b : boned.bones()) {
+      if (board.planeNets.contains(b.net())
+          || used.contains(b.via())
+          || used.contains(b.stub())
+          || used.contains(b.ball())) {
+        bones.add(b);
+      } else {
+        dropped.add(b.stub());
+        dropped.add(b.via());
+      }
+    }
+    if (!dropped.isEmpty()) {
+      List<Pad> pads = new ArrayList<>();
+      for (Pad p : work.pads) {
+        if (!dropped.contains(p.padId)) {
+          pads.add(p);
+        }
+      }
+      work.pads = pads;
+    }
+    Set<Integer> keptVias = new HashSet<>(used);
+    for (Dogbone.Bone b : bones) {
+      keptVias.add(b.via());
+    }
     List<Pad> vias = new ArrayList<>();
     for (Pad p : work.pads) {
-      if (p.isVia && used.contains(p.padId)) {
+      if (p.isVia && keptVias.contains(p.padId)) {
         vias.add(p);
       }
     }
@@ -437,6 +476,22 @@ public final class Router {
               2,
               null)) {
         drops.putAll(found);
+      }
+    }
+    if (!bones.isEmpty()) { // the stubs, as traces
+      int w = -1;
+      for (int k : ctx.conns.keySet()) {
+        w = Math.max(w, k);
+      }
+      for (int k : lines.keySet()) {
+        w = Math.max(w, k);
+      }
+      w += 1;
+      for (Dogbone.Bone b : bones) {
+        lines.put(w, b.line());
+        wireNet.put(w, b.net());
+        wireLayer.put(w, b.layer());
+        w++;
       }
     }
     List<Pad> planed = List.of();
@@ -533,6 +588,8 @@ public final class Router {
     stats.buriedPads = List.copyOf(buried);
     stats.narrowed = narrowed;
     stats.necked = necked;
+    stats.dogbones = bones.size();
+    stats.dogboned = boned.said();
     stats.fanout = planed.size();
     stats.planeLeft = unplaned.stream().map(p -> p.padId).toList();
     stats.unreachable = unreachable;
@@ -692,7 +749,7 @@ public final class Router {
    * on each of the four sides. A row of pins, two rows of a header or a connector's staggered rows
    * are not.
    */
-  static boolean array(List<Pad> pads) {
+  public static boolean array(List<Pad> pads) {
     int n = pads.size();
     double[][] c = new double[n][];
     for (int i = 0; i < n; i++) {
@@ -839,7 +896,19 @@ public final class Router {
   static int unreachable(Board board, List<Integer> buried) {
     Set<Integer> lost = new HashSet<>(buried);
     int count = 0;
-    for (List<Integer> pads : board.nets().values()) {
+    Set<Integer> ends = new HashSet<>(); // (not a dog-boned ball or a stub: the via stands for them)
+    for (Pad p : board.pads) {
+      if (p.terminal()) {
+        ends.add(p.padId);
+      }
+    }
+    for (List<Integer> all : board.nets().values()) {
+      List<Integer> pads = new ArrayList<>();
+      for (int p : all) {
+        if (ends.contains(p)) {
+          pads.add(p);
+        }
+      }
       int gone = 0;
       for (int p : pads) {
         gone += lost.contains(p) ? 1 : 0;
@@ -863,6 +932,12 @@ public final class Router {
    */
   static Set<Integer> redundant(
       Context ctx, Map<Integer, List<double[]>> lines, Set<Integer> vias) {
+    return redundant(ctx, lines, vias, List.of());
+  }
+
+  /** {@code bones}: the ball, stub and via of each are one piece of copper already. */
+  static Set<Integer> redundant(
+      Context ctx, Map<Integer, List<double[]>> lines, Set<Integer> vias, List<Dogbone.Bone> bones) {
     Map<Integer, List<Integer>> byNet = new LinkedHashMap<>();
     for (var e : ctx.conns.entrySet()) {
       Connection c = e.getValue();
@@ -883,6 +958,12 @@ public final class Router {
             }
             return p;
           };
+      for (Dogbone.Bone b : bones) {
+        if (b.net() == ctx.conns.get(wires.get(0)).netId) {
+          parent.put(root.apply(b.ball()), root.apply(b.via()));
+          parent.put(root.apply(b.stub()), root.apply(b.via()));
+        }
+      }
       List<Integer> sorted = new ArrayList<>(wires);
       Map<Integer, Double> len = new HashMap<>();
       for (int w : sorted) {

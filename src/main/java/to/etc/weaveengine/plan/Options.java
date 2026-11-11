@@ -38,6 +38,12 @@ public final class Options {
   /** A via beside each pad its net's plane does not reach ({@link Fanout}). */
   public boolean fanout = true;
 
+  /** Vias in the gaps of area arrays (BGAs) before routing ({@link Dogbone}). */
+  public boolean dogbone = true;
+
+  /** From which ring of an array a ball of a routed net gets a dog-bone. */
+  public int dogboneDepth = Dogbone.DEPTH;
+
   /** Teardrops where traces meet pads and vias. */
   public boolean teardrops = true;
 
@@ -76,6 +82,8 @@ public final class Options {
     o.untangle = untangle;
     o.narrow = narrow;
     o.fanout = fanout;
+    o.dogbone = dogbone;
+    o.dogboneDepth = dogboneDepth;
     o.teardrops = teardrops;
     o.teardropMaxLength = teardropMaxLength;
     o.teardropMaxWidth = teardropMaxWidth;

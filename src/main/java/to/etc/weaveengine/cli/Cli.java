@@ -185,6 +185,8 @@ public final class Cli {
     public boolean noVias;
     public boolean noTeardrops;
     public boolean noFanout;
+    public boolean noDogbone;
+    public Integer dogboneDepth;
     public boolean noNarrowing;
     public boolean noSesTeardrops;
     public Double edgeClearance;
@@ -214,7 +216,8 @@ public final class Cli {
 
   static final String USAGE =
       "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
-          + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--no-narrowing]\n"
+          + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--no-dogbone]\n"
+          + "                   [--dogbone-depth N] [--no-narrowing]\n"
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
           + "                   [--ignore-keepouts] [--margin MM] [--workers N] [--portfolio N]\n"
@@ -237,6 +240,11 @@ public final class Cli {
           + "  --no-teardrops        no teardrops at all\n"
           + "  --no-fanout           no vias joining pads to their net's plane: those pads are\n"
           + "                        left for the pour, or for you, to reach\n"
+          + "  --no-dogbone          no vias put in the gaps of a BGA's balls before routing\n"
+          + "                        (the router then looks for room for its own vias)\n"
+          + "  --dogbone-depth N     the ring of a BGA from which its balls get a dog-bone via\n"
+          + "                        (default 3: the outer two rings leave on their own layer;\n"
+          + "                        balls of a net with a plane get one in any ring)\n"
           + "  --no-narrowing        never route a net narrower than its class, even where its\n"
           + "                        pads cannot be reached otherwise, nor neck traces down\n"
           + "                        inside a BGA (custom rules still set their widths)\n"
@@ -269,6 +277,8 @@ public final class Cli {
           "--no-vias",
           "--no-teardrops",
           "--no-fanout",
+          "--no-dogbone",
+          "--dogbone-depth",
           "--no-narrowing",
           "--no-ses-teardrops",
           "--edge-clearance",
@@ -404,6 +414,8 @@ public final class Cli {
         case "--no-vias" -> a.noVias = true;
         case "--no-teardrops" -> a.noTeardrops = true;
         case "--no-fanout" -> a.noFanout = true;
+        case "--no-dogbone" -> a.noDogbone = true;
+        case "--dogbone-depth" -> a.dogboneDepth = intArg(name, one.get());
         case "--no-narrowing" -> a.noNarrowing = true;
         case "--no-ses-teardrops" -> a.noSesTeardrops = true;
         case "--ignore-keepouts" -> a.ignoreKeepouts = true;
@@ -611,7 +623,20 @@ public final class Cli {
     options.portfolio = args.portfolio;
     options.narrow = !args.noNarrowing;
     options.fanout = !args.noFanout;
+    options.dogbone = !args.noDogbone;
+    if (args.dogboneDepth != null) {
+      options.dogboneDepth = args.dogboneDepth;
+    }
     return new Prepared(design, wantClearance, wantEdge, options);
+  }
+
+  /** A connection's end by name: a dog-bone's via by its ball's. */
+  static String end(Map<Integer, Pad> pads, int pad) {
+    Pad p = pads.get(pad);
+    if (p == null) {
+      return "pad " + pad;
+    }
+    return p.boneOf >= 0 && pads.containsKey(p.boneOf) ? pads.get(p.boneOf).name : p.name;
   }
 
   static int run(Args args, PrintStream out, PrintStream err) throws IOException {
@@ -688,9 +713,9 @@ public final class Cli {
           "  unrouted: net "
               + names.getOrDefault(conn.netId, String.valueOf(conn.netId))
               + ": "
-              + pads.get(conn.src).name
+              + end(pads, conn.src)
               + " -> "
-              + pads.get(conn.dst).name);
+              + end(pads, conn.dst));
     }
     if (stats.fanout != 0) {
       out.println("  " + stats.fanout + " vias placed to join pads to their net's plane");
@@ -700,6 +725,9 @@ public final class Cli {
     }
     if (!stats.necked.isEmpty()) {
       out.println("  " + stats.necked);
+    }
+    if (!stats.dogboned.isEmpty()) {
+      out.println("  " + stats.dogboned + "; " + stats.dogbones + " kept");
     }
     if (!stats.narrowed.isEmpty()) {
       out.println("  " + narrowedNote(stats.narrowed, names));

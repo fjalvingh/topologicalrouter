@@ -31,6 +31,15 @@ public final class Pad {
   /** Where traces join it, if not its centroid (which a bent custom pad's is not on). */
   public double[] anchor;
 
+  /**
+   * A ball of an area array with a dog-bone ({@code plan.Dogbone}): the pad id of its via, which
+   * stands for it in its net's connections; -1 for none.
+   */
+  public int boned = -1;
+
+  /** The stub or the via of a dog-bone: the pad id of the ball it belongs to; -1 for none. */
+  public int boneOf = -1;
+
   public Pad(int padId, int netId, Polygon shape) {
     this.padId = padId;
     this.netId = netId;
@@ -51,6 +60,8 @@ public final class Pad {
     p.clearance = clearance;
     p.fanout = fanout;
     p.anchor = anchor == null ? null : anchor.clone();
+    p.boned = boned;
+    p.boneOf = boneOf;
     return p;
   }
 
@@ -59,6 +70,14 @@ public final class Pad {
       return anchor;
     }
     return Geo.centroid(shape);
+  }
+
+  /**
+   * Whether the pad is one its net's connections are made to: not a ball whose dog-bone via stands
+   * for it, nor the stub of a dog-bone.
+   */
+  public boolean terminal() {
+    return boned < 0 && (boneOf < 0 || isVia);
   }
 
   public boolean on(int layer) {
