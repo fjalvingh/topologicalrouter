@@ -354,6 +354,11 @@ the `.kicad_pro` beside it). One run each, as the race gives it, at commit b0367
 | kmdisp (not added: nothing to learn) | 2 | 27 / 27 | 0 | 0.59 m | 2 s | 0.6 GB |
 | omnibone-mainboard (`boards-large/`, first export) | 4 | 923 / 1236 | 961 (454 fanout) | 18.1 m | 3393 s | 14 GB |
 | omnibone-mainboard (second export, rule areas freed; commit 40884ca) | 4 | 1030 / 1235 | 1142 (570 fanout) | 21.9 m | 6640 s | 17.7 GB |
+| omnibone-mainboard (per-class clearance and custom rules, no dog-bones) | 4 | 1086 / 1235 | 1302 (680 fanout) | – | 14 649 s | 22.1 GB |
+| omnibone-mainboard (dog-bones at depth 3) | 4 | 1145 / 1231 | 1454 (227 dog-bones) | – | 8512 s | 22.2 GB |
+| omnibone-mainboard (dog-bones at depth 2) | 4 | 1187 / 1231 | 1507 (266 dog-bones, 552 fanout) | – | 5349 s | 22.1 GB |
+
+(The last three rows give no copper: the logs of those runs do not print it.)
 
 The perturbed baseline over all nine boards (`build/perturb/G-base`, 9
 perturbations each, commit b036735; the six old boards give exactly what
@@ -430,4 +435,42 @@ those from the copy first; the real keepouts stay. The rules themselves did
 not reach WeaveEngine then (it did not read `.kicad_dru`), so some fine-pitch
 pads stayed out of reach at the global clearance. Since 2026-11-09 it keeps
 each class's clearance and reads the custom rules (`board.Locals`), and necks
-traces down inside the FPGA's courtyard; not measured on the mainboard yet.
+traces down inside the FPGA's courtyard; measured below.
+
+**Per-class clearance and custom rules on the mainboard** (2026-11-10, no
+dog-bones). The board routes 1086 of 1235 connections, 56 more than on the
+second export. It places 1302 vias, 680 of them in the fanout to the planes. The run took
+4:04 h and 22.1 GB. One commit was refused because its piece did not fit the map, and the run
+went on. The SES shows one violation: a trace-to-trace gap of 0.0907 mm on a rule
+of 0.15. The fanout reaches no plane at 233 pads of plane nets, and no via
+fits beside them. Two pads (C54-1, U10-6) are out of reach of any trace under the rules. Inside
+U1 the traces neck down to 0.14 mm. Of the open U1 connections, 46 are on ring 2,
+26 on ring 3 and 54 on rings 4 to 11, and 23 are not at U1. The balls inside the BGA cannot get out,
+so the plan went to dog-bone vias (`plan.Dogbone`).
+
+**Dog-bones at depth 3 on the mainboard** (2026-11-11). The board routes 1145 of
+1231 connections, 59 more than without dog-bones. It places 1454 vias, and the run took 2:22 h and
+22.2 GB. U1 gets 227 dog-bone vias, 157 for plane balls and 70 for signal
+balls, which is every ball they were wanted for. The SES checks clean: the smallest gaps
+are 0.159 and 0.155 mm on a rule of 0.15. The run crashed after it had written the SES, because an open
+connection ended at a dog-bone via that had been dropped. Since e315589 such a dog-bone is kept,
+so hand routing can start from it (`RouterTest.theDogboneOfAnOpenConnectionIsKept`).
+Because of the crash, the run printed neither the full list of open connections nor the count of plane pads
+not reached. Of the 55 open connections it did list, 1 is on ring 1, 34 on ring 2, 1 on ring 3 and 2 deeper,
+and 17 are not at U1. Ring 2 is now the bottleneck. A run at `--dogbone-depth 2`
+tests whether vias on ring 2 recover those balls, and its result sets the
+default depth.
+
+**Dog-bones at depth 2 on the mainboard** (2026-11-17, e315589,
+`--dogbone-depth 2`). The board routes 1187 of 1231 connections, 42 more than
+at depth 3, and leaves 44 open. It places 1507 vias: 266 of 267 dog-bones
+under U1, all kept, and 552 fanout vias. The run took 1:29 h and 22.1 GB. The
+SES checks clean: the smallest gaps are 0.160 mm trace to pad and 0.1565 mm
+trace to trace, on a rule of 0.15. Of the 42 open connections the log lists,
+15 end at U1. By their outermost U1 ball, 2 are on ring 1, 1 on ring 2, 4 on
+ring 4, 4 on ring 5, 2 on ring 6 and 2 on ring 9, and 27 are not at U1. Ring 2
+went from 34 open to 1. What is left at U1 is mostly the transceiver corner
+(balls D6 to F10: MGTAVCC, the PCIe reference clock, MGTRREF). The other two
+open connections are C54-1 and U10-6, which no trace can reach. One count got
+worse: 275 plane pads are not reached by their plane, against 233 in the run
+without dog-bones. Depth 3 never printed this count.
