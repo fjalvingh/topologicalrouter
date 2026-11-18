@@ -125,7 +125,7 @@ public class DogboneTest {
   }
 
   /**
-   * In an 8 x 8 array the balls of rings 3 and 4 get a via in the gap away from the middle, joined
+   * At depth 3, in an 8 x 8 array the balls of rings 3 and 4 get a via in the gap away from the middle, joined
    * by a stub; the outer two rings get none, except a ball of a plane net, whose via lands in its
    * plane. The via stands for its ball in the net's connections; the input board is not changed.
    */
@@ -135,7 +135,7 @@ public class DogboneTest {
     Set<Integer> grounded = Set.of(0, 9, 27); // ring 1, ring 2, ring 4
     Board board = bga(n, grounded);
     int before = board.pads.size();
-    Dogbone.Result r = Dogbone.place(board, Dogbone.DEPTH);
+    Dogbone.Result r = Dogbone.place(board, 3);
     assertEquals(before, board.pads.size());
     for (Pad p : board.pads) {
       assertEquals(-1, p.boned);

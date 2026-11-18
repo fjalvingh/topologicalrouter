@@ -161,7 +161,12 @@ This is the core (design 6 to 9, 12.2).
 
 `Router.routeBoard` (design 10, 22, 23a):
 
-0. **Neck.** `Router.neck` necks traces down inside the courtyards of
+0. **Power layers.** A layer the DSN declares `(type power)` is in
+   `Board.powerLayers`: it keeps its map, so that vias through it are checked
+   and its planes are joined to their pads, but no search runs on it
+   (`Board.traces`, asked in `Context`, `Context.decompose` and `Paths.find`).
+   `Options.planes` off (`--route-power-layers`) clears the set.
+   **Neck.** `Router.neck` necks traces down inside the courtyards of
    fine-pitch parts (needs the KiCad board: courtyards and the minimum width).
    **Dog-bones.** `Dogbone.place` puts vias in the gaps of area arrays for
    their deep balls and their plane balls, each joined to its ball by a stub;
@@ -171,7 +176,8 @@ This is the core (design 6 to 9, 12.2).
    board's minimum (`Rules.netDrawn`), rebuilding the maps each step.
 2. **Decompose.** `Context.decompose`: pads of one net that touch are one
    piece of copper; a minimum spanning tree over the pieces gives the
-   connections; pads with no legal exit on any layer are "buried".
+   connections; pads with no legal exit on any layer that takes traces are
+   "buried".
 3. **Race.** `routePortfolio`: up to eight variants (`Router.VARIANTS`:
    search weighting and price growth), in heats of four
    (`Router.HEAT`), each `routeOnce` on its own `Context.copy()`; the

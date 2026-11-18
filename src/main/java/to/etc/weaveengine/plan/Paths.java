@@ -505,7 +505,7 @@ public final class Paths {
     // started from was reached on
     Map<Integer, Reached> reached = new LinkedHashMap<>();
     for (Layer layer : ctx.layers) {
-      if (!layer.pmap.padEdges.containsKey(conn.src)) {
+      if (!ctx.board.traces(layer.index) || !layer.pmap.padEdges.containsKey(conn.src)) {
         continue;
       }
       Search.Found f;
@@ -577,6 +577,9 @@ public final class Paths {
       }
       reached = new LinkedHashMap<>();
       for (Layer layer : ctx.layers) {
+        if (!ctx.board.traces(layer.index)) {
+          continue; // a power plane: a via passes through it, no trace goes on from there
+        }
         SeedSet seeds = seeds(ctx, conn.netId, sources, layer, goal, limit, onward);
         // A pad the net has on this layer too is where the route may go on here, unless a search
         // has been at it here for less.

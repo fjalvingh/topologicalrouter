@@ -115,7 +115,8 @@ which balls get one, `--no-dogbone` turns it off.
 | Option | What it does |
 |---|---|
 | `-o, --output FILE` | the SES to write (default: the input's name with `.ses`) |
-| `--layers L [L ...]` | signal layers to route (default: all in the DSN) |
+| `--layers L [L ...]` | layers to use (default: all in the DSN) |
+| `--route-power-layers` | route traces on the layers the DSN declares as power planes too (default: vias pass through them and planes lie on them, but no trace) |
 | `--svg FILE` | also write an SVG picture of the result |
 | `--no-vias` | every connection stays on one layer |
 | `--no-teardrops`, `--no-ses-teardrops` | no teardrops at all, or teardrops drawn but kept out of the SES |

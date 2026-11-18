@@ -186,6 +186,7 @@ public final class Cli {
     public boolean noTeardrops;
     public boolean noFanout;
     public boolean noDogbone;
+    public boolean routePowerLayers;
     public Integer dogboneDepth;
     public boolean noNarrowing;
     public boolean noSesTeardrops;
@@ -217,7 +218,7 @@ public final class Cli {
   static final String USAGE =
       "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
           + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--no-dogbone]\n"
-          + "                   [--dogbone-depth N] [--no-narrowing]\n"
+          + "                   [--dogbone-depth N] [--route-power-layers] [--no-narrowing]\n"
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
           + "                   [--ignore-keepouts] [--margin MM] [--workers N] [--portfolio N]\n"
@@ -234,7 +235,7 @@ public final class Cli {
           + "  --version             show program's version number and exit\n"
           + "  -o, --output OUTPUT   output SES file (default: input name with .ses)\n"
           + "  --layers LAYER [LAYER ...]\n"
-          + "                        signal layers to route (default: all in the DSN)\n"
+          + "                        layers to use (default: all in the DSN)\n"
           + "  --svg SVG             also write an SVG picture of the result\n"
           + "  --no-vias             never use vias: every connection stays on one layer\n"
           + "  --no-teardrops        no teardrops at all\n"
@@ -245,6 +246,8 @@ public final class Cli {
           + "  --dogbone-depth N     the ring of a BGA from which its balls get a dog-bone via\n"
           + "                        (default 3: the outer two rings leave on their own layer;\n"
           + "                        balls of a net with a plane get one in any ring)\n"
+          + "  --route-power-layers  route traces on the layers the DSN declares as power planes\n"
+          + "                        too (default: vias pass through them, no trace lies there)\n"
           + "  --no-narrowing        never route a net narrower than its class, even where its\n"
           + "                        pads cannot be reached otherwise, nor neck traces down\n"
           + "                        inside a BGA (custom rules still set their widths)\n"
@@ -278,6 +281,7 @@ public final class Cli {
           "--no-teardrops",
           "--no-fanout",
           "--no-dogbone",
+          "--route-power-layers",
           "--dogbone-depth",
           "--no-narrowing",
           "--no-ses-teardrops",
@@ -415,6 +419,7 @@ public final class Cli {
         case "--no-teardrops" -> a.noTeardrops = true;
         case "--no-fanout" -> a.noFanout = true;
         case "--no-dogbone" -> a.noDogbone = true;
+        case "--route-power-layers" -> a.routePowerLayers = true;
         case "--dogbone-depth" -> a.dogboneDepth = intArg(name, one.get());
         case "--no-narrowing" -> a.noNarrowing = true;
         case "--no-ses-teardrops" -> a.noSesTeardrops = true;
@@ -612,6 +617,21 @@ public final class Cli {
               + " nets have a copper plane and are not routed as traces: "
               + String.join(", ", planes));
     }
+    if (!design.board.powerLayers.isEmpty()) {
+      List<String> power = new ArrayList<>();
+      for (int i : design.board.powerLayers) {
+        power.add(design.board.layers.get(i));
+      }
+      out.println(
+          (power.size() == 1 ? "layer " : "layers ")
+              + String.join(", ", power)
+              + (args.routePowerLayers
+                  ? (power.size() == 1 ? " is a power plane" : " are power planes")
+                      + ", routed on all the same (--route-power-layers)"
+                  : (power.size() == 1 ? " is a power plane" : " are power planes")
+                      + ": vias pass, no trace is routed there"
+                      + " (--route-power-layers routes on them too)"));
+    }
     // Route slightly wider than the rules; report against the rules themselves.
     double wantClearance = rules.clearance;
     double wantEdge = rules.edgeClearanceOrDefault();
@@ -624,6 +644,7 @@ public final class Cli {
     options.narrow = !args.noNarrowing;
     options.fanout = !args.noFanout;
     options.dogbone = !args.noDogbone;
+    options.planes = !args.routePowerLayers;
     if (args.dogboneDepth != null) {
       options.dogboneDepth = args.dogboneDepth;
     }

@@ -135,6 +135,26 @@ class IoTest {
     assertNull(pads.get("R1-1").radius);
     Design back = Dsn.readDsn(tmp.resolve("demo.dsn").toString(), List.of("B.Cu"));
     assertEquals(Set.of("TP1-1"), byName(back.board).keySet());
+    assertEquals(Set.of(), board.powerLayers);
+  }
+
+  /** A layer of type power is a plane's: the board says which of its layers they are. */
+  @Test
+  void powerLayersAreReadAsSuch() throws Exception {
+    String four =
+        KICAD_STYLE.replace(
+            "(layer B.Cu (type signal) (property (index 1)))",
+            "(layer GND (type power) (property (index 1)))\n"
+                + "(layer PWR\n (type power)\n (property (index 2)))\n"
+                + "(layer B.Cu (type signal) (property (index 3)))");
+    Board board = load("four.dsn", four).board;
+    assertEquals(List.of("F.Cu", "GND", "PWR", "B.Cu"), board.layers);
+    assertEquals(Set.of(1, 2), board.powerLayers);
+    assertTrue(board.traces(0) && !board.traces(1) && !board.traces(2) && board.traces(3));
+    // (the index is the one among the layers used)
+    Board some =
+        Dsn.readDsn(tmp.resolve("four.dsn").toString(), List.of("F.Cu", "PWR", "B.Cu")).board;
+    assertEquals(Set.of(1), some.powerLayers);
   }
 
   @Test

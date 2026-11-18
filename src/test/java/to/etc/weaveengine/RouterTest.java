@@ -361,6 +361,53 @@ class RouterTest {
     }
   }
 
+  /**
+   * A layer the board declares as a power plane takes no trace: the connections under the wall go
+   * on to the back, through the plane's layer. With the option off it is routed on as any layer.
+   */
+  @Test
+  void aPowerLayerTakesNoTrace() {
+    Board wall = twoLayerWallBoard();
+    Board board = Board.rectangle(30, 20, wall.rules, List.of("F.Cu", "PWR", "B.Cu"));
+    board.pads.addAll(wall.pads);
+    board.obstacles.addAll(wall.obstacles);
+    board.powerLayers.add(1);
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty() && result.stats.routed == 3);
+    assertEquals(6, result.vias.size());
+    assertEquals(Map.of("F.Cu", 6, "PWR", 0, "B.Cu", 3), result.stats.wiresPerLayer);
+    assertClean(board, result);
+    assertEquals(Set.of(1), board.powerLayers); // the input board is not modified
+
+    // Nothing but the front and a power plane: no way under the wall, unless traces may use it.
+    Board two = Board.rectangle(30, 20, wall.rules, List.of("F.Cu", "PWR"));
+    two.pads.addAll(wall.pads);
+    two.obstacles.addAll(wall.obstacles);
+    two.powerLayers.add(1);
+    assertEquals(0, route(two).stats.routed);
+    Options onPlanes = new Options();
+    onPlanes.planes = false;
+    RoutingResult routed = route(two, onPlanes);
+    assertEquals(3, routed.stats.routed);
+    assertEquals(Map.of("F.Cu", 6, "PWR", 3), routed.stats.wiresPerLayer);
+    assertEquals(Set.of(1), two.powerLayers);
+  }
+
+  /** A through-hole pad is on a power plane's layer too, but no trace reaches it there. */
+  @Test
+  void throughHolePadsAreNotJoinedOnAPowerLayer() {
+    Board board = Board.rectangle(20, 20, new Rules(0.2, 0.2), List.of("F.Cu", "GND"));
+    int[][] p = {{0, 4, 4, 0}, {1, 16, 16, 0}, {2, 4, 16, 1}, {3, 16, 4, 1}};
+    for (int[] q : p) {
+      board.pads.add(Pad.circle(q[0], q[1], q[2], 0.6, q[3]));
+    }
+    board.powerLayers.add(1);
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty());
+    assertEquals(Map.of("F.Cu", 2, "GND", 0), result.stats.wiresPerLayer);
+    assertClean(board, result);
+  }
+
   /** Two nets that cross: one layer cannot hold both straight, two layers can. */
   @Test
   void throughHolePadsLetConnectionsChangeLayerWithoutVias() {
@@ -1502,14 +1549,16 @@ class RouterTest {
   }
 
   /**
-   * A 6 x 6 BGA: the four balls of its third ring get dog-bone vias before routing, and their
-   * connections are routed from those; the stubs and vias are in the result, and everything keeps
-   * its clearances.
+   * A 6 x 6 BGA at depth 3: the four balls of its third ring get dog-bone vias before routing, and
+   * their connections are routed from those; the stubs and vias are in the result, and everything
+   * keeps its clearances.
    */
   @Test
   void theDeepBallsOfABgaAreRoutedFromTheirDogbones() {
     Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
-    RoutingResult result = route(board);
+    Options depth3 = new Options();
+    depth3.dogboneDepth = 3;
+    RoutingResult result = route(board, depth3);
     assertTrue(result.unrouted.isEmpty(), () -> "open: " + result.unrouted);
     assertEquals(4, result.stats.dogbones);
     assertEquals("dog-bone vias under U1 4 of 4", result.stats.dogboned);
@@ -1551,8 +1600,8 @@ class RouterTest {
   }
 
   /**
-   * A deep ball whose other end is fenced in on every layer: its connection stays open, and its
-   * dog-bone stays on the board for routing by hand, the open connection ending at the via.
+   * A deep ball (depth 3) whose other end is fenced in on every layer: its connection stays open,
+   * and its dog-bone stays on the board for routing by hand, the open connection ending at the via.
    */
   @Test
   void theDogboneOfAnOpenConnectionIsKept() {
@@ -1569,7 +1618,9 @@ class RouterTest {
     for (double[][] box : boxes) {
       board.addKeepout(List.of(box), null);
     }
-    RoutingResult result = route(board);
+    Options depth3 = new Options();
+    depth3.dogboneDepth = 3;
+    RoutingResult result = route(board, depth3);
     assertEquals(1, result.unrouted.size(), () -> "open: " + result.unrouted);
     assertEquals(4, result.stats.dogbones);
     Map<Integer, Pad> pads = pads(result.board);

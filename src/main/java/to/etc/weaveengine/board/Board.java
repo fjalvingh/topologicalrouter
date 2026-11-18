@@ -19,6 +19,12 @@ public final class Board {
   public Map<Integer, String> netNames = new LinkedHashMap<>();
   public List<String> layers = new ArrayList<>(List.of("F.Cu"));
 
+  /**
+   * Layers the design declares as power planes (indices into {@link #layers}): no trace is routed
+   * on them. Vias pass through them, and the planes on them are joined to their pads by vias.
+   */
+  public Set<Integer> powerLayers = new LinkedHashSet<>();
+
   /** Nets connected by a copper plane: not routed as traces. */
   public Set<Integer> planeNets = new LinkedHashSet<>();
 
@@ -53,6 +59,7 @@ public final class Board {
     b.obstacles = obstacles;
     b.netNames = netNames;
     b.layers = layers;
+    b.powerLayers = powerLayers;
     b.planeNets = planeNets;
     b.pours = pours;
     b.margin = margin;
@@ -70,6 +77,11 @@ public final class Board {
 
   public void addKeepout(List<double[]> vertices, Set<Integer> layers) {
     obstacles.add(new Obstacle(Geo.polygon(vertices), -1, layers));
+  }
+
+  /** Whether traces may be routed on a layer: not on a power plane's. */
+  public boolean traces(int layer) {
+    return !powerLayers.contains(layer);
   }
 
   public Pad pad(int padId) {

@@ -155,7 +155,9 @@ public final class Context {
       c.weight = 1.0 + 2.0 * (rules.extra(np.net()) + rules.clearanceExtra(np.net())) / rules.pitch();
       IntList on = new IntList();
       for (Layer l : layers) {
-        if (l.pmap.padEdges.containsKey(np.a()) && l.pmap.padEdges.containsKey(np.b())) {
+        if (board.traces(l.index)
+            && l.pmap.padEdges.containsKey(np.a())
+            && l.pmap.padEdges.containsKey(np.b())) {
           on.add(l.index);
         }
       }
@@ -453,7 +455,9 @@ public final class Context {
   public static Decomposed decompose(Board board, List<Layer> layers) {
     Set<Integer> reachable = new HashSet<>();
     for (Layer layer : layers) {
-      reachable.addAll(layer.pmap.padEdges.keySet());
+      if (board.traces(layer.index)) {
+        reachable.addAll(layer.pmap.padEdges.keySet());
+      }
     }
     Map<Integer, double[]> centre = new HashMap<>();
     Map<Integer, Pad> byId = new HashMap<>();

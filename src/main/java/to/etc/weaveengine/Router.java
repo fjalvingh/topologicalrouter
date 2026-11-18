@@ -260,6 +260,10 @@ public final class Router {
     long t0 = System.nanoTime();
     Options options = a.options != null ? a.options : new Options();
     Integer workers = a.workers;
+    if (!options.planes && !board.powerLayers.isEmpty()) {
+      board = board.shallowCopy();
+      board.powerLayers = new java.util.LinkedHashSet<>();
+    }
     String necked = "";
     if (options.narrow) {
       Necked n = neck(board);

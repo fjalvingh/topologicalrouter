@@ -35,6 +35,12 @@ public final class Options {
   /** Narrower traces for nets whose pads their width cannot reach ({@code router.reach}). */
   public boolean narrow = true;
 
+  /**
+   * No traces on the layers the design declares as power planes ({@code Board.powerLayers}); false
+   * routes on them as on a signal layer.
+   */
+  public boolean planes = true;
+
   /** A via beside each pad its net's plane does not reach ({@link Fanout}). */
   public boolean fanout = true;
 
