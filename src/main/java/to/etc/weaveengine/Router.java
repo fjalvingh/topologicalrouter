@@ -500,6 +500,7 @@ public final class Router {
     }
     List<Pad> planed = List.of();
     List<Pad> unplaned = List.of();
+    Map<Integer, Double> wireCap = new LinkedHashMap<>();
     if (options.fanout && !work.pours.isEmpty()) {
       // vias down to the planes, among everything routed (plan.Fanout)
       List<Fanout.Shape> shapes = new ArrayList<>();
@@ -537,6 +538,7 @@ public final class Router {
         lines.put(w, t.points());
         wireNet.put(w, t.net());
         wireLayer.put(w, t.layer());
+        wireCap.put(w, t.cap());
         w++;
       }
     }
@@ -628,6 +630,7 @@ public final class Router {
             drops,
             stats);
     result.kept = routing;
+    result.wireCap = wireCap;
     return result;
   }
 

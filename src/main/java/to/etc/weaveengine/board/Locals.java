@@ -546,6 +546,24 @@ public final class Locals {
   }
 
   /**
+   * The minimum width the rule that holds for a net's trace in the areas of {@code mask} on {@code
+   * layer} gives (0: none).
+   */
+  public double leastIn(int net, int layer, long mask) {
+    Side a = Side.exact(net, TRACK, layer, mask, mask);
+    for (int i = rules.size() - 1; i >= 0; i--) {
+      Rule rule = rules.get(i);
+      if (!rule.width() || !rule.on(layer)) {
+        continue;
+      }
+      if (rule.cond.eval(a, NONE) == T) {
+        return Double.isNaN(rule.minWidth) ? 0.0 : rule.minWidth;
+      }
+    }
+    return 0.0;
+  }
+
+  /**
    * The narrowest a net's trace may be anywhere by the rules' minimum widths: the largest minimum of
    * a rule that may hold for one of its traces somewhere (for {@code Router.reach}, which narrows a
    * net all along).

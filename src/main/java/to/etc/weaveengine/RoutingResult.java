@@ -23,6 +23,12 @@ public final class RoutingResult implements Ses.Routed {
   public final Map<Integer, List<double[]>> polylines;
   public final Map<Integer, Integer> wireNet;
   public final Map<Integer, Integer> wireLayer;
+
+  /**
+   * Wire id -> the width its trace is at most, for a trace that is not simply as wide as its net's
+   * are (a stub to a plane, no wider than its pad: {@code Rules.cappedIn}).
+   */
+  public Map<Integer, Double> wireCap = Map.of();
   public final List<Drc.Violation> violations;
   public final List<Integer> unrouted;
   public final List<Pad> vias;
@@ -146,6 +152,7 @@ public final class RoutingResult implements Ses.Routed {
     }
     r.wirePads = pads;
     r.kept = kept;
+    r.wireCap = wireCap;
     return r;
   }
 
@@ -181,6 +188,11 @@ public final class RoutingResult implements Ses.Routed {
   @Override
   public Map<Integer, Integer> wireLayer() {
     return wireLayer;
+  }
+
+  @Override
+  public Map<Integer, Double> wireCap() {
+    return wireCap;
   }
 
   @Override

@@ -1694,6 +1694,56 @@ class RouterTest {
   }
 
   /**
+   * A pad of a wide plane net among the pins of a fine-pitch part: a stub of the net's width cannot
+   * leave it between its neighbours. Where the board's minimum width is known the stub is as wide
+   * as the pad is across, and is written and checked so; where it is not, the pad is left.
+   */
+  @Test
+  void aPlaneStubIsNoWiderThanItsPad(@TempDir Path tmp) throws Exception {
+    Supplier<Board> make =
+        () -> {
+          Board board = Board.rectangle(30, 20, new Rules(0.25, 0.2), List.of("F.Cu", "B.Cu"));
+          Set<Integer> front = Set.of(0);
+          board.pads.add(Pad.rect(0, 14.45, 10, 0.3, 1.2, 1, 0, "U1-1", front));
+          board.pads.add(Pad.rect(1, 15.0, 10, 0.3, 1.2, 0, 0, "U1-2", front));
+          board.pads.add(Pad.rect(2, 15.55, 10, 0.3, 1.2, 2, 0, "U1-3", front));
+          board.pads.add(Pad.rect(3, 5, 15, 1.0, 1.0, 3, 0, "", front));
+          board.pads.add(Pad.rect(4, 25, 15, 1.0, 1.0, 3, 0, "", front));
+          board.rules.netWidth.put(0, 1.0);
+          board.planeNets = new java.util.LinkedHashSet<>(Set.of(0));
+          board.pours = new ArrayList<>(List.of(new Pour(0, 1, Geo.box(1, 1, 29, 19))));
+          return board;
+        };
+    Board unknown = make.get();
+    RoutingResult left = route(unknown);
+    assertEquals(0, left.stats.fanout);
+    assertEquals(1, left.stats.planeLeft.size());
+    assertTrue(left.wireCap.isEmpty());
+
+    Board board = make.get();
+    board.rules.minWidth = 0.15;
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty());
+    assertEquals(1, result.stats.fanout);
+    assertEquals(List.of(), result.stats.planeLeft);
+    assertEquals(1, result.wireCap.size());
+    int stub = result.wireCap.keySet().iterator().next();
+    assertEquals(0, result.wireNet.get(stub));
+    assertEquals(0.3, result.wireCap.get(stub), 1e-9);
+    Geometry copper = Geo.buffer(Geo.line(result.polylines.get(stub)), 0.15);
+    for (Pad other : List.of(board.pads.get(0), board.pads.get(2))) {
+      assertTrue(copper.distance(other.shape) >= board.rules.clearance - 1e-6);
+    }
+    Design design = design("stub", board);
+    design.netIds.put("N0", 0);
+    String out = tmp.resolve("stub.ses").toString();
+    Ses.writeSes(design, result, out);
+    Check.Measured m = Check.measure(design, out);
+    assertTrue(m.ok());
+    assertEquals(Set.of(0.3), m.widths.get("N0"));
+  }
+
+  /**
    * Two gold fingers of an edge connector whose lower parts lie in a rule area that forbids tracks
    * (a keepout), each to a pad of its net above; and a pad wholly inside the area, with a pad of
    * its net above too.

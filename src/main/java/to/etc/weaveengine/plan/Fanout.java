@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import org.locationtech.jts.algorithm.MinimumDiameter;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.Point;
@@ -33,7 +34,8 @@ import to.etc.weaveengine.geom.Spatial;
  * not extend to it, stays unconnected unless something takes it there. Once the board is routed,
  * each such pad gets a via beside it where a via may stand among everything else (pads, keepouts,
  * the traces and vias of other nets, on every layer) and lands inside a plane of its net, joined to
- * the pad by a short straight trace that keeps its clearances too; or it shares a via of its net
+ * the pad by a short straight trace that keeps its clearances too and is no wider than the pad is
+ * across (where the board's minimum width is known, and never below it or a local rule's); or it shares a via of its net
  * placed close by. Done after routing, it never takes room a trace needed; a pad with no such place
  * is left as it was, and named.
  */
@@ -63,8 +65,11 @@ public final class Fanout {
   /** Other copper to keep clear of (a teardrop): its shape, net and layer. */
   public record Shape(Geometry shape, int net, int layer) {}
 
-  /** A trace to add: its net, layer and points. */
-  public record Trace(int net, int layer, List<double[]> points) {}
+  /**
+   * A trace to add: its net, layer and points, and the width it is at most (its pad's narrow side;
+   * see {@code Rules.cappedIn}).
+   */
+  public record Trace(int net, int layer, List<double[]> points, double cap) {}
 
   /** The vias to add, the traces to add, and the pads that were left with no place for one. */
   public record Result(List<Pad> vias, List<Trace> traces, List<Pad> left) {}
@@ -81,8 +86,9 @@ public final class Fanout {
     return false;
   }
 
-  private static Geometry stub(Rules rules, boolean local, int net, int layer, List<double[]> line, double half) {
-    return Room.stub(rules, local, net, layer, line, half);
+  private static Geometry stub(
+      Rules rules, boolean local, int net, int layer, List<double[]> line, double half, double cap) {
+    return Room.stub(rules, local, net, layer, line, half, cap);
   }
 
   /**
@@ -194,10 +200,10 @@ public final class Fanout {
           anchors != null && anchors.get(layer).containsKey(pad.padId)
               ? anchors.get(layer).get(pad.padId)
               : pad.centre();
+      // (a stub wider than its pad carries no more than the pad does, and may not get away from it)
+      final double cap = new MinimumDiameter(pad.shape).getLength();
       double half =
-          (local
-                  ? rules.drawnIn(pad.netId, layer, rules.maskAt(start[0], start[1], layer))
-                  : rules.drawn(pad.netId))
+          rules.cappedIn(pad.netId, layer, local ? rules.maskAt(start[0], start[1], layer) : 0L, cap)
               / 2.0;
 
       interface Xy {
@@ -205,7 +211,8 @@ public final class Fanout {
       }
       Xy stubOk =
           (x, y) -> {
-            Geometry stub = stub(rules, local, pad.netId, layer, List.of(start, new double[] {x, y}), half);
+            Geometry stub =
+                stub(rules, local, pad.netId, layer, List.of(start, new double[] {x, y}), half, cap);
             if (marginF != null && stub.difference(pad.shape).intersects(marginF)) {
               return false;
             }
@@ -228,7 +235,7 @@ public final class Fanout {
         }
       }
       if (shared != null) {
-        traces.add(new Trace(pad.netId, layer, List.of(start, shared.centre())));
+        traces.add(new Trace(pad.netId, layer, List.of(start, shared.centre()), cap));
         continue;
       }
 
@@ -286,8 +293,9 @@ public final class Fanout {
         }
       }
       if (into != null) {
-        traces.add(new Trace(pad.netId, layer, List.of(start, into)));
-        room.addTrack(stub(rules, local, pad.netId, layer, List.of(start, into), half), pad.netId, layer);
+        traces.add(new Trace(pad.netId, layer, List.of(start, into), cap));
+        room.addTrack(
+            stub(rules, local, pad.netId, layer, List.of(start, into), half, cap), pad.netId, layer);
         continue;
       }
       double[] spot = spot(pad, r, legal::test);
@@ -299,10 +307,11 @@ public final class Fanout {
       via.fanout = true;
       nextId++;
       vias.add(via);
-      traces.add(new Trace(pad.netId, layer, List.of(start, spot)));
+      traces.add(new Trace(pad.netId, layer, List.of(start, spot), cap));
       // (later vias and stubs keep clear of this one and its stub)
       room.addVia(via);
-      room.addTrack(stub(rules, local, pad.netId, layer, List.of(start, spot), half), pad.netId, layer);
+      room.addTrack(
+          stub(rules, local, pad.netId, layer, List.of(start, spot), half, cap), pad.netId, layer);
     }
     return new Result(vias, traces, left);
   }

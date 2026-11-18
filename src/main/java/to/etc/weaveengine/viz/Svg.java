@@ -50,6 +50,7 @@ public final class Svg {
     public Double scale;
     public double padding = 20.0;
     public Map<Integer, Integer> wireLayer;
+    public Map<Integer, Double> wireCap;
     public Map<Integer, List<List<double[]>>> teardrops;
   }
 
@@ -93,6 +94,7 @@ public final class Svg {
       pic.violations.add(new Mark(v.at, v.kind, tuple(v.wires)));
     }
     pic.wireLayer = result.wireLayer;
+    pic.wireCap = result.wireCap;
     pic.teardrops = result.teardrops;
     exportSvg(result.board, filename, pic);
   }
@@ -186,7 +188,11 @@ public final class Svg {
         int net = wireNet.getOrDefault(wire, wire);
         int layer = wireLayer.getOrDefault(wire, 0);
         String color = byLayer ? LAYER_COLORS[layer % LAYER_COLORS.length] : NET_COLORS[Math.floorMod(net, NET_COLORS.length)];
-        double stroke = Math.max(1.0, board.rules.drawn(net) * scale);
+        double drawn = board.rules.drawn(net);
+        if (pic.wireCap != null && pic.wireCap.containsKey(wire)) {
+          drawn = board.rules.cappedIn(net, layer, 0L, pic.wireCap.get(wire));
+        }
+        double stroke = Math.max(1.0, drawn * scale);
         String label =
             "wire " + wire + " (net " + esc(board.netNames.getOrDefault(net, String.valueOf(net))) + ", " + board.layers.get(layer) + ")";
         out.add(

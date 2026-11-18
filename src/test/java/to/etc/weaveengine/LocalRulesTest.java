@@ -90,6 +90,15 @@ class LocalRulesTest {
     assertEquals(2.0, rules.widthIn(five, 0, none), 1e-9);
     assertEquals(0.5, rules.locals.leastWidth(five), 1e-9);
     assertEquals(0.0, rules.locals.leastWidth(plain), 1e-9);
+    // A stub no wider than its pad: down to the pad's width, but not below a rule's minimum there
+    // or the board's.
+    assertEquals(0.5, rules.leastIn(five, 0, none), 1e-9);
+    assertEquals(rules.minWidth, rules.leastIn(power, 0, none), 1e-9);
+    assertEquals(0.5, rules.cappedIn(five, 0, none, 0.3), 1e-9);
+    assertEquals(1.0, rules.cappedIn(five, 0, none, 1.0), 1e-9);
+    assertEquals(2.0, rules.cappedIn(five, 0, none, 3.0), 1e-9);
+    assertEquals(0.3, rules.cappedIn(power, 0, none, 0.3), 1e-9);
+    assertEquals(rules.minWidth, rules.cappedIn(power, 0, none, 0.01), 1e-9);
   }
 
   /**

@@ -238,6 +238,12 @@ final class Room {
    * from; else one stroke of {@code half}.
    */
   static Geometry stub(Rules rules, boolean local, int net, int layer, List<double[]> line, double half) {
+    return stub(rules, local, net, layer, line, half, Double.POSITIVE_INFINITY);
+  }
+
+  /** The same for a stub no wider than {@code cap} where the rules allow that ({@code Rules.cappedIn}). */
+  static Geometry stub(
+      Rules rules, boolean local, int net, int layer, List<double[]> line, double half, double cap) {
     if (!local) {
       return stroke(line, half);
     }
@@ -246,7 +252,7 @@ final class Room {
     for (int k = 0; k + 1 < pts.size(); k++) {
       double[] a = pts.get(k);
       double[] b = pts.get(k + 1);
-      double w = rules.drawnIn(net, layer, rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, layer));
+      double w = rules.cappedIn(net, layer, rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, layer), cap);
       parts.add(stroke(List.of(a, b), w / 2.0));
     }
     return parts.isEmpty() ? stroke(line, half) : Geo.union(parts);

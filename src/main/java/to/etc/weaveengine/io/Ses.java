@@ -47,6 +47,11 @@ public final class Ses {
     /** Wire id -> layer index. */
     Map<Integer, Integer> wireLayer();
 
+    /** Wire id -> the width its trace is at most ({@code Rules.cappedIn}), where it has one. */
+    default Map<Integer, Double> wireCap() {
+      return Map.of();
+    }
+
     List<Pad> vias();
 
     /** Wire id -> its teardrops (six points each, see {@code realize.Teardrop}). */
@@ -276,9 +281,11 @@ public final class Ses {
         List<double[]> line = result.polylines().get(wire);
         List<List<double[]>> runs = new ArrayList<>();
         List<String> widths = new ArrayList<>();
+        double cap = result.wireCap().getOrDefault(wire, Double.POSITIVE_INFINITY);
         if (!board.rules.local()) {
           runs.add(line);
-          widths.add(width);
+          widths.add(
+              Double.isInfinite(cap) ? width : n(board.rules.cappedIn(net, index, 0L, cap), factor));
         } else {
           line = board.rules.locals.split(line, index);
           int from = 0;
@@ -287,7 +294,7 @@ public final class Ses {
             double[] a = line.get(k);
             double[] b = line.get(k + 1);
             long mask = board.rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, index);
-            String w = n(board.rules.drawnIn(net, index, mask), factor);
+            String w = n(board.rules.cappedIn(net, index, mask, cap), factor);
             if (was != null && !w.equals(was)) {
               runs.add(line.subList(from, k + 1));
               widths.add(was);

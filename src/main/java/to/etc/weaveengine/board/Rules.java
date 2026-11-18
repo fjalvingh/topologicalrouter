@@ -133,6 +133,31 @@ public final class Rules {
     return w == width(netId) ? drawn(netId) : w;
   }
 
+  /**
+   * The narrowest a net's trace may be written in the areas of {@code mask} on {@code layer}: the
+   * board's minimum width, or that of the local rule that holds there if it is more. 0 where the
+   * board's minimum is not known: nothing is narrowed then.
+   */
+  public double leastIn(int netId, int layer, long mask) {
+    if (minWidth == 0.0) {
+      return 0.0;
+    }
+    return local() ? Math.max(minWidth, locals.leastIn(netId, layer, mask)) : minWidth;
+  }
+
+  /**
+   * The width a net's trace is written with there if it is to be no wider than {@code cap} (a stub
+   * no wider than the pad it leaves): {@link #drawnIn}, or less down to the cap, but never less
+   * than {@link #leastIn}. Without a known minimum width it is {@link #drawnIn}.
+   */
+  public double cappedIn(int netId, int layer, long mask, double cap) {
+    double w = local() ? drawnIn(netId, layer, mask) : drawn(netId);
+    if (!(cap < w) || minWidth == 0.0) {
+      return w;
+    }
+    return Math.min(w, Math.max(cap, leastIn(netId, layer, mask)));
+  }
+
   /** The width of a net's trace at a point. */
   public double widthAt(int netId, int layer, double x, double y) {
     return local() ? widthIn(netId, layer, maskAt(x, y, layer)) : width(netId);

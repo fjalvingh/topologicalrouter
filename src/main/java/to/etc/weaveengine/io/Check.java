@@ -327,13 +327,15 @@ public final class Check {
           continue;
         }
         long[] mask = rules.maskOf(seg, layer);
-        // narrowed to reach its pads, or by a local rule: down to the rules' least
+        // narrowed to reach its pads, or by a local rule: down to the rules' least there
         want =
             Math.min(
                 want,
                 Math.min(
                     rules.widthIn(id, layer, mask[0]),
-                    rules.minWidth != 0.0 ? rules.minWidth : Double.POSITIVE_INFINITY));
+                    rules.minWidth != 0.0
+                        ? rules.leastIn(id, layer, mask[0])
+                        : Double.POSITIVE_INFINITY));
         Locals.Side side = Rules.side(id, Locals.TRACK, layer, mask);
         byLayer.computeIfAbsent(w.layer(), k -> new ArrayList<>()).add(new Item(name, width, seg, side));
         out.trackToEdge = Math.min(out.trackToEdge, seg.distance(outline) - width / 2.0);
