@@ -195,6 +195,25 @@ public class DogboneTest {
     assertEquals(3, Fanout.lonely(board).size());
   }
 
+  /**
+   * An area that forbids vias over the left half of the array: the deep balls there get no
+   * dog-bone, those of the right half get theirs in gaps clear of the area.
+   */
+  @Test
+  void noDogboneInAnAreaThatForbidsVias() {
+    Board board = bga(8, Set.of());
+    assertEquals(16, Dogbone.place(board, 3).bones().size());
+    board.addViaKeepout(
+        List.of(new double[] {15, 15}, new double[] {20, 15}, new double[] {20, 25}, new double[] {15, 25}));
+    Dogbone.Result r = Dogbone.place(board, 3);
+    Map<Integer, Pad> pads = byId(r.board());
+    assertEquals(8, r.bones().size());
+    for (Dogbone.Bone b : r.bones()) {
+      assertFalse(pads.get(b.via()).shape.intersects(board.viaKeepouts.get(0)));
+      assertTrue(pads.get(b.ball()).centre()[0] > 20);
+    }
+  }
+
   @Test
   void noArrayNoDogbones() {
     Board board = bga(8, Set.of());

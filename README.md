@@ -82,7 +82,11 @@ with the reason.
    (**B**) and run the design rules check.
 
 Copper pours are left to KiCad: a net that has a zone is not routed as traces.
-A pad its pour does not reach gets a via beside it down to the pour.
+A pad its pour does not reach gets a via beside it down to the pour, or a
+short trace to a via of its net that stands in the pour already.
+
+A rule area that forbids vias and allows tracks (a `via_keepout` in the DSN)
+takes no via of any kind; traces pass through it.
 
 The known limitations are the Python's, listed in
 [`../WeaveEngine/README.md`](../WeaveEngine/README.md): keep the KiCad files

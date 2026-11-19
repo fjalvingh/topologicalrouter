@@ -528,8 +528,12 @@ public final class Cli {
           kept.add(o);
         }
       }
-      out.println("ignoring " + (design.board.obstacles.size() - kept.size()) + " keepout areas");
+      out.println(
+          "ignoring "
+              + (design.board.obstacles.size() - kept.size() + design.board.viaKeepouts.size())
+              + " keepout areas");
       design.board.obstacles = kept;
+      design.board.viaKeepouts = new ArrayList<>();
     }
     if (args.traceWidth != null && args.traceWidth != 0.0) {
       rules.traceWidth = args.traceWidth;
@@ -631,6 +635,11 @@ public final class Cli {
                   : (power.size() == 1 ? " is a power plane" : " are power planes")
                       + ": vias pass, no trace is routed there"
                       + " (--route-power-layers routes on them too)"));
+    }
+    if (!design.board.viaKeepouts.isEmpty()) {
+      int n = design.board.viaKeepouts.size();
+      out.println(
+          n + (n == 1 ? " area forbids" : " areas forbid") + " vias and lets traces through");
     }
     // Route slightly wider than the rules; report against the rules themselves.
     double wantClearance = rules.clearance;
@@ -778,6 +787,14 @@ public final class Cli {
             + m.crossings
             + " crossings; widths "
             + (m.wrongWidth.isEmpty() ? "as ruled" : "WRONG for " + String.join(", ", m.wrongWidth))
+            + (m.viasInKeepout == 0 ? "" : "; " + m.viasInKeepout + " vias in an area that forbids vias")
+            + (m.holeToHole >= m.requiredHoles - 1.1e-3
+                ? ""
+                : "; via holes "
+                    + fixed(m.holeToHole, 4)
+                    + " apart (rule "
+                    + Num.g(m.requiredHoles)
+                    + ")")
             + " -> "
             + (m.ok() ? "OK" : "VIOLATIONS"));
     if (args.svg != null) {

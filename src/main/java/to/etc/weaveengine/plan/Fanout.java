@@ -35,9 +35,11 @@ import to.etc.weaveengine.geom.Spatial;
  * each such pad gets a via beside it where a via may stand among everything else (pads, keepouts,
  * the traces and vias of other nets, on every layer) and lands inside a plane of its net, joined to
  * the pad by a short straight trace that keeps its clearances too and is no wider than the pad is
- * across (where the board's minimum width is known, and never below it or a local rule's); or it shares a via of its net
- * placed close by. Done after routing, it never takes room a trace needed; a pad with no such place
- * is left as it was, and named.
+ * across (where the board's minimum width is known, and never below it or a local rule's); or it
+ * shares a via of its net close by, one placed here or one the board has in a plane of the net
+ * already (a dog-bone). A via stands in no area that forbids vias, and its hole keeps the rules'
+ * distance from every other hole. Done after routing, it never takes room a trace needed; a pad
+ * with no such place is left as it was, and named.
  */
 public final class Fanout {
   /** Rays round a pad a via is tried along. */
@@ -123,7 +125,7 @@ public final class Fanout {
     java.util.function.IntToDoubleFunction keepOf = room::keepOf;
     boolean local = rules.local();
     double edge = rules.edgeClearanceOrDefault();
-    Geometry insideVia = Geo.buffer(board.outline, -(edge + r));
+    Geometry insideVia = Room.viaCentres(board, r, edge);
     Geometry inEdge = Geo.buffer(board.outline, -edge);
     Geometry margin = null; // (KiCad holds copper off these too)
     if (!board.margin.isEmpty()) {
@@ -172,6 +174,22 @@ public final class Fanout {
         }
         fill = Geo.buffer(Geo.buffer(fill, -FILL / 2.0), FILL / 2.0);
         pours.computeIfAbsent(pour.net(), k -> new ArrayList<>()).add(new PourFill(pour.layer(), fill, Geo.buffer(pour.outline(), -r)));
+      }
+    }
+
+    // The vias these nets have on the board already (dog-bones) that stand in a plane of their
+    // net: a pad beside one is joined to it, as to a via placed here.
+    Map<Integer, List<Pad>> standing = new LinkedHashMap<>();
+    for (Pad v : board.pads) {
+      if (v.isVia && wanted.contains(v.netId)) {
+        double[] vc = v.centre();
+        Point at = Geo.point(vc[0], vc[1]);
+        for (PourFill pf : pours.getOrDefault(v.netId, List.of())) {
+          if (pf.inner().contains(at)) {
+            standing.computeIfAbsent(v.netId, k -> new ArrayList<>()).add(v);
+            break;
+          }
+        }
       }
     }
 
@@ -226,6 +244,12 @@ public final class Fanout {
           near.add(v);
         }
       }
+      for (Pad v : standing.getOrDefault(pad.netId, List.of())) {
+        double[] vc = v.centre();
+        if (pad.shape.distance(Geo.point(vc[0], vc[1])) - r <= SHARE) {
+          near.add(v);
+        }
+      }
       near.sort(Comparator.comparingDouble(v -> Geo.hypot(v.centre()[0] - start[0], v.centre()[1] - start[1])));
       Pad shared = null;
       for (Pad v : near) {
@@ -236,6 +260,11 @@ public final class Fanout {
       }
       if (shared != null) {
         traces.add(new Trace(pad.netId, layer, List.of(start, shared.centre()), cap));
+        // (later vias and stubs keep clear of this stub too)
+        room.addTrack(
+            stub(rules, local, pad.netId, layer, List.of(start, shared.centre()), half, cap),
+            pad.netId,
+            layer);
         continue;
       }
 

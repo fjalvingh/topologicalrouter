@@ -11,7 +11,8 @@ import to.etc.weaveengine.geom.Geo;
 
 /**
  * Where a via's centre may be (plan/path.py {@code Legal}): inside every layer's free space, shrunk
- * so that the via copper keeps its clearance from fixed copper and the board edge. The exact
+ * so that the via copper keeps its clearance from fixed copper and the board edge, and outside the
+ * areas that forbid vias ({@code Board.viaKeepouts}). The exact
  * regions, and a coarse grid of them for testing many points at once. Other vias and the traces are
  * checked separately.
  *
@@ -47,6 +48,13 @@ public final class Legal {
             - rules.baseClearance();
     for (Layer layer : ctx.layers) {
       Geometry region = Geo.buffer(layer.pmap.freeSpace.free(), -margin);
+      regions.add(region);
+      locators.add(new IndexedPointInAreaLocator(region));
+    }
+    // (and out of the areas that forbid vias)
+    Geometry none = ctx.board.noVias(rules.viaDiameter / 2.0 / Math.cos(Math.PI / 16.0));
+    if (none != null) {
+      Geometry region = Geo.difference(ctx.board.outline, none);
       regions.add(region);
       locators.add(new IndexedPointInAreaLocator(region));
     }

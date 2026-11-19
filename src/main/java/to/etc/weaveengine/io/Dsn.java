@@ -678,6 +678,17 @@ public final class Dsn {
         board.powerLayers.add(i);
       }
     }
+    // An area that keeps vias out and lets traces through. KiCad writes it once for each of its
+    // layers; a via goes through every layer, so it is one area whatever the layers used.
+    for (List<Object> k : children(structure, "via_keepout")) {
+      for (Object desc : k.subList(1, k.size())) {
+        Shape got = desc instanceof List ? shape(desc, scale) : null;
+        if (got != null
+            && board.viaKeepouts.stream().noneMatch(g -> g.equalsExact(got.geom(), 1e-9))) {
+          board.viaKeepouts.add(got.geom());
+        }
+      }
+    }
 
     // A KiCad board beside the DSN says more than its export does (io/Kicad); first, which rule
     // areas let traces through.

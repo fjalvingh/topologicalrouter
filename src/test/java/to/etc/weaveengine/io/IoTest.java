@@ -157,6 +157,28 @@ class IoTest {
     assertEquals(Set.of(1), some.powerLayers);
   }
 
+  /**
+   * An area that forbids vias only is written once for each of its layers: it is one area, and no
+   * obstacle to traces.
+   */
+  @Test
+  void viaKeepoutsAreRead() throws Exception {
+    Board plain = load("plain.dsn", KICAD_STYLE).board;
+    assertTrue(plain.viaKeepouts.isEmpty());
+    String with =
+        KICAD_STYLE.replace(
+            "(via \"Via[0-1]_800:400_um\")",
+            "(via_keepout \"\" (polygon F.Cu 0  2000 -1000  8000 -1000  8000 -3000  2000 -3000  2000 -1000))\n"
+                + "(via_keepout \"\" (polygon B.Cu 0  2000 -1000  8000 -1000  8000 -3000  2000 -3000  2000 -1000))\n"
+                + "(via \"Via[0-1]_800:400_um\")");
+    assertTrue(with.contains("via_keepout"));
+    Board board = load("novias.dsn", with).board;
+    assertEquals(1, board.viaKeepouts.size());
+    assertArrayEquals(new double[] {2, -3, 8, -1}, Geo.bounds(board.viaKeepouts.get(0)), 1e-9);
+    assertEquals(plain.obstacles.size(), board.obstacles.size());
+    assertEquals(6.6 * 2.6, board.noVias(0.3).getEnvelopeInternal().getArea(), 1e-9);
+  }
+
   @Test
   void dsnRoundTrip() throws Exception {
     Board board = Generators.channel(6, 8);

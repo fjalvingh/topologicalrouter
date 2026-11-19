@@ -520,8 +520,12 @@ public final class Settings {
           kept.add(o);
         }
       }
-      notes.add("ignoring " + (board.obstacles.size() - kept.size()) + " keepout areas");
+      notes.add(
+          "ignoring "
+              + (board.obstacles.size() - kept.size() + board.viaKeepouts.size())
+              + " keepout areas");
       board.obstacles = kept;
+      board.viaKeepouts = new ArrayList<>();
     }
     if (traceWidth > 0) {
       rules.traceWidth = traceWidth;

@@ -184,6 +184,10 @@ public final class DumpRoute {
     m.put("track_to_pad", o.measured().trackToPad);
     m.put("track_to_track", o.measured().trackToTrack);
     m.put("track_to_edge", o.measured().trackToEdge);
+    m.put("vias_in_keepout", o.measured().viasInKeepout);
+    if (Double.isFinite(o.measured().holeToHole)) {
+      m.put("hole_to_hole", o.measured().holeToHole);
+    }
     m.put("crossings", o.measured().crossings);
     dump.put("measured", m);
     dump.put("printed", text.toString(StandardCharsets.UTF_8));

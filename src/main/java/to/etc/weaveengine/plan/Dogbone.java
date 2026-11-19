@@ -164,7 +164,7 @@ public final class Dogbone {
     double r = rules.viaDiameter / 2.0;
     boolean local = rules.local();
     double edge = rules.edgeClearanceOrDefault();
-    Geometry insideVia = Geo.buffer(board.outline, -(edge + r));
+    Geometry insideVia = Room.viaCentres(board, r, edge);
     Geometry inEdge = Geo.buffer(board.outline, -edge);
     Geometry margin = null;
     if (!board.margin.isEmpty()) {

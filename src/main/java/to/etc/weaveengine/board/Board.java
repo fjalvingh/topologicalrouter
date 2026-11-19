@@ -34,6 +34,12 @@ public final class Board {
   /** Drawings on KiCad's Margin layer: kept clear of by {@code plan.Fanout} only. */
   public List<Geometry> margin = new ArrayList<>();
 
+  /**
+   * Areas no via may stand in, though traces may pass (a DSN's {@code via_keepout}; in KiCad a rule
+   * area that forbids vias only). On whatever layer they are drawn: a via goes through them all.
+   */
+  public List<Geometry> viaKeepouts = new ArrayList<>();
+
   public List<Component> components = new ArrayList<>();
 
   public Board(Polygon outline) {
@@ -63,6 +69,7 @@ public final class Board {
     b.planeNets = planeNets;
     b.pours = pours;
     b.margin = margin;
+    b.viaKeepouts = viaKeepouts;
     b.components = components;
     return b;
   }
@@ -77,6 +84,21 @@ public final class Board {
 
   public void addKeepout(List<double[]> vertices, Set<Integer> layers) {
     obstacles.add(new Obstacle(Geo.polygon(vertices), -1, layers));
+  }
+
+  public void addViaKeepout(List<double[]> vertices) {
+    viaKeepouts.add(Geo.polygon(vertices));
+  }
+
+  /**
+   * Where the centre of a via of radius {@code r} may not be for the via keepouts (its copper stays
+   * out of them by the rules' margin), or null if the board has none.
+   */
+  public Geometry noVias(double r) {
+    if (viaKeepouts.isEmpty()) {
+      return null;
+    }
+    return Geo.buffer(Geo.union(viaKeepouts), r + rules.margin);
   }
 
   /** Whether traces may be routed on a layer: not on a power plane's. */

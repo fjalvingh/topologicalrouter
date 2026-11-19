@@ -41,6 +41,12 @@ public final class Rules {
   /** What a via asks of foreign copper beyond {@code clearance} (0: nothing; see {@link #apart}). */
   public double viaClearance = 0.0;
 
+  /**
+   * mm between the walls of two drilled holes, of one net or of two (KiCad's default minimum; the
+   * board's own from its project).
+   */
+  public double holeToHole = 0.25;
+
   /** Safety margin, already in {@code clearance}; added to every clearance an item asks for itself. */
   public double margin = 0.0;
 
@@ -75,6 +81,7 @@ public final class Rules {
     r.viaDiameter = viaDiameter;
     r.viaDrill = viaDrill;
     r.viaClearance = viaClearance;
+    r.holeToHole = holeToHole;
     r.margin = margin;
     r.minWidth = minWidth;
     r.netDrawn = new LinkedHashMap<>(netDrawn);

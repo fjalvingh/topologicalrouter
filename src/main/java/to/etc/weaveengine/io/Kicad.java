@@ -248,6 +248,7 @@ public final class Kicad {
     out.put("via_annulus", getOrZero(rules, "min_via_annular_width"));
     out.put("via_diameter", getOrZero(rules, "min_via_diameter"));
     out.put("min_drill", getOrZero(rules, "min_through_hole_diameter"));
+    out.put("hole_to_hole", getOrZero(rules, "min_hole_to_hole"));
     return out;
   }
 
@@ -1256,6 +1257,9 @@ public final class Kicad {
               + "/"
               + Num.g(drill)
               + " mm, the board's minimum ring and drill");
+    }
+    if (r.getOrDefault("hole_to_hole", 0.0) > 0.0) {
+      rules.holeToHole = r.get("hole_to_hole");
     }
     double hole = r.getOrDefault("hole_clearance", 0.0);
     if (hole > (rules.viaDiameter - rules.viaDrill) / 2.0 + 1e-9) {

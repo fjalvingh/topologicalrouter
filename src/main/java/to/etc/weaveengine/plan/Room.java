@@ -1,7 +1,9 @@
 package to.etc.weaveengine.plan;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,9 +27,6 @@ final class Room {
   /** Net -2: a keepout. */
   static final int KEEPOUT = -2;
 
-  /** mm a via keeps from a through-hole pad of its own net (drill to drill: KiCad's default minimum). */
-  static final double HOLES = 0.25;
-
   /**
    * Something on a layer to keep clear of: shape, net (-2: keepout), what it asks of foreign copper,
    * and for the local rules, what it asks of its own ({@link Rules#apart}) and what it is to them.
@@ -45,8 +44,14 @@ final class Room {
   private final List<Spatial.Tree> trees = new ArrayList<>();
   private final boolean[] stale;
 
-  /** The through-hole pads (a drill a via keeps {@link #HOLES} from, even within the net). */
+  /**
+   * The through-hole pads (a drill a via keeps {@code rules.holeToHole} from, even within the net;
+   * the pad's copper stands for its hole, whose size the board does not give).
+   */
   private final Set<Geometry> through = new HashSet<>();
+
+  /** The vias, the board's and the added ones: a new via's hole keeps {@code rules.holeToHole} from theirs. */
+  private final Set<Geometry> vias = Collections.newSetFromMap(new IdentityHashMap<>());
 
   /** mm: the most anything asks (what a test looks round a shape for). */
   double widest;
@@ -82,10 +87,22 @@ final class Room {
       }
     }
     for (Pad p : board.pads) {
-      if (!p.isVia && (p.layers == null || (p.layers.size() == nlayers && nlayers > 1))) {
+      if (p.isVia) {
+        vias.add(p.shape);
+      } else if (p.layers == null || (p.layers.size() == nlayers && nlayers > 1)) {
         through.add(p.shape);
       }
     }
+  }
+
+  /**
+   * Where the centre of a new via may be for the board's edge and its via keepouts: {@code r} the
+   * via's radius, {@code edge} what copper keeps from the edge.
+   */
+  static Geometry viaCentres(Board board, double r, double edge) {
+    Geometry inside = Geo.buffer(board.outline, -(edge + r));
+    Geometry none = board.noVias(r);
+    return none == null ? inside : Geo.difference(inside, none);
   }
 
   /** What a via of {@code net} keeps from foreign copper. */
@@ -125,6 +142,7 @@ final class Room {
 
   /** A via of {@code net}, on every layer. */
   void addVia(Pad via) {
+    vias.add(via.shape);
     for (int i = 0; i < nlayers; i++) {
       add(i, new Thing(via.shape, via.netId, keepOf(via.netId), rules.viaClearance,
           local ? Rules.side(via.netId, Locals.VIA, i, rules.maskOf(via.shape, i)) : null));
@@ -169,7 +187,9 @@ final class Room {
 
   /**
    * Whether {@code shape} (copper of {@code net}) keeps {@code need} from everything foreign on
-   * {@code layer}, and, if {@code drilled} (a via), {@link #HOLES} from every through-hole pad.
+   * {@code layer}, and, if {@code drilled} (a via), its hole {@code rules.holeToHole} from the hole
+   * of every through-hole pad and every via, of its own net too: copper of one net may touch, two
+   * holes may not.
    * Where local rules hold, the pair's clearance by the rules: the new copper as a via or a trace
    * where it is, what it asks of its own beyond them as {@code need} does.
    */
@@ -180,10 +200,20 @@ final class Room {
     if (t == null) {
       return true;
     }
-    for (int i : t.dwithin(shape, widest + need)) {
+    Coordinate at = drilled ? shape.getEnvelopeInternal().centre() : null;
+    double look = Math.max(widest + need, drilled ? rules.viaDrill + rules.holeToHole : 0.0);
+    for (int i : t.dwithin(shape, look)) {
       Thing th = things.get(layer).get(i);
+      if (drilled
+          && vias.contains(th.shape())
+          && at.distance(th.shape().getEnvelopeInternal().centre())
+              < rules.viaDrill + rules.holeToHole - 1e-9) {
+        return false; // (hole to hole: every via has the board's one drill)
+      }
       if (th.net() == net) {
-        if (drilled && through.contains(th.shape()) && shape.distance(th.shape()) < HOLES - 1e-9) {
+        if (drilled
+            && through.contains(th.shape())
+            && shape.distance(th.shape()) < rules.holeToHole - 1e-9) {
           return false; // (drill to drill, even within the net)
         }
         continue;

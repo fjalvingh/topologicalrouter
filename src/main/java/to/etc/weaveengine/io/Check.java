@@ -62,6 +62,15 @@ public final class Check {
     public List<String> wrongWidth = new ArrayList<>();
     public int crossings = 0;
 
+    /** Vias whose copper is in an area that forbids vias ({@code Board.viaKeepouts}). */
+    public int viasInKeepout = 0;
+
+    /** Smallest gap between the holes of two vias, of one net or of two. */
+    public double holeToHole = Double.POSITIVE_INFINITY;
+
+    /** What the rules ask of it. */
+    public double requiredHoles = 0.0;
+
     /** Includes the short wide traces that make up teardrops. */
     public int traces = 0;
 
@@ -79,7 +88,9 @@ public final class Check {
           && trackToEdge >= requiredEdge - tol
           && trackToKeepout >= -tol
           && wrongWidth.isEmpty()
-          && crossings == 0;
+          && crossings == 0
+          && viasInKeepout == 0
+          && holeToHole >= requiredHoles - tol;
     }
   }
 
@@ -204,6 +215,22 @@ public final class Check {
       geoms.add(l.shape());
     }
     Spatial.Tree tree = new Spatial.Tree(geoms);
+    // The vias themselves: none in an area that forbids them, their holes apart.
+    out.requiredHoles = rules.holeToHole;
+    Geometry noVias = board.viaKeepouts.isEmpty() ? null : Geo.union(board.viaKeepouts);
+    List<Via> drilled = session.vias();
+    for (int i = 0; i < drilled.size(); i++) {
+      Via v = drilled.get(i);
+      if (noVias != null
+          && noVias.distance(Geo.point(v.x(), v.y())) < rules.viaDiameter / 2.0 - 1.1e-3) {
+        out.viasInKeepout++;
+      }
+      for (int j = i + 1; j < drilled.size(); j++) {
+        Via u = drilled.get(j);
+        out.holeToHole =
+            Math.min(out.holeToHole, Geo.hypot(v.x() - u.x(), v.y() - u.y()) - rules.viaDrill);
+      }
+    }
     if (rules.local()) {
       measureLocal(design, session, out, cl, outline, layerIndex, pads, padNet, keepouts, tree);
       return out;

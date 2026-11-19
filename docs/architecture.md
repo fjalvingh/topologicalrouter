@@ -67,7 +67,7 @@ Units are millimetres as `double`, epsilon 1e-6.
 | `Kicad` | reads the `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` beside a DSN for what the DSN leaves out (design 4.1): local and hole clearances, drills, text and drawings on copper, custom pad outlines, mask openings, project minimums, named rule areas, courtyards and the custom rules; `apply` puts them on the `Design` (the rules as `Rules.locals`) |
 | `Dru` | the `.kicad_dru` reader: rules, their layers and constraints (values with units, as KiCad reads them), and the conditions understood (`parseCondition`) |
 | `Ses` | the Specctra session writer: wires as polyline paths, vias, teardrops as fans of short traces (`teardropTracks`) |
-| `Check` | the independent check of a written SES against the rules: reads the session back and measures every trace against pads, keepouts, fixed copper and the board edge |
+| `Check` | the independent check of a written SES against the rules: reads the session back and measures every trace against pads, keepouts, fixed copper and the board edge, and every via against the areas that forbid vias and the holes of the other vias |
 
 ### `geom`: geometry
 
@@ -102,15 +102,15 @@ This is the core (design 6 to 9, 12.2).
 |---|---|
 | `Context` | the whole routing of one board: layers (`Layer`: map, state, barrier, capacities, history), connections, the unrouted set, airwire index, demand map, parameters, options. `decompose` and `spanningPairs` make the connections (a spanning tree per net over groups of touching pads); `commit`, `rip`, `lift`, `putBack`, `record`, `undo`, `snapshot`, `restore`; `wireCopper` (what a wire adds, a ride beside its net's copper counted as the search counts it); `copy` for a worker thread |
 | `Connection` | a connection, or a piece of one through vias (`parent`, `pieces`, `sites`), with its marks of failure |
-| `Paths`, `Plan`, `Legal` | the route of a connection across layers (`Paths.find`, design 12.3: a chain of searches, one per layer, seeded at via points), committing it with retries (`place`), the legal positions of vias (`Legal`), the result in pieces with joints (`Plan`) |
+| `Paths`, `Plan`, `Legal` | the route of a connection across layers (`Paths.find`, design 12.3: a chain of searches, one per layer, seeded at via points), committing it with retries (`place`), the legal positions of vias (`Legal`: free on every layer, outside `Board.viaKeepouts`), the result in pieces with joints (`Plan`) |
 | `Candidates` | Phase 1: K diverse candidates per connection on the empty map, scored (`generateAll`); `routeBatch`, the reroute of a batch of connections used by every later phase |
 | `Select` | Phase 1: one candidate per connection for all at once (iterated conditional modes, design 10) |
 | `Commit` | Phase 2: commit in regret order, replaying the chosen candidate, then a corridor search, then a free one |
 | `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `unvia` (vias that a wire in the way keeps: the wire is moved), `replan` (vias where a trace would do), `viaWorth` |
 | `Slide` | vias moved towards the line between their traces' corners, with the geometry checked (design 13.3) |
-| `Fanout` | after routing, a via beside each pad its net's pour does not reach (design 11.2) |
+| `Fanout` | after routing, a via beside each pad its net's pour does not reach (design 11.2), or a trace to a via of its net that stands in the pour already |
 | `Dogbone` | before routing, a via in a gap of an area array (BGA) for each deep ball and each ball of a plane net, joined by a stub: the lattice of the array (`lattice`), the gaps by a least-cost assignment (`assign`, the gap away from the array's middle cheapest), each via and stub kept clear of everything (`Room`); the stub is a pad of the ball's net, the via stands for the ball in its connections (`Pad.boned`, `Pad.boneOf`, `Pad.terminal`) |
-| `Room` | what a via and stub put down by themselves keep clear of, per layer, and the test of it (`Fanout`, `Dogbone`) |
+| `Room` | what a via and stub put down by themselves keep clear of, per layer, and the test of it (`Fanout`, `Dogbone`): clearances, the distance between drilled holes (within a net too), the areas that forbid vias |
 | `Options` | the feature switches (phases, vias, slide, smooth, untangle, narrow, fanout, dogbone, teardrops, portfolio) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
 
@@ -208,7 +208,8 @@ This is the core (design 6 to 9, 12.2).
      times; what still violates is dropped; a settle again if repair
      disturbed anything; `Slide.slide`.
 5. **Fanout** (`Fanout.fanout`): vias from pads to their plane, placed last so
-   that they take no room a trace needed.
+   that they take no room a trace needed. A pad beside a via of its net that
+   stands in the plane already (a dog-bone, a fanout via) is joined to that one.
 6. **Result.** `redundant` chooses what to draw of each net (a tree over
    pads and vias, shortest wires first; a dog-bone's ball, stub and via are one
    piece, and its via is no dead end); a dog-bone of a routed net that no trace

@@ -393,6 +393,42 @@ class RouterTest {
     assertEquals(Set.of(1), two.powerLayers);
   }
 
+  /**
+   * An area that forbids vias and lets traces through, over the middle of the wall board: the
+   * vias stand outside it, the traces on the back cross it. The check of the written session
+   * counts vias in such an area.
+   */
+  @Test
+  void routedViasStayOutOfAnAreaThatForbidsVias(@TempDir Path tmp) throws Exception {
+    Board free = twoLayerWallBoard();
+    Board board = twoLayerWallBoard();
+    board.addViaKeepout(
+        pts(new double[] {9, 0}, new double[] {21, 0}, new double[] {21, 20}, new double[] {9, 20}));
+    Geometry area = board.viaKeepouts.get(0);
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty() && result.stats.routed == 3);
+    assertEquals(6, result.vias.size());
+    for (Pad via : result.vias) {
+      assertFalse(via.shape.intersects(area), () -> "via at " + via.centre()[0]);
+    }
+    assertClean(board, result);
+    String out = tmp.resolve("novias.ses").toString();
+    Ses.writeSes(design("novias", board), result, out);
+    Check.Measured m = Check.measure(design("novias", board), out);
+    assertEquals(0, m.viasInKeepout);
+    assertTrue(m.ok());
+
+    // Without the area the vias go beside the wall, inside it; the check says so.
+    RoutingResult before = route(free);
+    long inside = before.vias.stream().filter(v -> v.shape.intersects(area)).count();
+    assertTrue(inside > 0);
+    String was = tmp.resolve("free.ses").toString();
+    Ses.writeSes(design("free", free), before, was);
+    Check.Measured bad = Check.measure(design("free", board), was);
+    assertEquals(inside, bad.viasInKeepout);
+    assertFalse(bad.ok());
+  }
+
   /** A through-hole pad is on a power plane's layer too, but no trace reaches it there. */
   @Test
   void throughHolePadsAreNotJoinedOnAPowerLayer() {
