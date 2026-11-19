@@ -88,6 +88,19 @@ public final class PlanarMap {
    */
   public Locals.View view;
 
+  /**
+   * [E] where local rules hold, else null: the gate's mix, the row of {@link #mixes} that says how
+   * much of its weight a wire of each kind of net puts on the gate ({@link Locals.View#shares}). 0:
+   * the whole weight, whatever the net. Set whenever a gate's ends are ({@link #place}).
+   */
+  public int[] edgeMix;
+
+  /** The distinct mixes of the map's gates, each by kind of net; row 0 is null (every share 1). */
+  private List<double[]> mixes = new ArrayList<>();
+
+  /** [kind][mix]: {@link #mixes} by kind, for the search (a row is replaced when a mix is added). */
+  private double[][] kindShare;
+
   public Map<Integer, double[]> padCentre = new LinkedHashMap<>();
 
   /**
@@ -221,6 +234,14 @@ public final class PlanarMap {
     m.edgeOwner = edgeOwner.clone();
     m.edgeWidth = edgeWidth.clone();
     m.view = view;
+    m.edgeMix = edgeMix == null ? null : edgeMix.clone();
+    m.mixes = new ArrayList<>(mixes); // (a mix is never changed once made)
+    if (kindShare != null) {
+      m.kindShare = new double[kindShare.length][];
+      for (int k = 0; k < kindShare.length; k++) {
+        m.kindShare[k] = kindShare[k].clone();
+      }
+    }
     m.padCentre = copyArrays(padCentre);
     m.padAnchor = copyArrays(padAnchor);
     m.padNet = new LinkedHashMap<>(padNet);
@@ -369,8 +390,15 @@ public final class PlanarMap {
             centres, nets, layer, tri.vNbr(), fs);
     pmap.view = board.rules.view(board.nets().keySet());
     if (pmap.view != null) {
+      pmap.edgeMix = new int[pmap.edgeLen.length];
+      pmap.mixes.add(null);
+      pmap.kindShare = new double[pmap.view.kinds()][];
+      for (int k = 0; k < pmap.kindShare.length; k++) {
+        pmap.kindShare[k] = new double[] {1.0};
+      }
       for (int e = 0; e < pmap.numEdges; e++) {
         pmap.edgeCap[e] = pmap.edgeKind[e] == WALL_EDGE ? 0 : pmap.capInt(e, pmap.edgeWidth[e]);
+        pmap.place(e);
       }
     }
     pmap.padAnchor = Exits.anchors(board, layer);
@@ -694,6 +722,9 @@ public final class PlanarMap {
       edgeKind = Arrays.copyOf(edgeKind, cap);
       edgeOwner = Arrays.copyOf(edgeOwner, cap);
       edgeWidth = Arrays.copyOf(edgeWidth, cap);
+      if (edgeMix != null) {
+        edgeMix = Arrays.copyOf(edgeMix, cap);
+      }
       edgeChanged = Arrays.copyOf(edgeChanged, cap);
       trN = Arrays.copyOf(trN, 2 * cap);
       tr = Arrays.copyOf(tr, 2 * cap * 2 * TR);
@@ -723,6 +754,9 @@ public final class PlanarMap {
       edgeKind[e] = WALL_EDGE;
       edgeOwner[e] = -1;
       edgeWidth[e] = 0.0;
+      if (edgeMix != null) {
+        edgeMix[e] = 0;
+      }
       edgeChanged[e] = 0;
       trN[2 * e] = 0;
       trN[2 * e + 1] = 0;
@@ -754,6 +788,54 @@ public final class PlanarMap {
     double[] u = {vx[edgeV[2 * e]], vy[edgeV[2 * e]]};
     double[] v = {vx[edgeV[2 * e + 1]], vy[edgeV[2 * e + 1]]};
     return view.capacity(width, view.gate(u, v, layer), pitch);
+  }
+
+  /**
+   * Notes where gate e is, for what a wire puts on it ({@link #edgeMix}): to be called whenever its
+   * ends are set. Nothing without local rules.
+   */
+  public void place(int e) {
+    if (edgeMix == null) {
+      return;
+    }
+    double[] u = {vx[edgeV[2 * e]], vy[edgeV[2 * e]]};
+    double[] v = {vx[edgeV[2 * e + 1]], vy[edgeV[2 * e + 1]]};
+    double[] shares = view.shares(view.gate(u, v, layer));
+    if (shares == Locals.View.WHOLE) {
+      edgeMix[e] = 0;
+      return;
+    }
+    for (int i = 1; i < mixes.size(); i++) {
+      if (Arrays.equals(mixes.get(i), shares)) {
+        edgeMix[e] = i;
+        return;
+      }
+    }
+    mixes.add(shares);
+    for (int k = 0; k < kindShare.length; k++) {
+      double[] row = Arrays.copyOf(kindShare[k], mixes.size());
+      row[mixes.size() - 1] = shares[k];
+      kindShare[k] = row;
+    }
+    edgeMix[e] = mixes.size() - 1;
+  }
+
+  /**
+   * By mix ({@link #edgeMix}), how much of its weight a wire of {@code net} puts on a gate; null:
+   * all of it everywhere (no local rules, or a net they do not know).
+   */
+  public double[] shares(int net) {
+    if (edgeMix == null || mixes.size() == 1) {
+      return null;
+    }
+    int k = view.kind(net);
+    return k < 0 ? null : kindShare[k];
+  }
+
+  /** What a wire of weight {@code w} and of {@code net} puts on gate e. */
+  public double on(int e, double w, int net) {
+    double[] s = shares(net);
+    return s == null ? w : w * s[edgeMix[e]];
   }
 
   /** {@link #capacity} whole: {@code floor(width / pitch) + 1} without local rules. */

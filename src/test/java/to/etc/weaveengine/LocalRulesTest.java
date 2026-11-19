@@ -3,6 +3,7 @@ package to.etc.weaveengine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
@@ -184,6 +186,39 @@ class LocalRulesTest {
     assertEquals(1, Router.routeBoard(plain.board).unrouted.size());
   }
 
+  /**
+   * One net of the board is narrower than the rest (a class of its own here; a net narrowed to
+   * reach a fine-pitch pad is the same to the maps). Every other net then weighs more than the
+   * narrowest trace, by its class; but inside the ball field it is necked down like any other, and
+   * the gap between two balls that has room for one necked trace must take it. (It took none: the
+   * whole class weight was put on the gate, and on a board with one such net no trace passed
+   * between two balls of any fine-pitch part.)
+   */
+  @Test
+  void aNarrowerNetElsewhereDoesNotCloseTheGapsBetweenTheBalls() throws Exception {
+    Design design = ballBoard(true, true);
+    Rules rules = design.board.rules;
+    int mid = design.netIds.get("MID");
+    assertEquals(0.127, rules.baseWidth(), 1e-9);
+    assertEquals(0.2, rules.width(mid), 1e-9);
+    RoutingResult result = Router.routeBoard(design.board);
+    assertEquals(0, result.unrouted.size(), "the middle ball's trace passes between the balls");
+    assertTrue(result.violations.isEmpty(), result.violations::toString);
+    Path ses = tmp.resolve("balls-thin.ses");
+    Ses.writeSes(design, result, ses.toString(), false);
+    Check.Measured measured = Check.measure(design, ses.toString());
+    assertTrue(measured.ok(), measured::toString);
+
+    // What a wire puts on a gate: inside the part less than its weight, outside all of it.
+    Board necked = Router.neck(design.board).board();
+    Locals.View view = necked.rules.view(necked.nets().keySet());
+    double[] inside = view.shares(necked.rules.locals.placeAt(10.5, -5.5, 0));
+    double[] outside = view.shares(necked.rules.locals.placeAt(2.0, -5.0, 0));
+    assertSame(Locals.View.WHOLE, outside);
+    assertTrue(inside[view.kind(mid)] < 0.9, java.util.Arrays.toString(inside));
+    assertEquals(1.0, inside[view.kind(design.netIds.get("THIN"))], 1e-12);
+  }
+
   // -- boards ------------------------------------------------------------------------------
 
   /**
@@ -252,7 +287,15 @@ class LocalRulesTest {
    * board, U1's courtyard (6 x 6 mm) and the board's minimum width (0.127).
    */
   private Design ballBoard(boolean withKicad) throws Exception {
-    Path dir = Files.createDirectories(tmp.resolve(withKicad ? "balls-kicad" : "balls"));
+    return ballBoard(withKicad, false);
+  }
+
+  /**
+   * The same, and with {@code thin} a net THIN of a 0.127 mm class between two pads at the left
+   * edge, well away from the part.
+   */
+  private Design ballBoard(boolean withKicad, boolean thin) throws Exception {
+    Path dir = Files.createDirectories(tmp.resolve((withKicad ? "balls-kicad" : "balls") + (thin ? "-thin" : "")));
     StringBuilder pins = new StringBuilder();
     StringBuilder nets = new StringBuilder();
     int k = 0;
@@ -278,7 +321,7 @@ class LocalRulesTest {
           )
           (placement
             (component BGA (place U1 10000 -5000 front 0))
-            (component PADS (place P1 18000 -5000 front 0))
+            (component PADS (place P1 18000 -5000 front 0)%s)
           )
           (library
             (image BGA %s)
@@ -290,11 +333,16 @@ class LocalRulesTest {
             (net MID (pins U1-13 P1-1))
             %s
             (class kicad_default MID (rule (width 200) (clearance 160)))
+            %s
           )
           (wiring)
         )
         """
-            .formatted(pins, nets);
+            .formatted(
+                thin ? " (place P2 2000 -2000 front 0) (place P3 2000 -8000 front 0)" : "",
+                pins,
+                nets,
+                thin ? "(net THIN (pins P2-1 P3-1)) (class thin THIN (rule (width 127) (clearance 160)))" : "");
     Files.writeString(dir.resolve("balls.dsn"), dsn, StandardCharsets.UTF_8);
     if (withKicad) {
       Files.writeString(

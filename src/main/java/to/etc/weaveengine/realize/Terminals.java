@@ -65,6 +65,7 @@ public final class Terminals {
     }
     int pad = pmap.edgeOwner[steps.get(0).edge()];
     double weight = state.weight.get(wire);
+    int net = state.net.getOrDefault(wire, -1);
 
     // Leading gates round the corner: i of them, then the wire turns away in T.
     int i = 0;
@@ -117,7 +118,7 @@ public final class Terminals {
         return false;
       }
       if (kind[x] == PlanarMap.TERMINAL) {
-        if (pmap.edgeOwner[x] != pad || !state.fits(x, weight)) {
+        if (pmap.edgeOwner[x] != pad || !state.fits(x, weight, net)) {
           return false;
         }
         newEdge = x;
@@ -136,7 +137,7 @@ public final class Terminals {
       if (kind[x] != 0 || beyond < 0 || fan.size() > 32 || onRoute) {
         return false;
       }
-      if (order.get(x).size() >= 15 || !state.fits(x, weight)) {
+      if (order.get(x).size() >= 15 || !state.fits(x, weight, net)) {
         return false; // no room on this gate
       }
       fan.add(new int[] {x, beyond});

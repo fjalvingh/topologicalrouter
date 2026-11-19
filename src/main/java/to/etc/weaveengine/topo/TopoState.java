@@ -37,6 +37,9 @@ public final class TopoState {
    * a wider one 1 + extra width / pitch, so "load + weight &lt;= cap" is the floor(w / (t + s)) + 1
    * rule of 6.3 for uniform wires and stays correct for mixed widths. It is an estimate; DRC
    * feedback may lower it, so the working copy lives here.
+   *
+   * <p>Where local rules make a net narrower than its class (a neck), a wire puts on a gate what
+   * its trace takes there, not its whole weight: {@link #on}.
    */
   public double[] cap;
 
@@ -183,7 +186,7 @@ public final class TopoState {
       if (n < 0 || n != last) {
         runs.add(0.0);
       }
-      runs.set(runs.size() - 1, Math.max(runs.get(runs.size() - 1), weight.get(w)));
+      runs.set(runs.size() - 1, Math.max(runs.get(runs.size() - 1), map.on(edgeId, weight.get(w), n)));
       last = n;
     }
     Map<Integer, Site> vias = map.siteOfVertex;
@@ -253,12 +256,17 @@ public final class TopoState {
     return out;
   }
 
-  /** Whether one more wire of this weight fits on the edge. */
-  public boolean fits(int edgeId, double w) {
+  /** What a wire of weight {@code w} and of {@code net} puts on the edge ({@link PlanarMap#on}). */
+  public double on(int edgeId, double w, int net) {
+    return map.on(edgeId, w, net);
+  }
+
+  /** Whether one more wire of this weight and net fits on the edge. */
+  public boolean fits(int edgeId, double w, int net) {
     if (gateOrder.get(edgeId).isEmpty() && map.edgeKind[edgeId] == PlanarMap.TERMINAL) {
       return true;
     }
-    return load[edgeId] + w <= cap[edgeId] + 1e-9;
+    return load[edgeId] + map.on(edgeId, w, net) <= cap[edgeId] + 1e-9;
   }
 
   /** No further base-width wire fits (after adding {@code extra} load). */
@@ -317,7 +325,7 @@ public final class TopoState {
               && (vias.containsKey(map.edgeU(edgeId)) || vias.containsKey(map.edgeVv(edgeId))))) {
         load[edgeId] = tally(edgeId);
       } else {
-        load[edgeId] += w;
+        load[edgeId] += map.on(edgeId, w, mine);
       }
       count[edgeId]++;
       if (s.tri() >= 0) {
@@ -435,7 +443,7 @@ public final class TopoState {
               && (vias.containsKey(map.edgeU(edgeId)) || vias.containsKey(map.edgeVv(edgeId))))) {
         load[edgeId] = tally(edgeId);
       } else {
-        load[edgeId] -= w;
+        load[edgeId] -= map.on(edgeId, w, mine);
       }
       count[edgeId]--;
       if (s.tri() >= 0) {

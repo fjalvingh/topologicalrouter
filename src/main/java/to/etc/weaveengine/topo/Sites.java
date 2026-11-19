@@ -367,6 +367,7 @@ public final class Sites {
     pmap.edgeOwner[e] = owner;
     pmap.edgeCap[e] = cap;
     pmap.edgeWidth[e] = width;
+    pmap.place(e);
   }
 
   private static void writeEdge(PlanarMap pmap, int e, EdgeRow r) {

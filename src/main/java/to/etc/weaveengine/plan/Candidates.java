@@ -170,7 +170,8 @@ public final class Candidates {
     double share = conn.weight / Math.max(1, conn.layers.length);
     double total = 0.0;
     for (int g : path.gates) {
-      double over = load[g] + demand[g] - (own.contains(g) ? share : 0.0) + conn.weight - cap[g];
+      double mine = layer.state.on(g, conn.weight, conn.netId); // (what it takes at this gate)
+      double over = load[g] + demand[g] - (own.contains(g) ? share : 0.0) + mine - cap[g];
       if (over > 1e-9) {
         total += over;
       }
@@ -202,7 +203,7 @@ public final class Candidates {
     List<Barrier.Weld> welds = new ArrayList<>();
     welds.add(new Barrier.Weld(pmap.padObs.get(conn.src), pmap.padObs.get(conn.dst), path));
     for (int g : path.gates) {
-      if (pmap.edgeKind[g] == PlanarMap.GATE && !state.full(g) && state.full(g, conn.weight)) {
+      if (pmap.edgeKind[g] == PlanarMap.GATE && !state.full(g) && state.full(g, state.on(g, conn.weight, conn.netId))) {
         welds.add(
             new Barrier.Weld(pmap.vObs[pmap.edgeV[2 * g]], pmap.vObs[pmap.edgeV[2 * g + 1]], g));
       }

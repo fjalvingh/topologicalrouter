@@ -635,6 +635,15 @@ public final class Locals {
     /** (Shared by the threads that route copies of a board: only answers are added, all equal.) */
     final Map<Object, Double> memo = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** Signature and width -> the index in {@link #groups} of the net that stands for them. */
+    final Map<String, Integer> kindOf = new HashMap<>();
+
+    /** Net -> its kind (-1: none), as asked ({@link #kind}). */
+    final Map<Integer, Integer> kinds = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Place -> {@link #shares} there. */
+    final Map<Place, double[]> shared = new java.util.concurrent.ConcurrentHashMap<>();
+
     public View(Rules r, Iterable<Integer> nets) {
       this.r = r;
       this.l = r.locals;
@@ -655,6 +664,7 @@ public final class Locals {
         }
         rep.put(n, id);
         if (n >= 0 && seen.add(s + "|" + r.width(n))) {
+          kindOf.put(s + "|" + r.width(n), groups.size());
           groups.add(n);
         }
       }
@@ -857,7 +867,9 @@ public final class Locals {
 
     /**
      * How much room a wire takes at {@code p}, of what its weight says (the room of its class, {@code
-     * Context}): the most of any routed net. 1 where the rules change nothing.
+     * Context}): the most of any routed net. 1 where the rules change nothing. The capacity of a gate
+     * there is counted in wires that take that much ({@link #capacity}); a net that takes less of
+     * its weight there puts less on the gate ({@link #shares}).
      */
     public double scale(Place p) {
       BaseKey key = new BaseKey(4, p);
@@ -865,12 +877,9 @@ public final class Locals {
       if (got != null) {
         return got;
       }
-      double bc = baseClearance(p);
       double v = 0.0;
       for (int n : groups) {
-        double there = width(n, p, true) + 2 * ask(n, TRACK, p) - bc;
-        double class_ = r.width(n) + 2 * r.clearance(n) - r.baseClearance();
-        v = Math.max(v, there / class_);
+        v = Math.max(v, taken(n, p));
       }
       if (groups.isEmpty()) {
         v = 1.0;
@@ -878,5 +887,59 @@ public final class Locals {
       memo.put(key, v);
       return v;
     }
+
+    /** The room a trace of net {@code n} takes at {@code p}, of the room of its class. */
+    private double taken(int n, Place p) {
+      double there = width(n, p, true) + 2 * ask(n, TRACK, p) - baseClearance(p);
+      double class_ = r.width(n) + 2 * r.clearance(n) - r.baseClearance();
+      return there / class_;
+    }
+
+    /** The number of kinds of routed net: one for each signature and width. */
+    public int kinds() {
+      return groups.size();
+    }
+
+    /** The kind of a net: which entry of {@link #shares} is its own (-1: none, it is not routed). */
+    public int kind(int net) {
+      Integer k = kinds.get(net);
+      if (k == null) {
+        k = net < 0 ? Integer.valueOf(-1) : kindOf.getOrDefault(l.signature(r, net) + "|" + r.width(net), -1);
+        kinds.put(net, k);
+      }
+      return k;
+    }
+
+    /**
+     * Per kind of net, how much of its weight a wire puts on a gate at {@code p}: the room its trace
+     * takes there of the room the gate's capacity is counted in ({@link #scale}), at most 1.
+     *
+     * <p>A weight is one number for a net, the room of its class against the narrowest trace of the
+     * board. Where the rules make every net as narrow as the next (the neck inside a ball field), a
+     * net of a wide class takes far less than its weight says, and a gate with room for one such
+     * trace must not refuse it because some other net, narrow everywhere, shrinks by nothing there.
+     * (All entries 1: the one array {@link #WHOLE} whatever the number of kinds.)
+     */
+    public double[] shares(Place p) {
+      double[] got = shared.get(p);
+      if (got != null) {
+        return got;
+      }
+      double k = scale(p);
+      double[] out = new double[groups.size()];
+      boolean whole = true;
+      for (int i = 0; i < out.length; i++) {
+        out[i] = Math.min(1.0, taken(groups.get(i), p) / k);
+        whole &= out[i] == 1.0;
+      }
+      if (whole) {
+        out = WHOLE;
+      }
+      shared.put(p, out);
+      return out;
+    }
+
+    /** {@link #shares} where every net puts its whole weight on a gate. */
+    public static final double[] WHOLE = new double[0];
   }
 }

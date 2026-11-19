@@ -95,11 +95,11 @@ public final class Commit {
     return failed;
   }
 
-  private static double currentCost(Context ctx, Candidate c) {
+  private static double currentCost(Context ctx, Candidate c, int net) {
     TopoState state = ctx.layers.get(c.layer).state;
     int over = 0;
     for (int g : c.path.gates) {
-      if (state.load[g] + c.routeWeight - state.cap[g] > 1e-9) {
+      if (state.load[g] + state.on(g, c.routeWeight, net) - state.cap[g] > 1e-9) {
         over++;
       }
     }
@@ -112,7 +112,7 @@ public final class Commit {
     }
     List<Double> costs = new ArrayList<>();
     for (Candidate c : cands.getOrDefault(w, List.of())) {
-      costs.add(currentCost(ctx, c));
+      costs.add(currentCost(ctx, c, ctx.conns.get(w).netId));
     }
     costs.sort(Double::compare);
     if (costs.isEmpty()) {

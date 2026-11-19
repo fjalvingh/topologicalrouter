@@ -197,6 +197,13 @@ public final class Kernel {
     public double crossPen;
     public boolean hardCap;
     public double weight = 1.0;
+
+    /**
+     * By the mix of a gate ({@code PlanarMap.edgeMix}), how much of {@code weight} the wire puts on
+     * it; null: all of it on every gate.
+     */
+    public double[] share;
+
     public int[] ownPtr = {0};
     public int[] ownEdge = new int[0];
 
@@ -327,6 +334,8 @@ public final class Kernel {
     final double crossPen = q.crossPen;
     final boolean hardCap = q.hardCap;
     final double weight = q.weight;
+    final double[] share = q.share;
+    final int[] mix = m.edgeMix;
     final long[] ride = w.ride;
     final int[] own = w.own;
     final int[] ownPtr = q.ownPtr;
@@ -374,7 +383,7 @@ public final class Kernel {
         root = -1;
         c = q.startCost[si];
         node0 = (2 * e) * SLOTS;
-        over = n > 0 ? load[e] + weight - cap[e] : 0.0; // one wire always fits its own pad edge
+        over = n > 0 ? load[e] + (share == null ? weight : weight * share[mix[e]]) - cap[e] : 0.0; // one wire always fits its own pad edge
       } else {
         int sj = (si - nStarts) / 3;
         int t = q.seedTri[sj];
@@ -394,7 +403,7 @@ public final class Kernel {
         root = -2 - sj;
         c = q.seedCost[sj] + Geo.hypot(mid[2 * e] - q.seedX[sj], mid[2 * e + 1] - q.seedY[sj]);
         node0 = (2 * e + side) * SLOTS;
-        over = load[e] + weight - cap[e];
+        over = load[e] + (share == null ? weight : weight * share[mix[e]]) - cap[e];
       }
       if (n >= SLOTS - 1 || (useCorridor && !corridor[e])) {
         continue;
@@ -446,7 +455,7 @@ public final class Kernel {
             c += penalty[b];
           }
           double h = estimate(mid[2 * b], mid[2 * b + 1], tx, ty, rad, hw, far, fnx, fny, fx0, fy0, fcell);
-          enter(w, (2 * b) * SLOTS, 0, nb, c, nb > 0 ? load[b] + weight - cap[b] : 0.0, b, node, THROUGH,
+          enter(w, (2 * b) * SLOTS, 0, nb, c, nb > 0 ? load[b] + (share == null ? weight : weight * share[mix[b]]) - cap[b] : 0.0, b, node, THROUGH,
               pres, hardCap, useHist, hist, ride, h);
         }
         continue;
@@ -492,7 +501,7 @@ public final class Kernel {
           c += tlen[2 * he + j] * (here ? RIDE : 1.0);
         } else {
           c += tlen[2 * he + j];
-          double over = load[b] + weight - cap[b];
+          double over = load[b] + (share == null ? weight : weight * share[mix[b]]) - cap[b];
           if (over > 1e-9 && (nb > 0 || nxt >= 0)) {
             if (hardCap) {
               continue;

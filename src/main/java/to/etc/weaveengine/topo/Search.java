@@ -510,6 +510,7 @@ public final class Search {
     q.crossPen = params.crossPenalty;
     q.hardCap = o.hardCap;
     q.weight = o.weight;
+    q.share = pmap.shares(o.net);
     q.ownPtr = ownPtr;
     q.ownEdge = ownEdge;
     q.ownCost = ownCost;

@@ -50,7 +50,7 @@ of the same name; the module's functions are its static methods in camelCase.
 |---|---|
 | `Board` | outline (JTS polygon with holes for cutouts), layer names, `Rules`, pads, obstacles, pours, nets, components; `Board.rectangle` for synthetic boards |
 | `Rules` | trace width, clearance, via diameter, drill and clearance, edge clearance, the routing margin, per-net widths and clearances of the nets in other classes (`netWidth`, `netClearance`; two items keep the larger of their classes' clearances, `between`, `against`, `apart`; the map is built for the smallest, `baseClearance`, and a stricter class's traces carry the difference, `clearanceExtra`), the board's minimum track width from the KiCad project (`minWidth`), the width a narrowed net is drawn at (`netDrawn`), the rules that hold only in places or for some items (`locals`; `pair`, `widthIn`, `maskAt`, `split`, `view` answer with them, and as the classes without); the built-in defaults live here |
-| `Locals` | custom design rules and neck-downs: the areas they name (rule areas, courtyards) as bits, the rules in file order (the last that holds wins, tested both ways round), a condition being true, false or unknown for an item (`Side`: what it surely and maybe is in); `pair` and `width` exactly for laid copper, `View` for plans: what an item asks at a `Place`, the base width and clearance there, the scale of a gate's capacity; `split` cuts a trace where it crosses an area's edge |
+| `Locals` | custom design rules and neck-downs: the areas they name (rule areas, courtyards) as bits, the rules in file order (the last that holds wins, tested both ways round), a condition being true, false or unknown for an item (`Side`: what it surely and maybe is in); `pair` and `width` exactly for laid copper, `View` for plans: what an item asks at a `Place`, the base width and clearance there, the scale of a gate's capacity and how much of its weight each kind of net puts on a gate there (`shares`); `split` cuts a trace where it crosses an area's edge |
 | `Pad` | a pad or via: shape per layer, net, hole, local and hole clearance, component |
 | `Obstacle` | copper that is not a pad: keepout, fixed trace, text, drawing; with its net (or none) and layers |
 | `Pour` | a zone: its outline, net and layer; a net with a pour is not routed as traces |
@@ -86,7 +86,7 @@ This is the core (design 6 to 9, 12.2).
 
 | Class | Role |
 |---|---|
-| `PlanarMap` | a layer's triangulation as flat arrays: vertices, edges, triangles, neighbours, per-half-edge transitions (`tr`), edge kinds (gate, wall, pad terminal), owners, capacities, pad centres and anchors. Mutable: via sites add and flip edges; every change is logged (`siteLog`) and stamped per edge (`edgeChanged`) |
+| `PlanarMap` | a layer's triangulation as flat arrays: vertices, edges, triangles, neighbours, per-half-edge transitions (`tr`), edge kinds (gate, wall, pad terminal), owners, capacities, where local rules hold the gate's mix (`edgeMix`: what a wire of each kind of net puts on it, `on`), pad centres and anchors. Mutable: via sites add and flip edges; every change is logged (`siteLog`) and stamped per edge (`edgeChanged`) |
 | `TopoState` | the wires: per gate the ordered wires crossing it (`gateOrder`), per triangle corner the count of wires cutting it, each wire's steps; `insert`, `remove`, `tally` (load, with same-net runs counted once), history prices, stamps, `checkInvariants`, `copy`, `journal` |
 | `Step` | one step of a wire: gate, triangle, corner, slot |
 | `Kernel` | the A* over `(half-edge, slot)` nodes (`astar`, design 8), its admissible estimate that knows the net's own copper (`estimate`, 8.4), reading a path back (`walkBack`), locating points in triangles (`cells`, `locate`), and the via points a search may change layer at (`viaPoints`, `roomy`). Hot loops on flat arrays and a per-thread `Workspace` |
@@ -234,6 +234,14 @@ runs again. The result is kept only if it is better by `Key`.
   that a snapshot restores the map and a variant's sites travel to the parent.
 - **Prices**: per gate, the capacity (lowered by DRC feedback), the history
   (`TopoState.hist`), and the present-congestion factor in `CostParams`.
+- **Weight and load**: a connection's weight (`Connection.weight`) is the room
+  of its class in traces of the board's narrowest net, and a gate's capacity is
+  counted in the same unit. What a wire adds to a gate's load is its weight,
+  except where local rules make nets narrower than their class (the neck
+  inside a ball field): there it adds what its trace takes at that gate
+  (`PlanarMap.on`, from `Locals.View.shares`). The search, the loads of
+  `TopoState` and every test of room use that; the Phase 1 estimates (the
+  demand map, `Select`) keep the whole weight.
 - **Copper** (`Context.wireCopper`): a wire's length through the middles of
   its gates, a stretch beside its own net's wire counted at `Kernel.RIDE`
   (5 %). Refinement, untangle, unvia, replan and the routing's key compare this.

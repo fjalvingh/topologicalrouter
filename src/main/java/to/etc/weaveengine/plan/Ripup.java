@@ -397,7 +397,7 @@ public final class Ripup {
             shortWay.routes) { // and what fills the gates of the short way that have no room for it
           TopoState state = ctx.layers.get(r.layer).state;
           for (int g : r.gates()) {
-            if (!state.fits(g, conn.weight)) {
+            if (!state.fits(g, conn.weight, conn.netId)) {
               for (int x : state.gateOrder.get(g).toArray()) {
                 move.add(ctx.conns.get(x).whole());
               }
@@ -605,7 +605,7 @@ public final class Ripup {
     for (Route r : way.routes) { // and what fills the gates of that way that have no room for it
       TopoState state = ctx.layers.get(r.layer).state;
       for (int g : r.gates()) {
-        if (!state.fits(g, conn.weight)) {
+        if (!state.fits(g, conn.weight, conn.netId)) {
           for (int x : state.gateOrder.get(g).toArray()) {
             move.add(ctx.conns.get(x).whole());
           }
