@@ -44,6 +44,12 @@ public final class Options {
   /** A via beside each pad its net's plane does not reach ({@link Fanout}). */
   public boolean fanout = true;
 
+  /**
+   * Those vias are placed before the routing, where the board is still empty ({@link
+   * Fanout#before}), and after it only for the pads that had no place then; false: all after it.
+   */
+  public boolean fanoutFirst = true;
+
   /** Vias in the gaps of area arrays (BGAs) before routing ({@link Dogbone}). */
   public boolean dogbone = true;
 
@@ -87,7 +93,9 @@ public final class Options {
     o.smooth = smooth;
     o.untangle = untangle;
     o.narrow = narrow;
+    o.planes = planes;
     o.fanout = fanout;
+    o.fanoutFirst = fanoutFirst;
     o.dogbone = dogbone;
     o.dogboneDepth = dogboneDepth;
     o.teardrops = teardrops;

@@ -1730,6 +1730,54 @@ class RouterTest {
   }
 
   /**
+   * The one place for a pad's via lies where a trace would run straight past the pad (the pad is
+   * at the board's edge, the plane begins at its other side, and the trace's pads are in line just
+   * beyond that). The via is put
+   * there before the trace is routed, and the trace goes round it; placed after the routing
+   * ({@code fanoutFirst} off) the via finds its place taken, and the pad is left.
+   */
+  @Test
+  void aPlaneViaIsPlacedBeforeATraceTakesItsRoom() {
+    Supplier<Board> make =
+        () -> {
+          Board board = Board.rectangle(30, 20, new Rules(0.25, 0.2), List.of("F.Cu", "B.Cu"));
+          Set<Integer> front = Set.of(0);
+          board.pads.add(Pad.rect(0, 1, 10, 1.0, 1.4, 0, 0, "", front));
+          board.pads.add(Pad.rect(1, 2.2, 2, 0.6, 0.6, 1, 0, "", front));
+          board.pads.add(Pad.rect(2, 2.2, 18, 0.6, 0.6, 1, 0, "", front));
+          board.planeNets = new java.util.LinkedHashSet<>(Set.of(0));
+          board.pours = new ArrayList<>(List.of(new Pour(0, 1, Geo.box(1.5, 1, 29, 19))));
+          return board;
+        };
+    Options last = new Options();
+    last.fanoutFirst = false;
+    RoutingResult after = route(make.get(), last);
+    assertTrue(after.unrouted.isEmpty());
+    assertEquals(0, after.stats.fanout);
+    assertEquals(List.of(0), after.stats.planeLeft);
+
+    Board board = make.get();
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty());
+    assertEquals(1, result.stats.fanout);
+    assertEquals(List.of(), result.stats.planeLeft);
+    assertEquals(0, result.stats.dogbones);
+    assertEquals(3, board.pads.size()); // (the board given is not changed)
+    Pad via = result.vias.stream().filter(v -> v.fanout).findFirst().orElseThrow();
+    Rules rules = board.rules;
+    boolean stub = false;
+    for (var e : result.polylines.entrySet()) {
+      Geometry line = Geo.line(e.getValue());
+      if (result.wireNet.get(e.getKey()) == 1) { // the trace keeps clear of the via
+        assertTrue(line.distance(via.shape) >= rules.width(1) / 2 + rules.clearance - 1e-6);
+      } else {
+        stub |= dist(e.getValue().get(e.getValue().size() - 1), via.centre()) < 1e-9;
+      }
+    }
+    assertTrue(stub);
+  }
+
+  /**
    * A pad of a wide plane net among the pins of a fine-pitch part: a stub of the net's width cannot
    * leave it between its neighbours. Where the board's minimum width is known the stub is as wide
    * as the pad is across, and is written and checked so; where it is not, the pad is left.

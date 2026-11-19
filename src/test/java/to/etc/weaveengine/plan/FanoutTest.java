@@ -2,6 +2,7 @@ package to.etc.weaveengine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -117,5 +118,41 @@ class FanoutTest {
     Fanout.Result none = fan(shut);
     assertTrue(none.vias().isEmpty());
     assertEquals(1, none.left().size());
+  }
+
+  /**
+   * Before routing ({@link Fanout#before}): the via and the stub are pads of the board the routing
+   * is done on, the pad is no end any more, and the fanout after the routing passes it by. The
+   * board given is not changed.
+   */
+  @Test
+  void beforeRoutingTheViaAndTheStubBecomePartOfTheBoard() {
+    Board board = lonelyPad(29);
+    Dogbone.Result r = Fanout.before(board);
+    assertEquals(1, board.pads.size());
+    assertTrue(board.pads.get(0).terminal());
+    assertEquals(1, r.bones().size());
+    Dogbone.Bone bone = r.bones().get(0);
+    assertEquals(1.0, bone.cap(), 1e-9); // (the pad's narrow side)
+    assertEquals(3, r.board().pads.size());
+    Pad pad = r.board().pads.get(0);
+    Pad via = r.board().pads.stream().filter(p -> p.isVia).findFirst().orElseThrow();
+    Pad stub = r.board().pads.stream().filter(p -> p.padId == bone.stub()).findFirst().orElseThrow();
+    assertEquals(via.padId, pad.boned);
+    assertFalse(pad.terminal());
+    assertTrue(via.fanout);
+    assertEquals(0, via.boneOf);
+    assertEquals(via.padId, bone.via());
+    assertEquals(0, stub.boneOf);
+    assertEquals(Set.of(0), stub.layers);
+    assertTrue(stub.shape.intersects(pad.shape) && stub.shape.intersects(via.shape));
+    assertTrue(Fanout.lonely(r.board()).isEmpty());
+    assertTrue(fan(r.board()).traces().isEmpty());
+
+    // nothing to place: the board as it was
+    Board shut = lonelyPad(29);
+    shut.addViaKeepout(
+        List.of(new double[] {0, 0}, new double[] {30, 0}, new double[] {30, 20}, new double[] {0, 20}));
+    assertSame(shut, Fanout.before(shut).board());
   }
 }

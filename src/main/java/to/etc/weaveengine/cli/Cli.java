@@ -185,6 +185,7 @@ public final class Cli {
     public boolean noVias;
     public boolean noTeardrops;
     public boolean noFanout;
+    public boolean fanoutLast;
     public boolean noDogbone;
     public boolean routePowerLayers;
     public Integer dogboneDepth;
@@ -217,7 +218,8 @@ public final class Cli {
 
   static final String USAGE =
       "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
-          + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--no-dogbone]\n"
+          + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--fanout-last]\n"
+          + "                   [--no-dogbone]\n"
           + "                   [--dogbone-depth N] [--route-power-layers] [--no-narrowing]\n"
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
@@ -241,6 +243,9 @@ public final class Cli {
           + "  --no-teardrops        no teardrops at all\n"
           + "  --no-fanout           no vias joining pads to their net's plane: those pads are\n"
           + "                        left for the pour, or for you, to reach\n"
+          + "  --fanout-last         place those vias only when the board is routed, where the\n"
+          + "                        traces left room (default: before routing, and after it\n"
+          + "                        for the pads that had no place then)\n"
           + "  --no-dogbone          no vias put in the gaps of a BGA's balls before routing\n"
           + "                        (the router then looks for room for its own vias)\n"
           + "  --dogbone-depth N     the ring of a BGA from which its balls get a dog-bone via\n"
@@ -280,6 +285,7 @@ public final class Cli {
           "--no-vias",
           "--no-teardrops",
           "--no-fanout",
+          "--fanout-last",
           "--no-dogbone",
           "--route-power-layers",
           "--dogbone-depth",
@@ -418,6 +424,7 @@ public final class Cli {
         case "--no-vias" -> a.noVias = true;
         case "--no-teardrops" -> a.noTeardrops = true;
         case "--no-fanout" -> a.noFanout = true;
+        case "--fanout-last" -> a.fanoutLast = true;
         case "--no-dogbone" -> a.noDogbone = true;
         case "--route-power-layers" -> a.routePowerLayers = true;
         case "--dogbone-depth" -> a.dogboneDepth = intArg(name, one.get());
@@ -652,6 +659,7 @@ public final class Cli {
     options.portfolio = args.portfolio;
     options.narrow = !args.noNarrowing;
     options.fanout = !args.noFanout;
+    options.fanoutFirst = !args.fanoutLast;
     options.dogbone = !args.noDogbone;
     options.planes = !args.routePowerLayers;
     if (args.dogboneDepth != null) {

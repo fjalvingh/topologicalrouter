@@ -54,8 +54,15 @@ public final class Dogbone {
 
   private Dogbone() {}
 
-  /** A dog-bone: the ball, the stub's and the via's pad ids, the net, the stub's layer and points. */
-  public record Bone(int ball, int stub, int via, int net, int layer, List<double[]> line) {}
+  /**
+   * A dog-bone: the ball, the stub's and the via's pad ids, the net, the stub's layer and points,
+   * and the width the stub is at most (infinite: its net's width where it lies).
+   */
+  public record Bone(int ball, int stub, int via, int net, int layer, List<double[]> line, double cap) {
+    public Bone(int ball, int stub, int via, int net, int layer, List<double[]> line) {
+      this(ball, stub, via, net, layer, line, Double.POSITIVE_INFINITY);
+    }
+  }
 
   /** The board with the dog-bones as pads (the input as it was if none), them, and what was done. */
   public record Result(Board board, List<Bone> bones, String said) {}

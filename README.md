@@ -83,7 +83,10 @@ with the reason.
 
 Copper pours are left to KiCad: a net that has a zone is not routed as traces.
 A pad its pour does not reach gets a via beside it down to the pour, or a
-short trace to a via of its net that stands in the pour already.
+short trace to a via of its net that stands in the pour already. These vias
+are placed before the routing, while there is room for them, and the traces
+go round them; a pad that had no place then is tried again when the board is
+routed (`--fanout-last`: all of them only then, where the traces left room).
 
 A rule area that forbids vias and allows tracks (a `via_keepout` in the DSN)
 takes no via of any kind; traces pass through it.
@@ -124,7 +127,7 @@ which balls get one, `--no-dogbone` turns it off.
 | `--svg FILE` | also write an SVG picture of the result |
 | `--no-vias` | every connection stays on one layer |
 | `--no-teardrops`, `--no-ses-teardrops` | no teardrops at all, or teardrops drawn but kept out of the SES |
-| `--no-fanout` | no vias joining pads to their net's plane |
+| `--no-fanout`, `--fanout-last` | no vias joining pads to their net's plane, or those vias placed only when the board is routed (default: before the routing, and after it for the pads that had no place) |
 | `--no-dogbone`, `--dogbone-depth N` | no dog-bone vias under BGAs before routing, or the ring of the array from which balls get one (default 3) |
 | `--no-narrowing` | never route a net narrower than its class to reach fine-pitch pins |
 | `--edge-clearance MM`, `--kicad-pro FILE` | the copper-to-edge clearance, or the KiCad project to take it from |

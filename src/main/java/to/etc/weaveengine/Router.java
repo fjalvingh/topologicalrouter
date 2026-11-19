@@ -275,6 +275,12 @@ public final class Router {
       boned = Dogbone.place(board, options.dogboneDepth);
       board = boned.board();
     }
+    // the vias down to the planes, while the board is empty (plan.Fanout.before)
+    Dogbone.Result planedFirst = new Dogbone.Result(board, List.of(), "");
+    if (options.fanout && options.fanoutFirst && !board.pours.isEmpty()) {
+      planedFirst = Fanout.before(board);
+      board = planedFirst.board();
+    }
     List<Layer> layers = layers(board, workers, a.maps);
     Context.Decomposed d = Context.decompose(board, layers);
     Map<Integer, Double> narrowed = new LinkedHashMap<>();
@@ -394,7 +400,9 @@ public final class Router {
     }
     List<Dogbone.Bone> bones = new ArrayList<>();
     Set<Integer> dropped = new HashSet<>();
-    for (Dogbone.Bone b : boned.bones()) {
+    List<Dogbone.Bone> placed = new ArrayList<>(boned.bones());
+    placed.addAll(planedFirst.bones());
+    for (Dogbone.Bone b : placed) {
       if (board.planeNets.contains(b.net())
           || used.contains(b.via())
           || used.contains(b.stub())
@@ -482,6 +490,7 @@ public final class Router {
         drops.putAll(found);
       }
     }
+    Map<Integer, Double> wireCap = new LinkedHashMap<>();
     if (!bones.isEmpty()) { // the stubs, as traces
       int w = -1;
       for (int k : ctx.conns.keySet()) {
@@ -495,12 +504,14 @@ public final class Router {
         lines.put(w, b.line());
         wireNet.put(w, b.net());
         wireLayer.put(w, b.layer());
+        if (b.cap() < Double.POSITIVE_INFINITY) {
+          wireCap.put(w, b.cap());
+        }
         w++;
       }
     }
     List<Pad> planed = List.of();
     List<Pad> unplaned = List.of();
-    Map<Integer, Double> wireCap = new LinkedHashMap<>();
     if (options.fanout && !work.pours.isEmpty()) {
       // vias down to the planes, among everything routed (plan.Fanout)
       List<Fanout.Shape> shapes = new ArrayList<>();
@@ -594,9 +605,13 @@ public final class Router {
     stats.buriedPads = List.copyOf(buried);
     stats.narrowed = narrowed;
     stats.necked = necked;
-    stats.dogbones = bones.size();
+    stats.dogbones = bones.size() - planedFirst.bones().size();
     stats.dogboned = boned.said();
-    stats.fanout = planed.size();
+    int first = 0;
+    for (Pad p : work.pads) {
+      first += p.isVia && p.fanout && p.boneOf >= 0 ? 1 : 0;
+    }
+    stats.fanout = planed.size() + first;
     stats.planeLeft = unplaned.stream().map(p -> p.padId).toList();
     stats.unreachable = unreachable;
     for (Layer l : ctx.layers) {

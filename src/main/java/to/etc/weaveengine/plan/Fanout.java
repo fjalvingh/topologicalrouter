@@ -14,6 +14,7 @@ import org.locationtech.jts.algorithm.MinimumDiameter;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.operation.distance.DistanceOp;
 import org.locationtech.jts.operation.union.UnaryUnionOp;
 import to.etc.weaveengine.board.Board;
@@ -22,6 +23,7 @@ import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Pour;
 import to.etc.weaveengine.board.Rules;
+import to.etc.weaveengine.geom.Exits;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Spatial;
 
@@ -38,8 +40,12 @@ import to.etc.weaveengine.geom.Spatial;
  * across (where the board's minimum width is known, and never below it or a local rule's); or it
  * shares a via of its net close by, one placed here or one the board has in a plane of the net
  * already (a dog-bone). A via stands in no area that forbids vias, and its hole keeps the rules'
- * distance from every other hole. Done after routing, it never takes room a trace needed; a pad
- * with no such place is left as it was, and named.
+ * distance from every other hole.
+ *
+ * <p>It is done twice. Before anything is routed ({@link #before}), when the board is empty and
+ * nearly every pad finds its place: those vias and stubs are part of the board the traces are
+ * routed on. And once more when the board is routed, among the traces, for the pads that had no
+ * place the first time; a pad with none then either is left as it was, and named.
  */
 public final class Fanout {
   /** Rays round a pad a via is tried along. */
@@ -69,9 +75,11 @@ public final class Fanout {
 
   /**
    * A trace to add: its net, layer and points, and the width it is at most (its pad's narrow side;
-   * see {@code Rules.cappedIn}).
+   * see {@code Rules.cappedIn}); the pad it starts at, the via it ends at (-1: none, it ends in the
+   * plane on its own layer), and its copper.
    */
-  public record Trace(int net, int layer, List<double[]> points, double cap) {}
+  public record Trace(
+      int net, int layer, List<double[]> points, double cap, int pad, int via, Geometry copper) {}
 
   /** The vias to add, the traces to add, and the pads that were left with no place for one. */
   public record Result(List<Pad> vias, List<Trace> traces, List<Pad> left) {}
@@ -259,12 +267,12 @@ public final class Fanout {
         }
       }
       if (shared != null) {
-        traces.add(new Trace(pad.netId, layer, List.of(start, shared.centre()), cap));
+        Geometry copper =
+            stub(rules, local, pad.netId, layer, List.of(start, shared.centre()), half, cap);
+        traces.add(
+            new Trace(pad.netId, layer, List.of(start, shared.centre()), cap, pad.padId, shared.padId, copper));
         // (later vias and stubs keep clear of this stub too)
-        room.addTrack(
-            stub(rules, local, pad.netId, layer, List.of(start, shared.centre()), half, cap),
-            pad.netId,
-            layer);
+        room.addTrack(copper, pad.netId, layer);
         continue;
       }
 
@@ -322,9 +330,9 @@ public final class Fanout {
         }
       }
       if (into != null) {
-        traces.add(new Trace(pad.netId, layer, List.of(start, into), cap));
-        room.addTrack(
-            stub(rules, local, pad.netId, layer, List.of(start, into), half, cap), pad.netId, layer);
+        Geometry copper = stub(rules, local, pad.netId, layer, List.of(start, into), half, cap);
+        traces.add(new Trace(pad.netId, layer, List.of(start, into), cap, pad.padId, -1, copper));
+        room.addTrack(copper, pad.netId, layer);
         continue;
       }
       double[] spot = spot(pad, r, legal::test);
@@ -336,13 +344,73 @@ public final class Fanout {
       via.fanout = true;
       nextId++;
       vias.add(via);
-      traces.add(new Trace(pad.netId, layer, List.of(start, spot), cap));
+      Geometry copper = stub(rules, local, pad.netId, layer, List.of(start, spot), half, cap);
+      traces.add(new Trace(pad.netId, layer, List.of(start, spot), cap, pad.padId, via.padId, copper));
       // (later vias and stubs keep clear of this one and its stub)
       room.addVia(via);
-      room.addTrack(
-          stub(rules, local, pad.netId, layer, List.of(start, spot), half, cap), pad.netId, layer);
+      room.addTrack(copper, pad.netId, layer);
     }
     return new Result(vias, traces, left);
+  }
+
+  /**
+   * The board with the vias and stubs of {@link #fanout} put on it before anything is routed, the
+   * way a dog-bone is ({@link Dogbone}): where the board is still empty every pad finds the place
+   * nearest to it, and the routing goes round the vias; put in last, they get what room the traces
+   * left. The stub is a pad of the net on the pad's layer, the via a via of the board, and the pad
+   * is no end any more ({@link Pad#boned}), so {@link #lonely} passes it by when the fanout runs
+   * again after the routing, for the pads that found no place here.
+   *
+   * <p>Returns the input as it was if nothing was placed; it is not changed. The bones: one per
+   * stub (its via an older one where the pad shares it, -1 where the stub ends in the plane on its
+   * own layer), with the width the stub is at most. {@code said} is empty.
+   */
+  public static Dogbone.Result before(Board board) {
+    if (board.pours.isEmpty()) {
+      return new Dogbone.Result(board, List.of(), "");
+    }
+    List<Map<Integer, double[]>> anchors = new ArrayList<>();
+    for (int i = 0; i < board.layers.size(); i++) {
+      anchors.add(Exits.anchors(board, i));
+    }
+    Result f = fanout(board, Map.of(), Map.of(), Map.of(), List.of(), anchors);
+    if (f.traces().isEmpty()) {
+      return new Dogbone.Result(board, List.of(), "");
+    }
+    List<Pad> pads = new ArrayList<>(board.pads);
+    Map<Integer, Integer> index = new LinkedHashMap<>();
+    int nextId = 0;
+    for (int k = 0; k < pads.size(); k++) {
+      index.put(pads.get(k).padId, k);
+      nextId = Math.max(nextId, pads.get(k).padId + 1);
+    }
+    Map<Integer, Pad> placed = new LinkedHashMap<>();
+    for (Pad v : f.vias()) {
+      placed.put(v.padId, v);
+      nextId = Math.max(nextId, v.padId + 1);
+    }
+    List<Dogbone.Bone> bones = new ArrayList<>();
+    for (Trace t : f.traces()) {
+      Pad via = placed.get(t.via());
+      if (via != null && via.boneOf < 0) { // (the first pad it was placed for)
+        via.boneOf = t.pad();
+        pads.add(via);
+      }
+      int first = -1;
+      for (Polygon part : Geo.polygons(t.copper())) {
+        Pad stub = new Pad(nextId++, t.net(), part, pads.get(index.get(t.pad())).name + "~", Set.of(t.layer()));
+        stub.boneOf = t.pad();
+        pads.add(stub);
+        first = first < 0 ? stub.padId : first;
+      }
+      Pad pad = pads.get(index.get(t.pad())).copy();
+      pad.boned = t.via() >= 0 ? t.via() : first;
+      pads.set(index.get(t.pad()), pad);
+      bones.add(new Dogbone.Bone(t.pad(), first, t.via(), t.net(), t.layer(), t.points(), t.cap()));
+    }
+    Board out = board.shallowCopy();
+    out.pads = pads;
+    return new Dogbone.Result(out, bones, "");
   }
 
   /**

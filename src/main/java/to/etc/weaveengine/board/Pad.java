@@ -33,7 +33,9 @@ public final class Pad {
 
   /**
    * A ball of an area array with a dog-bone ({@code plan.Dogbone}): the pad id of its via, which
-   * stands for it in its net's connections; -1 for none.
+   * stands for it in its net's connections; -1 for none. Also a pad of a plane net joined to its
+   * plane before routing ({@code plan.Fanout.before}): its via, or its stub where that ends in the
+   * plane on the pad's own layer.
    */
   public int boned = -1;
 
