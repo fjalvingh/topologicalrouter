@@ -1202,7 +1202,11 @@ public final class Router {
     // Raced in heats of four: more at once than that only slows each other
     // down (shared caches, efficiency cores), and an easy board ends with the
     // first heat.
-    List<Outcome> outcomes = new ArrayList<>();
+    // Only the best so far is held on to: a variant's routing (its states and its maps' logs) is as
+    // large as a variant at work, and four of them kept through the next heat doubled what it took.
+    Outcome best = null;
+    boolean complete = false;
+    List<Raced> race = new ArrayList<>();
     for (int start = 0; start < count; start += HEAT) {
       List<Integer> heat = new ArrayList<>();
       for (int i = start; i < Math.min(count, start + HEAT); i++) {
@@ -1217,43 +1221,38 @@ public final class Router {
               count));
       Parallel.StopFlag stop = Parallel.stopFlag(cancel);
       List<Outcome> found =
-          Parallel.firstAccepted(
-              (g, index) -> variantTask(g, drcRounds, dropViolators, stop, resumed, index),
-              given,
-              heat,
-              outcome -> false,
-              heat.size(),
-              stop,
-              null);
+          new ArrayList<>(
+              Parallel.firstAccepted(
+                  (g, index) -> variantTask(g, drcRounds, dropViolators, stop, resumed, index),
+                  given,
+                  heat,
+                  outcome -> false,
+                  heat.size(),
+                  stop,
+                  null));
       if (cancel != null && cancel.isSet()) {
         throw new Parallel.Stopped();
       }
       for (Outcome o : found) {
         if (o != null) {
-          outcomes.add(o);
+          race.add(o.raced());
+          complete |= o.key().complete();
+          if (best == null || o.key().compareTo(best.key()) < 0) {
+            best = o; // (of two alike the earlier variant, as before)
+          }
         }
       }
-      if (!all && outcomes.stream().anyMatch(o -> o.key().complete())) {
+      found.clear(); // (the list would hold the others until the next heat has ended)
+      if (!all && complete) {
         break;
       }
     }
-    int best = 0;
-    for (int i = 1; i < outcomes.size(); i++) {
-      if (outcomes.get(i).key().compareTo(outcomes.get(best).key()) < 0) {
-        best = i;
-      }
-    }
-    Kept kept = outcomes.get(best).kept();
+    Kept kept = best.kept();
     adopt(ctx, kept);
     ctx.report(
-        String.format(
-            Locale.ROOT, "variant %d of %d kept", outcomes.get(best).raced().variant() + 1, count),
+        String.format(Locale.ROOT, "variant %d of %d kept", best.raced().variant() + 1, count),
         1.0,
         1.0);
-    List<Raced> race = new ArrayList<>();
-    for (Outcome o : outcomes) {
-      race.add(o.raced());
-    }
     return new Portfolio(new Realized(kept.lines, kept.violations, kept.wireNet), race);
   }
 
