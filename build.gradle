@@ -74,6 +74,13 @@ test {
     }
 }
 
+// Should a test run out of memory, what filled the heap is in build/heapdumps (java_pid<n>.hprof).
+tasks.withType(Test).configureEach {
+    def dumps = layout.buildDirectory.dir('heapdumps').get().asFile
+    jvmArgs '-XX:+HeapDumpOnOutOfMemoryError', "-XX:HeapDumpPath=${dumps}"
+    doFirst { dumps.mkdirs() }
+}
+
 tasks.register('testSlow', Test) {
     description = 'Runs the tests tagged slow (the end-to-end and parity routings).'
     group = 'verification'

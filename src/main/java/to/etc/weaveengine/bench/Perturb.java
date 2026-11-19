@@ -327,6 +327,9 @@ public final class Perturb {
         List.of(
             java,
             "-Xmx" + heap,
+            // (should a run not fit its heap: what filled it, beside the run's other files)
+            "-XX:+HeapDumpOnOutOfMemoryError",
+            "-XX:HeapDumpPath=" + dir,
             "-Djava.awt.headless=true",
             "-cp",
             cp,
