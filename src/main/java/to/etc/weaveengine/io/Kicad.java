@@ -149,6 +149,14 @@ public final class Kicad {
   public record Rounded(
       String net, String layer, Geometry outline, double radius, boolean chamfered) {}
 
+  /**
+   * A copper zone: its net ("" for none), canonical layer and outline, its priority (where two
+   * zones overlap the one of higher priority is filled, the other kept clear of it), the clearance
+   * it keeps, and whether it is a teardrop.
+   */
+  public record Zone(
+      String net, String layer, Geometry outline, int priority, double clearance, boolean teardrop) {}
+
   /** What the KiCad board and project give. */
   public static final class KicadBoard {
     /** Canonical copper layer name -> the name the DSN uses. */
@@ -176,6 +184,9 @@ public final class Kicad {
 
     /** Zones whose fill has its corners rounded or cut. */
     public List<Rounded> rounded = new ArrayList<>();
+
+    /** The copper zones, one entry for each outline on each layer. */
+    public List<Zone> zones = new ArrayList<>();
 
     /** Rule areas that have a name (several may share one), for the custom rules. */
     public List<Area> areas = new ArrayList<>();
@@ -334,42 +345,57 @@ public final class Kicad {
   }
 
   /**
-   * A copper zone whose fill has its corners rounded or cut ({@code smoothing}): the DSN gives
-   * only its outline, which reaches further into each corner.
+   * A copper zone: what a DSN leaves out of it. Its priority and clearance ({@link Zone}), and
+   * whether its fill has its corners rounded or cut ({@code smoothing}): the DSN gives only its
+   * outline, which reaches further into each corner.
    */
   private static void zone(List<Object> item, KicadBoard out) {
     List<Object> fill = child(item, "fill");
     List<Object> smoothing = fill != null ? child(fill, "smoothing") : null;
     List<Object> radius = fill != null ? child(fill, "radius") : null;
-    if (smoothing == null
-        || smoothing.size() < 2
-        || "none".equals(smoothing.get(1))
-        || radius == null
-        || !isNumber(radius.get(1))
-        || Num.parse(radius.get(1)) <= 0) {
-      return;
-    }
+    boolean smooth =
+        smoothing != null
+            && smoothing.size() >= 2
+            && !"none".equals(smoothing.get(1))
+            && radius != null
+            && isNumber(radius.get(1))
+            && Num.parse(radius.get(1)) > 0;
     List<Object> net = child(item, "net_name");
     if (net == null) {
       net = child(item, "net");
     }
     String name =
         net != null && net.size() > 1 && net.get(1) instanceof String s && !isNumber(s) ? s : "";
+    List<Object> ranked = child(item, "priority");
+    int priority =
+        ranked != null && ranked.size() > 1 && isNumber(ranked.get(1))
+            ? (int) Math.rint(Num.parse(ranked.get(1)))
+            : 0;
+    List<Object> joins = child(item, "connect_pads");
+    List<Object> kept = joins != null ? child(joins, "clearance") : null;
+    double clearance =
+        kept != null && kept.size() > 1 && isNumber(kept.get(1)) ? Num.parse(kept.get(1)) : 0.0;
+    List<Object> attr = child(item, "attr");
+    boolean teardrop = attr != null && child(attr, "teardrop") != null;
     for (List<Object> polygon : children(item, "polygon")) {
       List<double[]> pts = new ArrayList<>();
       for (List<Object> xy : children(child(polygon, "pts"), "xy")) {
         pts.add(new double[] {Num.parse(xy.get(1)), -Num.parse(xy.get(2))});
       }
       if (pts.size() >= 3) {
+        Geometry outline = Geo.buffer(Geo.polygon(pts), 0);
         for (String layer : layers(item)) {
           if (layer.endsWith(".Cu")) {
-            out.rounded.add(
-                new Rounded(
-                    name,
-                    layer,
-                    Geo.buffer(Geo.polygon(pts), 0),
-                    Num.parse(radius.get(1)),
-                    "chamfer".equals(smoothing.get(1))));
+            out.zones.add(new Zone(name, layer, outline, priority, clearance, teardrop));
+            if (smooth) {
+              out.rounded.add(
+                  new Rounded(
+                      name,
+                      layer,
+                      outline,
+                      Num.parse(radius.get(1)),
+                      "chamfer".equals(smoothing.get(1))));
+            }
           }
         }
       }
@@ -1491,6 +1517,10 @@ public final class Kicad {
     if (!custom.isEmpty()) {
       said.add(custom);
     }
+    List<Zone> own = new ArrayList<>();
+    for (Pour pour : board.pours) {
+      own.add(zoneOf(pour, design, kicad, on));
+    }
     // A pour whose fill has rounded corners has no copper in the corners of its outline
     // (plan.Fanout).
     for (int k = 0; k < board.pours.size(); k++) {
@@ -1512,7 +1542,87 @@ public final class Kicad {
         }
       }
     }
+    int overlaid = overlaid(design, kicad, on, own);
+    if (overlaid > 0) {
+      said.add(overlaid + " planes without the area a zone of higher priority takes from them");
+    }
     return String.join(", ", said);
+  }
+
+  /** The zone a pour was read from: of its net, on its layer, with its outline (null: none). */
+  private static Zone zoneOf(
+      Pour pour, Design design, KicadBoard kicad, java.util.function.Function<String, Integer> on) {
+    for (Zone z : kicad.zones) {
+      Integer layer = on.apply(z.layer());
+      Integer net = design.netIds.get(z.net());
+      if (layer != null
+          && layer == pour.layer()
+          && net != null
+          && net == pour.net()
+          && Geo.symDifference(z.outline(), pour.outline()).getArea()
+              < 0.01 * pour.outline().getArea()) {
+        return z;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Takes out of each pour what zones of other nets and a higher priority cover on its layer, and
+   * the clearance round them: KiCad fills the zone of higher priority there and keeps the other
+   * clear of it, while the DSN gives both outlines whole and no priority. A via put there for the
+   * lower one would stand in the other net's zone and join nothing ({@code plan.Fanout}, {@code
+   * plan.Dogbone}); a pad there is not joined by its plane. {@code own}: each pour's zone ({@link
+   * #zoneOf}; a pour with none is left as it is). Zones of equal priority are left alone (KiCad
+   * reports those as an error), and teardrops, which lie on a pad and its trace. Returns how many
+   * pours lost area; one with nothing left is dropped (its net stays a plane net).
+   */
+  private static int overlaid(
+      Design design,
+      KicadBoard kicad,
+      java.util.function.Function<String, Integer> on,
+      List<Zone> own) {
+    Board board = design.board;
+    Rules rules = board.rules;
+    int changed = 0;
+    List<Pour> pours = new ArrayList<>();
+    for (int k = 0; k < board.pours.size(); k++) {
+      Pour pour = board.pours.get(k);
+      Zone mine = own.get(k);
+      List<Geometry> over = new ArrayList<>();
+      if (mine != null) {
+        for (Zone z : kicad.zones) {
+          Integer layer = on.apply(z.layer());
+          Integer net = design.netIds.get(z.net());
+          if (layer == null
+              || layer != pour.layer()
+              || z.teardrop()
+              || (net != null && net == pour.net())
+              || z.priority() <= mine.priority()
+              || !z.outline().intersects(pour.outline())) {
+            continue;
+          }
+          double gap =
+              Math.max(
+                  Math.max(mine.clearance(), z.clearance()),
+                  Math.max(rules.clearance(pour.net()), rules.clearance(net != null ? net : -1)));
+          over.add(Geo.buffer(z.outline(), gap));
+        }
+      }
+      if (over.isEmpty()) {
+        pours.add(pour);
+        continue;
+      }
+      changed++;
+      Geometry left = Geo.difference(pour.outline(), Geo.union(over));
+      if (!left.isEmpty()) {
+        pours.add(new Pour(pour.net(), pour.layer(), left));
+      }
+    }
+    if (changed > 0) {
+      board.pours = pours;
+    }
+    return changed;
   }
 
   // -- custom rules -------------------------------------------------------------------

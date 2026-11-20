@@ -72,7 +72,8 @@ with the reason.
    the `.kicad_pcb` and `.kicad_pro`, with the same name, so WeaveEngine can
    read what a DSN leaves out: hole clearances and drill sizes, local
    clearances, text and drawings on copper, the true shape of custom pads, the
-   board's minimum clearance and track width, the edge clearance.
+   board's minimum clearance and track width, the edge clearance, which of two
+   overlapping zones has the copper.
 2. Route: `weaveengine board.dsn`, or **Open DSN…** and **Route** in the
    application, where you can watch the routing take shape and **Stop** at
    any time, keeping the best result so far. Once a board is routed, **Route**
@@ -87,6 +88,10 @@ short trace to a via of its net that stands in the pour already. These vias
 are placed before the routing, while there is room for them, and the traces
 go round them; a pad that had no place then is tried again when the board is
 routed (`--fanout-last`: all of them only then, where the traces left room).
+Where zones of different nets overlap on a layer, the one with the higher
+priority has the copper, as KiCad fills them: a plane does not count where
+another net's zone lies over it, and no via is put there for it. The
+priorities are in the `.kicad_pcb`, not in the DSN.
 
 A rule area that forbids vias and allows tracks (a `via_keepout` in the DSN)
 takes no via of any kind; traces pass through it.

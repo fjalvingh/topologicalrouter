@@ -820,6 +820,69 @@ class IoTest {
   }
 
   /**
+   * Where two zones overlap, KiCad fills the one of higher priority and keeps the other clear of
+   * it; the DSN gives both outlines whole. The plane loses that area and the clearance round it,
+   * so no via is put there for it. Zones of one priority, or the plane the higher one, change
+   * nothing.
+   */
+  @Test
+  void aZoneOfHigherPriorityIsTakenOutOfAPlane() throws Exception {
+    String plane = "(plane GND (polygon B.Cu 0  0 0  20000 0  20000 -10000  0 -10000))";
+    String dsn =
+        KICAD_STYLE.replace(
+            "    (via \"Via[0-1]_800:400_um\")",
+            "    " + plane + "\n    (via \"Via[0-1]_800:400_um\")");
+    String pcb =
+        """
+        (kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (zone (net "GND") (layer "B.Cu") (priority PLANE) (connect_pads (clearance 0.2))
+            (fill yes) (polygon (pts (xy 0 0) (xy 20 0) (xy 20 10) (xy 0 10))))
+          (zone (net "Net-(R1-Pad2)") (layer "B.Cu") (priority 1) (connect_pads yes (clearance 0.3))
+            (fill yes) (polygon (pts (xy 12 2) (xy 18 2) (xy 18 8) (xy 12 8))))
+          (zone (net "Net-(R1-Pad2)") (layer "F.Cu") (priority 5) (attr (teardrop (type padvia)))
+            (fill yes) (polygon (pts (xy 1 1) (xy 2 1) (xy 2 2))))
+        )
+        """;
+    Map<String, Design> designs = new LinkedHashMap<>();
+    for (String[] c : new String[][] {{"under", "0"}, {"level", "1"}, {"over", "2"}}) {
+      Path folder = Files.createDirectory(tmp.resolve(c[0]));
+      Files.writeString(folder.resolve("zones.dsn"), dsn, StandardCharsets.UTF_8);
+      Files.writeString(
+          folder.resolve("zones.kicad_pcb"), pcb.replace("PLANE", c[1]), StandardCharsets.UTF_8);
+      designs.put(c[0], Dsn.readDsn(folder.resolve("zones.dsn").toString()));
+    }
+    List<Kicad.Zone> zones =
+        Kicad.readKicad(tmp.resolve("under").resolve("zones.kicad_pcb").toString()).zones;
+    assertEquals(3, zones.size());
+    assertEquals("Net-(R1-Pad2)", zones.get(1).net());
+    assertEquals("B.Cu", zones.get(1).layer());
+    assertEquals(1, zones.get(1).priority());
+    assertEquals(0.3, zones.get(1).clearance());
+    assertFalse(zones.get(1).teardrop());
+    assertTrue(zones.get(2).teardrop());
+
+    Board under = designs.get("under").board;
+    assertEquals(1, under.pours.size());
+    Geometry left = under.pours.get(0).outline();
+    assertTrue(left.contains(Geo.point(5, -5)));
+    assertFalse(left.contains(Geo.point(15, -5))); // the other net's zone
+    assertFalse(left.contains(Geo.point(11.8, -5))); // and the larger of the two clearances round it
+    assertTrue(left.contains(Geo.point(11.6, -5)));
+    assertEquals(200.0 - (36 + 4 * 6 * 0.3 + Math.PI * 0.09), left.getArea(), 0.01); // (round corners)
+    assertEquals(
+        "from zones.kicad_pcb/.kicad_pro: 1 planes without the area a zone of higher priority takes"
+            + " from them",
+        designs.get("under").kicad);
+    assertTrue(under.planeNets.contains(designs.get("under").netIds.get("GND")));
+    for (String same : new String[] {"level", "over"}) {
+      Board board = designs.get(same).board;
+      assertEquals(200.0, board.pours.get(0).outline().getArea(), 1e-9, same);
+      assertEquals("", designs.get(same).kicad, same);
+    }
+  }
+
+  /**
    * Each corner rounded to the radius, or cut back by it; never by more than half of a side, so a
    * zone narrower than its radius (lumen-mobo: 2.5 mm, radius 2) is rounded less instead of lost.
    */
