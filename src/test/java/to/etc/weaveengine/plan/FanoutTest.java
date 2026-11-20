@@ -155,4 +155,40 @@ class FanoutTest {
         List.of(new double[] {0, 0}, new double[] {30, 0}, new double[] {30, 20}, new double[] {0, 20}));
     assertSame(shut, Fanout.before(shut).board());
   }
+
+  /**
+   * A pad that is left says why ({@link Diagnosis}): its plane out of reach, with how far it is; or
+   * the plane there and every place for the via refused, with what refuses them (here an area that
+   * forbids vias: the board's own). On the empty board {@link Fanout#before} hands that on.
+   */
+  @Test
+  void aPadThatIsLeftSaysWhy() {
+    Board far = lonelyPad(29);
+    far.pours = new ArrayList<>(List.of(new Pour(0, 1, Geo.box(20, 1, 29, 19))));
+    Fanout.Result none = fan(far);
+    assertEquals(1, none.left().size());
+    assertEquals(1, none.why().size());
+    Diagnosis.Open why = none.why().get(0);
+    assertTrue(why.planePad());
+    assertEquals(0, why.src());
+    assertEquals(0, why.net());
+    assertEquals(Diagnosis.Cause.NO_PLANE, why.cause());
+    assertEquals(20 - 5.5, why.far(), 0.3); // (the fill stops a little short of its outline)
+    assertTrue(why.blockers().isEmpty());
+
+    Board shut = lonelyPad(29);
+    shut.addViaKeepout(
+        List.of(new double[] {0, 0}, new double[] {30, 0}, new double[] {30, 20}, new double[] {0, 20}));
+    Diagnosis.Open closed = fan(shut).why().get(0);
+    assertEquals(Diagnosis.Cause.NO_PLACE, closed.cause());
+    assertEquals(1, closed.blockers().size());
+    assertEquals(Diagnosis.Kind.COPPER, closed.blockers().get(0).kind());
+    assertFalse(closed.blockers().get(0).kind().own());
+    assertEquals(0, closed.free()); // (no place that only the router's own copper is in the way of)
+    List<Diagnosis.Open> said = new ArrayList<>();
+    Fanout.before(shut, said);
+    assertEquals(List.of(closed), said);
+
+    assertTrue(fan(lonelyPad(29)).why().isEmpty());
+  }
 }

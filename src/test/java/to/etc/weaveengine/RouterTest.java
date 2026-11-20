@@ -44,6 +44,7 @@ import to.etc.weaveengine.io.Design;
 import to.etc.weaveengine.io.Dsn;
 import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Connection;
+import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.plan.Fanout;
 import to.etc.weaveengine.plan.Layer;
 import to.etc.weaveengine.plan.Options;
@@ -271,6 +272,64 @@ class RouterTest {
     RoutingResult result = route(board);
     assertEquals(List.of(1), result.unrouted);
     assertTrue(result.polylines.isEmpty());
+    // and it says why (plan.Diagnosis): no way at all, nothing of the router's own in the way
+    assertEquals(1, result.why.size());
+    Diagnosis.Open why = result.why.get(0);
+    assertEquals(1, why.wire());
+    assertEquals(Diagnosis.Cause.WALLED, why.cause());
+    assertTrue(why.blockers().stream().noneMatch(b -> b.kind().own()));
+  }
+
+  /**
+   * A wall with a gap that holds one trace, and two connections that must pass it: one is routed,
+   * and the other says why it is open ({@link Diagnosis}): no room in the gap, which lies between
+   * two pieces of the board's own, and the routed trace on it, which is the router's and could give
+   * way.
+   */
+  @Test
+  void anOpenConnectionSaysWhatIsInItsWay() {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.circle(0, 5, 8, 0.5, 0));
+    board.pads.add(Pad.circle(1, 25, 8, 0.5, 0));
+    board.pads.add(Pad.circle(2, 5, 12, 0.5, 1));
+    board.pads.add(Pad.circle(3, 25, 12, 0.5, 1));
+    board.addKeepout(
+        pts(new double[] {14.5, 0}, new double[] {15.5, 0}, new double[] {15.5, 9.6}, new double[] {14.5, 9.6}),
+        null);
+    board.addKeepout(
+        pts(new double[] {14.5, 10.4}, new double[] {15.5, 10.4}, new double[] {15.5, 20}, new double[] {14.5, 20}),
+        null);
+    RoutingResult result = route(board);
+    assertEquals(1, result.unrouted.size());
+    assertEquals(1, result.stats.routed);
+    assertEquals(1, result.why.size());
+    Diagnosis.Open why = result.why.get(0);
+    assertEquals((int) result.unrouted.get(0), why.wire());
+    assertEquals(Diagnosis.Cause.CHANNEL, why.cause());
+    assertFalse(why.tight().isEmpty());
+    int routed = result.wireNet.keySet().iterator().next();
+    boolean gap = false;
+    for (Diagnosis.Tight t : why.tight()) {
+      gap |=
+          Math.abs(t.x() - 15) < 0.6
+              && Math.abs(t.y() - 10) < 0.5
+              && t.a().kind() == Diagnosis.Kind.COPPER
+              && t.b().kind() == Diagnosis.Kind.COPPER
+              && t.wires().equals(List.of(routed))
+              && t.room() < t.need();
+    }
+    assertTrue(gap, () -> "tight places " + why.tight());
+    Diagnosis.Blocker first = why.blockers().get(0);
+    assertEquals(Diagnosis.Kind.WIRE, first.kind());
+    assertEquals(routed, first.id());
+    assertTrue(first.kind().own());
+    // in words, by the part in the way: here no part, so by the pad it starts at
+    List<String> said = to.etc.weaveengine.cli.Cli.whyNotes(result.why, result.board);
+    assertEquals(1, said.size());
+    assertTrue(said.get(0).contains("1 connection open, 1 with no room in a gap"), said.get(0));
+    assertTrue(said.get(0).contains("In the way: traces of "), said.get(0));
+    // a board with nothing open has nothing to say
+    assertTrue(route(twoLayerWallBoard()).why.isEmpty());
   }
 
   /** The routing half (the decomposition is in plan.ContextTest). */
@@ -1755,10 +1814,20 @@ class RouterTest {
     assertTrue(after.unrouted.isEmpty());
     assertEquals(0, after.stats.fanout);
     assertEquals(List.of(0), after.stats.planeLeft);
+    // and the pad says what took its place (plan.Diagnosis): the trace, which is the router's own
+    assertEquals(1, after.why.size());
+    Diagnosis.Open why = after.why.get(0);
+    assertTrue(why.planePad());
+    assertEquals(0, why.src());
+    assertEquals(Diagnosis.Cause.NO_PLACE, why.cause());
+    assertEquals(Diagnosis.Kind.WIRE, why.blockers().get(0).kind());
+    assertEquals(1, why.blockers().get(0).net());
+    assertTrue(why.free() > 0); // (it would have a place if the trace gave way)
 
     Board board = make.get();
     RoutingResult result = route(board);
     assertTrue(result.unrouted.isEmpty());
+    assertTrue(result.why.isEmpty());
     assertEquals(1, result.stats.fanout);
     assertEquals(List.of(), result.stats.planeLeft);
     assertEquals(0, result.stats.dogbones);

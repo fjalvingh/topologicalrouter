@@ -8,6 +8,7 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Connection;
+import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.plan.Layer;
 import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.topo.PlanarMap;
@@ -40,6 +41,12 @@ public final class RoutingResult implements Ses.Routed {
 
   /** The routing itself, to go on from ({@code Router.args().resume(...)}). */
   public Router.Kept kept;
+
+  /**
+   * Why each open connection is open, and each pad of a plane net left without its plane: what
+   * stands in its way ({@code plan.Diagnosis}). The connections in order of wire id, then the pads.
+   */
+  public List<Diagnosis.Open> why = List.of();
 
   /** The numbers of a routing (the Python's {@code stats} dict; its keys in camelCase). */
   public static final class Stats {
@@ -153,6 +160,7 @@ public final class RoutingResult implements Ses.Routed {
     r.wirePads = pads;
     r.kept = kept;
     r.wireCap = wireCap;
+    r.why = why;
     return r;
   }
 

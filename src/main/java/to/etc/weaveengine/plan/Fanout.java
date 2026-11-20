@@ -3,6 +3,7 @@ package to.etc.weaveengine.plan;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -81,8 +82,11 @@ public final class Fanout {
   public record Trace(
       int net, int layer, List<double[]> points, double cap, int pad, int via, Geometry copper) {}
 
-  /** The vias to add, the traces to add, and the pads that were left with no place for one. */
-  public record Result(List<Pad> vias, List<Trace> traces, List<Pad> left) {}
+  /**
+   * The vias to add, the traces to add, the pads that were left with no place for one, and of each
+   * of those why ({@link Diagnosis}).
+   */
+  public record Result(List<Pad> vias, List<Trace> traces, List<Pad> left, List<Diagnosis.Open> why) {}
 
   /** Whether a plane of the pad's net reaches the pad on a layer it has copper on. */
   public static boolean covered(Board board, Pad pad) {
@@ -126,7 +130,7 @@ public final class Fanout {
     Rules rules = board.rules;
     List<Pad> lonely = lonely(board);
     if (lonely.isEmpty()) {
-      return new Result(List.of(), List.of(), List.of());
+      return new Result(List.of(), List.of(), List.of(), List.of());
     }
     double r = rules.viaDiameter / 2.0;
     Room room = new Room(board);
@@ -204,12 +208,15 @@ public final class Fanout {
     List<Pad> vias = new ArrayList<>();
     List<Trace> traces = new ArrayList<>();
     List<Pad> left = new ArrayList<>();
+    List<Diagnosis.Open> why = new ArrayList<>();
+    Geometry inEdgeVia = Geo.buffer(board.outline, -(edge + r));
     int nextId = -1;
     for (Pad p : board.pads) {
       nextId = Math.max(nextId, p.padId);
     }
     nextId++;
     final Geometry marginF = margin;
+    Map<Integer, Pad> served = new HashMap<>(); // a new via -> the pad it was placed for
     for (Pad pad : lonely) {
       int layer0 = 0;
       for (int i = 0; i < nlayers; i++) {
@@ -272,7 +279,7 @@ public final class Fanout {
         traces.add(
             new Trace(pad.netId, layer, List.of(start, shared.centre()), cap, pad.padId, shared.padId, copper));
         // (later vias and stubs keep clear of this stub too)
-        room.addTrack(copper, pad.netId, layer);
+        room.addTrack(copper, pad.netId, layer, own(pad));
         continue;
       }
 
@@ -332,12 +339,120 @@ public final class Fanout {
       if (into != null) {
         Geometry copper = stub(rules, local, pad.netId, layer, List.of(start, into), half, cap);
         traces.add(new Trace(pad.netId, layer, List.of(start, into), cap, pad.padId, -1, copper));
-        room.addTrack(copper, pad.netId, layer);
+        room.addTrack(copper, pad.netId, layer, own(pad));
         continue;
       }
       double[] spot = spot(pad, r, legal::test);
       if (spot == null) {
         left.add(pad);
+        // Why: how far the copper of its plane is, and if that is within reach, what refuses each
+        // place in it a via could stand at (the tests of ``legal``, in their order).
+        double far = Double.POSITIVE_INFINITY;
+        boolean within = false;
+        for (PourFill pf : pours.getOrDefault(pad.netId, List.of())) {
+          far = Math.min(far, pad.shape.distance(pf.fill()));
+          within |=
+              pf.at() == layer
+                  ? pad.shape.distance(pf.fill()) <= REACH
+                  : !pad.on(pf.at()) && pad.shape.distance(pf.inner()) <= REACH + r;
+        }
+        Map<Diagnosis.Blocker, Integer> refused = new LinkedHashMap<>();
+        Map<Diagnosis.Blocker, Integer> alone = new LinkedHashMap<>(); // (where only the router's own refuse)
+        int free = 0;
+        Diagnosis.Blocker theEdge = new Diagnosis.Blocker(Diagnosis.Kind.EDGE, 0, -1, "");
+        java.util.function.BiConsumer<double[], Set<Diagnosis.Blocker>> stubRefused =
+            (to, by) -> {
+              Geometry stub = stub(rules, local, pad.netId, layer, List.of(start, to), half, cap);
+              if ((marginF != null && stub.difference(pad.shape).intersects(marginF)) || !inEdge.contains(stub)) {
+                by.add(theEdge);
+              }
+              for (Room.Thing th : room.refusers(stub, pad.netId, layer, clearance, false)) {
+                by.add(th.blocker());
+              }
+            };
+        List<Set<Diagnosis.Blocker>> places = new ArrayList<>();
+        for (PourFill pf : mine) { // (the stub into a plane on its own layer)
+          if (pf.at() == layer && pad.shape.distance(pf.fill()) <= REACH) {
+            Geometry inner = Geo.buffer(pf.fill(), -(half + GAP));
+            if (!inner.isEmpty()) {
+              Coordinate q = DistanceOp.nearestPoints(inner, Geo.point(start[0], start[1]))[0];
+              if (pad.shape.distance(Geo.point(q.x, q.y)) <= REACH) {
+                Set<Diagnosis.Blocker> by = new LinkedHashSet<>();
+                stubRefused.accept(new double[] {q.x, q.y}, by);
+                places.add(by);
+              }
+            }
+          }
+        }
+        for (double[] tr : tries(pad, r)) {
+          double x = tr[2];
+          double y = tr[3];
+          Point pt = Geo.point(x, y);
+          boolean inPlane = false;
+          for (PourFill pf : mine) {
+            inPlane |= !pad.on(pf.at()) && pf.inner().contains(pt);
+          }
+          if (!inPlane) {
+            continue; // (no place: the plane is not there)
+          }
+          Set<Diagnosis.Blocker> by = new LinkedHashSet<>();
+          Geometry disc = Pad.circlePolygon(x, y, r);
+          if (!insideVia.contains(pt)) {
+            by.add(inEdgeVia.contains(pt) ? new Diagnosis.Blocker(Diagnosis.Kind.COPPER, -1, -1, "") : theEdge);
+          } else if (marginF != null && disc.intersects(marginF)) {
+            by.add(theEdge);
+          }
+          for (Pad v : vias) {
+            double[] vc = v.centre();
+            double apart = room.viaApart(pad.netId, disc, v.netId, v.shape);
+            if (Geo.hypot(x - vc[0], y - vc[1]) < 2 * r + apart - 1e-9) {
+              by.add(own(served.get(v.padId)));
+            }
+          }
+          for (int i = 0; i < nlayers; i++) {
+            for (Room.Thing th : room.refusers(disc, pad.netId, i, keep, true)) {
+              by.add(th.blocker());
+            }
+          }
+          stubRefused.accept(new double[] {x, y}, by);
+          places.add(by);
+        }
+        for (Set<Diagnosis.Blocker> by : places) {
+          boolean ownOnly = !by.isEmpty();
+          for (Diagnosis.Blocker b : by) {
+            refused.merge(b, 1, Integer::sum);
+            ownOnly &= b.kind().own();
+          }
+          if (ownOnly) {
+            free++;
+            for (Diagnosis.Blocker b : by) {
+              alone.merge(b, 1, Integer::sum);
+            }
+          }
+        }
+        // the most telling first: what alone stands in the way of a place, then what refuses most
+        List<Diagnosis.Blocker> blockers = new ArrayList<>();
+        for (Map<Diagnosis.Blocker, Integer> count : List.of(alone, refused)) {
+          List<Map.Entry<Diagnosis.Blocker, Integer>> most = new ArrayList<>(count.entrySet());
+          most.sort((x, y) -> Integer.compare(y.getValue(), x.getValue())); // (stable)
+          for (var e : most) {
+            if (!blockers.contains(e.getKey())) {
+              blockers.add(e.getKey());
+            }
+          }
+        }
+        why.add(
+            new Diagnosis.Open(
+                -1,
+                pad.netId,
+                pad.padId,
+                -1,
+                within ? Diagnosis.Cause.NO_PLACE : Diagnosis.Cause.NO_PLANE,
+                List.of(),
+                blockers,
+                far == Double.POSITIVE_INFINITY ? Double.NaN : far,
+                free,
+                ""));
         continue;
       }
       Pad via = Pad.circle(nextId, spot[0], spot[1], r, pad.netId, "via" + nextId, null, true);
@@ -347,10 +462,11 @@ public final class Fanout {
       Geometry copper = stub(rules, local, pad.netId, layer, List.of(start, spot), half, cap);
       traces.add(new Trace(pad.netId, layer, List.of(start, spot), cap, pad.padId, via.padId, copper));
       // (later vias and stubs keep clear of this one and its stub)
-      room.addVia(via);
-      room.addTrack(copper, pad.netId, layer);
+      room.addVia(via, own(pad));
+      room.addTrack(copper, pad.netId, layer, own(pad));
+      served.put(via.padId, pad);
     }
-    return new Result(vias, traces, left);
+    return new Result(vias, traces, left, why);
   }
 
   /**
@@ -366,6 +482,14 @@ public final class Fanout {
    * own layer), with the width the stub is at most. {@code said} is empty.
    */
   public static Dogbone.Result before(Board board) {
+    return before(board, null);
+  }
+
+  /**
+   * The same; {@code why}, if not null, is given why each pad that found no place on the empty
+   * board found none ({@link Diagnosis}): that is the board's doing, whatever is routed later.
+   */
+  public static Dogbone.Result before(Board board, List<Diagnosis.Open> why) {
     if (board.pours.isEmpty()) {
       return new Dogbone.Result(board, List.of(), "");
     }
@@ -374,6 +498,9 @@ public final class Fanout {
       anchors.add(Exits.anchors(board, i));
     }
     Result f = fanout(board, Map.of(), Map.of(), Map.of(), List.of(), anchors);
+    if (why != null) {
+      why.addAll(f.why());
+    }
     if (f.traces().isEmpty()) {
       return new Dogbone.Result(board, List.of(), "");
     }
@@ -470,8 +597,24 @@ public final class Fanout {
     boolean test(double x, double y);
   }
 
+  /** The via or stub put down for {@code pad}, as something in the way of another ({@link Diagnosis}). */
+  private static Diagnosis.Blocker own(Pad pad) {
+    return new Diagnosis.Blocker(
+        Diagnosis.Kind.PLANE_VIA, pad == null ? -1 : pad.padId, pad == null ? -1 : pad.netId, pad == null ? "" : pad.name);
+  }
+
   /** The nearest place beside {@code pad} a via of its net may stand, or null. */
   static double[] spot(Pad pad, double r, Legal legal) {
+    for (double[] tr : tries(pad, r)) {
+      if (legal.test(tr[2], tr[3])) {
+        return new double[] {tr[2], tr[3]};
+      }
+    }
+    return null;
+  }
+
+  /** The places beside {@code pad} a via is tried at, the nearest first: (gap, ray, x, y). */
+  static List<double[]> tries(Pad pad, double r) {
     double[] c = pad.centre();
     double cx = c[0];
     double cy = c[1];
@@ -502,11 +645,6 @@ public final class Fanout {
           }
           return 0;
         });
-    for (double[] tr : tries) {
-      if (legal.test(tr[2], tr[3])) {
-        return new double[] {tr[2], tr[3]};
-      }
-    }
-    return null;
+    return tries;
   }
 }

@@ -33,8 +33,9 @@ explain why the code is as it is.
     │        plan.Slide.slide: vias moved where traces run straighter
     │     plan.Fanout.fanout: the same once more, among the traces, for the pads left
     │     Router.redundant: what to draw of each net (a tree)
+    │     plan.Diagnosis: why each thing left open is open, and what stands in its way
     ▼
- RoutingResult { polylines per wire, vias, teardrops, violations, unrouted, Stats, Kept }
+ RoutingResult { polylines per wire, vias, teardrops, violations, unrouted, why, Stats, Kept }
     │  io.Ses.writeSes, viz.Svg.exportResult, io.Check.measure
     ▼
  board.ses
@@ -112,6 +113,7 @@ This is the core (design 6 to 9, 12.2).
 | `Fanout` | a via beside each pad its net's pour does not reach (design 11.2), or a trace to a via of its net that stands in the pour already: before routing on the empty board (`before`: the vias and stubs become pads of the board, as a dog-bone's do), and after it among the traces for the pads that had no place (`fanout`) |
 | `Dogbone` | before routing, a via in a gap of an area array (BGA) for each deep ball and each ball of a plane net, joined by a stub: the lattice of the array (`lattice`), the gaps by a least-cost assignment (`assign`, the gap away from the array's middle cheapest), each via and stub kept clear of everything (`Room`); the stub is a pad of the ball's net, the via stands for the ball in its connections (`Pad.boned`, `Pad.boneOf`, `Pad.terminal`) |
 | `Room` | what a via and stub put down by themselves keep clear of, per layer, and the test of it (`Fanout`, `Dogbone`): clearances, the distance between drilled holes (within a net too), the areas that forbid vias |
+| `Diagnosis` | why what should be joined is not, found on the finished routing and leaving it as it is. Per open connection: taken off for a rule its trace broke that no repair mended (`RULE`, from `Context.broke`, which `Router.routeOnce` fills in); else its cheapest way with ever more allowed: room everywhere (it is put in as `Ripup.fill` would and taken out again exactly: it goes, `FITS`, or the via it needs does not fit, `VIA`, with what `Context.commit` refused it for, `Context.Refusal`), through gates with no room (`CHANNEL`), across other wires (`CROSSING`), none (`WALLED`). The gates on that way with no room (`Tight`: where, what stands at its two ends, the wires on it, whether it is too narrow by itself or was narrowed by the rule repair), and all that is in the way (`Blocker`), each known as the router's own (a wire, a via, a plane via, a dog-bone: it could give way) or the board's (a pad, fixed copper, the edge). Per plane pad left (from `Fanout`, through `Room.refusers`): no copper of its plane within reach and how far it is (`NO_PLANE`), or what refuses each place its via could stand at, and how many places only the router's own refuse (`NO_PLACE`, `Open.free`). `issues` puts the open things together by the part in their way |
 | `Options` | the feature switches (phases, vias, slide, smooth, untangle, narrow, fanout, dogbone, teardrops, portfolio) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
 
@@ -217,10 +219,17 @@ This is the core (design 6 to 9, 12.2).
    the traces, for the pads that found no place before the routing. A pad beside
    a via of its net that stands in the plane already (a dog-bone, a fanout via)
    is joined to that one.
-6. **Result.** `redundant` chooses what to draw of each net (a tree over
+6. **Diagnosis** (`Diagnosis.connections`, and `Fanout`'s for the plane pads
+   it leaves): why each open thing is open and what is in its way. For a pad
+   that had no place on the empty board, what refused it there stands (the
+   board's doing), not what the traces added. It works on the states as the
+   routing left them and leaves them so (a connection with room is put in and
+   taken out again, `Context.record` and `undo`); the traces and the routing
+   kept for going on from are taken before it.
+7. **Result.** `redundant` chooses what to draw of each net (a tree over
    pads and vias, shortest wires first; a dog-bone's ball, stub and via are one
    piece, and its via is no dead end); a dog-bone of a routed net that no trace
-   ends at is left off, the stubs of the others and of the plane vias are written as traces; `RoutingResult` with `Stats` and the
+   ends at is left off, the stubs of the others and of the plane vias are written as traces; `RoutingResult` with `Stats`, the diagnosis (`why`) and the
    `Kept` routing.
 
 **Going on from a routing** (`Args.resume`, design 23a): the maps are built
@@ -285,6 +294,10 @@ Everything the Python does in forked processes is done in threads here
   an exact rollback; judge by `Context.wireCopper` plus vias at
   `Ripup.viaWorth`. `untangle` is the model. Verify the rollback with
   `Ripup.checkUndo`.
+- **Something new the router puts down by itself** (as plane vias and
+  dog-bones are): give it a `Diagnosis.Kind` whose `own()` is true and name it
+  where it enters `Room` (`Thing.from`) and the map (`Diagnosis.of` for a pad),
+  so that what it stands in the way of can say so.
 - **A new cost**: in-search costs go into `Kernel.astar` through
   `CostParams` (keep the estimate admissible, design 8.4); whole-path costs
   into `Candidates`' scoring.

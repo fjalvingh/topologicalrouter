@@ -81,6 +81,13 @@ public final class Context {
   /** The connections not routed, in the order they became so. */
   public Set<Integer> unrouted;
 
+  /**
+   * Connections taken off because their trace broke a rule that no repair mended, each with that
+   * violation: for the diagnosis of what is left open ({@link Diagnosis}). One routed again since
+   * is no longer meant.
+   */
+  public Map<Integer, to.etc.weaveengine.realize.Drc.Violation> broke = new LinkedHashMap<>();
+
   public int rounds;
 
   /** Ids of the pieces of connections through vias; never reused. */
@@ -219,6 +226,7 @@ public final class Context {
     }
     c.pairs = pairs;
     c.unrouted = new LinkedHashSet<>(unrouted);
+    c.broke = new LinkedHashMap<>(broke);
     c.rounds = rounds;
     c.nextWire = nextWire;
     c.nextPad = nextPad;
@@ -748,10 +756,29 @@ public final class Context {
 
   /** A plan does not fit after all (the Python's ValueError inside {@code commit}). */
   private static final class Refused extends RuntimeException {
+    /** For a diagnosis: where the via was that did not fit, and what it did not fit beside. */
+    final Refusal said;
+
     Refused(String why) {
+      this(why, null);
+    }
+
+    Refused(String why, Refusal said) {
       super(why, null, false, false);
+      this.said = said;
     }
   }
+
+  /**
+   * Why a commit was refused, for a diagnosis ({@link Diagnosis}): the reason; where the via was
+   * that did not fit (null: no via was the matter); and if a gate beside the via would have been
+   * over-full, the layer, the vertex of the map at the gate's other end and the wires on the gate
+   * (else -1 and none).
+   */
+  public record Refusal(String why, double[] at, int layer, int vertex, int[] wires) {}
+
+  /** Where refused commits are noted while a diagnosis asks (null: nobody asks). */
+  public List<Refusal> refusals;
 
   /** Routes the connection on one layer as the search found it. */
   public boolean commit(Connection conn, Route how) {
@@ -846,7 +873,7 @@ public final class Context {
             least = Math.min(least, where[i]);
           }
           if (least < 0 || !legal().exactly(point[0], point[1])) {
-            throw new Refused("no via there");
+            throw new Refused("no via there", new Refusal("no via may stand there", point, -1, -1, new int[0]));
           }
           before.put(n, mark());
           List<Site> here = new ArrayList<>();
@@ -951,7 +978,24 @@ public final class Context {
           Layer l = layers.get(i);
           for (int e : here.get(i).spokes) {
             if (l.state.overflow(e) != 0) {
-              throw new Refused("a gate beside the via would be over-full");
+              Refusal said = null;
+              if (refusals != null) { // (the gate goes with the via: what it lay between is kept)
+                Site site = here.get(i);
+                int u = l.pmap.edgeV[2 * e];
+                int v = l.pmap.edgeV[2 * e + 1];
+                boolean first = false;
+                for (int p : site.verts) {
+                  first |= p == u;
+                }
+                said =
+                    new Refusal(
+                        "no room beside the via",
+                        site.centre,
+                        i,
+                        first ? v : u,
+                        l.state.gateOrder.get(e).toArray());
+              }
+              throw new Refused("a gate beside the via would be over-full", said);
             }
           }
         }
@@ -960,6 +1004,12 @@ public final class Context {
         throw new Refused("not what was asked for");
       }
     } catch (Refused | IllegalArgumentException ex) {
+      if (refusals != null) {
+        refusals.add(
+            ex instanceof Refused r && r.said != null
+                ? r.said
+                : new Refusal(String.valueOf(ex.getMessage()), null, -1, -1, new int[0]));
+      }
       // Take everything out again, in the reverse of the order it went in: the settling of the
       // sites' edges, then each piece and the site made for it.
       unlay(settled, laid, before, routes.size());

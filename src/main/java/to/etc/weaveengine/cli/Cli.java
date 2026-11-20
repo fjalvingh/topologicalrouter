@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.Accel;
 import to.etc.weaveengine.ProgressEstimate;
@@ -24,6 +25,7 @@ import to.etc.weaveengine.io.Design;
 import to.etc.weaveengine.io.Dsn;
 import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Connection;
+import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.plan.Options;
 import to.etc.weaveengine.util.Num;
 import to.etc.weaveengine.viz.Svg;
@@ -668,6 +670,233 @@ public final class Cli {
     return new Prepared(design, wantClearance, wantEdge, options);
   }
 
+  /** Something in the way of an open connection or plane pad, in words. */
+  static String said(Diagnosis.Blocker b, Map<Integer, String> names) {
+    String net = names.getOrDefault(b.net(), b.net() < 0 ? "no net" : String.valueOf(b.net()));
+    return switch (b.kind()) {
+      case WIRE -> "a trace of " + net;
+      case VIA -> "a via of " + net;
+      case PLANE_VIA -> b.name().isEmpty() ? "a plane via of " + net : "the plane via of " + b.name();
+      case DOGBONE -> "the dog-bone of " + b.name();
+      case PAD -> "pad " + b.name();
+      case COPPER -> b.net() >= 0 ? "fixed copper of " + net : "a keepout";
+      case EDGE -> "the board's edge";
+    };
+  }
+
+  /** Why one connection or plane pad is open, in words ({@code plan.Diagnosis}). */
+  public static String whyNote(Diagnosis.Open o, Board board) {
+    Map<Integer, String> names = board.netNames;
+    switch (o.cause()) {
+      case FITS:
+        return "there is room for it now: the room came after it was last tried";
+      case VIA:
+        {
+          List<String> by = new ArrayList<>();
+          for (Diagnosis.Blocker b : o.blockers()) {
+            if (by.size() < 4 && !by.contains(said(b, names))) {
+              by.add(said(b, names));
+            }
+          }
+          return "its way has room, but the via it needs does not fit ("
+              + o.note()
+              + ")"
+              + (by.isEmpty() ? "" : ": beside it " + String.join(", ", by));
+        }
+      case RULE:
+        {
+          List<String> with = new ArrayList<>();
+          for (Diagnosis.Blocker b : o.blockers()) {
+            if (!with.contains(said(b, names))) {
+              with.add(said(b, names));
+            }
+          }
+          return "it has room by the count of the gaps, but its trace broke a rule there: "
+              + o.note()
+              + (with.isEmpty() ? "" : ", with " + String.join(", ", with));
+        }
+      case CHANNEL:
+      case CROSSING:
+        {
+          List<String> parts = new ArrayList<>();
+          int crossed = 0;
+          for (Diagnosis.Blocker b : o.blockers()) {
+            crossed += b.kind() == Diagnosis.Kind.WIRE ? 1 : 0;
+          }
+          if (o.cause() == Diagnosis.Cause.CROSSING) {
+            parts.add("no way but across other traces");
+          }
+          if (!o.tight().isEmpty()) {
+            Diagnosis.Tight t = o.tight().get(0);
+            int narrow = 0;
+            int closed = 0;
+            for (Diagnosis.Tight x : o.tight()) {
+              narrow += x.narrow() ? 1 : 0;
+              closed += x.lost() > 1e-9 ? 1 : 0;
+            }
+            parts.add(
+                "no room in "
+                    + o.tight().size()
+                    + (o.tight().size() == 1 ? " gap" : " gaps")
+                    + " on its way ("
+                    + (narrow > 0 ? narrow + " too narrow for its trace with nothing in it, " : "")
+                    + (closed > 0 ? closed + " narrowed after a rule was broken there, " : "")
+                    + "the first on "
+                    + board.layers.get(t.layer())
+                    + " between "
+                    + (t.a() == null ? "open space" : said(t.a(), names))
+                    + " and "
+                    + (t.b() == null ? "open space" : said(t.b(), names))
+                    + ")");
+          }
+          if (crossed > 0) {
+            parts.add(crossed + (crossed == 1 ? " trace" : " traces") + " in the way");
+          }
+          return String.join("; ", parts);
+        }
+      case WALLED:
+        return "no way at all, even across other traces"
+            + (o.tight().isEmpty()
+                ? ""
+                : ": "
+                    + o.tight().size()
+                    + (o.tight().size() == 1 ? " gap" : " gaps")
+                    + " round its pads too narrow for its trace");
+      case NO_PLANE:
+        return "no copper of its plane within reach"
+            + (Double.isNaN(o.far()) ? "" : " (the nearest is " + fixed(o.far(), 1) + " mm away)");
+      case NO_PLACE:
+        {
+          List<String> by = new ArrayList<>();
+          for (Diagnosis.Blocker b : o.blockers()) {
+            if (by.size() < 3 && !by.contains(said(b, names))) {
+              by.add(said(b, names));
+            }
+          }
+          if (by.isEmpty()) {
+            return "its plane is within reach, but nowhere there wide enough for a via or a stub";
+          }
+          return "its plane is within reach, but there is no place for a via or a stub"
+              + (o.free() > 0
+                  ? ": "
+                      + o.free()
+                      + (o.free() == 1 ? " place" : " places")
+                      + " would be free but for the router's own, "
+                  : ": in the way ")
+              + String.join(", ", by);
+        }
+      default:
+        return "not diagnosed: " + o.note();
+    }
+  }
+
+  /**
+   * What to tell the user about why the open connections and plane pads are open: a line per part
+   * that is in their way ({@code plan.Diagnosis.issues}), with what of the router's own stands
+   * there, the nets whose traces do, or else what of the board does. Empty if nothing is open.
+   */
+  public static List<String> whyNotes(List<Diagnosis.Open> why, Board board) {
+    List<String> out = new ArrayList<>();
+    if (why.isEmpty()) {
+      return out;
+    }
+    Map<Integer, String> names = board.netNames;
+    Map<Integer, Pad> pads = pads(board);
+    for (Diagnosis.Issue issue : Diagnosis.issues(why, pads)) {
+      int conns = 0;
+      Map<Diagnosis.Cause, Integer> causes = new TreeMap<>();
+      List<String> planePads = new ArrayList<>();
+      for (Diagnosis.Open o : issue.open()) {
+        causes.merge(o.cause(), 1, Integer::sum);
+        if (o.planePad()) {
+          planePads.add(end(pads, o.src()));
+        } else {
+          conns++;
+        }
+      }
+      List<String> what = new ArrayList<>();
+      if (conns > 0) {
+        what.add(conns + (conns == 1 ? " connection" : " connections"));
+      }
+      if (!planePads.isEmpty()) {
+        planePads.sort(null);
+        what.add(
+            planePads.size() + (planePads.size() == 1 ? " plane pad (" : " plane pads (") + listed(planePads) + ")");
+      }
+      List<String> how = new ArrayList<>();
+      for (var e : causes.entrySet()) {
+        how.add(
+            e.getValue()
+                + switch (e.getKey()) {
+                  case FITS -> " with room now";
+                  case VIA -> " whose via does not fit";
+                  case RULE -> " whose trace broke a rule";
+                  case CHANNEL -> " with no room in a gap";
+                  case CROSSING -> " with traces across the way";
+                  case WALLED -> " walled in";
+                  case NO_PLANE -> " with no copper of the plane within reach";
+                  case NO_PLACE -> " with no place for a via";
+                  case UNKNOWN -> " not diagnosed";
+                });
+      }
+      // in the way: the router's own vias and stubs, the nets of its traces, the board's own
+      Map<String, Integer> ownCount = new LinkedHashMap<>(); // (a via and its stub are one thing here)
+      Map<String, Integer> nets = new LinkedHashMap<>();
+      Map<String, List<String>> ofPart = new LinkedHashMap<>(); // (the board's pads, by part)
+      List<String> other = new ArrayList<>();
+      for (var e : issue.blockers().entrySet()) {
+        Diagnosis.Blocker b = e.getKey();
+        if (b.kind() == Diagnosis.Kind.WIRE) {
+          nets.merge(names.getOrDefault(b.net(), String.valueOf(b.net())), e.getValue(), Integer::sum);
+        } else if (b.kind().own()) {
+          ownCount.merge(said(b, names), e.getValue(), Math::max);
+        } else if (b.kind() == Diagnosis.Kind.PAD) {
+          ofPart.computeIfAbsent(Diagnosis.part(b.name()), k -> new ArrayList<>()).add(b.name());
+        } else if (!other.contains(said(b, names))) {
+          other.add(said(b, names));
+        }
+      }
+      List<String> own = new ArrayList<>();
+      for (var e : ownCount.entrySet()) {
+        own.add(e.getKey() + (e.getValue() > 1 ? " (" + e.getValue() + ")" : ""));
+      }
+      List<String> fixed = new ArrayList<>();
+      for (var e : ofPart.entrySet()) {
+        fixed.add(
+            e.getValue().size() == 1
+                ? "pad " + e.getValue().get(0)
+                : e.getValue().size() + " pads of " + e.getKey());
+      }
+      fixed.addAll(other);
+      List<Map.Entry<String, Integer>> byNet = new ArrayList<>(nets.entrySet());
+      byNet.sort((x, y) -> Integer.compare(y.getValue(), x.getValue())); // (stable)
+      List<String> traces = new ArrayList<>();
+      for (var e : byNet) {
+        traces.add(e.getKey() + (e.getValue() > 1 ? " (" + e.getValue() + ")" : ""));
+      }
+      List<String> way = new ArrayList<>();
+      if (!own.isEmpty()) {
+        way.add("the router's own: " + listed(own));
+      }
+      if (!traces.isEmpty()) {
+        way.add("traces of " + listed(traces));
+      }
+      if (own.isEmpty() && traces.isEmpty() && !fixed.isEmpty()) {
+        way.add("the board's own: " + listed(fixed));
+      }
+      out.add(
+          (issue.net() >= 0
+                  ? "the plane of " + names.getOrDefault(issue.net(), String.valueOf(issue.net()))
+                  : "at " + issue.at())
+              + ": "
+              + String.join(" and ", what)
+              + " open, "
+              + String.join(", ", how)
+              + (way.isEmpty() ? "" : ". In the way: " + String.join("; ", way)));
+    }
+    return out;
+  }
+
   /** A connection's end by name: a dog-bone's via by its ball's. */
   static String end(Map<Integer, Pad> pads, int pad) {
     Pad p = pads.get(pad);
@@ -745,6 +974,12 @@ public final class Cli {
             + output);
     Map<Integer, String> names = design.netNames();
     Map<Integer, Pad> pads = pads(result.board);
+    Map<Integer, Diagnosis.Open> whyOf = new LinkedHashMap<>();
+    for (Diagnosis.Open o : result.why) {
+      if (!o.planePad()) {
+        whyOf.put(o.wire(), o);
+      }
+    }
     for (int wire : result.unrouted) {
       Connection conn = result.connections.get(wire);
       out.println(
@@ -753,13 +988,26 @@ public final class Cli {
               + ": "
               + end(pads, conn.src)
               + " -> "
-              + end(pads, conn.dst));
+              + end(pads, conn.dst)
+              + (whyOf.containsKey(wire) ? ": " + whyNote(whyOf.get(wire), result.board) : ""));
     }
     if (stats.fanout != 0) {
       out.println("  " + stats.fanout + " vias placed to join pads to their net's plane");
     }
     if (!stats.planeLeft.isEmpty()) {
       out.println("  " + planeLeftNote(stats.planeLeft, result.board));
+    }
+    for (Diagnosis.Open o : result.why) {
+      if (o.planePad()) {
+        out.println("  no plane: " + end(pads, o.src()) + ": " + whyNote(o, result.board));
+      }
+    }
+    List<String> whys = whyNotes(result.why, result.board);
+    if (!whys.isEmpty()) {
+      out.println("  what is open, by the part in its way:");
+      for (String line : whys) {
+        out.println("    " + line);
+      }
     }
     if (!stats.necked.isEmpty()) {
       out.println("  " + stats.necked);

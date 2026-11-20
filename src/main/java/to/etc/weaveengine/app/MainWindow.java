@@ -874,6 +874,9 @@ public final class MainWindow {
     if (!stats.planeLeft.isEmpty()) {
       say(Cli.planeLeftNote(stats.planeLeft, r.board));
     }
+    for (String why : Cli.whyNotes(r.why, r.board)) {
+      say("Open " + why);
+    }
     if (!stats.narrowed.isEmpty()) {
       say(Cli.narrowedNote(stats.narrowed, routedDesign.netNames()));
     }

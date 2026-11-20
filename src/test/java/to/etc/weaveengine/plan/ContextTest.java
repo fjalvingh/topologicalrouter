@@ -543,4 +543,44 @@ class ContextTest {
     org.junit.jupiter.api.Assertions.assertThrows(
         to.etc.weaveengine.Parallel.Stopped.class, () -> ctx.report("rip-up"));
   }
+
+  /**
+   * The diagnosis of a connection that is open with room for it ({@link Diagnosis}): by itself it
+   * says only that it fits; if it was taken off for a rule its trace broke ({@link Context#broke},
+   * which the router fills in) it says which rule, and the traces it broke it with are what is in
+   * its way. A copy of the context knows it too.
+   */
+  @Test
+  void aConnectionTakenOffForARuleSaysWhichRule() {
+    Context ctx = routed(PlanBoards.crossingBoard(6));
+    List<Integer> whole = new ArrayList<>();
+    for (Connection c : ctx.conns.values()) {
+      if (c.routed() && c.parent == null) {
+        whole.add(c.wireId);
+      }
+    }
+    int w = whole.get(0);
+    int other = whole.get(1);
+    Set<Integer> open = new HashSet<>(ctx.unrouted);
+    ctx.rip(w);
+    Diagnosis.Open fits =
+        Diagnosis.connections(ctx).stream().filter(o -> o.wire() == w).findFirst().orElseThrow();
+    assertEquals(Diagnosis.Cause.FITS, fits.cause());
+    assertTrue(fits.blockers().isEmpty());
+
+    ctx.broke.put(
+        w,
+        new to.etc.weaveengine.realize.Drc.Violation(
+            "clearance", new int[] {other, w}, 0.15, 0.2, new double[] {0, 0}, 0));
+    for (Context c : List.of(ctx, ctx.copy())) {
+      List<Diagnosis.Open> why = Diagnosis.connections(c);
+      assertEquals(open.size() + 1, why.size());
+      Diagnosis.Open broke = why.stream().filter(o -> o.wire() == w).findFirst().orElseThrow();
+      assertEquals(Diagnosis.Cause.RULE, broke.cause());
+      assertEquals("clearance (0.15 mm where 0.2 is asked)", broke.note());
+      assertEquals(
+          List.of(new Diagnosis.Blocker(Diagnosis.Kind.WIRE, other, ctx.conns.get(other).netId, "")),
+          broke.blockers());
+    }
+  }
 }

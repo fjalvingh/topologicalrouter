@@ -30,6 +30,7 @@ import to.etc.weaveengine.plan.Candidates.Candidate;
 import to.etc.weaveengine.plan.Commit;
 import to.etc.weaveengine.plan.Connection;
 import to.etc.weaveengine.plan.Context;
+import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.plan.Dogbone;
 import to.etc.weaveengine.plan.Events;
 import to.etc.weaveengine.plan.Fanout;
@@ -232,6 +233,9 @@ public final class Router {
     public Map<Integer, Integer> wireNet;
     public List<List<Sites.LogEntry>> logs;
 
+    /** The connections taken off for a rule their trace broke ({@code Context.broke}). */
+    public Map<Integer, Drc.Violation> broke = Map.of();
+
     /** The maps it was made on, as built ({@link #print}); null for a raced variant's. */
     public List<String> maps;
   }
@@ -277,8 +281,9 @@ public final class Router {
     }
     // the vias down to the planes, while the board is empty (plan.Fanout.before)
     Dogbone.Result planedFirst = new Dogbone.Result(board, List.of(), "");
+    List<Diagnosis.Open> whyFirst = new ArrayList<>(); // (the plane pads with no place on the empty board)
     if (options.fanout && options.fanoutFirst && !board.pours.isEmpty()) {
-      planedFirst = Fanout.before(board);
+      planedFirst = Fanout.before(board, whyFirst);
       board = planedFirst.board();
     }
     List<Layer> layers = layers(board, workers, a.maps);
@@ -512,6 +517,7 @@ public final class Router {
     }
     List<Pad> planed = List.of();
     List<Pad> unplaned = List.of();
+    List<Diagnosis.Open> whyPlane = List.of();
     if (options.fanout && !work.pours.isEmpty()) {
       // vias down to the planes, among everything routed (plan.Fanout)
       List<Fanout.Shape> shapes = new ArrayList<>();
@@ -532,6 +538,15 @@ public final class Router {
       Fanout.Result f = Fanout.fanout(work, lines, wireNet, wireLayer, shapes, anchors);
       planed = f.vias();
       unplaned = f.left();
+      // (a pad with no place on the empty board: what was in its way there is why, not the traces)
+      Map<Integer, Diagnosis.Open> first = new HashMap<>();
+      for (Diagnosis.Open o : whyFirst) {
+        first.put(o.src(), o);
+      }
+      whyPlane = new ArrayList<>();
+      for (Diagnosis.Open o : f.why()) {
+        whyPlane.add(first.getOrDefault(o.src(), o));
+      }
       List<Pad> pads = new ArrayList<>(work.pads);
       pads.addAll(planed);
       work.pads = pads;
@@ -559,6 +574,9 @@ public final class Router {
         throw new AssertionError("topological invariant broken");
       }
     }
+    // Why what is open is open (plan.Diagnosis): read from the states as they are, changing nothing.
+    List<Diagnosis.Open> why = new ArrayList<>(Diagnosis.connections(ctx));
+    why.addAll(whyPlane);
     long tEnd = System.nanoTime();
     List<Integer> routed = new ArrayList<>();
     for (int w : wireLayer.keySet()) {
@@ -646,6 +664,7 @@ public final class Router {
             stats);
     result.kept = routing;
     result.wireCap = wireCap;
+    result.why = List.copyOf(why);
     return result;
   }
 
@@ -1104,6 +1123,7 @@ public final class Router {
       k.flags.put(e.getKey(), new Flags(e.getValue().fails, e.getValue().dead));
     }
     k.rounds = ctx.rounds;
+    k.broke = Collections.unmodifiableMap(new LinkedHashMap<>(ctx.broke));
     k.lines = Collections.unmodifiableMap(new LinkedHashMap<>(lines));
     k.violations = List.copyOf(violations);
     k.wireNet = Collections.unmodifiableMap(new LinkedHashMap<>(wireNet));
@@ -1124,6 +1144,7 @@ public final class Router {
     }
     ctx.params.presFac = kept.pres;
     ctx.rounds = kept.rounds;
+    ctx.broke = new LinkedHashMap<>(kept.broke);
     for (var e : kept.flags.entrySet()) {
       Connection c = ctx.conns.get(e.getKey());
       if (c != null) {
@@ -1302,6 +1323,7 @@ public final class Router {
   public static Realized routeOnce(
       Context ctx, int drcRounds, boolean dropViolators, boolean resumed) {
     Options opts = ctx.options;
+    ctx.broke.clear(); // (what an earlier pass took off for a rule is negotiated for again)
     if (!resumed) {
       // Phase 1: candidates for every connection on the empty map, one chosen per connection.
       Map<Integer, List<Candidate>> cands = new LinkedHashMap<>();
@@ -1353,20 +1375,22 @@ public final class Router {
     while (!now.violations().isEmpty() && dropViolators) {
       // (ripped in the order found: a rip that takes vias out frees slots of the map, which later
       // sites take in turn)
-      Set<Integer> dropped = new LinkedHashSet<>();
+      Map<Integer, Drc.Violation> dropped = new LinkedHashMap<>();
       for (Drc.Violation v : now.violations()) {
         boolean hit = false;
         int most = Integer.MIN_VALUE;
         for (int w : v.wires) {
-          hit |= dropped.contains(w);
+          hit |= dropped.containsKey(w);
           most = Math.max(most, w);
         }
         if (!hit) {
-          dropped.add(most);
+          dropped.put(most, v);
         }
       }
-      for (int w : dropped) {
+      for (var e : dropped.entrySet()) {
+        int w = e.getKey();
         if (ctx.conns.containsKey(w)) { // not a piece of a connection ripped up a moment ago
+          ctx.broke.put(ctx.conns.get(w).whole(), whole(ctx, e.getValue())); // (for the diagnosis)
           ctx.rip(w);
         }
       }
@@ -1388,15 +1412,26 @@ public final class Router {
         }
         // The check objects: once more from where it stood, leaving alone
         // the connections whose traces it names.
+        Map<Integer, Drc.Violation> named = new LinkedHashMap<>();
         for (Drc.Violation v : again.violations()) {
           for (int w : v.wires) {
             Connection c = ctx.conns.get(w);
             if (c != null) {
               hold.add(c.parent != null ? c.parent : w);
+              if (!named.containsKey(c.whole())) {
+                named.put(c.whole(), whole(ctx, v));
+              }
             }
           }
         }
         ctx.restore(before);
+        // (one that was open and is open again was placed, and its trace broke that rule: for the
+        // diagnosis)
+        for (var e : named.entrySet()) {
+          if (ctx.unrouted.contains(e.getKey())) {
+            ctx.broke.putIfAbsent(e.getKey(), e.getValue());
+          }
+        }
       }
     }
     if (opts.vias && opts.slide) {
@@ -1410,6 +1445,19 @@ public final class Router {
         1.0,
         Map.of("complete", ctx.unrouted.isEmpty() && now.violations().isEmpty()));
     return now;
+  }
+
+  /**
+   * A violation with the connections its wires are pieces of in their place (pieces come and go;
+   * the connections stay), for {@code Context.broke}.
+   */
+  private static Drc.Violation whole(Context ctx, Drc.Violation v) {
+    int[] wires = new int[v.wires.length];
+    for (int i = 0; i < wires.length; i++) {
+      Connection c = ctx.conns.get(v.wires[i]);
+      wires[i] = c == null ? v.wires[i] : c.whole();
+    }
+    return new Drc.Violation(v.kind, wires, v.distance, v.required, v.at, v.layer);
   }
 
   /** What one layer's realisation gives: the wires straightened, and the geometry. */

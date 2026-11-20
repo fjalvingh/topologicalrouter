@@ -16,6 +16,7 @@ import to.etc.weaveengine.Router;
 import to.etc.weaveengine.RoutingResult;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.cli.Cli;
+import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.realize.Drc;
 import com.google.gson.GsonBuilder;
 
@@ -170,6 +171,52 @@ public final class DumpRoute {
     }
     dump.put("vias", vias);
     dump.put("unrouted", result.unrouted);
+    // why each is open, and each plane pad left (plan.Diagnosis)
+    Map<Integer, String> padName = new LinkedHashMap<>();
+    for (Pad p : result.board.pads) {
+      padName.put(p.padId, p.name);
+    }
+    List<Object> why = new ArrayList<>();
+    for (Diagnosis.Open w : result.why) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("wire", w.wire());
+      m.put("net", result.board.netNames.getOrDefault(w.net(), String.valueOf(w.net())));
+      m.put("src", padName.getOrDefault(w.src(), String.valueOf(w.src())));
+      m.put("dst", w.dst() < 0 ? "" : padName.getOrDefault(w.dst(), String.valueOf(w.dst())));
+      m.put("cause", w.cause().name());
+      m.put("said", Cli.whyNote(w, result.board));
+      if (!Double.isNaN(w.far())) {
+        m.put("far", w.far());
+      }
+      if (w.planePad()) {
+        m.put("free", w.free());
+      }
+      if (!w.note().isEmpty()) {
+        m.put("note", w.note());
+      }
+      List<Object> blockers = new ArrayList<>();
+      for (Diagnosis.Blocker b : w.blockers()) {
+        blockers.add(blocker(b, result));
+      }
+      m.put("blockers", blockers);
+      List<Object> tight = new ArrayList<>();
+      for (Diagnosis.Tight t : w.tight()) {
+        Map<String, Object> g = new LinkedHashMap<>();
+        g.put("layer", result.board.layers.get(t.layer()));
+        g.put("x", t.x());
+        g.put("y", t.y());
+        g.put("room", t.room());
+        g.put("need", t.need());
+        g.put("lost", t.lost());
+        g.put("a", t.a() == null ? null : blocker(t.a(), result));
+        g.put("b", t.b() == null ? null : blocker(t.b(), result));
+        g.put("wires", t.wires());
+        tight.add(g);
+      }
+      m.put("tight", tight);
+      why.add(m);
+    }
+    dump.put("why", why);
     List<String> violations = new ArrayList<>();
     for (Drc.Violation v : result.violations) {
       violations.add(v.kind);
@@ -201,5 +248,15 @@ public final class DumpRoute {
     String json =
         new GsonBuilder().serializeNulls().serializeSpecialFloatingPointValues().create().toJson(dump);
     Files.writeString(Path.of(out), json, StandardCharsets.UTF_8);
+  }
+
+  private static Map<String, Object> blocker(Diagnosis.Blocker b, RoutingResult result) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("kind", b.kind().name());
+    m.put("own", b.kind().own());
+    m.put("id", b.id());
+    m.put("net", result.board.netNames.getOrDefault(b.net(), String.valueOf(b.net())));
+    m.put("name", b.name());
+    return m;
   }
 }

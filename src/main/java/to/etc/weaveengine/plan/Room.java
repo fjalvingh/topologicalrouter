@@ -31,9 +31,17 @@ final class Room {
    * Something on a layer to keep clear of: shape, net (-2: keepout), what it asks of foreign copper,
    * and for the local rules, what it asks of its own ({@link Rules#apart}) and what it is to them.
    */
-  record Thing(Geometry shape, int net, double asks, double own, Locals.Side side) {
+  record Thing(Geometry shape, int net, double asks, double own, Locals.Side side, Diagnosis.Blocker from) {
     Thing(Geometry shape, int net, double asks) {
-      this(shape, net, asks, 0.0, null);
+      this(shape, net, asks, 0.0, null, null);
+    }
+
+    /** What it is, for the diagnosis of a place it refuses ({@link Diagnosis}). */
+    Diagnosis.Blocker blocker() {
+      if (from != null) {
+        return from;
+      }
+      return new Diagnosis.Blocker(net == KEEPOUT ? Diagnosis.Kind.COPPER : Diagnosis.Kind.WIRE, -1, net, "");
     }
   }
 
@@ -67,22 +75,31 @@ final class Room {
       trees.add(null);
       stale[i] = true;
     }
+    Map<Integer, Pad> byId = new java.util.HashMap<>();
     for (Pad p : board.pads) {
+      byId.put(p.padId, p);
+    }
+    for (Pad p : board.pads) {
+      Diagnosis.Blocker from = Diagnosis.of(board, p, byId);
       for (int i = 0; i < nlayers; i++) {
         if (p.on(i)) {
           double own = p.isVia ? rules.viaClearance : p.clearance;
           things.get(i).add(
               new Thing(p.shape, p.netId, p.isVia ? keepOf(p.netId) : rules.apart(p.netId, p.clearance), own,
-                  local ? Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, i, rules.maskOf(p.shape, i)) : null));
+                  local ? Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, i, rules.maskOf(p.shape, i)) : null,
+                  from));
         }
       }
     }
-    for (Obstacle o : board.obstacles) {
+    for (int k = 0; k < board.obstacles.size(); k++) {
+      Obstacle o = board.obstacles.get(k);
+      Diagnosis.Blocker from = new Diagnosis.Blocker(Diagnosis.Kind.COPPER, k, o.netId, "");
       for (int i = 0; i < nlayers; i++) {
         if (o.on(i)) {
           things.get(i).add(
               new Thing(o.shape, (o.copper || o.netId >= 0) ? o.netId : KEEPOUT, rules.apart(o.netId, o.clearance), o.clearance,
-                  local ? Rules.side(o.netId, Locals.OTHER, i, rules.maskOf(o.shape, i)) : null));
+                  local ? Rules.side(o.netId, Locals.OTHER, i, rules.maskOf(o.shape, i)) : null,
+                  from));
         }
       }
     }
@@ -118,8 +135,9 @@ final class Room {
       if (line.size() >= 2 && wireLayer.containsKey(w)) {
         int net = wireNet.get(w);
         int at = wireLayer.get(w);
+        Diagnosis.Blocker from = new Diagnosis.Blocker(Diagnosis.Kind.WIRE, w, net, "");
         if (!local) {
-          add(at, new Thing(stroke(line, rules.drawn(net) / 2.0), net, rules.clearance(net)));
+          add(at, new Thing(stroke(line, rules.drawn(net) / 2.0), net, rules.clearance(net), 0.0, null, from));
         } else {
           for (var piece : Drc.pieces(rules, w, net, line, at)) {
             List<double[]> pts = new ArrayList<>();
@@ -127,7 +145,7 @@ final class Room {
               pts.add(new double[] {c.x, c.y});
             }
             double drawn = rules.drawnIn(net, at, piece.side().in());
-            add(at, new Thing(stroke(pts, drawn / 2.0), net, rules.clearance(net), 0.0, piece.side()));
+            add(at, new Thing(stroke(pts, drawn / 2.0), net, rules.clearance(net), 0.0, piece.side(), from));
           }
         }
       }
@@ -136,16 +154,26 @@ final class Room {
 
   /** Other copper of {@code net} on {@code layer} that is like a trace (a teardrop, a stub). */
   void addTrack(Geometry shape, int net, int layer) {
+    addTrack(shape, net, layer, null);
+  }
+
+  /** The same, {@code from} saying what it is to a diagnosis (null: a part of some wire). */
+  void addTrack(Geometry shape, int net, int layer, Diagnosis.Blocker from) {
     add(layer, new Thing(shape, net, rules.clearance(net), 0.0,
-        local ? Rules.side(net, Locals.TRACK, layer, rules.maskOf(shape, layer)) : null));
+        local ? Rules.side(net, Locals.TRACK, layer, rules.maskOf(shape, layer)) : null, from));
   }
 
   /** A via of {@code net}, on every layer. */
   void addVia(Pad via) {
+    addVia(via, null);
+  }
+
+  /** The same, {@code from} saying what it is to a diagnosis. */
+  void addVia(Pad via, Diagnosis.Blocker from) {
     vias.add(via.shape);
     for (int i = 0; i < nlayers; i++) {
       add(i, new Thing(via.shape, via.netId, keepOf(via.netId), rules.viaClearance,
-          local ? Rules.side(via.netId, Locals.VIA, i, rules.maskOf(via.shape, i)) : null));
+          local ? Rules.side(via.netId, Locals.VIA, i, rules.maskOf(via.shape, i)) : null, from));
     }
   }
 
@@ -194,11 +222,28 @@ final class Room {
    * where it is, what it asks of its own beyond them as {@code need} does.
    */
   boolean clear(Geometry shape, int net, int layer, double need, boolean drilled) {
+    return refuser(shape, net, layer, need, drilled) == null;
+  }
+
+  /** Everything on {@code layer} that {@link #clear} fails by (empty: it is clear), for a diagnosis. */
+  List<Thing> refusers(Geometry shape, int net, int layer, double need, boolean drilled) {
+    List<Thing> all = new ArrayList<>();
+    refuser(shape, net, layer, need, drilled, all);
+    return all;
+  }
+
+  /** The first thing on {@code layer} that {@link #clear} fails by, or null: it is clear. */
+  Thing refuser(Geometry shape, int net, int layer, double need, boolean drilled) {
+    return refuser(shape, net, layer, need, drilled, null);
+  }
+
+  /** The same; with {@code all} not null every such thing is put into it, and null returned. */
+  private Thing refuser(Geometry shape, int net, int layer, double need, boolean drilled, List<Thing> all) {
     Locals.Side mine =
         local ? Rules.side(net, drilled ? Locals.VIA : Locals.TRACK, layer, rules.maskOf(shape, layer)) : null;
     Spatial.Tree t = tree(layer);
     if (t == null) {
-      return true;
+      return null;
     }
     Coordinate at = drilled ? shape.getEnvelopeInternal().centre() : null;
     double look = Math.max(widest + need, drilled ? rules.viaDrill + rules.holeToHole : 0.0);
@@ -208,25 +253,38 @@ final class Room {
           && vias.contains(th.shape())
           && at.distance(th.shape().getEnvelopeInternal().centre())
               < rules.viaDrill + rules.holeToHole - 1e-9) {
-        return false; // (hole to hole: every via has the board's one drill)
+        if (all == null) {
+          return th; // (hole to hole: every via has the board's one drill)
+        }
+        all.add(th);
+        continue;
       }
       if (th.net() == net) {
         if (drilled
             && through.contains(th.shape())
             && shape.distance(th.shape()) < rules.holeToHole - 1e-9) {
-          return false; // (drill to drill, even within the net)
+          if (all == null) {
+            return th; // (drill to drill, even within the net)
+          }
+          all.add(th);
         }
         continue;
       }
       if (th.net() == KEEPOUT) {
         if (shape.intersects(th.shape())) {
-          return false;
+          if (all == null) {
+            return th;
+          }
+          all.add(th);
         }
       } else if (shape.distance(th.shape()) < (local ? fromHere(mine, th, drilled) : Math.max(need, th.asks())) - 1e-9) {
-        return false;
+        if (all == null) {
+          return th;
+        }
+        all.add(th);
       }
     }
-    return true;
+    return null;
   }
 
   /**

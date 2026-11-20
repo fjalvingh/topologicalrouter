@@ -64,7 +64,15 @@ java -jar build/libs/weaveengine-1.0.0-all.jar board.dsn
 `weaveengine --help` lists every option, `weaveengine --version` prints the
 version. After routing, the command line measures the written SES against the
 rules and says whether it is clean, and names pads no trace can reach, each
-with the reason.
+with the reason. For every connection it leaves open, and every pad of a plane
+net it cannot join to its plane, it says why: no room in a gap on its way (and
+between what the gap lies, and whether the gap is taken, too narrow for the
+trace, or was narrowed after a rule was broken there), traces across its way,
+no way at all, a via that does not fit, a trace that broke a rule, no copper
+of its plane within reach, no place for a plane via. A summary by the part that is in
+the way follows, with what stands there: the router's own traces and vias,
+which it could have put elsewhere, or the board's own pads, copper and edge,
+which only a change of the board moves.
 
 ### Using it with KiCad
 
