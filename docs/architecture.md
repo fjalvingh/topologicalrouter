@@ -28,7 +28,7 @@ explain why the code is as it is.
     │        Phase 1  plan.Candidates.generateAll → plan.Select.select         (design 10, Phase 1)
     │        Phase 2  plan.Commit.commitAll                                    (Phase 2)
     │        Phase 3  plan.Ripup.negotiate                                     (Phase 3)
-    │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, unvia, replan
+    │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, unvia, replan, rescue
     │        geometry Router.realize: realize.Terminals, Relax, Drc, Smooth, Teardrop; repair rounds
     │        plan.Slide.slide: vias moved where traces run straighter
     │     plan.Fanout.fanout: the same once more, among the traces, for the pads left
@@ -108,13 +108,13 @@ This is the core (design 6 to 9, 12.2).
 | `Candidates` | Phase 1: K diverse candidates per connection on the empty map, scored (`generateAll`); `routeBatch`, the reroute of a batch of connections used by every later phase |
 | `Select` | Phase 1: one candidate per connection for all at once (iterated conditional modes, design 10) |
 | `Commit` | Phase 2: commit in regret order, replaying the chosen candidate, then a corridor search, then a free one |
-| `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `unvia` (vias that a wire in the way keeps: the wire is moved), `replan` (vias where a trace would do), `viaWorth` |
+| `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `unvia` (vias that a wire in the way keeps: the wire is moved), `replan` (vias where a trace would do), `rescue` (the wires in the way of an open connection give way to it), `viaWorth` |
 | `Slide` | vias moved towards the line between their traces' corners, with the geometry checked (design 13.3) |
 | `Fanout` | a via beside each pad its net's pour does not reach (design 11.2), or a trace to a via of its net that stands in the pour already: before routing on the empty board (`before`: the vias and stubs become pads of the board, as a dog-bone's do), and after it among the traces for the pads that had no place (`fanout`) |
 | `Dogbone` | before routing, a via in a gap of an area array (BGA) for each deep ball and each ball of a plane net, joined by a stub: the lattice of the array (`lattice`), the gaps by a least-cost assignment (`assign`, the gap away from the array's middle cheapest), each via and stub kept clear of everything (`Room`); the stub is a pad of the ball's net, the via stands for the ball in its connections (`Pad.boned`, `Pad.boneOf`, `Pad.terminal`) |
 | `Room` | what a via and stub put down by themselves keep clear of, per layer, and the test of it (`Fanout`, `Dogbone`): clearances, the distance between drilled holes (within a net too), the areas that forbid vias |
 | `Diagnosis` | why what should be joined is not, found on the finished routing and leaving it as it is. Per open connection: taken off for a rule its trace broke that no repair mended (`RULE`, from `Context.broke`, which `Router.routeOnce` fills in); else its cheapest way with ever more allowed: room everywhere (it is put in as `Ripup.fill` would and taken out again exactly: it goes, `FITS`, or the via it needs does not fit, `VIA`, with what `Context.commit` refused it for, `Context.Refusal`), through gates with no room (`CHANNEL`), across other wires (`CROSSING`), none (`WALLED`). The gates on that way with no room (`Tight`: where, what stands at its two ends, the wires on it, whether it is too narrow by itself or was narrowed by the rule repair), and all that is in the way (`Blocker`), each known as the router's own (a wire, a via, a plane via, a dog-bone: it could give way) or the board's (a pad, fixed copper, the edge). Per plane pad left (from `Fanout`, through `Room.refusers`): no copper of its plane within reach and how far it is (`NO_PLANE`), or what refuses each place its via could stand at, and how many places only the router's own refuse (`NO_PLACE`, `Open.free`). `issues` puts the open things together by the part in their way |
-| `Options` | the feature switches (phases, vias, slide, smooth, untangle, narrow, fanout, dogbone, teardrops, portfolio) |
+| `Options` | the feature switches (phases, vias, slide, smooth, untangle, rescue, narrow, fanout, dogbone, teardrops, portfolio) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
 
 ### `realize`: topology to coordinates
@@ -209,12 +209,25 @@ This is the core (design 6 to 9, 12.2).
      rerouted with fewer vias, the wires in its way moved; kept if nothing is
      lost and the copper grows by less than `unviaTrade` via worths per via,
      else undone exactly), and `replan` of vias (three times at most), each
-     followed by `refine` and `fill`.
+     followed by `refine` and `fill`. Last, `rescue`: for each connection
+     still open, shortest first, the wires on its cheapest way through full
+     gates (or across it) are lifted, it is placed with room, and they are put
+     back where they fit; kept if it is in, nothing else is open for it and no
+     gate is newly over-full, else undone exactly. Where it has room and its
+     via is refused, a second try also lifts the wires beside the via and the
+     owners of the vias at the corners of the place (`Context.Refusal`).
+     (It comes last: earlier it takes room `untangle`, `unvia` and `replan`
+     use.)
    - Geometry: `Router.realize` per layer in threads; DRC feedback
      (`penalise` lowers capacities and raises history at the violation,
      then up to five rounds of rip-up and `legalise`), up to `drcRounds`
-     times; what still violates is dropped; a settle again if repair
-     disturbed anything; `Slide.slide`.
+     times; what still violates is dropped (`Router.drop`, which notes the
+     rule in `Context.broke`). If the repair disturbed anything, a settle
+     again, three tries at most: a try the check passes is taken; from one
+     it objects to, what breaks a rule is dropped, and the try that leaves
+     fewest open is taken if that is fewer than before the settle (the
+     connections that broke a rule are held out of the next try). Then
+     `Slide.slide`.
 5. **Fanout** (`Fanout.fanout`): vias from pads to their plane once more, among
    the traces, for the pads that found no place before the routing. A pad beside
    a via of its net that stands in the plane already (a dog-bone, a fanout via)

@@ -32,6 +32,11 @@ public final class Options {
   /** Undo long detours by moving the wires in their way ({@link Ripup#untangle}). */
   public boolean untangle = true;
 
+  /**
+   * Let the wires and vias in the way of an open connection give way to it ({@link Ripup#rescue}).
+   */
+  public boolean rescue = true;
+
   /** Narrower traces for nets whose pads their width cannot reach ({@code router.reach}). */
   public boolean narrow = true;
 
@@ -92,6 +97,7 @@ public final class Options {
     o.slide = slide;
     o.smooth = smooth;
     o.untangle = untangle;
+    o.rescue = rescue;
     o.narrow = narrow;
     o.planes = planes;
     o.fanout = fanout;

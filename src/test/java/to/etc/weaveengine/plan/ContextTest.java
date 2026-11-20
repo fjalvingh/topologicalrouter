@@ -583,4 +583,75 @@ class ContextTest {
           broke.blockers());
     }
   }
+
+  /**
+   * A wall with two gaps: the upper one has room for one trace of either net, the lower one only
+   * for a normal trace. The normal connection has taken the upper gap, which is the wide one's only
+   * way. {@code other}: whether the lower gap is there at all.
+   */
+  static Board twoGaps(boolean other) {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.circle(0, 12, 13.5, 0.4, 0)); // the normal net, nearer the upper gap
+    board.pads.add(Pad.circle(1, 18, 13.5, 0.4, 0));
+    board.pads.add(Pad.circle(2, 12, 16.5, 0.4, 1)); // the wide net
+    board.pads.add(Pad.circle(3, 18, 16.5, 0.4, 1));
+    board.rules.netWidth.put(1, 0.5);
+    double[][] walls =
+        other
+            ? new double[][] {{0, 4.65}, {5.35, 14.5}, {15.5, 20}}
+            : new double[][] {{0, 14.5}, {15.5, 20}};
+    for (double[] y : walls) {
+      board.addKeepout(
+          List.of(
+              new double[] {14.5, y[0]}, new double[] {15.5, y[0]}, new double[] {15.5, y[1]}, new double[] {14.5, y[1]}),
+          null);
+    }
+    return board;
+  }
+
+  /**
+   * {@link Ripup#rescue}: a connection that is open because a wire is in its only way gets that
+   * way if the wire has another, and the wire takes the other; {@link Ripup#fill}, which only adds,
+   * leaves it open. If the wire has no other way, nothing changes, exactly.
+   */
+  @Test
+  void aWireInTheOnlyWayOfAnOpenConnectionGivesWay() {
+    for (boolean other : new boolean[] {true, false}) {
+      Options options = new Options();
+      options.portfolio = 1;
+      Context ctx = context(twoGaps(other), options);
+      Connection normal = null;
+      Connection wide = null;
+      for (Connection c : ctx.conns.values()) {
+        if (c.netId == 0) {
+          normal = c;
+        } else {
+          wide = c;
+        }
+      }
+      assertTrue(Paths.place(ctx, normal, Paths.find(ctx, normal, Paths.how().hardCap(true)), Paths.how().hardCap(true)));
+      assertEquals(0, Ripup.fill(ctx), "the wide one has no way while the normal one is in the gap");
+      assertFalse(wide.routed());
+      boolean was = Ripup.checkUndo;
+      Ripup.checkUndo = true; // (a try that is not kept leaves the board exactly as it was)
+      try {
+        assertEquals(other ? 1 : 0, Ripup.rescue(ctx, Set.of(), Ripup.RESCUE_SWEEPS));
+      } finally {
+        Ripup.checkUndo = was;
+      }
+      assertEquals(other, wide.routed());
+      assertTrue(normal.routed());
+      for (Layer layer : ctx.layers) {
+        assertTrue(layer.state.overflowedGates().isEmpty());
+        assertEquals(List.of(), layer.state.invariantErrors());
+      }
+      // and one that is held is not moved
+      if (other) {
+        Context held = context(twoGaps(true), options);
+        Connection n2 = held.conns.values().stream().filter(c -> c.netId == 0).findFirst().orElseThrow();
+        assertTrue(Paths.place(held, n2, Paths.find(held, n2, Paths.how().hardCap(true)), Paths.how().hardCap(true)));
+        assertEquals(0, Ripup.rescue(held, Set.of(n2.wireId), Ripup.RESCUE_SWEEPS));
+      }
+    }
+  }
 }

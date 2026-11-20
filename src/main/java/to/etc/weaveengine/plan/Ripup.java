@@ -300,6 +300,13 @@ public final class Ripup {
         refine(ctx, 2, hold);
         fill(ctx, hold);
       }
+      // What is open after all that and has wires or vias of the router's own in its way: they
+      // give way. Last, so that it takes no room from the passes above, which place most of what
+      // the first fill leaves.
+      if (ctx.options.rescue && rescue(ctx, hold, RESCUE_SWEEPS) != 0) {
+        refine(ctx, 2, hold);
+        fill(ctx, hold);
+      }
     }
   }
 
@@ -573,6 +580,200 @@ public final class Ripup {
       }
     }
     return n;
+  }
+
+  /** Sweeps of {@link #rescue} in a settle: one placed can be what another was waiting for. */
+  public static final int RESCUE_SWEEPS = 3;
+
+  /**
+   * What is open because wires or vias of the router's own are in its way gets its place, and they
+   * are put where they then fit: {@link #untangle}'s moves with an open connection going in as the
+   * goal, on what {@link Diagnosis} names as in the way.
+   *
+   * <p>{@link #fill} only adds, so a connection whose one way is taken stays open however many
+   * other ways the wire in it has. Here, for each open connection, shortest first: its cheapest way
+   * through gates that may be full, or failing that across wires, names what is in the way (the
+   * wires on the gates with no room for it, the wires crossed); they are taken out, it is put in
+   * with no gate over-full, and they are put back wherever they now fit. If it has room and its
+   * via does not fit, the wires beside the via and the connections whose vias stand there are
+   * taken out with the next try. A try is kept if the connection is in, nothing is open that was
+   * not, and no gate is over-full that was not; otherwise the board is restored exactly. A
+   * connection taken off for a rule its trace broke ({@link Context#broke}) is left: it would go
+   * the same way. Returns the number of connections gained.
+   */
+  public static int rescue(Context ctx, Set<Integer> hold, int sweeps) {
+    int kept = 0;
+    Set<Try> failed = new HashSet<>();
+    for (int sweep = 0; sweep < sweeps; sweep++) {
+      List<Integer> open = new ArrayList<>();
+      for (int w : ctx.unrouted) {
+        Connection c = ctx.conns.get(w);
+        if (c != null && c.parent == null && !hold.contains(w) && !ctx.broke.containsKey(w)) {
+          open.add(w);
+        }
+      }
+      open.sort(
+          (a, b) -> {
+            int c = Double.compare(ctx.conns.get(a).airLen, ctx.conns.get(b).airLen);
+            return c != 0 ? c : Integer.compare(a, b);
+          });
+      int changed = 0;
+      for (int w : open) {
+        Connection conn = ctx.conns.get(w);
+        if (conn != null && !conn.routed() && rescueOnce(ctx, conn, hold, failed)) {
+          changed++;
+        }
+      }
+      ctx.rebuildBarrier();
+      kept += changed;
+      if (changed == 0) {
+        break;
+      }
+    }
+    return kept;
+  }
+
+  /** One try of {@link #rescue} (two if the first shows what its via does not fit beside). */
+  private static boolean rescueOnce(Context ctx, Connection conn, Set<Integer> hold, Set<Try> failed) {
+    int w = conn.wireId;
+    Plan way = Paths.find(ctx, conn);
+    if (way == null) {
+      way = Paths.find(ctx, conn, Paths.how().mode("relaxed"));
+    }
+    if (way == null) {
+      return false; // walled in: nothing of the router's own to move
+    }
+    Set<Integer> move = new TreeSet<>();
+    for (int x : way.blocking()) {
+      move.add(ctx.conns.get(x).whole());
+    }
+    for (Route r : way.routes) { // and what fills the gates of that way that have no room for it
+      TopoState state = ctx.layers.get(r.layer).state;
+      for (int g : r.gates()) {
+        if (!state.fits(g, conn.weight, conn.netId)) {
+          for (int x : state.gateOrder.get(g).toArray()) {
+            move.add(ctx.conns.get(x).whole());
+          }
+        }
+      }
+    }
+    move.remove(w);
+    for (int round = 0; round < 2; round++) {
+      for (int x : move) {
+        if (hold.contains(x)) {
+          return false;
+        }
+      }
+      if (move.size() > MOST_MOVED || failed.contains(new Try(w, move))) {
+        return false;
+      }
+      Set<Integer> openBefore = new HashSet<>(ctx.unrouted);
+      Map<Long, Integer> overBefore = over(ctx);
+      Context.Snapshot check = checkUndo ? ctx.snapshot() : null;
+      List<Object[]> lifted = new ArrayList<>();
+      for (int x : move) {
+        Connection c = ctx.conns.get(x);
+        if (c.routed()) {
+          lifted.add(new Object[] {c, ctx.lift(c)});
+        }
+      }
+      List<Context.Refusal> said = new ArrayList<>();
+      ctx.record();
+      boolean in;
+      ctx.refusals = said;
+      try {
+        in =
+            Paths.place(
+                ctx, conn, Paths.find(ctx, conn, Paths.how().hardCap(true)), Paths.how().hardCap(true));
+      } finally {
+        ctx.refusals = null;
+      }
+      if (in) {
+        // What was moved goes back where it now fits, shortest first; the first that does not
+        // fit ends the try (it would be left open).
+        List<Integer> back = new ArrayList<>(move);
+        back.sort(
+            (a, b) -> {
+              int c = Double.compare(ctx.conns.get(a).airLen, ctx.conns.get(b).airLen);
+              return c != 0 ? c : Integer.compare(a, b);
+            });
+        for (int x : back) {
+          Connection cx = ctx.conns.get(x);
+          if (!Paths.place(
+              ctx, cx, Paths.find(ctx, cx, Paths.how().hardCap(true)), Paths.how().hardCap(true))) {
+            break;
+          }
+        }
+      }
+      boolean noWorse = true; // (no gate over-full that was not, or more)
+      for (var e : over(ctx).entrySet()) {
+        if (e.getValue() > overBefore.getOrDefault(e.getKey(), 0)) {
+          noWorse = false;
+        }
+      }
+      if (conn.routed() && openBefore.containsAll(ctx.unrouted) && noWorse) {
+        ctx.trail = null;
+        return true;
+      }
+      failed.add(new Try(w, Set.copyOf(move)));
+      ctx.undo();
+      for (int i = lifted.size() - 1; i >= 0; i--) {
+        ctx.putBack((Connection) lifted.get(i)[0], (Context.Lifted) lifted.get(i)[1]);
+      }
+      if (check != null) {
+        same(ctx, check);
+      }
+      if (in || said.isEmpty()) {
+        return false;
+      }
+      // It had room and its via did not fit: once more with what stands beside the via out too.
+      Set<Integer> more = besideVia(ctx, said);
+      more.remove(w);
+      if (!move.addAll(more)) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The connections whose wires and vias a via did not fit beside ({@link Context.Refusal}): the
+   * wires on the gate that had no room, and the owners of the vias at the corners of the place.
+   */
+  private static Set<Integer> besideVia(Context ctx, List<Context.Refusal> said) {
+    Map<Integer, Integer> owner = new HashMap<>(); // via pad -> the connection routed through it
+    for (Connection c : ctx.conns.values()) {
+      for (int pad : c.sites) {
+        owner.put(pad, c.whole());
+      }
+    }
+    Set<Integer> out = new TreeSet<>();
+    for (Context.Refusal r : said) {
+      for (int x : r.wires()) {
+        Connection c = ctx.conns.get(x);
+        if (c != null) {
+          out.add(c.whole());
+        }
+      }
+      List<int[]> corners = new ArrayList<>(); // (layer, vertex)
+      if (r.vertex() >= 0) {
+        corners.add(new int[] {r.layer(), r.vertex()});
+      } else if (r.at() != null) {
+        for (Layer l : ctx.layers) {
+          int t = Paths.locate(l.pmap, r.at()[0], r.at()[1]);
+          for (int j = 0; t >= 0 && j < 3; j++) {
+            corners.add(new int[] {l.index, l.pmap.triV[3 * t + j]});
+          }
+        }
+      }
+      for (int[] c : corners) {
+        Site s = ctx.layers.get(c[0]).pmap.siteOfVertex.get(c[1]);
+        if (s != null && s.net >= 0 && owner.containsKey(s.pad)) {
+          out.add(owner.get(s.pad));
+        }
+      }
+    }
+    return out;
   }
 
   /**

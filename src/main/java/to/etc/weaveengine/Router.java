@@ -1372,7 +1372,107 @@ public final class Router {
       now = realize(ctx);
     }
     // Whatever still violates is not a routed connection: drop it.
-    while (!now.violations().isEmpty() && dropViolators) {
+    if (dropViolators && !now.violations().isEmpty()) {
+      now = drop(ctx, now);
+      disturbed = true;
+    }
+    if (opts.refine && disturbed) {
+      // Repair has moved things since the routing was settled: it may have
+      // left room for a connection that is open, or a via where a trace
+      // would now do. Settle once more, and keep that if the check agrees.
+      // If it does not, what breaks a rule is taken out of the settled routing,
+      // and that is a candidate: the one with fewest open is kept if it has fewer than
+      // where the routing stood (the earlier of two alike), so that a few traces the check
+      // objects to do not cost everything the settle gained.
+      Context.Snapshot before = ctx.snapshot();
+      Map<Integer, Drc.Violation> brokeBefore = new LinkedHashMap<>(ctx.broke);
+      Set<Integer> hold = new HashSet<>();
+      List<Set<Integer>> held = new ArrayList<>(); // what each try left alone
+      int best = -1; // the try to keep with what broke a rule out of it (-1: none)
+      int fewest = ctx.unrouted.size();
+      boolean stands = true; // whether the routing is as it stood before the tries
+      for (int i = 0; i < SETTLE_AGAIN; i++) {
+        held.add(Set.copyOf(hold));
+        Ripup.settle(ctx, hold, true);
+        Realized again = realize(ctx);
+        stands = false;
+        if (again.violations().size() <= now.violations().size()) {
+          if (best < 0 || ctx.unrouted.size() < fewest) {
+            now = again;
+            best = -1;
+            stands = true; // (nothing more to do)
+          }
+          break;
+        }
+        // The check objects: the connections whose traces it names are left alone in the next
+        // try.
+        Map<Integer, Drc.Violation> named = new LinkedHashMap<>();
+        for (Drc.Violation v : again.violations()) {
+          for (int w : v.wires) {
+            Connection c = ctx.conns.get(w);
+            if (c != null) {
+              hold.add(c.parent != null ? c.parent : w);
+              if (!named.containsKey(c.whole())) {
+                named.put(c.whole(), whole(ctx, v));
+              }
+            }
+          }
+        }
+        if (dropViolators) {
+          Realized less = drop(ctx, again);
+          if (less.violations().size() <= now.violations().size() && ctx.unrouted.size() < fewest) {
+            fewest = ctx.unrouted.size();
+            best = i;
+            if (i == SETTLE_AGAIN - 1) { // (the last try, and the best: it stands as it is)
+              now = less;
+              best = -1;
+              stands = true;
+              break;
+            }
+          }
+        }
+        ctx.restore(before);
+        stands = true;
+        // (one that was open and is open again was placed, and its trace broke that rule: for the
+        // diagnosis)
+        for (var e : named.entrySet()) {
+          if (ctx.unrouted.contains(e.getKey())) {
+            brokeBefore.putIfAbsent(e.getKey(), e.getValue());
+          }
+        }
+        ctx.broke = new LinkedHashMap<>(brokeBefore);
+      }
+      if (best >= 0) {
+        // The best try once more (the maps can be taken back, not forward to a state kept), and
+        // what breaks a rule out of it.
+        if (!stands) {
+          ctx.restore(before);
+          ctx.broke = new LinkedHashMap<>(brokeBefore);
+        }
+        Ripup.settle(ctx, held.get(best), true);
+        now = drop(ctx, realize(ctx));
+      }
+    }
+    if (opts.vias && opts.slide) {
+      ctx.report("straightening vias");
+      now = Slide.slide(ctx, now, Router::realize);
+    }
+    ctx.emitSnapshot(true, now.polylines());
+    ctx.report(
+        "finished",
+        0.0,
+        1.0,
+        Map.of("complete", ctx.unrouted.isEmpty() && now.violations().isEmpty()));
+    return now;
+  }
+
+  /**
+   * Whatever still violates is not a routed connection: of each violation the wire with the highest
+   * id is taken out (noted in {@code Context.broke}), until the check has nothing left. Returns
+   * the geometry of what remains.
+   */
+  private static Realized drop(Context ctx, Realized now) {
+    while (!now.violations().isEmpty()) {
       // (ripped in the order found: a rip that takes vias out frees slots of the map, which later
       // sites take in turn)
       Map<Integer, Drc.Violation> dropped = new LinkedHashMap<>();
@@ -1394,56 +1494,8 @@ public final class Router {
           ctx.rip(w);
         }
       }
-      disturbed = true;
       now = realize(ctx);
     }
-    if (opts.refine && disturbed) {
-      // Repair has moved things since the routing was settled: it may have
-      // left room for a connection that is open, or a via where a trace
-      // would now do. Settle once more, and keep that if the check agrees.
-      Context.Snapshot before = ctx.snapshot();
-      Set<Integer> hold = new HashSet<>();
-      for (int i = 0; i < SETTLE_AGAIN; i++) {
-        Ripup.settle(ctx, hold, true);
-        Realized again = realize(ctx);
-        if (again.violations().size() <= now.violations().size()) {
-          now = again;
-          break;
-        }
-        // The check objects: once more from where it stood, leaving alone
-        // the connections whose traces it names.
-        Map<Integer, Drc.Violation> named = new LinkedHashMap<>();
-        for (Drc.Violation v : again.violations()) {
-          for (int w : v.wires) {
-            Connection c = ctx.conns.get(w);
-            if (c != null) {
-              hold.add(c.parent != null ? c.parent : w);
-              if (!named.containsKey(c.whole())) {
-                named.put(c.whole(), whole(ctx, v));
-              }
-            }
-          }
-        }
-        ctx.restore(before);
-        // (one that was open and is open again was placed, and its trace broke that rule: for the
-        // diagnosis)
-        for (var e : named.entrySet()) {
-          if (ctx.unrouted.contains(e.getKey())) {
-            ctx.broke.putIfAbsent(e.getKey(), e.getValue());
-          }
-        }
-      }
-    }
-    if (opts.vias && opts.slide) {
-      ctx.report("straightening vias");
-      now = Slide.slide(ctx, now, Router::realize);
-    }
-    ctx.emitSnapshot(true, now.polylines());
-    ctx.report(
-        "finished",
-        0.0,
-        1.0,
-        Map.of("complete", ctx.unrouted.isEmpty() && now.violations().isEmpty()));
     return now;
   }
 
