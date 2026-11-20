@@ -90,6 +90,45 @@ public final class RelaxKernel {
     return onLeft ? side < r[q] - 1e-12 : side > r[q] + 1e-12;
   }
 
+  /**
+   * Whether the string from disc a to disc c runs through disc q: between where it leaves a and
+   * where it lands on c it comes nearer to q's centre than q's radius, on either side of it. (A
+   * disc that lies wholly on the wrong side of the string is not cut: the string has left its
+   * route there, as a wire does that leaves its pad and turns back round the corner it left by.)
+   * Never a point, and never where a and c reach into each other: there is no string then.
+   */
+  public static boolean cuts(double[] x, double[] y, double[] r, int a, int c, int q, double[] h) {
+    if (r[q] == 0.0) {
+      return false;
+    }
+    double dx = x[c] - x[a];
+    double dy = y[c] - y[a];
+    double turn = r[c] - r[a];
+    if (dx * dx + dy * dy - turn * turn <= 0.0) { // one reaches into the other: no such string
+      return false;
+    }
+    heading(x, y, r, a, c, h);
+    double hx = h[0];
+    double hy = h[1];
+    if (hx == 0.0 && hy == 0.0) { // a and c are one point: no string
+      return false;
+    }
+    double ax = x[a] + r[a] * hy;
+    double ay = y[a] - r[a] * hx;
+    double run = (x[c] + r[c] * hy - ax) * hx + (y[c] - r[c] * hx - ay) * hy;
+    double qx = x[q] - ax;
+    double qy = y[q] - ay;
+    double along = qx * hx + qy * hy;
+    if (along > run) {
+      qx = qx - run * hx;
+      qy = qy - run * hy;
+    }
+    if (along < 0.0 || along > run) {
+      return qx * qx + qy * qy < r[q] * r[q] - 1e-12;
+    }
+    return Math.abs(qy * hx - qx * hy) < Math.abs(r[q]) - 1e-12;
+  }
+
   /** Whether disc a lies inside disc b, both passed on the same side: then a is never touched. */
   public static boolean inside(double[] x, double[] y, double[] r, boolean[] left, int a, int b) {
     if (left[a] != left[b] || Math.abs(r[a]) > Math.abs(r[b])) {
@@ -137,6 +176,86 @@ public final class RelaxKernel {
     return Num.floorMod(Math.atan2(turn, ahead), TWO_PI) > most[b];
   }
 
+  /**
+   * Whether the string a -> b -> c stays on disc b although {@link #lifts} says it comes off: it
+   * turns round b further than {@code most} allows, and the string from a straight to c would run
+   * through b ({@link #cuts}); a string that comes off b by turning the other way runs clear of it.
+   * {@code most} goes by how far the wire's route goes round the vertex, and that falls short
+   * where the discs before and after stand close to b: the string then turns by up to a quarter
+   * turn more at each end than the centres do (a via beside its own pad).
+   */
+  public static boolean held(
+      double[] x,
+      double[] y,
+      double[] r,
+      boolean[] left,
+      double[] most,
+      int a,
+      int b,
+      int c,
+      double[] h) {
+    if (r[b] == 0.0) {
+      return false;
+    }
+    heading(x, y, r, a, b, h);
+    double ax = h[0];
+    double ay = h[1];
+    heading(x, y, r, b, c, h);
+    double turn = ax * h[1] - ay * h[0];
+    double ahead = ax * h[0] + ay * h[1];
+    if (!left[b]) {
+      turn = -turn;
+    }
+    if (Math.abs(turn) <= 1e-12 && ahead >= 0.0) { // straight on
+      return false;
+    }
+    return Num.floorMod(Math.atan2(turn, ahead), TWO_PI) > most[b] && cuts(x, y, r, a, c, b, h);
+  }
+
+  /**
+   * Whether the string a -> b -> c lets go of disc b: it comes off it ({@link #lifts}) and is not
+   * held on it ({@link #held}).
+   */
+  public static boolean drops(
+      double[] x,
+      double[] y,
+      double[] r,
+      boolean[] left,
+      double[] most,
+      int a,
+      int b,
+      int c,
+      double[] h) {
+    return lifts(x, y, r, left, most, a, b, c, h) && !held(x, y, r, left, most, a, b, c, h);
+  }
+
+  /**
+   * Whether disc c lies behind disc b for the string that comes on to b from a: the two are passed
+   * on the same side and reach into each other, and the string is held on b ({@link #held}): to go
+   * on to c it would have to turn round b further than it can. Then c shows only on the far side
+   * of b, where the wire does not come: c is not touched. It happens with a disc that is not a
+   * vertex of the wire's own triangles: the point where another wire leaves its pad, beside that
+   * wire's via.
+   */
+  public static boolean behind(
+      double[] x,
+      double[] y,
+      double[] r,
+      boolean[] left,
+      double[] most,
+      int a,
+      int b,
+      int c,
+      double[] h) {
+    if (left[b] != left[c] || r[b] == 0.0 || r[c] == 0.0) {
+      return false;
+    }
+    double dx = x[c] - x[b];
+    double dy = y[c] - y[b];
+    double reach = Math.abs(r[b]) + Math.abs(r[c]);
+    return dx * dx + dy * dy < reach * reach && held(x, y, r, left, most, a, b, c, h);
+  }
+
   /** The first length {@link #reach} returns. */
   public static int first(long nm) {
     return (int) (nm >>> 32);
@@ -175,6 +294,13 @@ public final class RelaxKernel {
       return pack(n, m); // within the disc the string is on already: never touched
     }
     while (n > 1 && lifts(x, y, r, left, most, mine[n - 2], mine[n - 1], c, h)) {
+      if (held(x, y, r, left, most, mine[n - 2], mine[n - 1], c, h)) {
+        // The string that dropping the disc would leave runs through it.
+        if (!last && behind(x, y, r, left, most, mine[n - 2], mine[n - 1], c, h)) {
+          return pack(n, m); // c shows only on its far side: never touched
+        }
+        break; // the string stays on it, and turns further round it than its route said it could
+      }
       n--;
     }
     int same = 0; // discs the two strings start with in common
@@ -184,12 +310,19 @@ public final class RelaxKernel {
     if (inside(x, y, r, left, c, mine[n - 1])) {
       return pack(n, m);
     }
+    // A string that still has discs of its own after the common start runs inside the funnel: a
+    // disc of the other string is in its way only where it reaches into it. (Its last run may
+    // point anywhere while it winds round a pad or a via, and a disc of the other string far off
+    // then lies on its wrong side without being in its way.) A string that has come back to the
+    // common start has crossed the other when a disc of that lies on its wrong side.
+    boolean own = n > same;
     for (int j = same; j < m; j++) {
       if ((last || left[other[j]] != left[c])
-          && blocked(x, y, r, mine[n - 1], c, other[j], left[other[j]], h)) {
+          && blocked(x, y, r, mine[n - 1], c, other[j], left[other[j]], h)
+          && (!own || cuts(x, y, r, mine[n - 1], c, other[j], h))) {
         n = m;
         System.arraycopy(other, 0, mine, 0, m);
-        while (n > 1 && lifts(x, y, r, left, most, mine[n - 2], mine[n - 1], c, h)) {
+        while (n > 1 && drops(x, y, r, left, most, mine[n - 2], mine[n - 1], c, h)) {
           n--;
         }
         while (same < n && same < m && mine[same] == other[same]) {
@@ -204,9 +337,18 @@ public final class RelaxKernel {
     for (int jj = Math.max(same, 1); jj < until; jj++) {
       int j = jj;
       if (blocked(x, y, r, other[j - 1], other[j], c, left[c], h)) {
-        // The rest of the other string, from disc j on, hangs from c; less the discs it now lifts
+        // The rest of the other string, from disc j on, hangs from c; less the discs of c's own
+        // side (they come before c on that side, the string to c has passed them or dropped them
+        // already, and a string does not go back along a side), and less the discs it now lifts
         // off.
-        while (j < m - 1 && lifts(x, y, r, left, most, c, other[j], other[j + 1], h)) {
+        int w = j;
+        for (int i = j; i < m; i++) {
+          if (left[other[i]] != left[c]) {
+            other[w++] = other[i];
+          }
+        }
+        m = w;
+        while (j < m - 1 && drops(x, y, r, left, most, c, other[j], other[j + 1], h)) {
           j++;
         }
         // (rest = other[j:m]; other[:n] = mine[:n]; other[n:n + m - j] = rest: arraycopy moves

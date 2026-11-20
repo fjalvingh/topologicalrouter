@@ -301,6 +301,40 @@ public final class Locals {
     return new Place(layer, sure, sure, may, sure, may);
   }
 
+  /**
+   * The place of a trace that runs somewhere within {@code radius} of a point (round a vertex of a
+   * map, at the distance the wires between it and the vertex keep it): the areas whose shrunk shape
+   * holds all of that surely, those whose grown one reaches into it maybe.
+   */
+  public Place placeWithin(double x, double y, double radius, int layer) {
+    if (radius <= 0.0) {
+      return placeAt(x, y, layer);
+    }
+    long sure = 0;
+    long may = 0;
+    Geometry disc = null;
+    for (int i = 0; i < areas.size(); i++) {
+      Area a = areas.get(i);
+      if (!a.on(layer)
+          || x + radius < a.haloBox.getMinX()
+          || x - radius > a.haloBox.getMaxX()
+          || y + radius < a.haloBox.getMinY()
+          || y - radius > a.haloBox.getMaxY()) {
+        continue;
+      }
+      if (disc == null) {
+        disc = Geo.buffer(Geo.point(x, y), radius);
+      }
+      if (a.halo.intersects(disc)) {
+        may |= 1L << i;
+        if (a.core.covers(disc)) {
+          sure |= 1L << i;
+        }
+      }
+    }
+    return new Place(layer, sure, sure, may, sure, may);
+  }
+
   /** The place of a fixed item: its own areas, and what is near it. */
   public Place placeOf(Geometry shape, int layer) {
     long[] own = of(shape, layer);

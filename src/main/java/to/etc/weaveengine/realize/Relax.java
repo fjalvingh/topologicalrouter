@@ -36,6 +36,13 @@ public final class Relax {
   /** An arc turns at most this much per segment (as in {@link Smooth}). */
   public static final double ARC_STEP = Math.toRadians(6.0);
 
+  /**
+   * A trace turns round a disc by more than the disc's limit where the string is held on it
+   * ({@link RelaxKernel#held}); up to this much it is drawn as it turns, and beyond it as a hair's
+   * turn the other way.
+   */
+  static final double HELD_MOST = 1.5 * Math.PI;
+
   /** mm: the most the corners of a drawn arc stand out from its circle (DRC allows a micron). */
   public static final double ARC_OUT = 4e-4;
 
@@ -98,6 +105,14 @@ public final class Relax {
 
     /** Out otherwise: {@code report["touched"]}. */
     public Map<Integer, List<Touch>> touched;
+
+    /** Out: what two neighbouring wires keep from each other at a vertex ({@code Run.spacing}). */
+    Spacing spacing;
+  }
+
+  /** The centreline distance two neighbouring wires keep at a vertex of the map. */
+  interface Spacing {
+    double of(int w1, int w2, int vertex);
   }
 
   /** What {@link #realize} returns: (polylines, violations, wire_net). */
@@ -322,6 +337,11 @@ public final class Relax {
      * into one trace.
      */
     double spacing(int w1, int w2, int vertex) {
+      return spacing(w1, w2, view == null ? null : place(vertex));
+    }
+
+    /** {@link #spacing(int, int, int)} at a place of the local rules (null: there are none). */
+    double spacing(int w1, int w2, Locals.Place p) {
       int n1 = wireNet.get(w1);
       if (n1 == wireNet.get(w2) && n1 >= 0) {
         return 0.0;
@@ -330,7 +350,6 @@ public final class Relax {
         return d + half.get(w1) + half.get(w2) + pyMax(more.get(w1), more.get(w2));
       }
       // (where local rules hold: the two traces' widths there, and what the rules give the pair)
-      Locals.Place p = place(vertex);
       int n2 = wireNet.get(w2);
       return (view.width(n1, p, true) + view.width(n2, p, true)) / 2.0 + view.between(n1, n2, p);
     }
@@ -346,11 +365,10 @@ public final class Relax {
      * its class's extra clearance (in full: the copper the vertex is on was inflated for its own
      * clearance, which may be the base).
      */
-    double beside(int w, int vertex) {
+    double beside(int w, Locals.Place p) {
       if (view == null) {
         return half.get(w) + more.get(w);
       }
-      Locals.Place p = place(vertex);
       int n = wireNet.get(w);
       return (view.width(n, p, true) - view.baseWidth(p)) / 2.0
           + view.ask(n, Locals.TRACK, p)
@@ -376,17 +394,25 @@ public final class Relax {
         Sites.Keep vk = viaKeep.get(vertex);
         double via = vk == null ? 0.0 : vk.keep();
         int net = vk == null ? -1 : vk.net();
-        double total = own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0], vertex);
-        double[] out = new double[n];
-        for (int i = 0; i < n; i++) {
-          int w = row[i];
-          if (i != 0) {
-            total += spacing(row[i - 1], w, vertex);
+        Locals.Place p = view == null ? null : place(vertex);
+        double[] out = keep(row, vertex, via, net, p);
+        if (view != null) {
+          // A wire that keeps r from the vertex runs up to r away from it, and other rules may hold
+          // there than at the vertex (a via at the edge of a part's courtyard, the wires round its
+          // far side): what the wires keep must do wherever within that they may be.
+          for (int pass = 0; pass < 4; pass++) {
+            double far = 0.0;
+            for (double v : out) {
+              far = Math.max(far, v);
+            }
+            Locals.Place q =
+                Locals.join(p, board.rules.locals.placeWithin(pmap.vx[vertex], pmap.vy[vertex], far, pmap.layer));
+            if (q.equals(p)) {
+              break;
+            }
+            p = q;
+            out = keep(row, vertex, via, net, p);
           }
-          if (via != 0.0 && wireNet.get(w) != net && !own.get(w).contains(vertex)) {
-            total = pyMax(total, via + beside(w, vertex));
-          }
-          out[i] = total;
         }
         if (!forward) {
           for (int i = 0, j = n - 1; i < j; i++, j--) {
@@ -399,6 +425,23 @@ public final class Relax {
         kept.put(key, got);
       }
       return got;
+    }
+
+    /** {@link #keep(int, int)} for the wires of a gate, listed from the vertex on, at a place. */
+    private double[] keep(int[] row, int vertex, double via, int net, Locals.Place p) {
+      double total = own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0], p);
+      double[] out = new double[row.length];
+      for (int i = 0; i < row.length; i++) {
+        int w = row[i];
+        if (i != 0) {
+          total += spacing(row[i - 1], w, p);
+        }
+        if (via != 0.0 && wireNet.get(w) != net && !own.get(w).contains(vertex)) {
+          total = pyMax(total, via + beside(w, p));
+        }
+        out[i] = total;
+      }
+      return out;
     }
 
     double[] point(int e, double s) {
@@ -862,6 +905,22 @@ public final class Relax {
         List<Cut> mine = sortedCuts(cuts == null ? null : cuts.get(w));
         for (int c = mine.size() - 1; c >= 0; c--) {
           Cut cut = mine.get(c);
+          // A disc round a vertex of the wire's own route: the wire passes that on the side its
+          // route says, and all the repair can ask there is more room. (By where the trace ran, a
+          // disc of its own could come to stand on the other side of it, and the string went wild.)
+          boolean own = false;
+          for (int j = 0; j < discs.size(); j++) {
+            Disc dj = discs.get(j);
+            if (dj.vertex() >= 0 && Math.abs(dj.x() - cut.x()) < 1e-5 && Math.abs(dj.y() - cut.y()) < 1e-5) {
+              own = true;
+              if (dj.r() < cut.r()) {
+                discs.set(j, new Disc(dj.x(), dj.y(), cut.r(), dj.left(), dj.vertex(), dj.e(), dj.k(), dj.swept(), dj.place()));
+              }
+            }
+          }
+          if (own) {
+            continue;
+          }
           int i = Math.min(Math.max(cut.place(), 1), discs.size() - 3);
           double far = (cut.x() - cut.ox()) * cut.dx() + (cut.y() - cut.oy()) * cut.dy();
           for (int j = i + 1; j < Math.min(cut.until(), discs.size() - 2); j++) {
@@ -918,6 +977,7 @@ public final class Relax {
 
       if (report != null) {
         report.touched = touch;
+        report.spacing = this::spacing;
       }
       Map<Integer, List<double[]>> result = new LinkedHashMap<>();
       List<Pressed> pressed = new ArrayList<>();
@@ -941,7 +1001,17 @@ public final class Relax {
         }
       }
       if (!pressed.isEmpty()) {
-        mergePressedEnds(result, pressed, pmap, wireNet, half, board);
+        // What each of those wires keeps from foreign copper beyond the base trace, there.
+        Map<Integer, Double> besides = new HashMap<>();
+        for (Pressed pr : pressed) {
+          double[] c = pr.corner();
+          besides.put(
+              pr.wire(),
+              pyMax(
+                  besides.getOrDefault(pr.wire(), 0.0),
+                  beside(pr.wire(), view == null ? null : board.rules.locals.placeWithin(c[0], c[1], d, pmap.layer))));
+        }
+        mergePressedEnds(result, pressed, pmap, wireNet, half, besides, board);
       }
       return result;
     }
@@ -1029,7 +1099,7 @@ public final class Relax {
     r = Math.abs(r);
     double start = Math.atan2(come[1] - cy, come[0] - cx);
     double span = Num.floorMod(turn * (Math.atan2(go[1] - cy, go[0] - cx) - start), 2.0 * Math.PI);
-    if (span > most) {
+    if (span > pyMax(most, HELD_MOST)) {
       span = 0.0; // barely touched: a hair's turn the other way
     }
     int n = Math.max(1, (int) Math.ceil(span / pyMin(ARC_STEP, 2.0 * Math.acos(r / (r + ARC_OUT)))));
@@ -1121,7 +1191,8 @@ public final class Relax {
    * corner point is dropped, so the trace runs from the pad centre straight to its next vertex.
    * That takes it over the wires of its own net that held it there (which is fine: one net, one
    * piece of copper). It is only done where the new segment keeps its distance from every foreign
-   * trace and stays in free space or over its own pad.
+   * trace and stays in free space or over its own pad, by as much as the wire keeps from foreign
+   * copper beyond the base trace ({@code besides}).
    */
   static void mergePressedEnds(
       Map<Integer, List<double[]>> result,
@@ -1129,6 +1200,7 @@ public final class Relax {
       PlanarMap pmap,
       Map<Integer, Integer> wireNet,
       Map<Integer, Double> half,
+      Map<Integer, Double> besides,
       Board board) {
     List<Integer> ids = new ArrayList<>(result.keySet());
     List<LineString> lines = new ArrayList<>();
@@ -1181,7 +1253,11 @@ public final class Relax {
       }
       Integer pad = endPad(pmap, line, first);
       Geometry ownPad = pad == null ? null : pmap.freeSpace.inflatedPads().get(pad);
-      Geometry outside = ownPad == null ? seg : Geo.difference(seg, ownPad);
+      // (A trace wider than the base one, or of a class that asks more clearance, keeps that much
+      // more from the copper the free space was cut out for: the pad beside its own.)
+      double more = besides.getOrDefault(w, 0.0);
+      Geometry room = more > 1e-9 ? Geo.buffer(seg, more - 1e-6) : seg;
+      Geometry outside = ownPad == null ? room : Geo.difference(room, ownPad);
       if (!outside.isEmpty() && !free.contains(outside)) {
         continue;
       }
@@ -1411,7 +1487,7 @@ public final class Relax {
             for (int q = fb.i(); q < Math.min(fb.i() + 2, tb.size()); q++) {
               Touch t = tb.get(q);
               if (t.on() * side <= 0.0) { // only what lies on the far side of b (or is an end of b)
-                more |= cut(cuts, a, touched.get(a), v.at, t.x(), t.y(), t.r() + v.required);
+                more |= cutAll(state, report.spacing, cuts, touched, a, v.at, t.x(), t.y(), t.r() + v.required);
               }
             }
           }
@@ -1420,7 +1496,7 @@ public final class Relax {
             double reach = p.radius / Math.cos(Math.PI / 16.0) + v.required;
             double[] c = p.centre();
             if (p.netId != wireNet.get(v.wires[0]) && Geo.hypot(c[0] - v.at[0], c[1] - v.at[1]) < reach) {
-              more |= cut(cuts, v.wires[0], touched.get(v.wires[0]), v.at, c[0], c[1], reach);
+              more |= cutAll(state, report.spacing, cuts, touched, v.wires[0], v.at, c[0], c[1], reach);
             }
           }
         }
@@ -1430,6 +1506,78 @@ public final class Relax {
       }
     }
     return new Realized(bestLines, bestViolations, wireNet);
+  }
+
+  /**
+   * {@link #cut} for wire w, and for the wires that pass on its far side from the disc: they get
+   * the same disc, wider by what they keep from w and from each other. (Pushing one wire of a
+   * bundle out pushes the rest: left to themselves they found out a round at a time, one wire a
+   * round, and the rounds ran out.) The far side is told at the gate of w nearest to the trouble.
+   */
+  static boolean cutAll(
+      TopoState state,
+      Spacing spacing,
+      Map<Integer, Map<CutKey, Cut>> cuts,
+      Map<Integer, List<Touch>> touched,
+      int w,
+      double[] at,
+      double x,
+      double y,
+      double r) {
+    boolean more = cut(cuts, w, touched.get(w), at, x, y, r);
+    PlanarMap pmap = state.map;
+    List<Step> steps = state.wirePath.get(w);
+    if (steps == null || spacing == null) {
+      return more;
+    }
+    int gate = -1;
+    double nearest = Double.MAX_VALUE;
+    for (Step step : steps) {
+      int e = step.edge();
+      if (pmap.edgeKind[e] != PlanarMap.GATE) {
+        continue;
+      }
+      int u = pmap.edgeV[2 * e];
+      int v = pmap.edgeV[2 * e + 1];
+      double dx = pmap.vx[v] - pmap.vx[u];
+      double dy = pmap.vy[v] - pmap.vy[u];
+      double t = ((at[0] - pmap.vx[u]) * dx + (at[1] - pmap.vy[u]) * dy) / (dx * dx + dy * dy);
+      t = pyMin(1.0, pyMax(0.0, t));
+      double dist = Geo.hypot(at[0] - pmap.vx[u] - t * dx, at[1] - pmap.vy[u] - t * dy);
+      if (dist < nearest) {
+        nearest = dist;
+        gate = e;
+      }
+    }
+    if (gate < 0) {
+      return more;
+    }
+    IntList row = state.gateOrder.get(gate);
+    int k = row.index(w);
+    if (k < 0) {
+      return more;
+    }
+    // Along the gate, from its first end to its second, the wires stand in the order of the row:
+    // the disc lies towards one end as seen from where w's trace is, the far side is the other.
+    int u = pmap.edgeV[2 * gate];
+    int v = pmap.edgeV[2 * gate + 1];
+    double[] mine = foot(touched.get(w), at).foot();
+    double towards = (x - mine[0]) * (pmap.vx[v] - pmap.vx[u]) + (y - mine[1]) * (pmap.vy[v] - pmap.vy[u]);
+    if (Math.abs(towards) < 1e-9) {
+      return more;
+    }
+    int step = towards < 0.0 ? 1 : -1;
+    int vertex = towards < 0.0 ? u : v;
+    double total = r;
+    for (int i = k + step; 0 <= i && i < row.size(); i += step) {
+      int other = row.get(i);
+      total += spacing.of(row.get(i - step), other, vertex);
+      List<Touch> theirs = touched.get(other);
+      if (theirs != null && !theirs.isEmpty()) {
+        more |= cut(cuts, other, theirs, at, x, y, total);
+      }
+    }
+    return more;
   }
 
   /** What {@link #foot} finds: the disc touched last before the spot, the point, the direction. */
