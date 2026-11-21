@@ -545,6 +545,46 @@ class ContextTest {
   }
 
   /**
+   * What is open at the end of a pass and fits goes in if its drawing keeps the rules ({@code
+   * Router.fillLast}); one taken off for a rule its trace broke is left alone.
+   */
+  @Test
+  void whatIsOpenAtTheEndAndFitsGoesIn() {
+    Context ctx = routed(PlanBoards.crossingBoard(6));
+    int w = -1;
+    for (Connection c : ctx.conns.values()) {
+      if (c.routed() && c.parent == null) {
+        w = c.wireId;
+        break;
+      }
+    }
+    int open = ctx.unrouted.size();
+    ctx.rip(w);
+    assertEquals(open + 1, ctx.unrouted.size());
+    to.etc.weaveengine.realize.Relax.Realized now = Router.realize(ctx);
+    assertTrue(now.violations().isEmpty());
+
+    // taken off for a rule: not tried again
+    ctx.broke.put(
+        w,
+        new to.etc.weaveengine.realize.Drc.Violation(
+            "clearance", new int[] {w}, 0.15, 0.2, new double[] {0, 0}, 0));
+    assertTrue(now == Router.fillLast(ctx, now));
+    assertEquals(open + 1, ctx.unrouted.size());
+
+    ctx.broke.clear();
+    to.etc.weaveengine.realize.Relax.Realized filled = Router.fillLast(ctx, now);
+    assertEquals(open, ctx.unrouted.size());
+    assertTrue(ctx.conns.get(w).routed());
+    assertTrue(filled.violations().isEmpty());
+    assertTrue(ctx.broke.isEmpty());
+    for (Layer layer : ctx.layers) {
+      assertTrue(layer.state.overflowedGates().isEmpty());
+      assertEquals(List.of(), layer.state.invariantErrors());
+    }
+  }
+
+  /**
    * The diagnosis of a connection that is open with room for it ({@link Diagnosis}): by itself it
    * says only that it fits; if it was taken off for a rule its trace broke ({@link Context#broke},
    * which the router fills in) it says which rule, and the traces it broke it with are what is in

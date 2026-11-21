@@ -1453,6 +1453,9 @@ public final class Router {
         now = drop(ctx, realize(ctx));
       }
     }
+    if (dropViolators && opts.refine) {
+      now = fillLast(ctx, now);
+    }
     if (opts.vias && opts.slide) {
       ctx.report("straightening vias");
       now = Slide.slide(ctx, now, Router::realize);
@@ -1495,6 +1498,117 @@ public final class Router {
         }
       }
       now = realize(ctx);
+    }
+    return now;
+  }
+
+  /**
+   * What is open at the end of a pass and fits now goes in, if its trace keeps the rules.
+   *
+   * <p>The pass ends by taking out what breaks a rule ({@link #drop}), and that leaves room: for a
+   * connection that waited on a trace now gone, and for one the settle had placed in a try that
+   * was given up. Nothing looked at them again; the diagnosis found them as "there is room for it
+   * now". Here every open connection that fits with no gate over capacity is placed ({@code
+   * Ripup.fill}: nothing else moves), the board is drawn, and a placed one whose trace the check
+   * names is taken out again, until the check has nothing left. Kept if fewer are open than
+   * before. If the check names traces that were there already (one placed has pushed them), all
+   * of it is undone and they go in one at a time, each kept only if the drawing with it is clean.
+   *
+   * <p>A connection taken off for a rule its trace broke ({@code Context.broke}) is left alone:
+   * its room is by the count of the gaps, and it has been drawn there.
+   */
+  public static Realized fillLast(Context ctx, Realized now) {
+    if (ctx.unrouted.isEmpty() || !now.violations().isEmpty()) {
+      return now;
+    }
+    Set<Integer> hold = new HashSet<>(ctx.broke.keySet());
+    List<Integer> open = new ArrayList<>(ctx.unrouted);
+    Context.Snapshot before = ctx.snapshot();
+    Map<Integer, Drc.Violation> brokeBefore = new LinkedHashMap<>(ctx.broke);
+    if (Ripup.fill(ctx, hold) == 0) {
+      return now;
+    }
+    ctx.report("last fill");
+    List<Integer> placed = new ArrayList<>();
+    for (int w : open) {
+      if (!ctx.unrouted.contains(w)) {
+        placed.add(w);
+      }
+    }
+    Map<Integer, Drc.Violation> named = new LinkedHashMap<>(); // placed, and its trace broke a rule
+    Realized filled = realize(ctx);
+    boolean others = false; // the check names traces that were there before
+    while (!filled.violations().isEmpty() && !others) {
+      Set<Integer> out = new LinkedHashSet<>();
+      for (Drc.Violation v : filled.violations()) {
+        int pick = -1;
+        for (int w : v.wires) {
+          Connection c = ctx.conns.get(w);
+          if (c != null && placed.contains(c.whole()) && !ctx.unrouted.contains(c.whole())) {
+            pick = Math.max(pick, c.whole());
+          }
+        }
+        if (pick < 0) {
+          others = true;
+          break;
+        }
+        if (out.add(pick)) {
+          named.putIfAbsent(pick, whole(ctx, v));
+        }
+      }
+      if (!others) {
+        for (int w : out) {
+          ctx.rip(w);
+        }
+        filled = realize(ctx);
+      }
+    }
+    if (!others && ctx.unrouted.size() < open.size()) {
+      for (var e : named.entrySet()) {
+        if (ctx.unrouted.contains(e.getKey())) {
+          ctx.broke.put(e.getKey(), e.getValue());
+        }
+      }
+      return filled;
+    }
+    ctx.restore(before);
+    ctx.broke = new LinkedHashMap<>(brokeBefore);
+    if (!others) {
+      // (none of them stays: each was drawn, and broke a rule)
+      ctx.broke.putAll(named);
+      return now;
+    }
+    // One at a time, in the order the fill takes them.
+    placed.sort(
+        (a, b) -> {
+          int c = Double.compare(ctx.conns.get(a).airLen, ctx.conns.get(b).airLen);
+          return c != 0 ? c : Integer.compare(a, b);
+        });
+    for (int w : placed) {
+      Context.Snapshot here = ctx.snapshot();
+      Set<Integer> rest = new HashSet<>(ctx.unrouted);
+      rest.remove(w);
+      if (Ripup.fill(ctx, rest) == 0) {
+        continue;
+      }
+      Realized with = realize(ctx);
+      if (with.violations().isEmpty()) {
+        now = with;
+        continue;
+      }
+      Drc.Violation why = whole(ctx, with.violations().get(0));
+      for (Drc.Violation v : with.violations()) {
+        for (int x : v.wires) {
+          Connection c = ctx.conns.get(x);
+          if (c != null && c.whole() == w) {
+            why = whole(ctx, v);
+          }
+        }
+      }
+      Map<Integer, Drc.Violation> broke = new LinkedHashMap<>(ctx.broke);
+      ctx.restore(here);
+      broke.put(w, why);
+      ctx.broke = broke;
     }
     return now;
   }

@@ -30,6 +30,7 @@ explain why the code is as it is.
     │        Phase 3  plan.Ripup.negotiate                                     (Phase 3)
     │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, unvia, replan, rescue
     │        geometry Router.realize: realize.Terminals, Relax, Drc, Smooth, Teardrop; repair rounds
+    │        Router.fillLast: what is open and fits now goes in, if its drawing keeps the rules
     │        plan.Slide.slide: vias moved where traces run straighter
     │     plan.Fanout.fanout: the same once more, among the traces, for the pads left
     │     Router.redundant: what to draw of each net (a tree)
@@ -226,8 +227,14 @@ This is the core (design 6 to 9, 12.2).
      again, three tries at most: a try the check passes is taken; from one
      it objects to, what breaks a rule is dropped, and the try that leaves
      fewest open is taken if that is fewer than before the settle (the
-     connections that broke a rule are held out of the next try). Then
-     `Slide.slide`.
+     connections that broke a rule are held out of the next try). Then the
+     last fill (`Router.fillLast`): taking out what breaks a rule leaves
+     room, so every open connection that fits with no gate over capacity is
+     placed (`Ripup.fill`; one in `Context.broke` is left alone), the board
+     is drawn, and a placed one whose trace the check names is taken out
+     again; kept if fewer are open. If the check names traces that were
+     there before, all of it is undone and they go in one at a time, each
+     kept only if the drawing with it is clean. Then `Slide.slide`.
 5. **Fanout** (`Fanout.fanout`): vias from pads to their plane once more, among
    the traces, for the pads that found no place before the routing. A pad beside
    a via of its net that stands in the plane already (a dog-bone, a fanout via)
