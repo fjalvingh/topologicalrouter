@@ -86,7 +86,8 @@ Changed since, on purpose:
   `Router.Key`). The Python takes the first variant, in index order, that connects everything,
   and ranks the others by open connections, violations and copper. The Java races each heat of
   four to its end, stops after the first heat in which one connects everything, and keeps the
-  best by open connections, violations, vias, then copper. Chosen over pricing a via as the trace
+  best by open connections, violations, vias, then copper. (Since 2026-11-21 the size of a heat
+  is `Options.heat`, `--heat`: see below.) Chosen over pricing a via as the trace
   it is worth (`Ripup.viaWorth`, 2.4 mm), which left the choice to copper: see
   `improvement-plan-1.md`, 2.1.
 - **Vias that a wire in the way keeps are taken out** (`Ripup.unvia`, in settle after `untangle`):
@@ -132,6 +133,66 @@ Changed since, on purpose:
   vertex. A via's keep-off and the region where a via may stand stay those of the classes. Without
   local rules every answer is the classes': the nine boards of `boards/` route to the same SES,
   byte for byte. Not in the Python.
+
+From 2026-11-10 on the work was on a four-layer board with a 484-ball BGA and two plane layers
+(omnibone-mainboard, `boards-large/`). None of what follows is in the Python. How each works is
+in `docs/architecture.md`; what each measured, on that board and over perturbed runs of the nine
+boards of `boards/`, is in `improvement-plan-1.md`, section 5. Unless said otherwise the nine
+boards route to the same SES, byte for byte, with and without the change.
+
+- **A commit whose piece does not fit the map is refused** (`Context.commitPlan`,
+  `TopoState.pathWrong`; feeb493), and the plan is made again, instead of an exception that
+  ended the run. Stubs to plane vias are drawn at the width they were checked at.
+- **Dog-bone vias under area arrays** (`plan.Dogbone`, e315589): before routing, each ball of a
+  BGA from the third ring in, and each ball of a plane net, gets a via in a gap between the
+  balls, joined by a stub; the via stands for the ball in its net's connections (`Pad.boned`,
+  `Pad.terminal`). `plan.Room` holds the clearance bookkeeping it shares with `Fanout`.
+  `--no-dogbone`, `--dogbone-depth`.
+- **No trace on a power-plane layer** (`Board.powerLayers`, read from the DSN's `(type power)`;
+  b4ee89a). Vias pass and planes lie there. `--route-power-layers` routes on them as before.
+- **A plane stub is no wider than its pad** (`Rules.cappedIn`, 40c0325), where the board's
+  minimum width is known; `io.Check` holds a trace to a local rule's minimum width.
+- **No via in an area that forbids vias, and via holes keep their distance** (`Board.viaKeepouts`
+  from the DSN's `via_keepout`, `Rules.holeToHole`; f816f9f). `io.Check` counts both.
+- **A wire puts on a gate what its trace takes there** (`Locals.View.shares`, `PlanarMap.edgeMix`,
+  `PlanarMap.on`; d1042be). A net's weight was one number for the whole board; where local rules
+  make a net narrower than its class (the neck inside a BGA) it was charged too much, and a
+  gap with room for one necked trace refused every normal net. Changes only boards with local
+  rules.
+- **Plane vias are placed before the routing** (`Fanout.before`, f1e08d2), on the empty board,
+  as pads the traces go round; the fanout after the routing serves the pads that had no place.
+  `--fanout-last` for the old order. km11g-small and ulx3s route differently.
+- **Only the best variant's routing is kept between heats** (`Router.routePortfolio`, aa94ba8):
+  the same choice with a third less heap in the second heat. **The size of a heat is an option**
+  (`Options.heat`, `--heat`, default 4; 7747e36): the same result on a board no variant
+  completes, in half the time with eight at once and twice the heap.
+- **A plane does not count where a zone of higher priority lies over it** (`Kicad.Zone`,
+  `Kicad.overlaid`, f6ebe7a), as KiCad fills zones; needs the `.kicad_pcb`.
+- **The router says why what is open is open** (`plan.Diagnosis`, dabda63): per open connection
+  and per plane pad left a cause and what stands in the way, the router's own or the board's;
+  `RoutingResult.why`, the `unrouted:` lines and the summary of the command line. It changes
+  nothing in the routing.
+- **The wires in the way of an open connection give way to it** (`Ripup.rescue`, the last step
+  of `Ripup.settle`), **and a pass no longer ends all or nothing** (`Router.routeOnce`,
+  `Router.drop`: of the settles after the rule repair the one with fewest open is kept, what
+  breaks a rule taken out of it; 08df8b8). Judged over perturbed runs.
+- **Nine faults of the drawing mended** (`realize.RelaxKernel`: `behind`, `held`, `reach`;
+  `realize.Relax`: `keep`, the cuts, `arc`, `mergePressedEnds`, `cutAll`; 9dd2507): a trace
+  through a via or across its neighbours where the gap had room. The first four are in the pull
+  kernel, a port of the Python's, which has them too; `RelaxKernelParityTest` holds the Java to
+  the Python where the new rules do not apply. Judged over perturbed runs.
+- **What is open at the end of a pass and fits goes in** (`Router.fillLast`, a5a672e), if its
+  trace keeps the rules; since 2026-11-21 once more after the vias are slid, since a via that
+  has moved leaves room.
+- **The grid for locating a point is kept up to date** (`Paths.LocateGrid`, 07133f0) instead of
+  being sorted afresh after every change of a map (17 % of the time on the large board).
+  For speed only.
+- **Differential pairs are recognised and reported on** (`board.Pair`, `Kicad.pairs`,
+  `plan.Pairs`, 0946b42): by name, with the gap, width and skew limit from the KiCad files, and
+  after the routing each pair's lengths against its limit. Nothing in the routing reads them
+  yet.
+- **The ball of an open connection gets a trace out of its array** (`plan.Escape`, 3b6cbcf):
+  to a via just outside, for finishing by hand. `--no-escape`.
 
 ## Layout
 

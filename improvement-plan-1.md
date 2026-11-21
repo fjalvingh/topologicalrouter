@@ -13,6 +13,12 @@ came out of them: `Slide` no longer hands back a routing with violations,
 and the design-rule check lets a trace into half the routing margin, which
 completes km11g-big for the first time (section 5).
 
+**Status (2026-11-21):** since 2026-11-10 the work has been on boards with a
+BGA and plane layers, measured on omnibone-mainboard: from 402 of its 2358
+connections open by KiCad's count to 70. Section 5 is the record of it,
+section 6 says where it stands and what comes next. 2.4 to 2.6 and section
+3.2 are as they were.
+
 The Java is a faithful port, so it inherits the Python's quality ceiling. Every
 change below is to be measured as the design document measures: over perturbed
 runs (small changes of the margin, the search weighting and the price growth),
@@ -501,3 +507,170 @@ no place for their via, 4 fit at the end and were not tried again (what the last
 fill, a5a672e, is for; not run on this board yet), 4 other. The heap is capped
 at 8 GB since 2026-11-19 (9.5 GB resident); the two heats of four variants take
 about 1.75 h each, and `--heat 8` races them at once.
+
+**The mainboard on 2026-11-21** (one run each, `--heat 8 --workers 24`, `-Xmx16g`,
+18 GB resident):
+
+| Code | Open | Signals / planes | Routed by the router's count | Wall |
+|---|---|---|---|---|
+| 0946b42: with the last fill (a5a672e), the heats (7747e36), the locating grid (07133f0) | 71 | 52 / 19 | 1178 | 1:42 |
+| the same with the search held to a window round its connection (not kept, below) | 80 | 61 / 19 | 1169 | 1:20 |
+| 3b6cbcf (the way out of the array for open balls) with two drawing fixes that are not committed (below) | 70 | 51 / 19 | 1179 | 1:43 |
+
+The first row's SES is 9dd2507's byte for byte: eight variants at once give
+the result of two heats of four in half the time, the grid changes nothing,
+and the last fill does not change the kept variant here (it closed one
+connection in four of the other seven). Per variant the eight leave 68, 51,
+83, 72, 65, 82, 69 and 68 open. Its causes: 19 with no room in a gap (11 of
+them a gap narrowed for good after a rule was broken there), 13 taken off for
+a rule, 12 with no place for their via, 3 that fit at the end, 4 other.
+
+**The way out for open balls** (`plan.Escape`, 3b6cbcf; third row): 19 balls
+of U1 are ends of open connections. 6 got a trace to a via outside the array;
+9 have no gap with room left, 3 no place for the via, 1 would break a rule.
+What it cannot do needs the ways out laid before the routing (section 6, item 1).
+
+**Judged over perturbed runs** (nine boards, nine perturbations, 81 runs a
+set; no run of any set has a violation; km11g-big is the board that moves):
+
+| Change | km11g-big: more / same / fewer | Routed over its nine runs | The other eight boards |
+|---|---|---|---|
+| wires give way to an open connection, the new end of a pass (08df8b8) | 6 / 2 / 1 | 3555 -> 3564 (median 395 -> 396, worst 391 -> 394) | blinkSP1 one more in 1 run, the rest the same |
+| nine faults of the drawing (9dd2507) | 5 / 3 / 1 | 3564 -> 3570 (median 396 -> 397); vias 329 -> 320, wall 705 -> 585 s | ulx3s one more in 1 run, km11g-small one fewer in 1 run |
+| the last fill (a5a672e) | 80 of the 81 results byte-identical | 3570 both | one blinkSP1 run: as many routed, 2 vias fewer |
+
+**The second fill, and two more fixes of the drawing** (2026-11-21). On the
+mainboard 7 connections were open that fit ("there is room for it now"): the
+vias are slid straight after the last fill, a via that has moved leaves room,
+and nothing tried again. `fillLast` now runs once more after `Slide.slide`.
+By itself it changes none of the nine boards' unperturbed results (nothing
+fits there after the slide); on a 119-net part of the mainboard it places the
+one such connection, with a clean check.
+The two fixes (a patch, not committed): a disc for a via that stands just
+beyond a side of a triangle the wire runs along, and the guard for the point
+where another wire leaves its pad put at the corner nearest that point (with
+a rule of the kernel for a disc that reaches over one the string leaves).
+With them a drawn line hardly ever runs through a disc it was given (32
+cases over the 68 drawings of a run, 227 before). Over perturbed sets, against
+the committed code:
+
+| Set | km11g-big: more / same / fewer | Routed over its nine runs | Other boards |
+|---|---|---|---|
+| the two fixes with one fill | 2 / 4 / 3 | 3570 -> 3568 | blinkSP1 one fewer in 1 run |
+| the two fixes with both fills | 4 / 3 / 2 | 3570 -> 3573; vias 320 -> 308 | blinkSP1 one fewer in 1 run, ulx3s one more in 1 run |
+
+The second fill alone, on top of the fixes: more in 3 runs of km11g-big, one
+of ulx3s, fewer in none; no connection is left open that fits (2 before).
+On the mainboard the fixes halve the gaps narrowed for good (11 -> 5) and take
+two rule cases away (13 -> 11) for one connection more: a wash in what is
+routed, on both. The gross rule cases that are left are the wide trace's end
+(section 6, item 3).
+
+**Measured and not kept** (each is a patch outside the repository; the numbers
+are what stops the experiment being run twice):
+
+- *A rule violation held against the connection instead of the gap.*
+  `Router.penalise` lowers the capacity of the gate nearest a violation to its
+  load less one, for good and for every net; on the mainboard 11 of the 19
+  connections open for want of room pass such a gap. Tried: keep the
+  connection whose trace broke the rule out of that gate and route it another
+  way, lowering the capacity only when a second connection fails there. Over
+  the perturbed set fewer were routed in 9 runs and more in none (km11g-big
+  3570 -> 3562). The gaps stay open as intended, but the violation moves with
+  the connection (the drawing's faults are everywhere), and the repair no
+  longer converges.
+- *A via keeps off as far as the trace that ends on it needs.* A 2.0 mm
+  trace ends on a 0.45 mm via or a 0.6 mm pad and stands out of it; the gaps
+  beside are counted as if the pad were all the copper. With the larger
+  keep-off the first drawing of a 119-net part of the mainboard has 22
+  violations instead of 33 and one connection fewer. The fault is the wide
+  trace's end, at a pad as at a via: a trace should be no wider than what it
+  ends on, near its end (section 6).
+- *The search held to a window round its connection* (a search floods the
+  layer: 137 000 triangles for a trace of 2 mm). Three versions over perturbed
+  sets: the best routes more on km11g-big in 6 of 9 runs (3570 -> 3580) in two
+  thirds of the time and fewer on blinkSP1 in 3 of 9. On the mainboard (second
+  row above) a variant takes 17 % less time, and the eight leave 571 open in
+  sum against 558, the kept one 9 more; twice as many balls of U1 are shut in.
+  A fifth faster and somewhat worse.
+- *The first searches of a batch on idle cores, the search's heap in one
+  array, batches of more than one connection.* No gain: a batch is one
+  connection (each search must see the commit before it), and batches of four
+  route fewer in more time.
+- *The realizer's own repair of a violation* (a disc cut for the wire that
+  came too near) was measured, not changed: over the 68 drawings of a layer in
+  one run of the 119-net part it leaves 109 violations at 96, makes 10 drawings
+  clean and 7 worse in every round. A cut disc mostly asks for room that is not
+  there (of the 309 cut discs a line ran through, 237 had a disc of the wire's
+  other side reaching into them).
+
+**Against Freerouting 2.5.0** (2026-11-21; the mainboard, its DSN prepared for
+Freerouting: rule-scope areas dropped, keepouts for the holes; eight passes at
+most, one thread; counted by KiCad as above):
+
+| | Open of 2358 | Signals | Planes | Wall | CPU |
+|---|---|---|---|---|---|
+| WeaveEngine (0946b42) | 71 | 52 | 19 | 1:42 | 17.6 h |
+| Freerouting, signals only (plane nets out of the network, no fan-out) | – | 149 in 69 nets | not attempted | 3:14 | 3.2 h |
+| Freerouting, whole board (plane nets in, its fan-out on) | 664 | 348 in 239 nets | 316 | 7:18 | 7.7 h |
+
+Freerouting carries a handicap here that is not its router's: the DSN has no
+area rules, so it cannot use the 0.15 mm clearance inside the BGA's escape
+area or the neck-downs, which WeaveEngine reads from the `.kicad_dru` beside
+the board. Of its 149 open signal connections 120 are in nets with a ball on
+U1; of U1's 117 signal balls in the outer three rings 34 have no way out
+(WeaveEngine 8). With the planes in its network the fan-out vias take the
+room and it does much worse. It uses a fifth of the CPU time.
+
+## 6. Where the work on BGA boards stands (2026-11-21)
+
+What is open on the mainboard, by cause, and what each needs. The aim is a
+router that routes boards like it, so each item is a mechanism, not a setting.
+
+1. **Balls shut in on their own layer.** The second ring can leave only
+   between two balls of the outer row, one trace to a gap, and the
+   negotiation does not solve that matching: 8 or 9 such balls stay open in
+   every run, and they are the hardest to finish by hand. Next: their ways
+   out laid before routing, as a designer draws them first (a stub into a
+   gap and out past the outer row, one to a gap, the router going on from its
+   end). In work; a full run is to show what fixing the exits early costs
+   further out.
+2. **Traces drawn too near what they have no disc for** (about a quarter of
+   what is open: "taken off for a rule", and the gaps narrowed after it). A
+   wire is pulled taut round discs at the corners of the map it passes. With
+   the nine faults mended it honours its discs; what is left is copper it is
+   given no disc for: what its neighbour in the row bends round when that is
+   no end of its own gates, a trace leaving a pad or ending on a via, a rule
+   that changes along a straight stretch. Two more fixes of this kind exist
+   as a patch and are judged above. Next: a wire told of what its row
+   neighbours go round.
+3. **Width gives way at an end and on a branch.** A wide class's trace ends
+   on a small pad (2.0 mm on 0.6 mm) and stands out of it; a branch to one
+   part is routed at the trunk's width or not at all. Within about a pad's
+   size of its end a trace should be no wider than what it ends on
+   (`Rules.cappedIn` does this for plane stubs), and a branch to one pad may
+   be narrowed where the class width does not fit, reported with its width
+   and length. Nine open signal connections and all 20 open plane pads are of
+   the wide classes.
+4. **Plane pads with no plane within reach** (13 of the 20): a connection to
+   a via in the plane or to joined copper, routed as a trace, which puts the
+   plane nets among the routed ones. With it the result counts every
+   connection as KiCad does (2358, not 1231).
+5. **Vias that contend for one place** (8 to 12 open): the vias of
+   neighbouring nets and the plane vias cannot move for a via that has no
+   place. The router's own plane vias and dog-bones are pads of the board
+   today; they would have to be carried as routed vias are.
+6. **Differential pairs routed as pairs.** They are recognised and reported;
+   none of the nine is within its skew limit. A first stage (the two nets of
+   a pair laid side by side through the same gaps on one layer) was built
+   and measured, and is not merged: on the 18 pair nets alone 6 of 9 pairs
+   are laid as one with 70 to 90 % of their length at the gap and the skews
+   fall (7.06 to 0.63 mm, 45.0 to 2.9 mm), but on a part of the board with 135
+   nets only 3 of 9 are, two connections fewer are routed and it takes a third
+   longer. It needs pairs of vias, the neck gap inside rule areas and
+   lengthening for skew before it is judged on the whole board.
+7. **A trace takes the long way round a pad beside its straight line.** The
+   search measures from the middle of one gate to the middle of the next, so
+   long gates pull routes towards parts (design, risks, item 3). A candidate:
+   cross each gate at the point nearest the line to the goal. It changes
+   every board's routing and needs a full perturbed comparison.

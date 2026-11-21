@@ -34,7 +34,14 @@ So:
 - Every result must be clean: the command line's "measured from" line says
   OK; what is judged is the written file, not the state.
 - Record the measurement where the change is described (the design document
-  for a change made in both, `PORTING.md` for one made in the Java alone).
+  for a change made in both; for one made in the Java alone, `PORTING.md`
+  lists the change and `improvement-plan-1.md`, section 5, holds its numbers).
+- A board no perturbed set can hold (omnibone-mainboard, below) is judged on
+  one run against a control run of the code before, variant by variant: the
+  eight raced variants are eight routings of the board, and `stats.race` in
+  `DumpRoute`'s JSON gives what each left open, its vias, copper and time.
+  The kept result alone says little: one variant moves by up to 18
+  connections between two runs of nearly the same code.
 
 Keep, as the Python's author did, what was tried and not kept, with its
 numbers. The design document's sections 11 to 13 are mostly such records,
@@ -76,6 +83,15 @@ code: runs started later would otherwise load freshly compiled classes.
 Wall times are only comparable on an idle machine: the design records a run
 of unchanged code taking 2,008 s against 15 s under load.
 
+Give every `java` command that routes `-XX:+HeapDumpOnOutOfMemoryError
+-XX:HeapDumpPath=DIR` (DIR must exist), so that an out-of-memory can be looked
+into afterwards; the Gradle test tasks and `Perturb`'s child JVMs have it.
+The heap cap cannot change a result. Three switches check the router's own
+bookkeeping while it runs, at a cost in time: `-Dwe.check.local=true` (the
+loads kept on the gates against a fresh tally), `-Dwe.check.locate=true` (the
+grid for locating a point against a fresh sorting), and `Ripup.checkUndo`
+(section 3).
+
 The boards (`boards/`), and what each is for:
 
 | Board | Layers | Connections | What it tests |
@@ -113,7 +129,30 @@ boards of `boards/` have none.
 
 | Board | Layers | Connections | What it tests |
 |---|---|---|---|
-| omnibone-mainboard | 4 (2 planes) | 1236 | 3400 pads, a BGA, part and board keepouts, net classes, about 570 plane fanouts; about two hours and 18 GB per run (no variant connects everything, so both heats of the race run) |
+| omnibone-mainboard | 4 (2 planes) | 1231 (2358 with the plane pads, as KiCad counts) | 3400 pads, a 484-ball BGA at 1.0 mm, part and board keepouts, net classes, custom rules and neck-downs, nine differential pairs, about 930 plane pads; no variant connects everything, so every heat of the race runs: about 3.5 hours with the default heats of four under `-Xmx8g`, 1 h 45 min with `--heat 8 --workers 24` under `-Xmx16g` (18 GB resident), the same result |
+
+One run of it, with what the last lines of the log then give (routed and
+open, each open connection's cause, the dog-bones, the plane pads not reached,
+the pairs, the measure of the SES):
+
+```
+java -Xmx16g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=OUT -Xlog:gc:file=OUT/gc.log \
+     -cp JAR to.etc.weaveengine.bench.DumpRoute OUT/mainboard.json boards-large/omnibone-mainboard.dsn \
+     -o OUT/mainboard.ses --workers 24 --portfolio 8 --heat 8 > OUT/mainboard.log 2>&1
+```
+
+A part of the board can be routed in minutes for a first look at a change:
+only the nets named are kept on their pads, the others' pads stay as copper of
+no net. That is a scratch tool so far (`RouteSome`), not in the repository;
+its results are not comparable with a full run's (a pad of no net asks the
+default clearance).
+
+The mainboard's measure is KiCad's: the SES imported into a copy of the board
+(with its `.kicad_pro` and `.kicad_dru` beside it, under the board's own file
+name, or KiCad's check silently drops the custom rules and the parity
+check), the zones filled, the open connections counted from the pads
+(sum of pads less one over the nets, 2358), and KiCad's design rules check.
+The router's own count leaves the plane pads out.
 
 ## 3. The tests
 
@@ -226,6 +265,8 @@ reproducible:
 ## 6. Where the work is
 
 `improvement-plan-1.md` holds the current assessment of route quality and
-vias, the planned changes in order, and what is not worth trying again. The
+vias, the planned changes in order, and what is not worth trying again; its
+section 5 is the record of the real boards, and its section 6 says where the
+work on boards with a BGA and planes stands and what comes next. The
 Python's `ROADMAP.md` holds the features planned after 1.0, of which the
 editor for routings before export is the first.
