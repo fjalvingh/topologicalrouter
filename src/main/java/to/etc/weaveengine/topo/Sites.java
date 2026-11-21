@@ -427,7 +427,13 @@ public final class Sites {
   private static void refresh(PlanarMap pmap, int... edges) {
     pmap.moved = true;
     pmap.changes++;
+    if (pmap.movedEdges.size() + edges.length > PlanarMap.MOVED_LISTED) {
+      pmap.movedMany = true;
+    }
     for (int e : edges) {
+      if (!pmap.movedMany) {
+        pmap.movedEdges.add(e);
+      }
       pmap.stale.add(e);
       pmap.edgeChanged[e] = pmap.changes;
       if (PlanarMap.TRACK) {

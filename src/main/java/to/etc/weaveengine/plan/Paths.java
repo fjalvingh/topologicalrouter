@@ -139,20 +139,225 @@ public final class Paths {
 
   // ---- locating points ----
 
-  /** What {@link #locate} keeps on the map: the triangles sorted into cells. */
+  /**
+   * With {@code -Dwe.check.locate=true}: after every update the cells are compared with what a
+   * fresh sorting of all triangles gives (slow; for tests and for hunting a stale cell).
+   */
+  public static boolean checkLocate = Boolean.getBoolean("we.check.locate");
+
+  /**
+   * What {@link #locate} keeps on the map: the triangles sorted into cells, each cell a chain of
+   * nodes. Kept up to date triangle by triangle: a via site made, moved or taken out changes a
+   * handful of triangles, and sorting all of them again for that took a sixth of a run.
+   */
   private static final class LocateGrid {
     double x0;
     double y0;
     double cell;
     int nx;
     int ny;
-    int[] start;
-    int[] items = new int[0];
+    /** Per cell its first node (-1: none). */
+    int[] head;
+
+    /** Per node the next of its cell, and its triangle; {@code free}: the chain of unused nodes. */
+    int[] next = new int[0];
+
+    int[] tri = new int[0];
+    int free = -1;
+    int used = 0;
+
+    /** Per triangle the cells it is in: i0, i1, j0, j1 (i0 > i1 or j0 > j1: none). */
+    int[] reg = new int[0];
+
+    /** Per edge the triangles it had when last seen. */
+    int[] edgeT = new int[0];
+
+    /** {@code pmap.changes} when the cells were last brought up to date (-1: never). */
+    long seen = -1;
+
+    int[] dirty = new int[64];
+
+    void range(PlanarMap pmap, int t, int[] out) {
+      int a = pmap.triV[3 * t];
+      int b = pmap.triV[3 * t + 1];
+      int c = pmap.triV[3 * t + 2];
+      double[] vx = pmap.vx;
+      double[] vy = pmap.vy;
+      out[0] = Math.max((int) Math.floor((Math.min(vx[a], Math.min(vx[b], vx[c])) - x0) / cell), 0);
+      out[1] = Math.min((int) Math.floor((Math.max(vx[a], Math.max(vx[b], vx[c])) - x0) / cell), nx - 1);
+      out[2] = Math.max((int) Math.floor((Math.min(vy[a], Math.min(vy[b], vy[c])) - y0) / cell), 0);
+      out[3] = Math.min((int) Math.floor((Math.max(vy[a], Math.max(vy[b], vy[c])) - y0) / cell), ny - 1);
+    }
+
+    void take(int t) {
+      if (4 * t + 3 >= reg.length) {
+        return;
+      }
+      for (int i = reg[4 * t]; i <= reg[4 * t + 1]; i++) {
+        for (int j = reg[4 * t + 2]; j <= reg[4 * t + 3]; j++) {
+          int c = i * ny + j;
+          int before = -1;
+          int node = head[c];
+          while (tri[node] != t) {
+            before = node;
+            node = next[node];
+          }
+          if (before < 0) {
+            head[c] = next[node];
+          } else {
+            next[before] = next[node];
+          }
+          next[node] = free;
+          free = node;
+        }
+      }
+      reg[4 * t] = 0;
+      reg[4 * t + 1] = -1;
+    }
+
+    void put(PlanarMap pmap, int t, int[] r) {
+      if (4 * t + 3 >= reg.length) {
+        int had = reg.length;
+        reg = Arrays.copyOf(reg, Math.max(4 * (t + 1), 2 * had));
+        for (int k = had; k < reg.length; k += 4) {
+          reg[k] = 0;
+          reg[k + 1] = -1;
+          reg[k + 2] = 0;
+          reg[k + 3] = -1;
+        }
+      }
+      range(pmap, t, r);
+      System.arraycopy(r, 0, reg, 4 * t, 4);
+      for (int i = r[0]; i <= r[1]; i++) {
+        for (int j = r[2]; j <= r[3]; j++) {
+          int node = free;
+          if (node >= 0) {
+            free = next[node];
+          } else {
+            if (used >= next.length) {
+              int n = Math.max(1024, 2 * next.length);
+              next = Arrays.copyOf(next, n);
+              tri = Arrays.copyOf(tri, n);
+            }
+            node = used++;
+          }
+          int c = i * ny + j;
+          tri[node] = t;
+          next[node] = head[c];
+          head[c] = node;
+        }
+      }
+    }
+
+    private final int[] r = new int[4];
+
+    /** The cells as the map is now. */
+    void update(PlanarMap pmap) {
+      int edges = pmap.edgeV.length / 2;
+      if (seen < 0) {
+        for (int t = 0; t < pmap.numTriangles; t++) {
+          put(pmap, t, r);
+        }
+        edgeT = Arrays.copyOf(pmap.edgeT, 2 * edges);
+      } else {
+        // The triangles whose shape has changed are those of the edges changed since: the ones an
+        // edge had, and the ones it has now.
+        if (edgeT.length < 2 * edges) {
+          int had = edgeT.length;
+          edgeT = Arrays.copyOf(edgeT, 2 * edges);
+          Arrays.fill(edgeT, had, edgeT.length, -1);
+        }
+        long[] changed = pmap.edgeChanged;
+        int n = 0;
+        boolean listed = !pmap.movedMany;
+        int count = listed ? pmap.movedEdges.size() : edges;
+        for (int q = 0; q < count; q++) {
+          int e = listed ? pmap.movedEdges.get(q) : q;
+          if (changed[e] > seen) {
+            if (n + 4 > dirty.length) {
+              dirty = Arrays.copyOf(dirty, 2 * dirty.length);
+            }
+            dirty[n++] = edgeT[2 * e];
+            dirty[n++] = edgeT[2 * e + 1];
+            dirty[n++] = edgeT[2 * e] = pmap.edgeT[2 * e];
+            dirty[n++] = edgeT[2 * e + 1] = pmap.edgeT[2 * e + 1];
+          }
+        }
+        for (int k = 0; k < n; k++) {
+          if (dirty[k] >= 0) {
+            take(dirty[k]);
+          }
+        }
+        for (int k = 0; k < n; k++) {
+          int t = dirty[k];
+          if (t >= 0 && t < pmap.numTriangles && (4 * t + 3 >= reg.length || reg[4 * t] > reg[4 * t + 1])) {
+            put(pmap, t, r);
+          }
+        }
+      }
+      seen = pmap.changes;
+      pmap.movedEdges.clear();
+      pmap.movedMany = false;
+      if (checkLocate) {
+        for (int t = 0; t < pmap.numTriangles; t++) {
+          range(pmap, t, r);
+          boolean none = r[0] > r[1] || r[2] > r[3];
+          boolean had = 4 * t + 3 < reg.length && reg[4 * t] <= reg[4 * t + 1] && reg[4 * t + 2] <= reg[4 * t + 3];
+          if (none != !had
+              || (had && (r[0] != reg[4 * t] || r[1] != reg[4 * t + 1] || r[2] != reg[4 * t + 2] || r[3] != reg[4 * t + 3]))) {
+            throw new IllegalStateException(
+                "the cells of triangle " + t + " are out of date: " + Arrays.toString(r)
+                    + ", kept " + (had ? Arrays.toString(Arrays.copyOfRange(reg, 4 * t, 4 * t + 4)) : "none"));
+          }
+        }
+      }
+    }
   }
 
-  /** Triangle of the map containing each point (-1 = none). */
+  /** Triangle of the map containing each point (-1 = none): of several, the one with the lowest number. */
   public static int[] locate(PlanarMap pmap, double[] px, double[] py) {
     int[] out = new int[px.length];
+    LocateGrid grid = grid(pmap);
+    int[] triV = pmap.triV;
+    double[] vx = pmap.vx;
+    double[] vy = pmap.vy;
+    for (int n = 0; n < px.length; n++) {
+      double x = px[n];
+      double y = py[n];
+      out[n] = -1;
+      double fi = Math.floor((x - grid.x0) / grid.cell);
+      double fj = Math.floor((y - grid.y0) / grid.cell);
+      if (fi < 0 || fj < 0 || fi >= grid.nx || fj >= grid.ny) {
+        continue;
+      }
+      int best = Integer.MAX_VALUE;
+      for (int node = grid.head[(int) fi * grid.ny + (int) fj]; node >= 0; node = grid.next[node]) {
+        int t = grid.tri[node];
+        if (t >= best) {
+          continue;
+        }
+        boolean inside = true;
+        for (int k = 0; k < 3; k++) {
+          int a = triV[3 * t + (k + 1) % 3];
+          int c = triV[3 * t + (k + 2) % 3];
+          if ((vx[c] - vx[a]) * (y - vy[a]) - (vy[c] - vy[a]) * (x - vx[a]) < -1e-12) {
+            inside = false;
+            break;
+          }
+        }
+        if (inside) {
+          best = t;
+        }
+      }
+      if (best != Integer.MAX_VALUE) {
+        out[n] = best;
+      }
+    }
+    return out;
+  }
+
+  /** The grid of {@link #locate}, up to date with the map. */
+  private static LocateGrid grid(PlanarMap pmap) {
     LocateGrid grid = (LocateGrid) pmap.attached.get("_locate_grid");
     if (grid == null) {
       // The triangles sorted into cells, about two cells to a triangle. The board's extent, not
@@ -166,56 +371,16 @@ public final class Paths {
               / Math.max(16.0, Math.sqrt(2.0 * pmap.numTriangles));
       grid.nx = (int) ((b[2] - b[0]) / grid.cell) + 1;
       grid.ny = (int) ((b[3] - b[1]) / grid.cell) + 1;
-      grid.start = new int[grid.nx * grid.ny + 1];
+      grid.head = new int[grid.nx * grid.ny];
+      Arrays.fill(grid.head, -1);
       pmap.attached.put("_locate_grid", grid);
       pmap.moved = true;
     }
-    if (pmap.moved) {
-      int need =
-          Kernel.cells(
-              pmap.triV,
-              pmap.numTriangles,
-              pmap.vx,
-              pmap.vy,
-              grid.x0,
-              grid.y0,
-              grid.cell,
-              grid.nx,
-              grid.ny,
-              grid.start,
-              grid.items);
-      if (need > grid.items.length) {
-        grid.items = new int[2 * need];
-        Kernel.cells(
-            pmap.triV,
-            pmap.numTriangles,
-            pmap.vx,
-            pmap.vy,
-            grid.x0,
-            grid.y0,
-            grid.cell,
-            grid.nx,
-            grid.ny,
-            grid.start,
-            grid.items);
-      }
+    if (pmap.moved || grid.seen != pmap.changes) {
+      grid.update(pmap);
       pmap.moved = false;
     }
-    Kernel.locate(
-        pmap.triV,
-        pmap.vx,
-        pmap.vy,
-        px,
-        py,
-        out,
-        grid.x0,
-        grid.y0,
-        grid.cell,
-        grid.nx,
-        grid.ny,
-        grid.start,
-        grid.items);
-    return out;
+    return grid;
   }
 
   /** The triangle of the map containing one point (-1 = none). */

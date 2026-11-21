@@ -15,6 +15,7 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.util.IntList;
 import to.etc.weaveengine.geom.Capacity;
 import to.etc.weaveengine.geom.Exits;
 import to.etc.weaveengine.geom.FreeSpace;
@@ -184,6 +185,18 @@ public final class PlanarMap {
   public long[] edgeChanged;
 
   /**
+   * The edges changed since the grid for locating points last took them ({@code Paths.locate}),
+   * while they are few; {@link #movedMany} once there are more than it is worth listing (the grid
+   * then looks at every edge's {@link #edgeChanged}).
+   */
+  public final IntList movedEdges = new IntList();
+
+  public boolean movedMany;
+
+  /** How many changed edges are listed before {@link #movedMany} is set. */
+  public static final int MOVED_LISTED = 4096;
+
+  /**
    * Caches other modules attach to the map (the Python's {@code pmap.__dict__["_name"]}), by that
    * name.
    */
@@ -268,6 +281,7 @@ public final class PlanarMap {
     m.moved = moved;
     m.changes = changes;
     m.edgeChanged = edgeChanged.clone();
+    m.movedMany = true; // (its grid is made afresh)
     // The sites, each once, wherever they are referred to.
     Map<Site, Site> twin = new IdentityHashMap<>();
     Function<Site, Site> of = s -> twin.computeIfAbsent(s, Site::copy);
