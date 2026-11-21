@@ -68,7 +68,9 @@ limits it; a set takes about half an hour. It writes every dump and
 and what each raced variant gave); `--compare A B` tells, per board, in how
 many perturbations B routed more, as many or fewer, and the change of vias
 and copper where both routed as many. `--boards`, `--runs` choose a part;
-`--race-all` races all eight variants; options after `--` go to every run
+`--heap` sets each run's heap (default 4g), `--timeout` the seconds a run may
+take (default 3600); a run that goes out of memory leaves its heap dump
+beside its files. `--race-all` races all eight variants; options after `--` go to every run
 (`-- --cost unviaTrade=30`). Run it from a copied jar while editing the
 code: runs started later would otherwise load freshly compiled classes.
 Wall times are only comparable on an idle machine: the design records a run
@@ -123,11 +125,16 @@ boards of `boards/` have none.
 ./gradlew test --tests 'to.etc.weaveengine.topo.*'
 ```
 
-Three kinds:
+A test that runs out of memory leaves `build/heapdumps/java_pid<n>.hprof`.
+
+Four kinds:
 
 - **Behaviour tests** (`RouterTest`, `topo.SearchTest`, `topo.TopoStateTest`,
   `topo.SitesTest`, `topo.CopyTest`, `io.IoTest`, `plan.ContextTest`,
-  `OwnCopperTest`, `SessionTest`, `VizTest`, `app.AppTest`, ...). They build
+  `plan.DogboneTest`, `plan.FanoutTest`, `realize.RelaxKernelTest` (the pull
+  kernel on rows captured from real boards), `LocalRulesTest`,
+  `ClassClearanceTest`, `OwnCopperTest`, `SessionTest`, `VizTest`,
+  `app.AppTest`, ...). They build
   small boards (`TestBoards`, `plan.PlanBoards`, `bench.Generators`) and
   assert what the router must do: a board routes, the result is clean, a pad
   in a keepout is reached where its copper is free, a via slides.

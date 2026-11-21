@@ -474,3 +474,30 @@ went from 34 open to 1. What is left at U1 is mostly the transceiver corner
 open connections are C54-1 and U10-6, which no trace can reach. One count got
 worse: 275 plane pads are not reached by their plane, against 233 in the run
 without dog-bones. Depth 3 never printed this count.
+
+**The default depth stays 3** (`Dogbone.DEPTH`). The depth-2 result owed its
+count to traces on the two plane layers (13.4 m of its 31.3 m of copper), which
+the board declares as power planes; with those closed to traces (b4ee89a) the
+comparison no longer holds.
+
+**The mainboard since then** (2026-11-18 to 2026-11-20, depth 3, one run each;
+counted by KiCad with the zones filled: connections open of 2358, where the
+router's own count leaves the plane pads out):
+
+| Step | Open | Signals / planes | Routed by the router's count | Wall |
+|---|---|---|---|---|
+| depth 2, traces on the plane layers (the run above) | 402 | 44 / 358 | 1187 of 1231 | 1:29 |
+| plane layers closed to traces (b4ee89a), plane stubs no wider than their pad (40c0325), vias out of no-via areas and hole spacing (f816f9f) | 213 | 98 / 115 | 1133 | 2:04 |
+| a wire weighs on a gate what its trace takes there (d1042be) | 194 | 53 / 141 | 1177 | 2:04 |
+| plane vias placed before the routing (f1e08d2) | 106 | 85 / 21 | 1145 | 2:48 |
+| zone priority (f6ebe7a), wires give way to an open connection (08df8b8) | 75 | 56 / 19 | 1174 | 3:37 |
+| nine faults of the drawing mended (9dd2507) | 71 | 52 / 19 | 1178 | 3:29 |
+
+KiCad's check of the last result reports 9 `skew_out_of_range` (skew is left to
+KiCad) and 15 `via_dangling`, nothing else from the routing. The router gives a
+cause for each thing left open (dabda63): of the 51 open signal connections 19
+have no room in a gap, 12 were taken off for a rule their trace broke, 12 have
+no place for their via, 4 fit at the end and were not tried again (what the last
+fill, a5a672e, is for; not run on this board yet), 4 other. The heap is capped
+at 8 GB since 2026-11-19 (9.5 GB resident); the two heats of four variants take
+about 1.75 h each, and `--heat 8` races them at once.
