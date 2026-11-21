@@ -516,6 +516,7 @@ about 1.75 h each, and `--heat 8` races them at once.
 | 0946b42: with the last fill (a5a672e), the heats (7747e36), the locating grid (07133f0) | 71 | 52 / 19 | 1178 | 1:42 |
 | the same with the search held to a window round its connection (not kept, below) | 80 | 61 / 19 | 1169 | 1:20 |
 | 3b6cbcf (the way out of the array for open balls) with two drawing fixes that are not committed (below) | 70 | 51 / 19 | 1179 | 1:43 |
+| bac98b1 (the second fill after the vias are slid) with the ways out laid before routing (`plan.Breakout`, section 6) | 69 | 50 / 19 | 1180 | 1:55 |
 
 The first row's SES is 9dd2507's byte for byte: eight variants at once give
 the result of two heats of four in half the time, the grid changes nothing,
@@ -528,7 +529,7 @@ a rule, 12 with no place for their via, 3 that fit at the end, 4 other.
 **The way out for open balls** (`plan.Escape`, 3b6cbcf; third row): 19 balls
 of U1 are ends of open connections. 6 got a trace to a via outside the array;
 9 have no gap with room left, 3 no place for the via, 1 would break a rule.
-What it cannot do needs the ways out laid before the routing (section 6, item 1).
+What it cannot do is what `plan.Breakout` is for (section 6).
 
 **Judged over perturbed runs** (nine boards, nine perturbations, 81 runs a
 set; no run of any set has a violation; km11g-big is the board that moves):
@@ -630,11 +631,22 @@ router that routes boards like it, so each item is a mechanism, not a setting.
 1. **Balls shut in on their own layer.** The second ring can leave only
    between two balls of the outer row, one trace to a gap, and the
    negotiation does not solve that matching: 8 or 9 such balls stay open in
-   every run, and they are the hardest to finish by hand. Next: their ways
-   out laid before routing, as a designer draws them first (a stub into a
-   gap and out past the outer row, one to a gap, the router going on from its
-   end). In work; a full run is to show what fixing the exits early costs
-   further out.
+   every run, and they are the hardest to finish by hand. `plan.Breakout`
+   (2026-11-21) lays their ways out before routing: on the mainboard's
+   preparation all 40 get one, and nine power balls of the outer row then get
+   their plane via from the general fanout instead of a dog-bone.
+   The full run (fourth row of the table in section 5, one run): per variant
+   the eight leave 54, 66, 64, 59, 72, 61, 49 and 50 open, 475 in sum against
+   the control's 558, fewer in six and more in two. All 40 balls of the
+   second ring have copper out of the array; ten of their connections are
+   still open, each from its way out on. What it costs: seven connections of
+   the outer row are open (none before) and six of those balls have no copper
+   out. The diagnosis names the cause: gaps just outside the array, beside the
+   ends of the ways out, narrowed for good after a first drawing broke a rule
+   there. 19 of the 49 open connections now pass such a gap (13 before).
+   Next, either or both: the outer row gets its way out as well, so that every
+   ball out to the dog-bone depth leaves by construction; and a gap's
+   narrowing is given back when what broke the rule there has gone.
 2. **Traces drawn too near what they have no disc for** (about a quarter of
    what is open: "taken off for a rule", and the gaps narrowed after it). A
    wire is pulled taut round discs at the corners of the map it passes. With

@@ -64,6 +64,12 @@ public final class Options {
    */
   public boolean escape = true;
 
+  /**
+   * A ball of an area array that is shut in on its own layer and gets no dog-bone has its way out
+   * between the balls outside it laid before routing ({@link Breakout}).
+   */
+  public boolean breakout = true;
+
   /** From which ring of an array a ball of a routed net gets a dog-bone. */
   public int dogboneDepth = Dogbone.DEPTH;
 
@@ -117,6 +123,7 @@ public final class Options {
     o.fanoutFirst = fanoutFirst;
     o.dogbone = dogbone;
     o.escape = escape;
+    o.breakout = breakout;
     o.dogboneDepth = dogboneDepth;
     o.teardrops = teardrops;
     o.teardropMaxLength = teardropMaxLength;

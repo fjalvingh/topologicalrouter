@@ -147,6 +147,65 @@ public final class Dogbone {
     return ((long) i << 32) ^ (j & 0xffffffffL);
   }
 
+  /**
+   * An area array of the board: the part, its balls, the layer they are on, their lattice and its
+   * extent.
+   */
+  record Field(
+      Component comp, List<Pad> balls, int layer, Lattice lat, int imin, int imax, int jmin, int jmax) {
+    /** The ring ball {@code k} is in: 1 the outer row, counted by the lattice's extent. */
+    int ring(int k) {
+      int i = lat.at()[k][0];
+      int j = lat.at()[k][1];
+      return 1 + Math.min(Math.min(i - imin, imax - i), Math.min(j - jmin, jmax - j));
+    }
+  }
+
+  /**
+   * The area arrays of the board: the parts whose pads are all on one layer, at least {@link
+   * #LEAST} of them, an array ({@code Router.array}) and on a lattice.
+   */
+  static List<Field> fields(Board board) {
+    Map<Integer, Pad> byId = new HashMap<>();
+    for (Pad p : board.pads) {
+      byId.put(p.padId, p);
+    }
+    List<Field> out = new ArrayList<>();
+    for (Component comp : board.components) {
+      List<Pad> balls = new ArrayList<>();
+      for (int id : comp.pads) {
+        Pad p = byId.get(id);
+        if (p != null && !p.isVia && p.layers != null && p.layers.size() == 1) {
+          balls.add(p);
+        }
+      }
+      if (balls.size() < LEAST || balls.size() != comp.pads.size() || !Router.array(balls)) {
+        continue;
+      }
+      int layer = balls.get(0).layers.iterator().next();
+      boolean oneLayer = true;
+      for (Pad p : balls) {
+        oneLayer &= p.layers.contains(layer);
+      }
+      Lattice lat = oneLayer ? lattice(balls) : null;
+      if (lat == null) {
+        continue;
+      }
+      int imin = Integer.MAX_VALUE;
+      int imax = Integer.MIN_VALUE;
+      int jmin = Integer.MAX_VALUE;
+      int jmax = Integer.MIN_VALUE;
+      for (int[] ij : lat.at()) {
+        imin = Math.min(imin, ij[0]);
+        imax = Math.max(imax, ij[0]);
+        jmin = Math.min(jmin, ij[1]);
+        jmax = Math.max(jmax, ij[1]);
+      }
+      out.add(new Field(comp, balls, layer, lat, imin, imax, jmin, jmax));
+    }
+    return out;
+  }
+
   /** A ball that wants a via, and the gaps where one may stand with their costs. */
   private record Want(Pad ball, int layer, boolean plane, int depth, List<int[]> gaps) {}
 
@@ -200,36 +259,15 @@ public final class Dogbone {
     }
     List<Bone> bones = new ArrayList<>();
     List<String> said = new ArrayList<>();
-    for (Component comp : board.components) {
-      List<Pad> balls = new ArrayList<>();
-      for (int id : comp.pads) {
-        Pad p = byId.get(id);
-        if (p != null && !p.isVia && p.layers != null && p.layers.size() == 1) {
-          balls.add(p);
-        }
-      }
-      if (balls.size() < LEAST || balls.size() != comp.pads.size() || !Router.array(balls)) {
-        continue;
-      }
-      int layer = balls.get(0).layers.iterator().next();
-      boolean oneLayer = true;
-      for (Pad p : balls) {
-        oneLayer &= p.layers.contains(layer);
-      }
-      Lattice lat = oneLayer ? lattice(balls) : null;
-      if (lat == null) {
-        continue;
-      }
-      int imin = Integer.MAX_VALUE;
-      int imax = Integer.MIN_VALUE;
-      int jmin = Integer.MAX_VALUE;
-      int jmax = Integer.MIN_VALUE;
-      for (int[] ij : lat.at()) {
-        imin = Math.min(imin, ij[0]);
-        imax = Math.max(imax, ij[0]);
-        jmin = Math.min(jmin, ij[1]);
-        jmax = Math.max(jmax, ij[1]);
-      }
+    for (Field f : fields(board)) {
+      Component comp = f.comp();
+      List<Pad> balls = f.balls();
+      int layer = f.layer();
+      Lattice lat = f.lat();
+      int imin = f.imin();
+      int imax = f.imax();
+      int jmin = f.jmin();
+      int jmax = f.jmax();
       double ci = (imin + imax) / 2.0;
       double cj = (jmin + jmax) / 2.0;
 

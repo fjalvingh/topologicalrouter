@@ -25,6 +25,7 @@ import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Spatial;
 import to.etc.weaveengine.io.Kicad;
+import to.etc.weaveengine.plan.Breakout;
 import to.etc.weaveengine.plan.Candidates;
 import to.etc.weaveengine.plan.Candidates.Candidate;
 import to.etc.weaveengine.plan.Commit;
@@ -277,6 +278,14 @@ public final class Router {
       board = n.board();
       necked = n.said();
     }
+    // the ways out of the area arrays for the balls shut in on their own layer (plan.Breakout)
+    Dogbone.Result broken = new Dogbone.Result(board, List.of(), "");
+    if (options.breakout) {
+      broken =
+          Breakout.place(
+              board, options.dogbone && options.vias ? options.dogboneDepth : Integer.MAX_VALUE);
+      board = broken.board();
+    }
     Dogbone.Result boned = new Dogbone.Result(board, List.of(), "");
     if (options.dogbone && options.vias) {
       boned = Dogbone.place(board, options.dogboneDepth);
@@ -372,7 +381,9 @@ public final class Router {
     for (Escape.Made m : escapes) {
       viaPads.remove(m.via()); // (where routing by hand starts, not a dead end)
     }
-    Set<Integer> loops = redundant(ctx, lines, viaPads, boned.bones());
+    List<Dogbone.Bone> stubs = new ArrayList<>(broken.bones());
+    stubs.addAll(boned.bones());
+    Set<Integer> loops = redundant(ctx, lines, viaPads, stubs);
     Map<Integer, List<double[]>> kept = new LinkedHashMap<>();
     for (var e : lines.entrySet()) { // (not a piece of no length)
       if (!loops.contains(e.getKey()) && Relax.polylineLength(e.getValue()) > 1e-9) {
@@ -424,7 +435,8 @@ public final class Router {
     }
     List<Dogbone.Bone> bones = new ArrayList<>();
     Set<Integer> dropped = new HashSet<>();
-    List<Dogbone.Bone> placed = new ArrayList<>(boned.bones());
+    List<Dogbone.Bone> placed = new ArrayList<>(broken.bones());
+    placed.addAll(boned.bones());
     placed.addAll(planedFirst.bones());
     for (Dogbone.Bone b : placed) {
       if (board.planeNets.contains(b.net())
@@ -641,8 +653,17 @@ public final class Router {
     stats.buriedPads = List.copyOf(buried);
     stats.narrowed = narrowed;
     stats.necked = necked;
-    stats.dogbones = bones.size() - planedFirst.bones().size();
+    Set<Integer> dogboned = new HashSet<>(); // (the balls with a dog-bone: not a way out, not a plane via)
+    for (Dogbone.Bone b : boned.bones()) {
+      dogboned.add(b.ball());
+    }
+    int keptBones = 0;
+    for (Dogbone.Bone b : bones) {
+      keptBones += dogboned.contains(b.ball()) ? 1 : 0;
+    }
+    stats.dogbones = keptBones;
     stats.dogboned = boned.said();
+    stats.brokenOut = broken.said();
     int first = 0;
     for (Pad p : work.pads) {
       first += p.isVia && p.fanout && p.boneOf >= 0 ? 1 : 0;

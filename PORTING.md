@@ -193,6 +193,10 @@ boards route to the same SES, byte for byte, with and without the change.
   yet.
 - **The ball of an open connection gets a trace out of its array** (`plan.Escape`, 3b6cbcf):
   to a via just outside, for finishing by hand. `--no-escape`.
+- **The ways out of an area array are laid before routing** (`plan.Breakout`, 2026-11-21): a
+  ball of the second ring, which can leave only between two balls of the outer row, gets a
+  stub into a channel and out along it, one stub to a channel, and is routed from its end
+  (`Pad.stubEnd`). `--no-breakout`.
 
 ## Layout
 

@@ -81,6 +81,8 @@ public final class Diagnosis {
     PLANE_VIA,
     /** The via or stub of a dog-bone of a routed net. */
     DOGBONE,
+    /** The stub of a way out of an area array laid before the routing ({@code Breakout}). */
+    WAY_OUT,
     /** A pad of the board. */
     PAD,
     /** Fixed copper or a keepout of the board. */
@@ -90,14 +92,14 @@ public final class Diagnosis {
 
     /** Whether the router put it there itself, so that it could give way. */
     public boolean own() {
-      return this == WIRE || this == VIA || this == PLANE_VIA || this == DOGBONE;
+      return this == WIRE || this == VIA || this == PLANE_VIA || this == DOGBONE || this == WAY_OUT;
     }
   }
 
   /**
    * Something in the way. {@code id}: the connection of a wire, the pad id of a via or pad, else of
-   * no meaning. {@code name}: a pad's name; for a plane via or dog-bone the name of the pad it
-   * serves; else empty.
+   * no meaning. {@code name}: a pad's name; for a plane via, dog-bone or way out the name of the
+   * pad it serves; else empty.
    */
   public record Blocker(Kind kind, int id, int net, String name) {}
 
@@ -480,8 +482,10 @@ public final class Diagnosis {
   static Blocker of(Board board, Pad p, Map<Integer, Pad> byId) {
     if (p.boneOf >= 0) {
       Pad served = byId.get(p.boneOf);
+      Pad stands = served == null ? null : byId.get(served.boned);
+      boolean wayOut = p.stubEnd || (stands != null && stands.stubEnd);
       return new Blocker(
-          board.planeNets.contains(p.netId) ? Kind.PLANE_VIA : Kind.DOGBONE,
+          board.planeNets.contains(p.netId) ? Kind.PLANE_VIA : wayOut ? Kind.WAY_OUT : Kind.DOGBONE,
           p.padId,
           p.netId,
           served == null ? "" : served.name);

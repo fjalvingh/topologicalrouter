@@ -98,6 +98,9 @@ public final class RoutingResult implements Ses.Routed {
     /** Where they were put ("": nowhere). */
     public String dogboned = "";
 
+    /** The ways out of area arrays laid before routing, and where ({@code plan.Breakout}; "": none). */
+    public String brokenOut = "";
+
     /** Vias placed to join pads to their net's plane ({@code plan.Fanout}). */
     public int fanout;
 

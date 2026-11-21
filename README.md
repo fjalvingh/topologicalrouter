@@ -142,6 +142,15 @@ ball's connections from the via, on any layer. A dog-bone of a routed net that
 no trace ends at is left off the board. `--dogbone-depth N` sets the ring from
 which balls get one, `--no-dogbone` turns it off.
 
+A ball of the second ring (and of any ring that gets no dog-bone) can leave
+only between the balls outside it, one trace to a channel. Its way out is laid
+before routing, as a designer would: a short trace from the ball diagonally
+into a channel and straight out along it to a pitch past the outer row, each
+ball with a channel of its own, turned towards where its net goes. The router
+routes the ball's connections from the end of that trace. This is done first,
+so the dog-bone and plane vias keep clear of the channels in use.
+`--no-breakout` turns it off.
+
 A ball whose connection stays open still gets a trace out of the array: from
 the ball (or its dog-bone's via) through gaps that have room to a via just
 outside the array, from which the connection can be finished by hand on any
@@ -160,6 +169,7 @@ balls that got such a trace and those that have no way out, with the reason.
 | `--no-vias` | every connection stays on one layer |
 | `--no-teardrops`, `--no-ses-teardrops` | no teardrops at all, or teardrops drawn but kept out of the SES |
 | `--no-fanout`, `--fanout-last` | no vias joining pads to their net's plane, or those vias placed only when the board is routed (default: before the routing, and after it for the pads that had no place) |
+| `--no-breakout` | no way out laid before routing for a BGA ball that is shut in on its own layer (default: a trace between the balls outside it to past the outer row, from which it is routed) |
 | `--no-escape` | a BGA ball whose connection stays open gets no trace out of the array to a via (default: it gets one where there is room) |
 | `--no-dogbone`, `--dogbone-depth N` | no dog-bone vias under BGAs before routing, or the ring of the array from which balls get one (default 3) |
 | `--no-narrowing` | never route a net narrower than its class to reach fine-pitch pins |

@@ -194,6 +194,7 @@ public final class Cli {
     public boolean fanoutLast;
     public boolean noDogbone;
     public boolean noEscape;
+    public boolean noBreakout;
     public boolean routePowerLayers;
     public Integer dogboneDepth;
     public boolean noNarrowing;
@@ -227,7 +228,7 @@ public final class Cli {
   static final String USAGE =
       "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
           + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--fanout-last]\n"
-          + "                   [--no-dogbone] [--no-escape]\n"
+          + "                   [--no-dogbone] [--no-escape] [--no-breakout]\n"
           + "                   [--dogbone-depth N] [--route-power-layers] [--no-narrowing]\n"
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
@@ -256,6 +257,9 @@ public final class Cli {
           + "                        for the pads that had no place then)\n"
           + "  --no-dogbone          no vias put in the gaps of a BGA's balls before routing\n"
           + "                        (the router then looks for room for its own vias)\n"
+          + "  --no-breakout         no way out laid before routing for a BGA ball that is shut\n"
+          + "                        in on its own layer (default: a stub between the balls\n"
+          + "                        outside it, to past the outer row; routing starts there)\n"
           + "  --no-escape           a BGA ball whose connection stays open gets no trace out of\n"
           + "                        the array (default: one to a via outside it, to start\n"
           + "                        routing by hand from)\n"
@@ -301,6 +305,7 @@ public final class Cli {
           "--fanout-last",
           "--no-dogbone",
           "--no-escape",
+          "--no-breakout",
           "--route-power-layers",
           "--dogbone-depth",
           "--no-narrowing",
@@ -442,6 +447,7 @@ public final class Cli {
         case "--fanout-last" -> a.fanoutLast = true;
         case "--no-dogbone" -> a.noDogbone = true;
         case "--no-escape" -> a.noEscape = true;
+        case "--no-breakout" -> a.noBreakout = true;
         case "--route-power-layers" -> a.routePowerLayers = true;
         case "--dogbone-depth" -> a.dogboneDepth = intArg(name, one.get());
         case "--no-narrowing" -> a.noNarrowing = true;
@@ -685,6 +691,7 @@ public final class Cli {
     options.fanoutFirst = !args.fanoutLast;
     options.dogbone = !args.noDogbone;
     options.escape = !args.noEscape;
+    options.breakout = !args.noBreakout;
     options.planes = !args.routePowerLayers;
     if (args.dogboneDepth != null) {
       options.dogboneDepth = args.dogboneDepth;
@@ -700,6 +707,7 @@ public final class Cli {
       case VIA -> "a via of " + net;
       case PLANE_VIA -> b.name().isEmpty() ? "a plane via of " + net : "the plane via of " + b.name();
       case DOGBONE -> "the dog-bone of " + b.name();
+      case WAY_OUT -> "the way out of " + b.name();
       case PAD -> "pad " + b.name();
       case COPPER -> b.net() >= 0 ? "fixed copper of " + net : "a keepout";
       case EDGE -> "the board's edge";
@@ -1174,6 +1182,9 @@ public final class Cli {
     }
     if (!stats.necked.isEmpty()) {
       out.println("  " + stats.necked);
+    }
+    if (!stats.brokenOut.isEmpty()) {
+      out.println("  " + stats.brokenOut);
     }
     if (!stats.dogboned.isEmpty()) {
       out.println("  " + stats.dogboned + "; " + stats.dogbones + " kept");

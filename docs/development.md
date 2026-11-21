@@ -170,7 +170,7 @@ Four kinds:
 
 - **Behaviour tests** (`RouterTest`, `topo.SearchTest`, `topo.TopoStateTest`,
   `topo.SitesTest`, `topo.CopyTest`, `io.IoTest`, `plan.ContextTest`,
-  `plan.DogboneTest`, `plan.FanoutTest`, `realize.RelaxKernelTest` (the pull
+  `plan.DogboneTest`, `plan.BreakoutTest`, `plan.FanoutTest`, `realize.RelaxKernelTest` (the pull
   kernel on rows captured from real boards), `LocalRulesTest`,
   `ClassClearanceTest`, `OwnCopperTest`, `SessionTest`, `VizTest`,
   `app.AppTest`, ...). They build

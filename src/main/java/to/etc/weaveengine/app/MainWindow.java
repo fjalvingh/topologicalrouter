@@ -880,6 +880,9 @@ public final class MainWindow {
     if (!stats.narrowed.isEmpty()) {
       say(Cli.narrowedNote(stats.narrowed, routedDesign.netNames()));
     }
+    if (!stats.brokenOut.isEmpty()) {
+      say(stats.brokenOut);
+    }
     if (!stats.dogboned.isEmpty()) {
       say(stats.dogboned + "; " + stats.dogbones + " kept");
     }

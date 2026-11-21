@@ -42,6 +42,13 @@ public final class Pad {
   /** The stub or the via of a dog-bone: the pad id of the ball it belongs to; -1 for none. */
   public int boneOf = -1;
 
+  /**
+   * The end of a way out of an area array laid before the routing ({@code plan.Breakout}): a round
+   * of the trace's width where the stub stops, on the ball's layer. It stands for the ball as a
+   * dog-bone's via does, though it is no via.
+   */
+  public boolean stubEnd;
+
   public Pad(int padId, int netId, Polygon shape) {
     this.padId = padId;
     this.netId = netId;
@@ -64,6 +71,7 @@ public final class Pad {
     p.anchor = anchor == null ? null : anchor.clone();
     p.boned = boned;
     p.boneOf = boneOf;
+    p.stubEnd = stubEnd;
     return p;
   }
 
@@ -75,11 +83,11 @@ public final class Pad {
   }
 
   /**
-   * Whether the pad is one its net's connections are made to: not a ball whose dog-bone via stands
-   * for it, nor the stub of a dog-bone.
+   * Whether the pad is one its net's connections are made to: not a ball whose dog-bone via (or
+   * the end of whose way out) stands for it, nor the stub of either.
    */
   public boolean terminal() {
-    return boned < 0 && (boneOf < 0 || isVia);
+    return boned < 0 && (boneOf < 0 || isVia || stubEnd);
   }
 
   public boolean on(int layer) {

@@ -1799,7 +1799,8 @@ class RouterTest {
           }
         }
       } else if (p.padId < 36) {
-        assertEquals(-1, p.boned);
+        // (the outer row has nothing; the second ring its way out, which is no via)
+        assertTrue(p.boned < 0 || pads.get(p.boned).stubEnd);
       }
     }
     assertEquals(4, stubs);
@@ -1904,6 +1905,58 @@ class RouterTest {
     assertEquals(List.of(), without.escapes);
     assertEquals(1, without.unrouted.size());
     assertEquals(result.vias.size() - 1, without.vias.size());
+  }
+
+  /**
+   * The balls of the second ring of an array are routed from the end of the way out laid for them
+   * before routing: the stub is drawn as a trace of the ball's net from the ball to past the outer
+   * row, the connection's trace starts where it ends, and the board is routed in full and clean.
+   * Switched off, nothing of it is there.
+   */
+  @Test
+  void aBallOfTheSecondRingIsRoutedFromItsWayOut() {
+    Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
+    RoutingResult result = route(board, new Options());
+    assertEquals("ways out laid before routing at U1 12 of 12", result.stats.brokenOut);
+    assertEquals(List.of(), result.unrouted);
+    assertClean(board, result);
+    Map<Integer, Pad> pads = pads(result.board);
+    int ends = 0;
+    for (Pad end : pads.values()) {
+      if (!end.stubEnd) {
+        continue;
+      }
+      ends++;
+      Pad ball = pads.get(end.boneOf);
+      assertEquals(end.padId, ball.boned);
+      // a trace of the net ends on the stub's end, and none on the ball
+      boolean from = false;
+      for (Connection c : result.connections.values()) {
+        if (c.layer != null) {
+          from |= c.src == end.padId || c.dst == end.padId;
+          assertTrue(c.src != ball.padId && c.dst != ball.padId);
+        }
+      }
+      assertTrue(from, () -> "no trace from the way out of " + ball.name);
+      // the stub is drawn: a line of the ball's net from the ball's centre to the end's
+      boolean drawn = false;
+      for (var e : result.polylines.entrySet()) {
+        List<double[]> line = e.getValue();
+        drawn |=
+            result.wireNet.get(e.getKey()) == ball.netId
+                && dist(line.get(0), ball.centre()) < 1e-9
+                && dist(line.get(line.size() - 1), end.centre()) < 1e-9;
+      }
+      assertTrue(drawn, () -> "the way out of " + ball.name + " is not drawn");
+      assertFalse(result.vias.contains(end));
+    }
+    assertEquals(12, ends);
+    Options off = new Options();
+    off.breakout = false;
+    RoutingResult without = route(board, off);
+    assertEquals("", without.stats.brokenOut);
+    assertEquals(List.of(), without.unrouted);
+    assertEquals(0, pads(without.board).values().stream().filter(q -> q.stubEnd).count());
   }
 
   /**

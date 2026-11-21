@@ -167,6 +167,11 @@ public final class Escape {
       }
       out.add(roots);
     }
+    for (Pad p : board.pads) { // a way out laid before the routing (plan.Breakout) is one
+      if (p.stubEnd && arrayOf.containsKey(p.padId)) {
+        out.get(arrayOf.get(p.padId)).add(root(parent, p.padId));
+      }
+    }
     Set<Integer> done = new HashSet<>();
     for (int w : new TreeSet<>(ctx.unrouted)) {
       Connection c = ctx.conns.get(w);
