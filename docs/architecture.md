@@ -32,6 +32,7 @@ explain why the code is as it is.
     │        geometry Router.realize: realize.Terminals, Relax (with Drc); repair rounds
     │        Router.fillLast: what is open and fits now goes in, if its drawing keeps the rules
     │        plan.Slide.slide: vias moved where traces run straighter
+    │        Router.fillLast again: a via that moved leaves room
     │     plan.Diagnosis: why each connection left open is open, and what stands in its way
     │     plan.Escape: a trace out of an area array for each ball whose connection is open
     │     Router.redundant: what to draw of each net (a tree)
@@ -244,7 +245,8 @@ This is the core (design 6 to 9, 12.2).
      is drawn, and a placed one whose trace the check names is taken out
      again; kept if fewer are open. If the check names traces that were
      there before, all of it is undone and they go in one at a time, each
-     kept only if the drawing with it is clean. Then `Slide.slide`.
+     kept only if the drawing with it is clean. Then `Slide.slide`, and the
+     last fill once more: a via that has moved leaves room where it stood.
    **The way out of an area array** (`Escape.make`, from `Router.escape`,
    after the diagnosis of the open connections and the routing kept for going
    on from): a connection is drawn whole or not at all, so a ball whose

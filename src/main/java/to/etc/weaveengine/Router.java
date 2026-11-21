@@ -1484,6 +1484,10 @@ public final class Router {
     if (opts.vias && opts.slide) {
       ctx.report("straightening vias");
       now = Slide.slide(ctx, now, Router::realize);
+      if (dropViolators && opts.refine) {
+        // A via that has moved leaves room where it stood: what fits now was last tried before.
+        now = fillLast(ctx, now);
+      }
     }
     ctx.emitSnapshot(true, now.polylines());
     ctx.report(
@@ -1584,6 +1588,9 @@ public final class Router {
    * names is taken out again, until the check has nothing left. Kept if fewer are open than
    * before. If the check names traces that were there already (one placed has pushed them), all
    * of it is undone and they go in one at a time, each kept only if the drawing with it is clean.
+   *
+   * <p>It is done twice: before the vias are slid, and after, since a via that has moved leaves
+   * room where it stood.
    *
    * <p>A connection taken off for a rule its trace broke ({@code Context.broke}) is left alone:
    * its room is by the count of the gaps, and it has been drawn there.
