@@ -58,6 +58,12 @@ public final class Options {
   /** Vias in the gaps of area arrays (BGAs) before routing ({@link Dogbone}). */
   public boolean dogbone = true;
 
+  /**
+   * A ball of an area array whose connection stays open gets a trace to a via outside the array
+   * ({@link Escape}).
+   */
+  public boolean escape = true;
+
   /** From which ring of an array a ball of a routed net gets a dog-bone. */
   public int dogboneDepth = Dogbone.DEPTH;
 
@@ -110,6 +116,7 @@ public final class Options {
     o.fanout = fanout;
     o.fanoutFirst = fanoutFirst;
     o.dogbone = dogbone;
+    o.escape = escape;
     o.dogboneDepth = dogboneDepth;
     o.teardrops = teardrops;
     o.teardropMaxLength = teardropMaxLength;

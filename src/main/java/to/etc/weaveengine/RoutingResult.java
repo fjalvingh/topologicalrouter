@@ -9,6 +9,7 @@ import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Connection;
 import to.etc.weaveengine.plan.Diagnosis;
+import to.etc.weaveengine.plan.Escape;
 import to.etc.weaveengine.plan.Layer;
 import to.etc.weaveengine.plan.Pairs;
 import to.etc.weaveengine.realize.Drc;
@@ -55,6 +56,15 @@ public final class RoutingResult implements Ses.Routed {
    * not routed as pairs: this is a report.
    */
   public List<Pairs.Report> pairs = List.of();
+
+  /**
+   * The ways out of area arrays drawn for connections that stay open ({@code plan.Escape}): each a
+   * trace from a ball to a via outside its array, where routing by hand starts.
+   */
+  public List<Escape.Made> escapes = List.of();
+
+  /** The balls of open connections that have no such way out, and why. */
+  public List<Escape.Left> stuck = List.of();
 
   /** The numbers of a routing (the Python's {@code stats} dict; its keys in camelCase). */
   public static final class Stats {
@@ -170,6 +180,8 @@ public final class RoutingResult implements Ses.Routed {
     r.wireCap = wireCap;
     r.why = why;
     r.pairs = pairs;
+    r.escapes = escapes;
+    r.stuck = stuck;
     return r;
   }
 

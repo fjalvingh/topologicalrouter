@@ -193,6 +193,7 @@ public final class Cli {
     public boolean noFanout;
     public boolean fanoutLast;
     public boolean noDogbone;
+    public boolean noEscape;
     public boolean routePowerLayers;
     public Integer dogboneDepth;
     public boolean noNarrowing;
@@ -226,7 +227,7 @@ public final class Cli {
   static final String USAGE =
       "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
           + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--fanout-last]\n"
-          + "                   [--no-dogbone]\n"
+          + "                   [--no-dogbone] [--no-escape]\n"
           + "                   [--dogbone-depth N] [--route-power-layers] [--no-narrowing]\n"
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
@@ -255,6 +256,9 @@ public final class Cli {
           + "                        for the pads that had no place then)\n"
           + "  --no-dogbone          no vias put in the gaps of a BGA's balls before routing\n"
           + "                        (the router then looks for room for its own vias)\n"
+          + "  --no-escape           a BGA ball whose connection stays open gets no trace out of\n"
+          + "                        the array (default: one to a via outside it, to start\n"
+          + "                        routing by hand from)\n"
           + "  --dogbone-depth N     the ring of a BGA from which its balls get a dog-bone via\n"
           + "                        (default 3: the outer two rings leave on their own layer;\n"
           + "                        balls of a net with a plane get one in any ring)\n"
@@ -296,6 +300,7 @@ public final class Cli {
           "--no-fanout",
           "--fanout-last",
           "--no-dogbone",
+          "--no-escape",
           "--route-power-layers",
           "--dogbone-depth",
           "--no-narrowing",
@@ -436,6 +441,7 @@ public final class Cli {
         case "--no-fanout" -> a.noFanout = true;
         case "--fanout-last" -> a.fanoutLast = true;
         case "--no-dogbone" -> a.noDogbone = true;
+        case "--no-escape" -> a.noEscape = true;
         case "--route-power-layers" -> a.routePowerLayers = true;
         case "--dogbone-depth" -> a.dogboneDepth = intArg(name, one.get());
         case "--no-narrowing" -> a.noNarrowing = true;
@@ -678,6 +684,7 @@ public final class Cli {
     options.fanout = !args.noFanout;
     options.fanoutFirst = !args.fanoutLast;
     options.dogbone = !args.noDogbone;
+    options.escape = !args.noEscape;
     options.planes = !args.routePowerLayers;
     if (args.dogboneDepth != null) {
       options.dogboneDepth = args.dogboneDepth;
@@ -1014,6 +1021,42 @@ public final class Cli {
     return r.pair().name() + ": " + sides[0] + "; " + sides[1] + "; " + skew;
   }
 
+  /**
+   * What became of the balls of area arrays whose connections are open ({@code plan.Escape}): how
+   * many have a trace out of their array to a via, and which have none and why.
+   */
+  public static List<String> escapeNotes(RoutingResult result) {
+    List<String> out = new ArrayList<>();
+    Map<Integer, Pad> pads = pads(result.board);
+    if (!result.escapes.isEmpty()) {
+      List<String> names = new ArrayList<>();
+      for (to.etc.weaveengine.plan.Escape.Made m : result.escapes) {
+        names.add(end(pads, m.ball()));
+      }
+      int n = names.size();
+      out.add(
+          n
+              + (n == 1 ? " ball of an open connection has" : " balls of open connections have")
+              + " a trace out of the array to a via, to route on from by hand: "
+              + String.join(", ", names));
+    }
+    Map<String, List<String>> byWhy = new LinkedHashMap<>();
+    for (to.etc.weaveengine.plan.Escape.Left l : result.stuck) {
+      byWhy.computeIfAbsent(l.why(), k -> new ArrayList<>()).add(end(pads, l.ball()));
+    }
+    for (var e : byWhy.entrySet()) {
+      int n = e.getValue().size();
+      out.add(
+          n
+              + (n == 1 ? " ball of an open connection has" : " balls of open connections have")
+              + " no trace out of the array ("
+              + e.getKey()
+              + "): "
+              + String.join(", ", e.getValue()));
+    }
+    return out;
+  }
+
   /** A connection's end by name: a dog-bone's via by its ball's. */
   static String end(Map<Integer, Pad> pads, int pad) {
     Pad p = pads.get(pad);
@@ -1107,6 +1150,9 @@ public final class Cli {
               + " -> "
               + end(pads, conn.dst)
               + (whyOf.containsKey(wire) ? ": " + whyNote(whyOf.get(wire), result.board) : ""));
+    }
+    for (String line : escapeNotes(result)) {
+      out.println("  " + line);
     }
     if (stats.fanout != 0) {
       out.println("  " + stats.fanout + " vias placed to join pads to their net's plane");

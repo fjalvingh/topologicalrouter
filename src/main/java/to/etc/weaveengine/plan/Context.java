@@ -1565,7 +1565,7 @@ public final class Context {
     }
     int total = 0;
     for (Connection c : conns.values()) {
-      if (c.parent == null) {
+      if (c.parent == null && c.escapeOf == null) {
         total++;
       }
     }

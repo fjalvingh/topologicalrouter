@@ -245,6 +245,25 @@ public final class DumpRoute {
       pairs.add(m);
     }
     dump.put("pairs", pairs);
+    // (plan.Escape)
+    List<Object> escapes = new ArrayList<>();
+    for (to.etc.weaveengine.plan.Escape.Made e : result.escapes) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("ball", padName.getOrDefault(e.ball(), String.valueOf(e.ball())));
+      m.put("net", e.net());
+      m.put("via", List.of(e.at()[0], e.at()[1]));
+      escapes.add(m);
+    }
+    dump.put("escapes", escapes);
+    List<Object> stuck = new ArrayList<>();
+    for (to.etc.weaveengine.plan.Escape.Left e : result.stuck) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("ball", padName.getOrDefault(e.ball(), String.valueOf(e.ball())));
+      m.put("net", e.net());
+      m.put("why", e.why());
+      stuck.add(m);
+    }
+    dump.put("stuck", stuck);
     List<String> violations = new ArrayList<>();
     for (Drc.Violation v : result.violations) {
       violations.add(v.kind);

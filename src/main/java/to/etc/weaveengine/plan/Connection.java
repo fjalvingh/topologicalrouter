@@ -45,6 +45,12 @@ public final class Connection {
 
   public Integer parent;
 
+  /**
+   * An escape ({@link Escape}): the open connection it was made for. It is a connection of its
+   * own, from that one's ball to a via outside the array, and counts as none.
+   */
+  public Integer escapeOf;
+
   public Connection(int wireId, int netId, int src, int dst) {
     this.wireId = wireId;
     this.netId = netId;
@@ -78,6 +84,7 @@ public final class Connection {
     c.pieces = pieces;
     c.sites = sites;
     c.parent = parent;
+    c.escapeOf = escapeOf;
     return c;
   }
 

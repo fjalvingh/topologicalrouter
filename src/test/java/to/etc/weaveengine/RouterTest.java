@@ -1845,6 +1845,68 @@ class RouterTest {
   }
 
   /**
+   * The same board: the ball whose connection stays open gets a trace from its dog-bone's via to a
+   * via outside the array, where routing by hand starts. The connection is still counted as open,
+   * the drawing is clean, and with the escape off there is no such trace.
+   */
+  @Test
+  void theBallOfAnOpenConnectionGetsATraceOutOfTheArray() {
+    Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
+    double[] o = pads(board).get(36 + 14).centre(); // ball 14's other end
+    double x = o[0];
+    double y = o[1];
+    double[][][] boxes = {
+      {{x - 2, y - 2}, {x + 2, y - 2}, {x + 2, y - 1.5}, {x - 2, y - 1.5}},
+      {{x - 2, y + 1.5}, {x + 2, y + 1.5}, {x + 2, y + 2}, {x - 2, y + 2}},
+      {{x - 2, y - 2}, {x - 1.5, y - 2}, {x - 1.5, y + 2}, {x - 2, y + 2}},
+      {{x + 1.5, y - 2}, {x + 2, y - 2}, {x + 2, y + 2}, {x + 1.5, y + 2}}
+    };
+    for (double[][] box : boxes) {
+      board.addKeepout(List.of(box), null);
+    }
+    Options depth3 = new Options();
+    depth3.dogboneDepth = 3;
+    RoutingResult result = route(board, depth3);
+    assertEquals(1, result.unrouted.size(), () -> "open: " + result.unrouted);
+    assertEquals(result.stats.connections - result.stats.unreachable - 1, result.stats.routed);
+    assertEquals(1, result.escapes.size());
+    assertEquals(List.of(), result.stuck);
+    to.etc.weaveengine.plan.Escape.Made made = result.escapes.get(0);
+    assertEquals(14, made.ball());
+    assertEquals(result.unrouted.get(0), made.conn());
+    Map<Integer, Pad> pads = pads(result.board);
+    Pad bone = pads.get(pads.get(14).boned);
+    assertEquals(bone.padId, made.pad());
+    // outside the array: a pitch at least beyond its outer row (the balls span 17.5 to 22.5)
+    double dx = Math.max(Math.abs(made.at()[0] - 20.0) - 2.5, 0.0);
+    double dy = Math.max(Math.abs(made.at()[1] - 20.0) - 2.5, 0.0);
+    assertTrue(Math.hypot(dx, dy) >= 1.0 - 1e-6, "the via stands " + Math.hypot(dx, dy) + " outside");
+    Pad via = pads.get(made.via());
+    assertTrue(via != null && via.isVia && result.vias.contains(via));
+    assertTrue(dist(via.centre(), made.at()) < 1e-9);
+    // one trace of the connection's net, from the dog-bone's via to the new one
+    Connection piece = null;
+    for (Connection c : result.connections.values()) {
+      if (c.layer != null && c.dst == via.padId) {
+        assertTrue(piece == null);
+        piece = c;
+      }
+    }
+    assertTrue(piece != null && piece.src == bone.padId);
+    assertEquals(result.connections.get(made.conn()).netId, piece.netId);
+    List<double[]> line = result.polylines.get(piece.wireId);
+    assertTrue(line != null && Relax.polylineLength(line) > 1.0);
+    assertClean(board, result);
+    Options off = new Options();
+    off.dogboneDepth = 3;
+    off.escape = false;
+    RoutingResult without = route(board, off);
+    assertEquals(List.of(), without.escapes);
+    assertEquals(1, without.unrouted.size());
+    assertEquals(result.vias.size() - 1, without.vias.size());
+  }
+
+  /**
    * Ground poured on the back only: each front pad of ground gets a via beside it, inside the pour,
    * joined by a short trace; a pad the pour reaches on its own layer gets none, and the signal is
    * routed as before.

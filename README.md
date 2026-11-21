@@ -142,6 +142,13 @@ ball's connections from the via, on any layer. A dog-bone of a routed net that
 no trace ends at is left off the board. `--dogbone-depth N` sets the ring from
 which balls get one, `--no-dogbone` turns it off.
 
+A ball whose connection stays open still gets a trace out of the array: from
+the ball (or its dog-bone's via) through gaps that have room to a via just
+outside the array, from which the connection can be finished by hand on any
+layer. The connection is still reported as unrouted; the report names the
+balls that got such a trace and those that have no way out, with the reason.
+`--no-escape` turns it off.
+
 ### Command line options
 
 | Option | What it does |
@@ -153,6 +160,7 @@ which balls get one, `--no-dogbone` turns it off.
 | `--no-vias` | every connection stays on one layer |
 | `--no-teardrops`, `--no-ses-teardrops` | no teardrops at all, or teardrops drawn but kept out of the SES |
 | `--no-fanout`, `--fanout-last` | no vias joining pads to their net's plane, or those vias placed only when the board is routed (default: before the routing, and after it for the pads that had no place) |
+| `--no-escape` | a BGA ball whose connection stays open gets no trace out of the array to a via (default: it gets one where there is room) |
 | `--no-dogbone`, `--dogbone-depth N` | no dog-bone vias under BGAs before routing, or the ring of the array from which balls get one (default 3) |
 | `--no-narrowing` | never route a net narrower than its class to reach fine-pitch pins |
 | `--edge-clearance MM`, `--kicad-pro FILE` | the copper-to-edge clearance, or the KiCad project to take it from |

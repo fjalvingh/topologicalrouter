@@ -32,6 +32,7 @@ import to.etc.weaveengine.plan.Connection;
 import to.etc.weaveengine.plan.Context;
 import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.plan.Dogbone;
+import to.etc.weaveengine.plan.Escape;
 import to.etc.weaveengine.plan.Events;
 import to.etc.weaveengine.plan.Fanout;
 import to.etc.weaveengine.plan.Layer;
@@ -347,6 +348,19 @@ public final class Router {
     }
     // (before corners are rounded: that is drawing, and done again)
     Kept routing = keep(ctx, lines, violations, wireNet, maps);
+    // Why what is open is open (plan.Diagnosis): read from the states as they are, changing nothing.
+    List<Diagnosis.Open> whyOpen = Diagnosis.connections(ctx);
+    // The way out of an area array for what stays open (plan.Escape): drawn, and counted as open.
+    List<Escape.Made> escapes = new ArrayList<>();
+    List<Escape.Left> stuck = new ArrayList<>();
+    if (options.escape && options.vias && !ctx.unrouted.isEmpty()) {
+      Realized out = escape(ctx, new Realized(lines, violations, wireNet), escapes, stuck);
+      if (!escapes.isEmpty()) {
+        lines = new LinkedHashMap<>(out.polylines());
+        violations = new ArrayList<>(out.violations());
+        wireNet = new LinkedHashMap<>(out.wireNet());
+      }
+    }
     Board work =
         ctx.boardWithVias(); // the input board is not modified: the vias are pads of a copy
     Set<Integer> viaPads = new HashSet<>();
@@ -354,6 +368,9 @@ public final class Router {
       if (p.isVia && p.boneOf < 0) { // (a dog-bone's via is its ball's end, not a dead end)
         viaPads.add(p.padId);
       }
+    }
+    for (Escape.Made m : escapes) {
+      viaPads.remove(m.via()); // (where routing by hand starts, not a dead end)
     }
     Set<Integer> loops = redundant(ctx, lines, viaPads, boned.bones());
     Map<Integer, List<double[]>> kept = new LinkedHashMap<>();
@@ -576,8 +593,7 @@ public final class Router {
         throw new AssertionError("topological invariant broken");
       }
     }
-    // Why what is open is open (plan.Diagnosis): read from the states as they are, changing nothing.
-    List<Diagnosis.Open> why = new ArrayList<>(Diagnosis.connections(ctx));
+    List<Diagnosis.Open> why = new ArrayList<>(whyOpen);
     why.addAll(whyPlane);
     long tEnd = System.nanoTime();
     List<Integer> routed = new ArrayList<>();
@@ -667,6 +683,8 @@ public final class Router {
     result.kept = routing;
     result.wireCap = wireCap;
     result.why = List.copyOf(why);
+    result.escapes = List.copyOf(escapes);
+    result.stuck = List.copyOf(stuck);
     // What became of the differential pairs (plan.Pairs): read from what was drawn, as the above.
     result.pairs =
         List.copyOf(Pairs.report(work, ctx.conns, open, buried, lines, wireNet, wireLayer, vias));
@@ -1474,6 +1492,52 @@ public final class Router {
         1.0,
         Map.of("complete", ctx.unrouted.isEmpty() && now.violations().isEmpty()));
     return now;
+  }
+
+  /**
+   * The ways out of the area arrays for what is open ({@link Escape}), drawn: an escape whose trace
+   * the check names is taken out again and the rest made afresh, until the drawing is as clean as
+   * it was. (If the check names only traces that were there, the escape made last goes.) Adds
+   * what is in to {@code made} and the balls with no way out to {@code left}; returns the drawing
+   * with the escapes, or {@code now} if there are none.
+   */
+  static Realized escape(Context ctx, Realized now, List<Escape.Made> made, List<Escape.Left> left) {
+    Set<Long> barred = new LinkedHashSet<>();
+    while (true) {
+      Context.Snapshot before = ctx.snapshot();
+      Escape.Result r = Escape.make(ctx, barred);
+      if (r.made().isEmpty()) {
+        left.addAll(r.left());
+        return now;
+      }
+      ctx.report("ways out of the arrays");
+      Realized with = realize(ctx);
+      Map<Integer, Escape.Made> byWire = new HashMap<>();
+      for (Escape.Made m : r.made()) {
+        byWire.put(m.wire(), m);
+      }
+      Set<Long> named = new LinkedHashSet<>();
+      for (Drc.Violation v : with.violations()) {
+        for (int w : v.wires) {
+          Connection c = ctx.conns.get(w);
+          Escape.Made m = c == null ? null : byWire.get(c.whole());
+          if (m != null) {
+            named.add(Escape.key(m.conn(), m.pad()));
+          }
+        }
+      }
+      if (named.isEmpty() && with.violations().size() <= now.violations().size()) {
+        made.addAll(r.made());
+        left.addAll(r.left());
+        return with;
+      }
+      if (named.isEmpty()) {
+        Escape.Made last = r.made().get(r.made().size() - 1);
+        named.add(Escape.key(last.conn(), last.pad()));
+      }
+      Escape.undo(ctx, before, r.made());
+      barred.addAll(named);
+    }
   }
 
   /**
