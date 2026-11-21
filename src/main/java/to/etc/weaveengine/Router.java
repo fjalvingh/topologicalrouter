@@ -77,6 +77,7 @@ public final class Router {
     {1.25, 1.8}
   };
 
+  /** The default of {@link Options#heat}. */
   public static final int HEAT = 4;
 
   /** Times the routing is settled after repair before it is left as repair had it. */
@@ -1194,7 +1195,8 @@ public final class Router {
    * One routing pass, raced over several variants (section 22).
    *
    * <p>How a pass ends depends strongly on small differences early on, so the spare cores each run
-   * the whole pass with a different search weighting and price growth, in heats of {@link #HEAT}.
+   * the whole pass with a different search weighting and price growth, in heats of {@link
+   * Options#heat}.
    * Each heat is raced to its end, and once one has connected everything no further heat is raced;
    * the best of all raced is kept ({@link Key}: fewest open, fewest violations, fewest vias, then
    * copper). Taking the first variant that connected everything instead kept whatever vias it
@@ -1220,17 +1222,18 @@ public final class Router {
     boolean all = ctx.options.raceAll;
     Context given = ctx;
     Parallel.StopFlag cancel = ctx.stop;
-    // Raced in heats of four: more at once than that only slows each other
-    // down (shared caches, efficiency cores), and an easy board ends with the
-    // first heat.
+    // Raced in heats, of four unless told otherwise: on a small machine more at once only slow
+    // each other down (shared caches, efficiency cores) and each holds a routing of the whole
+    // board; an easy board ends with the first heat.
+    int size = Math.max(1, ctx.options.heat);
     // Only the best so far is held on to: a variant's routing (its states and its maps' logs) is as
     // large as a variant at work, and four of them kept through the next heat doubled what it took.
     Outcome best = null;
     boolean complete = false;
     List<Raced> race = new ArrayList<>();
-    for (int start = 0; start < count; start += HEAT) {
+    for (int start = 0; start < count; start += size) {
       List<Integer> heat = new ArrayList<>();
-      for (int i = start; i < Math.min(count, start + HEAT); i++) {
+      for (int i = start; i < Math.min(count, start + size); i++) {
         heat.add(i);
       }
       ctx.report(

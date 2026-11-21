@@ -82,6 +82,13 @@ public final class Options {
    */
   public boolean raceAll = false;
 
+  /**
+   * Variants raced at once (a heat). Each holds a routing of the whole board, so a larger heat
+   * takes that much more memory; each works on one thread. A board that the first heat connects
+   * completely ends there, so with a larger heat more variants compete for such a board.
+   */
+  public int heat = 4;
+
   public Options() {}
 
   /** A copy ({@code dataclasses.replace(options)}). */
@@ -110,6 +117,7 @@ public final class Options {
     o.teardropBreathing = teardropBreathing;
     o.portfolio = portfolio;
     o.raceAll = raceAll;
+    o.heat = heat;
     return o;
   }
 }

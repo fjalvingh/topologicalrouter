@@ -1071,6 +1071,23 @@ class RouterTest {
     assertTrue(route(board, portfolio(1), 1).stats.race.isEmpty());
   }
 
+  /** The size of a heat changes how many are raced at once, not which routing is kept. */
+  @Test
+  void theSizeOfAHeatDoesNotChangeWhatIsKept() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    List<List<String>> lines = new ArrayList<>();
+    for (int heat : new int[] {4, 8, 3}) {
+      Options all = portfolio(8);
+      all.raceAll = true;
+      all.heat = heat;
+      RoutingResult raced = route(board, all, 8);
+      assertEquals(8, raced.stats.race.size());
+      lines.add(polylineKeys(raced));
+    }
+    assertEquals(lines.get(0), lines.get(1));
+    assertEquals(lines.get(0), lines.get(2));
+  }
+
   /**
    * The variants' settings are factors on the given ones: a weight set by the caller changes the
    * raced routing (it used to be overwritten by every variant's own).

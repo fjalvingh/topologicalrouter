@@ -202,6 +202,7 @@ public final class Cli {
     public double margin = 0.01;
     public Integer workers;
     public int portfolio = 0;
+    public int heat = Router.HEAT;
     public boolean quiet;
     public int seed = 0;
   }
@@ -226,7 +227,7 @@ public final class Cli {
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
           + "                   [--ignore-keepouts] [--margin MM] [--workers N] [--portfolio N]\n"
-          + "                   [--quiet] [--seed SEED]\n"
+          + "                   [--heat N] [--quiet] [--seed SEED]\n"
           + "                   dsn\n";
 
   static final String HELP =
@@ -274,6 +275,8 @@ public final class Cli {
           + "  --workers N           threads to use (default: all cores; 1 = no parallelism)\n"
           + "  --portfolio N         routing variants raced per pass, best kept (default: one\n"
           + "                        per worker, at most 8; 1 = off)\n"
+          + "  --heat N              variants raced at once (default 4); each holds a routing\n"
+          + "                        of the whole board, so more at once take more memory\n"
           + "  --quiet               no progress bar\n"
           + "  --seed SEED\n";
 
@@ -302,6 +305,7 @@ public final class Cli {
           "--margin",
           "--workers",
           "--portfolio",
+          "--heat",
           "--quiet",
           "--seed");
 
@@ -440,6 +444,7 @@ public final class Cli {
         case "--margin" -> a.margin = floatArg(name, one.get());
         case "--workers" -> a.workers = intArg(name, one.get());
         case "--portfolio" -> a.portfolio = intArg(name, one.get());
+        case "--heat" -> a.heat = intArg(name, one.get());
         case "--seed" -> a.seed = intArg(name, one.get());
         default -> throw error("unrecognized arguments: " + arg);
       }
@@ -454,6 +459,7 @@ public final class Cli {
               || name.equals("--margin")
               || name.equals("--workers")
               || name.equals("--portfolio")
+              || name.equals("--heat")
               || name.equals("--seed"))) {
         throw error("argument " + display(name) + ": ignored explicit argument '" + given + "'");
       }
@@ -659,6 +665,7 @@ public final class Cli {
     options.vias = !args.noVias;
     options.teardrops = !args.noTeardrops;
     options.portfolio = args.portfolio;
+    options.heat = args.heat;
     options.narrow = !args.noNarrowing;
     options.fanout = !args.noFanout;
     options.fanoutFirst = !args.fanoutLast;
