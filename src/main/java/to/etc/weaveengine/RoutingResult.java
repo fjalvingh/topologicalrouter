@@ -10,6 +10,7 @@ import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Connection;
 import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.plan.Layer;
+import to.etc.weaveengine.plan.Pairs;
 import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.topo.PlanarMap;
 import to.etc.weaveengine.topo.TopoState;
@@ -47,6 +48,13 @@ public final class RoutingResult implements Ses.Routed {
    * stands in its way ({@code plan.Diagnosis}). The connections in order of wire id, then the pads.
    */
   public List<Diagnosis.Open> why = List.of();
+
+  /**
+   * What became of each differential pair of the board, in the board's order: whether its two nets
+   * are routed, how long, on which layers, with how many vias ({@code plan.Pairs}). The pairs are
+   * not routed as pairs: this is a report.
+   */
+  public List<Pairs.Report> pairs = List.of();
 
   /** The numbers of a routing (the Python's {@code stats} dict; its keys in camelCase). */
   public static final class Stats {
@@ -161,6 +169,7 @@ public final class RoutingResult implements Ses.Routed {
     r.kept = kept;
     r.wireCap = wireCap;
     r.why = why;
+    r.pairs = pairs;
     return r;
   }
 

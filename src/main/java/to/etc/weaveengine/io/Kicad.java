@@ -27,6 +27,7 @@ import org.locationtech.jts.geom.Polygon;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pair;
 import to.etc.weaveengine.board.Pour;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
@@ -44,7 +45,8 @@ import to.etc.weaveengine.util.Num;
  * edge: boards draw there what is not an edge, closer to their own pads than that, and taken as
  * edge those pads could not be reached. Only the vias and traces that join pads to planes keep
  * clear of them, being optional: {@code Board.margin}.) When the board ({@code .kicad_pcb}) and
- * project ({@code .kicad_pro}) of the same name lie beside the DSN, they are read for these.
+ * project ({@code .kicad_pro}) of the same name lie beside the DSN, they are read for these, and
+ * with the custom rules ({@code .kicad_dru}) for what the differential pairs ask ({@link #pairs}).
  *
  * <p>Coordinates here are those of KiCad's DSN export: millimetres, y turned over.
  *
@@ -196,6 +198,12 @@ public final class Kicad {
 
     /** The custom rules file beside the board (null: none). */
     public String dru;
+
+    /**
+     * Net class -> the gap and the width its differential pairs are drawn with ({@link
+     * #projectPairs}).
+     */
+    public Map<String, double[]> pairClasses = new LinkedHashMap<>();
   }
 
   // -- the project ------------------------------------------------------------------
@@ -263,6 +271,34 @@ public final class Kicad {
     return out;
   }
 
+  /**
+   * Net class -> the gap and the width of its differential pairs, in mm (NaN: not set), from the
+   * {@code net_settings} of a .kicad_pro file.
+   */
+  public static Map<String, double[]> projectPairs(String path) throws IOException {
+    Map<String, double[]> out = new LinkedHashMap<>();
+    JsonElement settings = readJson(path).getAsJsonObject().get("net_settings");
+    JsonElement classes =
+        settings != null && settings.isJsonObject()
+            ? settings.getAsJsonObject().get("classes")
+            : null;
+    if (classes == null || !classes.isJsonArray()) {
+      return out;
+    }
+    for (JsonElement c : classes.getAsJsonArray()) {
+      if (!c.isJsonObject() || !c.getAsJsonObject().has("name")) {
+        continue;
+      }
+      JsonObject cls = c.getAsJsonObject();
+      double gap = getOrZero(cls, "diff_pair_gap");
+      double width = getOrZero(cls, "diff_pair_width");
+      out.put(
+          cls.get("name").getAsString(),
+          new double[] {gap > 0.0 ? gap : Double.NaN, width > 0.0 ? width : Double.NaN});
+    }
+    return out;
+  }
+
   /** {@code os.path.splitext(path)[0]}. */
   static String stem(String path) {
     int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf(java.io.File.separatorChar));
@@ -303,6 +339,11 @@ public final class Kicad {
         out.rules = projectRules(stem + ".kicad_pro");
       } catch (IOException
           | RuntimeException e) { // (OSError, ValueError, KeyError, TypeError)
+        // left without
+      }
+      try {
+        out.pairClasses = projectPairs(stem + ".kicad_pro");
+      } catch (IOException | RuntimeException e) {
         // left without
       }
     }
@@ -1233,8 +1274,8 @@ public final class Kicad {
    * Puts into {@code design} (as {@link Dsn#readDsn} made it) what {@code kicad} adds: the board's
    * minimum clearance, vias as large as its minimum ring and drill, the hole clearance (from vias,
    * from pads whose ring is narrow, and from holes on layers their pad has no copper on), local
-   * clearances, text and drawings on copper. Returns a line saying what was taken, or "" if
-   * nothing was.
+   * clearances, text and drawings on copper; and on the board's differential pairs what is asked
+   * of them ({@link #pairs}). Returns a line saying what was taken, or "" if nothing was.
    */
   public static String apply(Design design, KicadBoard kicad) {
     Board board = design.board;
@@ -1517,6 +1558,10 @@ public final class Kicad {
     if (!custom.isEmpty()) {
       said.add(custom);
     }
+    String paired = pairs(design, kicad);
+    if (!paired.isEmpty()) {
+      said.add(paired);
+    }
     List<Zone> own = new ArrayList<>();
     for (Pour pour : board.pours) {
       own.add(zoneOf(pour, design, kicad, on));
@@ -1720,6 +1765,236 @@ public final class Kicad {
       out.add(n);
     }
     return String.join(", ", out);
+  }
+
+  // -- differential pairs ---------------------------------------------------------------
+
+  /** The word that makes a {@code skew} constraint one between the two nets of a pair. */
+  static final String WITHIN = "skew within_diff_pairs";
+
+  /**
+   * Puts on the board's differential pairs ({@link Pair}) what the project and the custom rules
+   * ask of them: the gap and the width of their net class ({@code diff_pair_gap}, {@code
+   * diff_pair_width}; of two classes the larger), a rule's {@code diff_pair_gap} (its {@code opt},
+   * else its {@code min}) for the whole board or inside the rule areas its condition names, and a
+   * rule's {@code skew} limit that holds within pairs. As for the clearances, the last rule that
+   * holds counts. A rule holds for a pair if its condition is true of the two traces both ways
+   * round; one that depends on a courtyard or a layer cannot be told and is not used. Nothing here
+   * changes the routing or the local rules. Returns what was taken, or "".
+   */
+  static String pairs(Design design, KicadBoard kicad) {
+    Board board = design.board;
+    if (board.pairs.isEmpty()) {
+      return "";
+    }
+    record Custom(Dru.Rule rule, Dru.Expr cond, List<String> areas) {}
+    List<Custom> custom = new ArrayList<>();
+    List<String> notes = new ArrayList<>();
+    if (kicad.dru != null) {
+      List<Dru.Rule> raw;
+      try {
+        raw = Dru.parse(kicad.dru);
+      } catch (RuntimeException e) {
+        raw = List.of(); // (said with the local rules)
+      }
+      for (Dru.Rule r : raw) {
+        boolean gap = r.constraints().containsKey("diff_pair_gap");
+        boolean skew = r.constraints().containsKey("skew") && r.flags().contains(WITHIN);
+        if ((!gap && !skew) || r.severity().equals("ignore")) {
+          continue;
+        }
+        String unused = "rule '" + r.name() + "' not used for the differential pairs: ";
+        if (r.layers() != null) {
+          notes.add(unused + "it holds on some layers only");
+          continue;
+        }
+        try {
+          Dru.Expr cond = Dru.parseCondition(r.condition());
+          Set<String> named = new LinkedHashSet<>();
+          areasOf(cond, named);
+          List<String> areas = new ArrayList<>();
+          for (String name : named) {
+            if (kicad.areas.stream().anyMatch(a -> a.name().equals(name))) {
+              areas.add(name);
+            }
+          }
+          custom.add(new Custom(r, cond, areas));
+        } catch (IllegalArgumentException e) {
+          notes.add(unused + e.getMessage());
+        }
+      }
+    }
+    Set<String> used = new LinkedHashSet<>();
+    boolean classes = false;
+    List<Pair> out = new ArrayList<>();
+    for (Pair pair : board.pairs) {
+      String[] names = {
+        board.netNames.getOrDefault(pair.p(), ""), board.netNames.getOrDefault(pair.n(), "")
+      };
+      String[] cls = {
+        board.rules.netClass.getOrDefault(pair.p(), "Default"),
+        board.rules.netClass.getOrDefault(pair.n(), "Default")
+      };
+      double gap = larger(pairClass(kicad, cls[0])[0], pairClass(kicad, cls[1])[0]);
+      double width = larger(pairClass(kicad, cls[0])[1], pairClass(kicad, cls[1])[1]);
+      classes |= !Double.isNaN(gap) || !Double.isNaN(width);
+      double skew = pair.skew();
+      Map<String, Double> areaGap = new LinkedHashMap<>();
+      for (Custom c : custom) {
+        boolean everywhere = holds(c.cond(), names, cls, Set.of());
+        Dru.Limits limit = c.rule().constraints().get("skew");
+        if (everywhere
+            && limit != null
+            && !Double.isNaN(limit.max())
+            && c.rule().flags().contains(WITHIN)) {
+          skew = limit.max();
+          used.add(c.rule().name());
+        }
+        limit = c.rule().constraints().get("diff_pair_gap");
+        double g =
+            limit == null ? Double.NaN : Double.isNaN(limit.opt()) ? limit.min() : limit.opt();
+        if (Double.isNaN(g)) {
+          continue;
+        }
+        if (everywhere) {
+          gap = g;
+          areaGap.clear();
+          used.add(c.rule().name());
+          continue;
+        }
+        for (String area : c.areas()) {
+          if (holds(c.cond(), names, cls, Set.of(area))) {
+            areaGap.remove(area); // (the last rule that holds there, in its place)
+            areaGap.put(area, g);
+            used.add(c.rule().name());
+          }
+        }
+      }
+      out.add(
+          new Pair(
+              pair.name(),
+              pair.p(),
+              pair.n(),
+              gap,
+              width,
+              skew,
+              Collections.unmodifiableMap(areaGap)));
+    }
+    board.pairs = out;
+    List<String> said = new ArrayList<>();
+    if (classes || !used.isEmpty()) {
+      List<String> from = new ArrayList<>();
+      if (classes) {
+        from.add("their net classes");
+      }
+      if (!used.isEmpty()) {
+        from.add(used.size() + " custom rules (" + String.join(", ", used) + ")");
+      }
+      said.add(
+          "what "
+              + out.size()
+              + " differential pairs ask (gap, width, skew limit) from "
+              + String.join(" and ", from));
+    }
+    said.addAll(notes);
+    return String.join(", ", said);
+  }
+
+  /** The larger of two values, or the one there is (NaN: neither). */
+  private static double larger(double a, double b) {
+    return Double.isNaN(a) ? b : Double.isNaN(b) ? a : Math.max(a, b);
+  }
+
+  /**
+   * The gap and width of a net class's pairs. A net of several classes has them written as one
+   * name with commas (in the DSN): the first of them the project sets them for counts.
+   */
+  private static double[] pairClass(KicadBoard kicad, String cls) {
+    double[] got = kicad.pairClasses.get(cls);
+    if (got != null) {
+      return got;
+    }
+    for (String part : cls.split(",")) {
+      got = kicad.pairClasses.get(part.strip());
+      if (got != null) {
+        return got;
+      }
+    }
+    return new double[] {Double.NaN, Double.NaN};
+  }
+
+  /** The rule areas a condition names, in its order. */
+  private static void areasOf(Dru.Expr e, Set<String> into) {
+    switch (e) {
+      case Dru.Literal lit -> {}
+      case Dru.Compare cmp -> {}
+      case Dru.Not n -> areasOf(n.inner(), into);
+      case Dru.And and -> {
+        areasOf(and.left(), into);
+        areasOf(and.right(), into);
+      }
+      case Dru.Or or -> {
+        areasOf(or.left(), into);
+        areasOf(or.right(), into);
+      }
+      case Dru.Call call -> {
+        String what = Dru.FUNCTIONS.get(call.function().toLowerCase(java.util.Locale.ROOT));
+        if (what.equals("area") || what.equals("enclosed")) {
+          into.add(call.argument());
+        }
+      }
+    }
+  }
+
+  /**
+   * Whether a rule's condition is true of the two traces of a pair, either as its A with the other
+   * as B, while both run inside the rule areas named {@code in} and no others.
+   */
+  static boolean holds(Dru.Expr cond, String[] names, String[] classes, Set<String> in) {
+    return truth(cond, names, classes, in, 0) == 1 && truth(cond, names, classes, in, 1) == 1;
+  }
+
+  /** A condition for the traces of two nets, the one at {@code a} as A: 1, 0, or 2 for unknown. */
+  private static int truth(Dru.Expr e, String[] names, String[] classes, Set<String> in, int a) {
+    switch (e) {
+      case Dru.Literal lit -> {
+        return lit.value() ? 1 : 0;
+      }
+      case Dru.Not n -> {
+        int v = truth(n.inner(), names, classes, in, a);
+        return v == 2 ? 2 : 1 - v;
+      }
+      case Dru.And and -> {
+        int u = truth(and.left(), names, classes, in, a);
+        int v = truth(and.right(), names, classes, in, a);
+        return u == 0 || v == 0 ? 0 : u == 1 && v == 1 ? 1 : 2;
+      }
+      case Dru.Or or -> {
+        int u = truth(or.left(), names, classes, in, a);
+        int v = truth(or.right(), names, classes, in, a);
+        return u == 1 || v == 1 ? 1 : u == 0 && v == 0 ? 0 : 2;
+      }
+      case Dru.Call call -> {
+        int side = call.side() == 'A' ? a : 1 - a;
+        String what = Dru.FUNCTIONS.get(call.function().toLowerCase(java.util.Locale.ROOT));
+        return switch (what) {
+          case "class" -> Dru.matches(call.argument(), classes[side]) ? 1 : 0;
+          case "area", "enclosed" -> in.contains(call.argument()) ? 1 : 0;
+          default -> 2; // a courtyard: where the pair runs is not known
+        };
+      }
+      case Dru.Compare cmp -> {
+        int side = cmp.side() == 'A' ? a : 1 - a;
+        int v =
+            switch (cmp.property().toLowerCase(java.util.Locale.ROOT)) {
+              case "type" -> Dru.matches(cmp.value(), "track") ? 1 : 0;
+              case "netclass" -> Dru.matches(cmp.value(), classes[side]) ? 1 : 0;
+              case "netname" -> Dru.matches(cmp.value(), names[side]) ? 1 : 0;
+              default -> 2; // a layer
+            };
+        return v == 2 ? 2 : cmp.equal() ? v : 1 - v;
+      }
+    }
   }
 
   /**

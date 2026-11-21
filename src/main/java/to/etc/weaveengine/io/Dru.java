@@ -13,8 +13,10 @@ import to.etc.weaveengine.util.Num;
  *
  * <p>A rule is {@code (rule "name" (layer ...) (condition "...") (constraint kind (min v) (opt v)
  * (max v)) (severity ...))}. Of the constraints only {@code clearance} and {@code track_width}
- * concern the router; the others (skew, lengths, hole sizes, diff-pair gaps) are left to KiCad's
- * own check. A value needs its unit, as KiCad reads it: without one the constraint does nothing.
+ * concern the routing; {@code diff_pair_gap} and {@code skew} are read for the differential pairs
+ * ({@code board.Pair}), which are reported on and not yet routed as pairs; the others (lengths,
+ * hole sizes) are left to KiCad's own check. A value needs its unit, as KiCad reads it: without one
+ * the constraint does nothing.
  *
  * <p>The conditions understood are {@code &&}, {@code ||}, {@code !} and brackets over
  * {@code A}/{@code B}{@code .intersectsArea('name')}, {@code .enclosedByArea}, {@code
@@ -26,14 +28,19 @@ import to.etc.weaveengine.util.Num;
 public final class Dru {
   private Dru() {}
 
-  /** One rule as written: its layers (null: every one), condition ("" for none) and constraints. */
+  /**
+   * One rule as written: its layers (null: every one), condition ("" for none) and constraints.
+   * {@code flags}: the words a constraint has besides its values, each as {@code kind word} ({@code
+   * skew within_diff_pairs}).
+   */
   public record Rule(
       String name,
       List<String> layers,
       String condition,
       Map<String, Limits> constraints,
       String severity,
-      List<String> unitless) {}
+      List<String> unitless,
+      List<String> flags) {}
 
   /** A constraint's values in mm (NaN: not given). */
   public record Limits(double min, double opt, double max) {}
@@ -60,6 +67,7 @@ public final class Dru {
       String severity = "";
       Map<String, Limits> constraints = new LinkedHashMap<>();
       List<String> unitless = new ArrayList<>();
+      List<String> flags = new ArrayList<>();
       for (Object x : item.subList(Math.min(2, item.size()), item.size())) {
         if (!(x instanceof List<?> xl) || xl.isEmpty()) {
           continue;
@@ -99,6 +107,10 @@ public final class Dru {
                   }
                   v[at] = mm;
                 }
+              } else if (y instanceof List<?> yl
+                  && yl.size() == 1
+                  && yl.get(0) instanceof String word) {
+                flags.add(kind + " " + word);
               }
             }
             constraints.put(kind, new Limits(v[0], v[1], v[2]));
@@ -106,7 +118,7 @@ public final class Dru {
           default -> {}
         }
       }
-      out.add(new Rule(name, layers, condition, constraints, severity, unitless));
+      out.add(new Rule(name, layers, condition, constraints, severity, unitless, flags));
     }
     return out;
   }

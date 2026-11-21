@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.Accel;
 import to.etc.weaveengine.ProgressEstimate;
@@ -18,6 +20,7 @@ import to.etc.weaveengine.Version;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pair;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.io.Check;
@@ -27,6 +30,7 @@ import to.etc.weaveengine.io.Ses;
 import to.etc.weaveengine.plan.Connection;
 import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.plan.Options;
+import to.etc.weaveengine.plan.Pairs;
 import to.etc.weaveengine.util.Num;
 import to.etc.weaveengine.viz.Svg;
 
@@ -594,6 +598,10 @@ public final class Cli {
             + " layers, "
             + design.board.pads.size()
             + " pads");
+    String paired = pairsNote(design.board.pairs);
+    if (!paired.isEmpty()) {
+      out.println(paired);
+    }
     String pro =
         args.kicadPro != null && !args.kicadPro.isEmpty()
             ? args.kicadPro
@@ -904,6 +912,108 @@ public final class Cli {
     return out;
   }
 
+  /**
+   * "0.13", or "0.13 to 0.15" for the smallest and the largest of the values (those not known left
+   * out; "" if none is).
+   */
+  private static String span(List<Double> values) {
+    double low = Double.POSITIVE_INFINITY;
+    double high = Double.NEGATIVE_INFINITY;
+    for (double v : values) {
+      if (!Double.isNaN(v)) {
+        low = Math.min(low, v);
+        high = Math.max(high, v);
+      }
+    }
+    return low > high ? "" : low == high ? Num.g(low) : Num.g(low) + " to " + Num.g(high);
+  }
+
+  /**
+   * The line of the board's differential pairs ({@code board.Pair}) for where its rules are said:
+   * how many, and the gap, width and skew limit the input gives them ("" for a board without
+   * pairs).
+   */
+  public static String pairsNote(List<Pair> pairs) {
+    if (pairs.isEmpty()) {
+      return "";
+    }
+    List<Double> gaps = new ArrayList<>();
+    List<Double> widths = new ArrayList<>();
+    List<Double> skews = new ArrayList<>();
+    List<Double> inAreas = new ArrayList<>();
+    Set<String> areas = new TreeSet<>();
+    for (Pair p : pairs) {
+      gaps.add(p.gap());
+      widths.add(p.width());
+      skews.add(p.skew());
+      inAreas.addAll(p.areaGap().values());
+      areas.addAll(p.areaGap().keySet());
+    }
+    List<String> known = new ArrayList<>();
+    if (!span(gaps).isEmpty()) {
+      known.add(
+          "gap "
+              + span(gaps)
+              + " mm"
+              + (areas.isEmpty()
+                  ? ""
+                  : ", "
+                      + span(inAreas)
+                      + " mm in "
+                      + areas.size()
+                      + (areas.size() == 1 ? " rule area" : " rule areas")));
+    }
+    if (!span(widths).isEmpty()) {
+      known.add("width " + span(widths) + " mm");
+    }
+    if (!span(skews).isEmpty()) {
+      known.add("skew limit " + span(skews) + " mm");
+    }
+    return pairs.size()
+        + (pairs.size() == 1 ? " differential pair" : " differential pairs")
+        + (known.isEmpty() ? "" : " (" + String.join("; ", known) + ")")
+        + ": not routed as pairs yet, each net by itself; reported on after the routing";
+  }
+
+  /**
+   * What became of a differential pair, in a line: each net's length, layers and vias, and how the
+   * two lengths differ against the pair's skew limit.
+   */
+  public static String pairNote(Pairs.Report r, Board board) {
+    String[] sides = new String[2];
+    Pairs.Half[] halves = {r.p(), r.n()};
+    for (int i = 0; i < 2; i++) {
+      Pairs.Half h = halves[i];
+      List<String> on = new ArrayList<>();
+      for (int layer : h.layers()) {
+        on.add(board.layers.get(layer));
+      }
+      sides[i] =
+          (i == 0 ? "P " : "N ")
+              + (h.routed() ? "" : "OPEN, ")
+              + (on.isEmpty()
+                  ? "no trace"
+                  : fixed(h.length(), 3) + " mm on " + String.join(" and ", on))
+              + (h.vias() == 0 ? "" : ", " + h.vias() + (h.vias() == 1 ? " via" : " vias"));
+    }
+    double limit = r.pair().skew();
+    String skew;
+    if (!r.routed()) {
+      skew = "not routed in full";
+    } else {
+      skew =
+          "lengths differ by "
+              + fixed(r.differ(), 3)
+              + " mm"
+              + (Double.isNaN(limit)
+                  ? ""
+                  : r.over()
+                      ? ", OVER the limit of " + Num.g(limit)
+                      : " (limit " + Num.g(limit) + ")");
+    }
+    return r.pair().name() + ": " + sides[0] + "; " + sides[1] + "; " + skew;
+  }
+
   /** A connection's end by name: a dog-bone's via by its ball's. */
   static String end(Map<Integer, Pad> pads, int pad) {
     Pad p = pads.get(pad);
@@ -1027,6 +1137,12 @@ public final class Cli {
     }
     if (!stats.buriedPads.isEmpty()) {
       out.println("  " + unreachableNote(stats.buriedPads, result.board));
+    }
+    if (!result.pairs.isEmpty()) {
+      out.println("  differential pairs, each net routed by itself:");
+      for (Pairs.Report r : result.pairs) {
+        out.println("    " + pairNote(r, result.board));
+      }
     }
     Check.Measured m = Check.measure(design, output, wantClearance, wantEdge);
     out.println(

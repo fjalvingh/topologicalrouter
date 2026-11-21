@@ -17,6 +17,7 @@ import to.etc.weaveengine.RoutingResult;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.cli.Cli;
 import to.etc.weaveengine.plan.Diagnosis;
+import to.etc.weaveengine.plan.Pairs;
 import to.etc.weaveengine.realize.Drc;
 import com.google.gson.GsonBuilder;
 
@@ -217,6 +218,33 @@ public final class DumpRoute {
       why.add(m);
     }
     dump.put("why", why);
+    // the differential pairs: what the input asks of each, and how its two nets came out
+    // (plan.Pairs)
+    List<Object> pairs = new ArrayList<>();
+    for (Pairs.Report r : result.pairs) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("name", r.pair().name());
+      if (!Double.isNaN(r.pair().gap())) {
+        m.put("gap", r.pair().gap());
+      }
+      if (!Double.isNaN(r.pair().width())) {
+        m.put("width", r.pair().width());
+      }
+      if (!r.pair().areaGap().isEmpty()) {
+        m.put("area_gap", r.pair().areaGap());
+      }
+      if (!Double.isNaN(r.pair().skew())) {
+        m.put("skew_limit", r.pair().skew());
+      }
+      m.put("routed", r.routed());
+      m.put("differ", r.differ());
+      m.put("over", r.over());
+      m.put("p", half(r.p(), result));
+      m.put("n", half(r.n(), result));
+      m.put("said", Cli.pairNote(r, result.board));
+      pairs.add(m);
+    }
+    dump.put("pairs", pairs);
     List<String> violations = new ArrayList<>();
     for (Drc.Violation v : result.violations) {
       violations.add(v.kind);
@@ -248,6 +276,20 @@ public final class DumpRoute {
     String json =
         new GsonBuilder().serializeNulls().serializeSpecialFloatingPointValues().create().toJson(dump);
     Files.writeString(Path.of(out), json, StandardCharsets.UTF_8);
+  }
+
+  private static Map<String, Object> half(Pairs.Half h, RoutingResult result) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("net", result.board.netNames.getOrDefault(h.net(), String.valueOf(h.net())));
+    m.put("routed", h.routed());
+    m.put("length", h.length());
+    List<String> layers = new ArrayList<>();
+    for (int layer : h.layers()) {
+      layers.add(result.board.layers.get(layer));
+    }
+    m.put("layers", layers);
+    m.put("vias", h.vias());
+    return m;
   }
 
   private static Map<String, Object> blocker(Diagnosis.Blocker b, RoutingResult result) {

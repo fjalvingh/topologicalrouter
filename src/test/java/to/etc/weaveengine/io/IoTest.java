@@ -33,6 +33,7 @@ import to.etc.weaveengine.bench.Generators;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pair;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.util.Num;
@@ -303,6 +304,137 @@ class IoTest {
     assertTrue(Math.abs(rules.clearance - 0.2001) < 1e-9); // the 50 um smd_smd clearance is ignored
     assertEquals(0.25, rules.baseWidth());
     assertTrue(Math.abs(rules.extra(gnd) - 0.125) < 1e-9);
+  }
+
+  /**
+   * Two nets whose names differ only in a trailing _P/_N or +/- are a differential pair, as KiCad
+   * takes them; a net with no partner is none, whatever its name ends in.
+   */
+  @Test
+  void pairsAreKnownByTheNamesOfTheirNets() {
+    Map<Integer, String> names = new LinkedHashMap<>();
+    String[] all = {
+      "GND", "/usb/D-", "PCIE_TX_N", "/usb/D+", "PCIE_PERST_N", "PCIE_TX_P", "/level/F1OFF_N",
+      "clk_p", "clk_n", "_P", "_N", "+", "-", "RX_P", "RX_Q", "/eth/TRD0_P", "/eth/TRD1_N",
+      "/eth/TRD0_N"
+    };
+    for (int i = 0; i < all.length; i++) {
+      names.put(i, all[i]);
+    }
+    List<Pair> pairs = Pair.named(names);
+    // (in the order of their positive nets; the case is as written; an ending alone is no name)
+    assertEquals(
+        List.of("/usb/D:3:1", "PCIE_TX:5:2", "/eth/TRD0:15:17"),
+        pairs.stream().map(p -> p.name() + ":" + p.p() + ":" + p.n()).toList());
+    for (Pair p : pairs) { // nothing but the names is known
+      assertTrue(Double.isNaN(p.gap()) && Double.isNaN(p.width()) && Double.isNaN(p.skew()));
+      assertTrue(p.areaGap().isEmpty());
+    }
+    assertTrue(Pair.named(Map.of(0, "A_P", 1, "B_N")).isEmpty());
+    assertEquals(
+        "3 differential pairs: not routed as pairs yet, each net by itself; reported on after the"
+            + " routing",
+        to.etc.weaveengine.cli.Cli.pairsNote(pairs));
+    assertEquals("", to.etc.weaveengine.cli.Cli.pairsNote(List.of()));
+  }
+
+  /**
+   * The omnibone mainboard's nine pairs, and what its project and custom rules ask of them: the gap
+   * and width of their net class, the gap of the neck-down rule inside its four rule areas, and
+   * the skew limits, which go by the nets' names.
+   */
+  @Test
+  void theMainboardsPairsAndWhatItsRulesAskOfThem() throws Exception {
+    Design design = Dsn.readDsn("boards-large/omnibone-mainboard.dsn");
+    List<Pair> pairs = design.board.pairs;
+    assertEquals(
+        new TreeSet<>(
+            List.of(
+                "/mpu/ETH_TRD0",
+                "/mpu/ETH_TRD1",
+                "/mpu/ETH_TRD2",
+                "/mpu/ETH_TRD3",
+                "/mpu/MPU_PCIE_CLK",
+                "/mpu/MPU_PCIE_RX",
+                "PCIE_FPGA_TX",
+                "PCIE_MPU_TX",
+                "PCIE_REFCLK")),
+        new TreeSet<>(pairs.stream().map(Pair::name).toList()));
+    assertEquals(9, pairs.size());
+    Set<Integer> paired = new HashSet<>();
+    for (Pair p : pairs) {
+      assertEquals(p.name() + "_P", design.board.netNames.get(p.p()));
+      assertEquals(p.name() + "_N", design.board.netNames.get(p.n()));
+      assertEquals("DiffPair-100", design.board.rules.netClass.get(p.p()));
+      paired.add(p.p());
+      paired.add(p.n());
+      assertEquals(0.203, p.gap(), 1e-12);
+      assertEquals(0.205, p.width(), 1e-12);
+      assertEquals(
+          List.of("NECK_M1_ETH", "NECK_M1_PCIE", "NECK_U1", "NECK_JACK"),
+          List.copyOf(p.areaGap().keySet()));
+      for (double gap : p.areaGap().values()) {
+        assertEquals(0.1, gap, 1e-12);
+      }
+      assertEquals(p.name().startsWith("/mpu/ETH_TRD") ? 0.15 : 0.13, p.skew(), 1e-12, p.name());
+    }
+    for (String alone : List.of("PCIE_PERST_N", "/level/F1OFF_N", "/level/FCPU_SET_N")) {
+      assertFalse(paired.contains(design.netIds.get(alone)), alone);
+    }
+    assertEquals(
+        "9 differential pairs (gap 0.203 mm, 0.1 mm in 4 rule areas; width 0.205 mm; skew limit"
+            + " 0.13 to 0.15 mm): not routed as pairs yet, each net by itself; reported on after"
+            + " the routing",
+        to.etc.weaveengine.cli.Cli.pairsNote(pairs));
+    assertTrue(
+        design.kicad.contains(
+            "what 9 differential pairs ask (gap, width, skew limit) from their net classes and 3"
+                + " custom rules (Diff-pair neck-down at the pins, PCIe intra-pair skew, Ethernet"
+                + " intra-pair skew)"),
+        design.kicad);
+    // The rules that are read for the pairs are no local rules: those are as they were.
+    assertTrue(design.kicad.contains("6 custom rules for clearances and track widths"), design.kicad);
+    List<Dru.Rule> rules =
+        Dru.parse(Files.readString(Path.of("boards-large/omnibone-mainboard.kicad_dru")));
+    Dru.Rule skew = rules.stream().filter(r -> r.name().equals("PCIe intra-pair skew")).findFirst().get();
+    assertEquals(List.of("skew within_diff_pairs"), skew.flags());
+    assertEquals(0.13, skew.constraints().get("skew").max(), 1e-12);
+  }
+
+  /**
+   * A DSN alone gives the pairs by name and nothing of their rules; routed from the command line,
+   * the pairs are said with the rules and each is reported on after the routing.
+   */
+  @Test
+  void theCommandLineReportsOnThePairsOfADsn() throws Exception {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+    String[] names = {"/a/TX_P", "/a/TX_N", "CLK+", "CLK-", "RESET_N"};
+    double[] ys = {3, 6, 9, 12, 15};
+    for (int i = 0; i < names.length; i++) {
+      board.netNames.put(i, names[i]);
+      board.pads.add(Pad.circle(i, 5, ys[i], 0.5, i));
+      board.pads.add(Pad.circle(10 + i, i == 3 ? 20 : 25, ys[i], 0.5, i));
+    }
+    String dsn = tmp.resolve("pairs.dsn").toString();
+    Dsn.writeDsn(board, dsn);
+    Design design = Dsn.readDsn(dsn);
+    assertEquals(
+        List.of("/a/TX", "CLK"), design.board.pairs.stream().map(Pair::name).toList());
+    for (Pair p : design.board.pairs) {
+      assertEquals(p.name().equals("CLK") ? "CLK+" : "/a/TX_P", design.board.netNames.get(p.p()));
+      assertTrue(Double.isNaN(p.gap()) && Double.isNaN(p.width()) && Double.isNaN(p.skew()));
+    }
+    Ran ran = cli(dsn, "--quiet", "--workers", "1", "-o", tmp.resolve("pairs.ses").toString());
+    assertEquals(0, ran.status(), ran.out() + ran.err());
+    assertTrue(ran.out().contains("\n2 differential pairs: not routed as pairs yet"), ran.out());
+    assertTrue(
+        ran.out().contains("\n  differential pairs, each net routed by itself:\n    /a/TX: P 20.000 mm on ")
+            && ran.out().contains("\n    CLK: P 20.000 mm on ")
+            && ran.out().contains("; N 15.000 mm on "),
+        ran.out());
+    Matcher m = Pattern.compile("CLK: .*; lengths differ by (\\S+) mm\n").matcher(ran.out());
+    assertTrue(m.find(), ran.out());
+    assertEquals(5.0, Double.parseDouble(m.group(1)), 1e-3);
   }
 
   /** The first half of test_kicad_project_rules (the second needs the CLI). */

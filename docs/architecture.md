@@ -36,8 +36,9 @@ explain why the code is as it is.
     │     realize.Smooth, realize.Teardrop: corners rounded, teardrops, per layer
     │     plan.Fanout.fanout: the same once more, among the traces, for the pads left
     │     plan.Diagnosis: why each thing left open is open, and what stands in its way
+    │     plan.Pairs: what became of each differential pair (a report; they are not routed as pairs)
     ▼
- RoutingResult { polylines per wire, vias, teardrops, violations, unrouted, why, Stats, Kept }
+ RoutingResult { polylines per wire, vias, teardrops, violations, unrouted, why, pairs, Stats, Kept }
     │  io.Ses.writeSes, viz.Svg.exportResult, io.Check.measure
     ▼
  board.ses
@@ -52,12 +53,13 @@ of the same name; the module's functions are its static methods in camelCase.
 
 | Class | Role |
 |---|---|
-| `Board` | outline (JTS polygon with holes for cutouts), layer names, the layers declared power planes (`powerLayers`), `Rules`, pads, obstacles, the areas that forbid vias only (`viaKeepouts`), pours, nets, components; `Board.rectangle` for synthetic boards |
+| `Board` | outline (JTS polygon with holes for cutouts), layer names, the layers declared power planes (`powerLayers`), `Rules`, pads, obstacles, the areas that forbid vias only (`viaKeepouts`), pours, nets, components, the differential pairs (`pairs`); `Board.rectangle` for synthetic boards |
 | `Rules` | trace width, clearance, via diameter, drill and clearance, edge clearance, the routing margin, per-net widths and clearances of the nets in other classes (`netWidth`, `netClearance`; two items keep the larger of their classes' clearances, `between`, `against`, `apart`; the map is built for the smallest, `baseClearance`, and a stricter class's traces carry the difference, `clearanceExtra`), the board's minimum track width from the KiCad project (`minWidth`), the narrowest a trace may be written in a place (`leastIn`) and a width capped by a pad (`cappedIn`), the distance between via holes (`holeToHole`), the width a narrowed net is drawn at (`netDrawn`), the rules that hold only in places or for some items (`locals`; `pair`, `widthIn`, `maskAt`, `split`, `view` answer with them, and as the classes without); the built-in defaults live here |
 | `Locals` | custom design rules and neck-downs: the areas they name (rule areas, courtyards) as bits, the rules in file order (the last that holds wins, tested both ways round), a condition being true, false or unknown for an item (`Side`: what it surely and maybe is in); `pair` and `width` exactly for laid copper, `View` for plans: what an item asks at a `Place`, the base width and clearance there, the scale of a gate's capacity and how much of its weight each kind of net puts on a gate there (`shares`); `split` cuts a trace where it crosses an area's edge |
 | `Pad` | a pad or via: shape per layer, net, hole, local and hole clearance, component |
 | `Obstacle` | copper that is not a pad: keepout, fixed trace, text, drawing; with its net (or none) and layers |
 | `Pour` | a zone: its outline, net and layer; a net with a pour is not routed as traces |
+| `Pair` | a differential pair: its two nets, the name they share, and what the input asks of it (gap, width, skew limit, the gap inside named rule areas; NaN where it says nothing). `named` finds the pairs by the nets' names (a trailing `_P`/`_N` or `+`/`-`). Not used by the routing yet: read for the report of `plan.Pairs` |
 | `Component` | a placed part: reference, position, rotation, outline, its pads |
 
 Units are millimetres as `double`, epsilon 1e-6.
@@ -68,8 +70,8 @@ Units are millimetres as `double`, epsilon 1e-6.
 |---|---|
 | `Dsn` | the Specctra DSN reader (s-expressions, `parseSexpr`): structure, placement, library, network, wiring; rule defaults when a DSN leaves them out (design 4); `writeDsn` for tests |
 | `Design` | what `readDsn` returns: the `Board`, the DSN's name, unit and resolution, net ids and names, placements, via shapes, what was defaulted |
-| `Kicad` | reads the `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` beside a DSN for what the DSN leaves out (design 4.1): local and hole clearances, drills, text and drawings on copper, custom pad outlines, mask openings, project minimums, named rule areas, courtyards, the copper zones (priority, clearance, rounded corners) and the custom rules; `apply` puts them on the `Design` (the rules as `Rules.locals`), rounds a pour's corners as its zone's fill has them and takes out of a pour what a zone of another net and higher priority covers (`overlaid`: KiCad fills that one there) |
-| `Dru` | the `.kicad_dru` reader: rules, their layers and constraints (values with units, as KiCad reads them), and the conditions understood (`parseCondition`) |
+| `Kicad` | reads the `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` beside a DSN for what the DSN leaves out (design 4.1): local and hole clearances, drills, text and drawings on copper, custom pad outlines, mask openings, project minimums, named rule areas, courtyards, the copper zones (priority, clearance, rounded corners), the custom rules and the net classes' pair gap and width (`projectPairs`); `apply` puts them on the `Design` (the rules as `Rules.locals`; what the differential pairs ask on `Board.pairs`, `pairs`: the class's gap and width, a rule's `diff_pair_gap` for the board or inside the rule areas its condition names, a rule's `skew` within pairs, the last rule that holds for both nets counting), rounds a pour's corners as its zone's fill has them and takes out of a pour what a zone of another net and higher priority covers (`overlaid`: KiCad fills that one there) |
+| `Dru` | the `.kicad_dru` reader: rules, their layers and constraints (values with units, as KiCad reads them; a constraint's words without a value, such as `within_diff_pairs`, as `flags`), and the conditions understood (`parseCondition`) |
 | `Ses` | the Specctra session writer: wires as polyline paths, vias, teardrops as fans of short traces (`teardropTracks`) |
 | `Check` | the independent check of a written SES against the rules: reads the session back and measures every trace against pads, keepouts, fixed copper and the board edge, and every via against the areas that forbid vias and the holes of the other vias |
 
@@ -116,6 +118,7 @@ This is the core (design 6 to 9, 12.2).
 | `Dogbone` | before routing, a via in a gap of an area array (BGA) for each deep ball and each ball of a plane net, joined by a stub: the lattice of the array (`lattice`), the gaps by a least-cost assignment (`assign`, the gap away from the array's middle cheapest), each via and stub kept clear of everything (`Room`); the stub is a pad of the ball's net, the via stands for the ball in its connections (`Pad.boned`, `Pad.boneOf`, `Pad.terminal`) |
 | `Room` | what a via and stub put down by themselves keep clear of, per layer, and the test of it (`Fanout`, `Dogbone`): clearances, the distance between drilled holes (within a net too), the areas that forbid vias |
 | `Diagnosis` | why what should be joined is not, found on the finished routing and leaving it as it is. Per open connection: taken off for a rule its trace broke that no repair mended (`RULE`, from `Context.broke`, which `Router.routeOnce` fills in); else its cheapest way with ever more allowed: room everywhere (it is put in as `Ripup.fill` would and taken out again exactly: it goes, `FITS`, or the via it needs does not fit, `VIA`, with what `Context.commit` refused it for, `Context.Refusal`), through gates with no room (`CHANNEL`), across other wires (`CROSSING`), none (`WALLED`). The gates on that way with no room (`Tight`: where, what stands at its two ends, the wires on it, whether it is too narrow by itself or was narrowed by the rule repair), and all that is in the way (`Blocker`), each known as the router's own (a wire, a via, a plane via, a dog-bone: it could give way) or the board's (a pad, fixed copper, the edge). Per plane pad left (from `Fanout`, through `Room.refusers`): no copper of its plane within reach and how far it is (`NO_PLANE`), or what refuses each place its via could stand at, and how many places only the router's own refuse (`NO_PLACE`, `Open.free`). `issues` puts the open things together by the part in their way |
+| `Pairs` | the report on the board's differential pairs after the routing, which it leaves as it is: per pair (`Report`) and for each of its two nets (`Half`) whether it is routed in full, the length of its traces as drawn, its layers and its vias; `differ` and `over` hold the two lengths against the pair's skew limit |
 | `Options` | the feature switches (phases, vias, slide, smooth, untangle, rescue, narrow, planes, fanout and fanoutFirst, dogbone and dogboneDepth, teardrops and their sizes, portfolio, raceAll, heat) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
 
@@ -134,7 +137,7 @@ This is the core (design 6 to 9, 12.2).
 | Class | Role |
 |---|---|
 | `Router` | the pipeline (design 10): `routeBoard` (neck, dog-bones, plane vias first, maps, context, raced variants, smoothing and teardrops, fanout, diagnosis, result), `routeOnce` (Phases 1 to 4, realisation, repair, `drop` of violators, settle again, `fillLast`, slide), `realize`, `penalise` (DRC feedback into prices), `redundant` (what to draw), `Key` (how good a routing is: open, violations, vias, copper), `Raced` (what each raced variant gave), `Kept` and `adopt` (a routing carried to another copy of the maps: raced variants, Improve) |
-| `RoutingResult` | the result: polylines, nets and layers per wire, vias, teardrops, violations, unrouted, `why` (the `Diagnosis.Open` of each thing left open), `wireCap` (traces written narrower than their net: plane stubs), `Stats`, the `Kept` routing to go on from |
+| `RoutingResult` | the result: polylines, nets and layers per wire, vias, teardrops, violations, unrouted, `why` (the `Diagnosis.Open` of each thing left open), `pairs` (the `Pairs.Report` of each differential pair), `wireCap` (traces written narrower than their net: plane stubs), `Stats`, the `Kept` routing to go on from |
 | `Parallel` | the thread pool: `run` a batch (results merged in submission order), `firstAccepted` (a heat of tasks that can stop the rest when one is accepted; the race accepts none, so every heat runs to its end), `StopFlag` with a parent, `Stopped` |
 | `Settings` | the application's settings file (the Python's, byte for byte), descriptions for the editor, rules detected in a board, `costParams` |
 | `Session` | the router on a background thread for a front end: `Session.Job`, events as maps through a queue, cancel |
@@ -147,7 +150,9 @@ This is the core (design 6 to 9, 12.2).
 - `cli.Cli`: the command line, parsing as argparse does; `prepare` (read, apply
   KiCad, rules, notes), `route`, the notes about narrowed nets, planes left
   and unreachable pads (`whyBuried`), and why each open connection or plane
-  pad is open (`whyNote`), summed up by what is in the way (`whyNotes`).
+  pad is open (`whyNote`), summed up by what is in the way (`whyNotes`); the
+  differential pairs with the rules (`pairsNote`) and one line for each after
+  the routing (`pairNote`).
 - `app`: the Swing desktop application. `App` (start, look, graphics card),
   `MainWindow` (tool bar, job, timer, dialogs), `RoutingPanel` (the numbers),
   `BoardView` (the board, zoom, pan, selection, live routing), `SettingsDialog`,
@@ -251,10 +256,15 @@ This is the core (design 6 to 9, 12.2).
    routing left them and leaves them so (a connection with room is put in and
    taken out again, `Context.record` and `undo`); the traces and the routing
    kept for going on from are taken before it.
+   The report on the differential pairs is made here too (`Pairs.report`),
+   from the traces as drawn, their layers, the vias kept and what is open. The
+   pairs are known from the nets' names when the board is read (`Pair.named`
+   in `Dsn`, their rules in `Kicad.pairs`); no step before this one looks at
+   them, so the two nets of a pair are routed as any two nets are.
 8. **Result.** `redundant` chose what to draw of each net (a tree over
    pads and vias, shortest wires first; a dog-bone's ball, stub and via are one
    piece, and its via is no dead end); a dog-bone of a routed net that no trace
-   ends at is left off, the stubs of the others and of the plane vias are written as traces; `RoutingResult` with `Stats`, the diagnosis (`why`) and the
+   ends at is left off, the stubs of the others and of the plane vias are written as traces; `RoutingResult` with `Stats`, the diagnosis (`why`), the pairs' report (`pairs`) and the
    `Kept` routing.
 
 **Going on from a routing** (`Args.resume`, design 23a): the maps are built

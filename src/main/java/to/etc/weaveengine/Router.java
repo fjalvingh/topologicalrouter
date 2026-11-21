@@ -36,6 +36,7 @@ import to.etc.weaveengine.plan.Events;
 import to.etc.weaveengine.plan.Fanout;
 import to.etc.weaveengine.plan.Layer;
 import to.etc.weaveengine.plan.Options;
+import to.etc.weaveengine.plan.Pairs;
 import to.etc.weaveengine.plan.Progress;
 import to.etc.weaveengine.plan.Ripup;
 import to.etc.weaveengine.plan.Select;
@@ -666,6 +667,9 @@ public final class Router {
     result.kept = routing;
     result.wireCap = wireCap;
     result.why = List.copyOf(why);
+    // What became of the differential pairs (plan.Pairs): read from what was drawn, as the above.
+    result.pairs =
+        List.copyOf(Pairs.report(work, ctx.conns, open, buried, lines, wireNet, wireLayer, vias));
     return result;
   }
 

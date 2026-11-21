@@ -24,6 +24,7 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Component;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pair;
 import to.etc.weaveengine.board.Pour;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
@@ -792,6 +793,8 @@ public final class Dsn {
       }
     }
     board.netNames = design.netNames();
+    // Differential pairs, by the names of their nets; their rules come from the KiCad project.
+    board.pairs = Pair.named(board.netNames);
     for (NetClass c : classes) {
       if (truthy(c.width()) && Math.abs(c.width() - width) > 1e-9) {
         for (Object name : c.cls().subList(Math.min(2, c.cls().size()), c.cls().size())) {

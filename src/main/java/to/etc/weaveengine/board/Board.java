@@ -42,6 +42,12 @@ public final class Board {
 
   public List<Component> components = new ArrayList<>();
 
+  /**
+   * The differential pairs among the nets ({@link Pair}), as the reader of the board found them.
+   * They are reported on after the routing, not routed as pairs.
+   */
+  public List<Pair> pairs = new ArrayList<>();
+
   public Board(Polygon outline) {
     this.outline = outline;
   }
@@ -71,6 +77,7 @@ public final class Board {
     b.margin = margin;
     b.viaKeepouts = viaKeepouts;
     b.components = components;
+    b.pairs = pairs;
     return b;
   }
 

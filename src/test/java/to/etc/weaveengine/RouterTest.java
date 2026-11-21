@@ -36,6 +36,7 @@ import to.etc.weaveengine.bench.Generators;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pair;
 import to.etc.weaveengine.board.Pour;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
@@ -48,6 +49,7 @@ import to.etc.weaveengine.plan.Diagnosis;
 import to.etc.weaveengine.plan.Fanout;
 import to.etc.weaveengine.plan.Layer;
 import to.etc.weaveengine.plan.Options;
+import to.etc.weaveengine.plan.Pairs;
 import to.etc.weaveengine.plan.PlanBoards;
 import to.etc.weaveengine.realize.Relax;
 import to.etc.weaveengine.realize.Teardrop;
@@ -390,6 +392,105 @@ class RouterTest {
             new double[] {14.5, 20}),
         front);
     return board;
+  }
+
+  /**
+   * Two differential pairs with front-only pads either side of a front-layer wall, so that each
+   * net needs two vias: TX with its two nets alike, CLK with its negative net 5 mm shorter. TX has
+   * no skew limit, CLK one of 0.5 mm.
+   */
+  static Board twoPairBoard() {
+    Set<Integer> front = Set.of(0);
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+    String[] names = {"/a/TX_P", "/a/TX_N", "CLK+", "CLK-"};
+    double[] ys = {4, 7, 13, 16};
+    for (int i = 0; i < 4; i++) {
+      board.netNames.put(i, names[i]);
+      board.pads.add(Pad.rect(i, 5, ys[i], 1.2, 0.8, i, 0.0, "", front));
+      board.pads.add(Pad.rect(10 + i, i == 3 ? 20 : 25, ys[i], 1.2, 0.8, i, 0.0, "", front));
+    }
+    board.addKeepout(
+        pts(
+            new double[] {14.5, 0},
+            new double[] {15.5, 0},
+            new double[] {15.5, 20},
+            new double[] {14.5, 20}),
+        front);
+    board.pairs = new ArrayList<>(Pair.named(board.netNames));
+    Pair clk = board.pairs.get(1);
+    board.pairs.set(1, new Pair(clk.name(), clk.p(), clk.n(), 0.2, 0.2, 0.5, Map.of()));
+    return board;
+  }
+
+  /**
+   * The pairs of a board are reported on after the routing ({@link Pairs}): for each net of each
+   * pair whether it is routed, the length of its traces, its layers and its vias, and the
+   * difference of the two lengths against the pair's skew limit. The routing itself is that of
+   * four single nets.
+   */
+  @Test
+  void theDifferentialPairsAreReportedOn() {
+    Board board = twoPairBoard();
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty());
+    assertClean(board, result);
+    assertEquals(2, result.pairs.size());
+    assertEquals(List.of("/a/TX", "CLK"), result.pairs.stream().map(r -> r.pair().name()).toList());
+    assertEquals(result.pairs, result.summary().pairs);
+    for (Pairs.Report r : result.pairs) {
+      assertTrue(r.routed());
+      for (Pairs.Half h : List.of(r.p(), r.n())) {
+        double length = 0.0;
+        for (var e : new TreeMap<>(result.polylines).entrySet()) {
+          if (result.wireNet.get(e.getKey()) == h.net()) {
+            length += Relax.polylineLength(e.getValue());
+          }
+        }
+        assertEquals(length, h.length(), 1e-9);
+        assertEquals(List.of(0, 1), h.layers());
+        assertEquals(2, h.vias());
+        assertEquals(2, result.vias.stream().filter(v -> v.netId == h.net()).count());
+      }
+    }
+    Pairs.Report tx = result.pairs.get(0);
+    Pairs.Report clk = result.pairs.get(1);
+    assertEquals(
+        List.of(0, 1, 2, 3), List.of(tx.p().net(), tx.n().net(), clk.p().net(), clk.n().net()));
+    assertTrue(tx.p().length() >= 20.0 && tx.n().length() >= 20.0);
+    assertFalse(tx.over()); // (no limit is known)
+    assertTrue(clk.p().length() >= 20.0 && clk.n().length() < 19.0);
+    assertTrue(clk.differ() > 1.0 && clk.over());
+    String said = to.etc.weaveengine.cli.Cli.pairNote(clk, result.board);
+    assertTrue(
+        said.startsWith("CLK: P " + Num.fixed(clk.p().length(), 3) + " mm on F.Cu and B.Cu, 2 vias; N ")
+            && said.endsWith(
+                "lengths differ by " + Num.fixed(clk.differ(), 3) + " mm, OVER the limit of 0.5"),
+        said);
+    said = to.etc.weaveengine.cli.Cli.pairNote(tx, result.board);
+    assertTrue(said.endsWith("lengths differ by " + Num.fixed(tx.differ(), 3) + " mm"), said);
+    // The same routing as without the pairs: they are a report.
+    Board single = twoPairBoard();
+    single.pairs = new ArrayList<>();
+    RoutingResult alone = route(single);
+    assertTrue(alone.pairs.isEmpty());
+    assertEquals(result.polylines.keySet(), alone.polylines.keySet());
+    for (int w : result.polylines.keySet()) {
+      assertEquals(
+          Geo.line(result.polylines.get(w)).toText(), Geo.line(alone.polylines.get(w)).toText());
+    }
+    // Without vias nothing passes the wall: both nets of both pairs are open, and no length is
+    // held against a limit.
+    Options noVias = new Options();
+    noVias.vias = false;
+    RoutingResult open = route(twoPairBoard(), noVias);
+    assertEquals(2, open.pairs.size());
+    for (Pairs.Report r : open.pairs) {
+      assertFalse(r.routed() || r.over() || r.p().routed() || r.n().routed());
+      assertEquals(0.0, r.p().length() + r.n().length(), 0.0);
+      assertEquals(
+          r.pair().name() + ": P OPEN, no trace; N OPEN, no trace; not routed in full",
+          to.etc.weaveengine.cli.Cli.pairNote(r, open.board));
+    }
   }
 
   @Test

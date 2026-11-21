@@ -74,6 +74,17 @@ the way follows, with what stands there: the router's own traces and vias,
 which it could have put elsewhere, or the board's own pads, copper and edge,
 which only a change of the board moves.
 
+Differential pairs are recognised and reported on, but not yet routed as
+pairs: each of the two nets is routed by itself, like any other net. Two nets
+whose names differ only in a trailing `_P`/`_N` or `+`/`-` are a pair. With the
+KiCad files beside the DSN, the pair's gap and width come from its net class
+(`diff_pair_gap`, `diff_pair_width` in the `.kicad_pro`), and from the custom
+rules the gap inside named rule areas (`diff_pair_gap`) and the skew limit
+(`skew` with `within_diff_pairs`). The line after the rules says how many pairs
+there are and what is asked of them. After the routing there is one line per
+pair: whether both nets are routed, the length of each net's traces, its layers
+and vias, and the difference of the two lengths against the skew limit.
+
 ### Using it with KiCad
 
 1. In the PCB editor: **File → Export → Specctra DSN…** Save the `.dsn` next to
@@ -114,8 +125,9 @@ where two classes meet, as KiCad checks it), and reads the custom design rules
 (`.kicad_dru`) beside the board: their clearance and track width rules, with
 conditions on rule areas, courtyards, net classes, net names, the kind of
 copper and the layer (a rule with any other condition is left out, and the
-summary says so); skew, length and the other constraints are left to KiCad's
-check. Inside a fine-pitch part (a BGA's ball field) whose pads are too close
+summary says so); the gap and skew rules of differential pairs are read for
+the report on the pairs only, and length and the other constraints are left to
+KiCad's check. Inside a fine-pitch part (a BGA's ball field) whose pads are too close
 for a trace of the default width to pass between them, but not for one the
 board's minimum width allows, traces are necked down within its courtyard
 (`--no-narrowing` turns that off with the other narrowing).
