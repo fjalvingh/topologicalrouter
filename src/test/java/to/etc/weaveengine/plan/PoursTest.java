@@ -98,6 +98,21 @@ class PoursTest {
     assertFalse(out.nets().containsKey(ISLE));
   }
 
+  /**
+   * An inner plane on a layer the DSN calls a signal layer holds other nets' through-hole pads (with
+   * a hole round each): a plane still (ulx3s's GND on In2.Cu), not a flood.
+   */
+  @Test
+  void aPourRoundOtherNetsThroughHolePadsIsAPlane() {
+    Board b = board();
+    b.pads.add(Pad.rect(7, 6, 15, 1, 1, ISLE, 0, "I3", null)); // (through-hole pads: on every layer)
+    b.pads.add(Pad.rect(8, 9, 15, 1, 1, OTHER, 0, "O3", null));
+    b.pours = new ArrayList<>(List.of(new Pour(ISLE, 2, Geo.box(1, 10, 18, 19))));
+    Pours.Sorted s = Pours.sort(b);
+    assertSame(b, s.board());
+    assertEquals(Pours.THROUGH, Pours.foreign(b, b.pours.get(0)));
+  }
+
   @Test
   void aBoardWithPlanesOnlyIsLeftAsItIs() {
     Board b = board();

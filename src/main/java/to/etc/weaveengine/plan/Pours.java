@@ -22,16 +22,18 @@ import to.etc.weaveengine.geom.Geo;
  * routing, around the traces, so it joins nothing for certain. Two kinds:
  *
  * <ul>
- *   <li><b>An island</b>: its outline holds two or more of its net's pads on its layer and none of
- *       another net. It is the copper that joins its net's pads there (a designer keeps other traces out of it: on PocketBeagle the SiP's
+ *   <li><b>An island</b>: its outline holds two or more of its net's surface pads on its layer and
+ *       no pad of another net. It is the copper that joins its net's pads there (a designer keeps other traces out of it: on PocketBeagle the SiP's
  *       VDD_1V8 and VDD_3V3A balls have no trace and no via, only such an island on Top). It is
  *       kept as a pour of its net, and is given to the routing as a pad of its net: other nets keep
  *       clear of it, its own may end on it.
- *   <li><b>A flood</b>: its outline holds pads of other nets (a ground fill round everything). The
+ *   <li><b>A flood</b>: its outline holds surface pads of other nets (a ground fill round
+ *       everything). The
  *       fill is cut by the traces that pass, so it is no pour to the routing: its pads are joined
  *       as if it were not there.
- *   <li>Neither (none of another net's pads, fewer than two of its own on its layer): a plane its
- *       pads reach through vias, as a two-layer board's ground on the back. It is kept as it was.
+ *   <li>Neither: a plane, kept as it was. Round other nets' through-hole pads only (an inner plane
+ *       on a layer the DSN calls a signal layer, as ulx3s's), or with fewer than two of its own
+ *       surface pads (a two-layer board's ground on the back, reached through vias).
  * </ul>
  *
  * A net with no plane left (its pours dropped, or islands only) is no plane net: it is routed as any
@@ -62,15 +64,16 @@ public final class Pours {
         continue;
       }
       String name = board.netNames.getOrDefault(pour.net(), "net " + pour.net());
-      if (foreign(board, pour)) {
+      int kind = foreign(board, pour);
+      if (kind == SURFACE) {
         floods.merge(name, 1, Integer::sum);
         changed = true;
         continue;
       }
       kept.add(pour);
-      if (own(board, pour) < 2) {
+      if (kind == THROUGH || own(board, pour) < 2) {
         planed.add(pour.net());
-        continue; // (a plane reached through vias)
+        continue; // (a plane: round other nets' holes, or reached through vias)
       }
       isles.merge(name, 1, Integer::sum);
       isled.add(pour);
@@ -118,27 +121,48 @@ public final class Pours {
     return new Sorted(out, "pours on layers that carry traces: " + String.join("; ", said));
   }
 
-  /** Whether the outline of {@code pour} holds a pad of another net on its layer. */
-  static boolean foreign(Board board, Pour pour) {
+  /** What of other nets the outline of a pour holds ({@link #foreign}). */
+  static final int NONE = 0;
+
+  static final int THROUGH = 1;
+
+  static final int SURFACE = 2;
+
+  /**
+   * What of other nets' pads on its layer the outline of {@code pour} holds: a pad on that layer
+   * alone ({@link #SURFACE}: a flood, filled round it), only pads through every layer ({@link
+   * #THROUGH}: a plane, with a clearance hole round each, as an inner plane on a layer the DSN calls
+   * a signal layer), or none.
+   */
+  static int foreign(Board board, Pour pour) {
     Geometry outline = pour.outline();
     org.locationtech.jts.geom.Envelope box = outline.getEnvelopeInternal();
+    int found = NONE;
     for (Pad p : board.pads) {
       if (p.netId == pour.net() || !p.on(pour.layer())) {
         continue;
       }
       if (box.intersects(p.shape.getEnvelopeInternal()) && outline.intersects(p.shape)) {
-        return true;
+        if (!through(board, p)) {
+          return SURFACE;
+        }
+        found = THROUGH;
       }
     }
-    return false;
+    return found;
   }
 
-  /** How many pads of its net on its layer the outline of {@code pour} holds. */
+  /** Whether a pad is on every layer (a through-hole pad, a via). */
+  static boolean through(Board board, Pad p) {
+    return p.layers == null || p.layers.size() >= board.layers.size();
+  }
+
+  /** How many pads of its net on its layer alone (surface pads) the outline of {@code pour} holds. */
   static int own(Board board, Pour pour) {
     Geometry outline = pour.outline();
     int n = 0;
     for (Pad p : board.pads) {
-      if (p.netId == pour.net() && p.on(pour.layer()) && outline.intersects(p.shape)) {
+      if (p.netId == pour.net() && p.on(pour.layer()) && !through(board, p) && outline.intersects(p.shape)) {
         n++;
       }
     }
