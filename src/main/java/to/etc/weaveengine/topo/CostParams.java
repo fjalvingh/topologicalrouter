@@ -60,6 +60,12 @@ public final class CostParams {
   /** Vias one connection may take. */
   public int maxVias = 4;
 
+  /**
+   * How often a connection is planned when it is placed ({@code Paths.place}): the first plan, and
+   * one more for each time its via did not fit where it was planned.
+   */
+  public int viaTries = 3;
+
   /** Sweeps of {@code Ripup.unvia} in each settle (vias kept by a wire in the way); 0: none. */
   public int unviaSweeps = 3;
 
@@ -94,6 +100,7 @@ public final class CostParams {
     c.batch = batch;
     c.viaCost = viaCost;
     c.maxVias = maxVias;
+    c.viaTries = viaTries;
     c.unviaSweeps = unviaSweeps;
     c.unviaTrade = unviaTrade;
     return c;
