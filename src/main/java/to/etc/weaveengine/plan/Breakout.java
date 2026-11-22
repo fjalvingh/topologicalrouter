@@ -303,7 +303,7 @@ public final class Breakout {
         }
         double[] from = via.centre();
         double[] goal = goal(byId, nets.get(ball.netId), own, from);
-        if (goal == null) {
+        if (goal == null || within(f, byId, nets.get(ball.netId), ball)) {
           continue;
         }
         // where the via stands in the lattice: in one of the four gaps round its ball
@@ -331,6 +331,31 @@ public final class Breakout {
       }
     }
     return work.result("ways out from the dog-bone vias laid before routing at");
+  }
+
+  /**
+   * Whether a net has more to join inside the array than {@code ball}: another ball of the part, or
+   * a pad of another part under it (a capacitor on the far side). Such a net is joined from its
+   * via where it stands; a way out would send each of those connections out of the array and
+   * back in.
+   */
+  private static boolean within(Dogbone.Field f, Map<Integer, Pad> byId, List<Integer> net, Pad ball) {
+    Dogbone.Lattice lat = f.lat();
+    for (int id : net) {
+      Pad p = byId.get(id);
+      if (p == null || p == ball || p.boneOf >= 0 || p.isVia) {
+        continue;
+      }
+      double[] c = p.centre();
+      double dx = c[0] - lat.x0();
+      double dy = c[1] - lat.y0();
+      double i = (dx * lat.cos() + dy * lat.sin()) / lat.pitch();
+      double j = (-dx * lat.sin() + dy * lat.cos()) / lat.pitch();
+      if (i > f.imin() - 0.5 && i < f.imax() + 0.5 && j > f.jmin() - 0.5 && j < f.jmax() + 0.5) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** How far a stub from {@code from} to {@code end} turns from the line to {@code goal}: 0 to 200. */

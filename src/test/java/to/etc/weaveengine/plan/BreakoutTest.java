@@ -104,6 +104,27 @@ public class BreakoutTest {
   }
 
   /**
+   * The via of a dog-bone gets a way out on the far layer, but not where its net has more to join
+   * under the array (here a pad on the back, under the balls): that is joined from the via where
+   * it stands.
+   */
+  @Test
+  void aViaWhoseNetHasMoreToJoinUnderTheArrayGetsNoWayOut() {
+    Board board = DogboneTest.bga(6, Set.of());
+    Board laid = Dogbone.place(Breakout.place(board, 3).board(), 3).board();
+    assertEquals("ways out from the dog-bone vias laid before routing at U1 4 of 4", Breakout.back(laid).said());
+    // a pad of the net of ball 14 (one of the four in the middle) on the back, under ball 21
+    board.pads.add(Pad.rect(500, 20.5, 20.5, 0.4, 0.4, 14, 0.0, "C1-1", Set.of(1)));
+    laid = Dogbone.place(Breakout.place(board, 3).board(), 3).board();
+    Dogbone.Result r = Breakout.back(laid);
+    assertEquals("ways out from the dog-bone vias laid before routing at U1 3 of 3", r.said());
+    Map<Integer, Pad> pads = DogboneTest.byId(r.board());
+    for (Dogbone.Bone b : r.bones()) {
+      assertTrue(pads.get(pads.get(b.ball()).boneOf).netId != 14);
+    }
+  }
+
+  /**
    * A ball whose two channels are shut gets no way out and stays its net's end; the ball beside it
    * takes its other channel.
    */
