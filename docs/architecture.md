@@ -17,9 +17,12 @@ explain why the code is as it is.
  io.Design { board.Board: outline, layers, Rules, Pads, Obstacles, Pours, nets }
     │  Router.routeBoard
     │     Router.neck: traces necked down inside fine-pitch parts
-    │     plan.Breakout.place: the ways out of BGAs for balls shut in on their own layer
+    │     Router.ends: wide traces no wider than the pads they end on, near those pads
+    │     plan.Breakout.place: the ways out of BGAs for the balls of the outer rings
     │     plan.Dogbone.place: vias in the gaps of BGAs for deep balls and plane balls
+    │     plan.Breakout.back: ways out on the far layer from the dog-bones' vias (off by default)
     │     plan.Fanout.before: vias from pads to their net's plane, on the empty board
+    │     Router.branches: a connection to the plane's copper for each plane pad no via serves
     │     Router.reach: nets narrowed to reach fine-pitch pins (design 4.1)
     │     per layer: geom.Inflate/FreeSpace → geom.Triangulate → topo.PlanarMap (+ geom.Capacity, geom.Exits)
     │               topo.TopoState (the wires on the gates)
@@ -31,6 +34,7 @@ explain why the code is as it is.
     │        Phase 3  plan.Ripup.negotiate                                     (Phase 3)
     │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, unvia, replan, rescue
     │        geometry Router.realize: realize.Terminals, Relax (with Drc); repair rounds
+    │        Router.giveBack: gates narrowed after a broken rule get their room back
     │        Router.fillLast: what is open and fits now goes in, if its drawing keeps the rules
     │        plan.Slide.slide: vias moved where traces run straighter
     │        Router.fillLast again: a via that moved leaves room
@@ -59,7 +63,7 @@ of the same name; the module's functions are its static methods in camelCase.
 |---|---|
 | `Board` | outline (JTS polygon with holes for cutouts), layer names, the layers declared power planes (`powerLayers`), `Rules`, pads, obstacles, the areas that forbid vias only (`viaKeepouts`), pours, nets, components, the differential pairs (`pairs`); `Board.rectangle` for synthetic boards |
 | `Rules` | trace width, clearance, via diameter, drill and clearance, edge clearance, the routing margin, per-net widths and clearances of the nets in other classes (`netWidth`, `netClearance`; two items keep the larger of their classes' clearances, `between`, `against`, `apart`; the map is built for the smallest, `baseClearance`, and a stricter class's traces carry the difference, `clearanceExtra`), the board's minimum track width from the KiCad project (`minWidth`), the narrowest a trace may be written in a place (`leastIn`) and a width capped by a pad (`cappedIn`), the distance between via holes (`holeToHole`), the width a narrowed net is drawn at (`netDrawn`), the rules that hold only in places or for some items (`locals`; `pair`, `widthIn`, `maskAt`, `split`, `view` answer with them, and as the classes without); the built-in defaults live here |
-| `Locals` | custom design rules and neck-downs: the areas they name (rule areas, courtyards) as bits, the rules in file order (the last that holds wins, tested both ways round), a condition being true, false or unknown for an item (`Side`: what it surely and maybe is in); `pair` and `width` exactly for laid copper, `View` for plans: what an item asks at a `Place`, the base width and clearance there, the scale of a gate's capacity and how much of its weight each kind of net puts on a gate there (`shares`); `split` cuts a trace where it crosses an area's edge |
+| `Locals` | custom design rules and neck-downs: the areas they name (rule areas, courtyards) as bits, the rules in file order (the last that holds wins, tested both ways round), a condition being true, false or unknown for an item (`Side`: what it surely and maybe is in); `pair` and `width` exactly for laid copper, `View` for plans: what an item asks at a `Place`, the base width and clearance there, the scale of a gate's capacity and how much of its weight each kind of net puts on a gate there (`shares`); `split` cuts a trace where it crosses an area's edge. `ends`: areas in which named nets are no wider than a given width (`End`; the ends of wide traces, `Router.ends` and `Router.branches`), each such net a kind of its own for the view. `View.owed`: what fixed copper is inflated by, the most any routed kind of net still owes it beyond what the trace carries itself (less than `ask` where a rule lets some nets closer than the item asks of the others) |
 | `Pad` | a pad or via: shape per layer, net, hole, local and hole clearance, component; what the router put down before routing is pads too: a ball's dog-bone via or the end of its way out stands for it (`boned`), the stub between them belongs to it (`boneOf`), and `terminal()` says which of them its net's connections are made to |
 | `Obstacle` | copper that is not a pad: keepout, fixed trace, text, drawing; with its net (or none) and layers |
 | `Pour` | a zone: its outline, net and layer; a net with a pour is not routed as traces |
@@ -84,7 +88,7 @@ Units are millimetres as `double`, epsilon 1e-6.
 | Class | Role |
 |---|---|
 | `Geo` | the geometry operations on JTS the router uses: buffers at 16 segments per quarter circle, overlay with OverlayNG (`union`, `difference`), precision, `segmentize`, exact quarter-turn `affinityRotate`, a fast `hypot` |
-| `Inflate`, `FreeSpace` | obstacles inflated by clearance plus half a trace, merged; the outline shrunk; the free space of a layer with obstacle ids (design 5) |
+| `Inflate`, `FreeSpace` | obstacles inflated by clearance plus half a trace (with local rules: by what a trace there still owes the item, `Locals.View.owed`), merged; the outline shrunk; the free space of a layer with obstacle ids (design 5) |
 | `Triangulate` | constrained Delaunay triangulation of the free space (Tinfour); `fromTriangles` builds the same tables from triangles made elsewhere |
 | `Capacity` | the width of each gate and how many traces fit through it (design 6.3) |
 | `Exits` | per pad edge, the window a trace may leave through so that its stub keeps its clearance (design 13.1, Terminals); the anchor of a pad whose centre lies in a keepout |
@@ -97,35 +101,35 @@ This is the core (design 6 to 9, 12.2).
 | Class | Role |
 |---|---|
 | `PlanarMap` | a layer's triangulation as flat arrays: vertices, edges, triangles, neighbours, per-half-edge transitions (`tr`), edge kinds (gate, wall, pad terminal), owners, capacities, where local rules hold the gate's mix (`edgeMix`: what a wire of each kind of net puts on it, `on`), pad centres and anchors. Mutable: via sites add and flip edges; every change is logged (`siteLog`) and stamped per edge (`edgeChanged`) |
-| `TopoState` | the wires: per gate the ordered wires crossing it (`gateOrder`), per triangle corner the count of wires cutting it, each wire's steps; `insert`, `remove`, `tally` (load, with same-net runs counted once), history prices, stamps, `checkInvariants`, `copy`, `journal` |
+| `TopoState` | the wires: per gate the ordered wires crossing it (`gateOrder`), per triangle corner the count of wires cutting it, each wire's steps; `insert`, `remove`, `tally` (load, with same-net runs counted once), history prices, stamps, `checkInvariants`, `copy`, `journal`; `fits`, `overflow` and `overflowedGates` take a gate between two pads or vias of one net that holds only that net's wires as never full (`ownGap`, `PlanarMap.gapNet`: a trace keeps no clearance from its own net's pads) |
 | `Step` | one step of a wire: gate, triangle, corner, slot |
 | `Kernel` | the A* over `(half-edge, slot)` nodes (`astar`, design 8), its admissible estimate that knows the net's own copper (`estimate`, 8.4), reading a path back (`walkBack`), and the via points a search may change layer at (`viaPoints`, `roomy`). Hot loops on flat arrays and a per-thread `Workspace` |
 | `Search` | one search on one layer with its options (normal, hard capacity, relaxed, through pads of the net, with seeds and reach): `Search.search` returns the `Route` and what was reached; the cache of own-copper distance maps |
-| `Sites`, `Site` | via sites in the map (design 12.2): create, legalise (flip), wake, sleep, move, delete, with log, rewind, replay and journal undo |
+| `Sites`, `Site` | via sites in the map (design 12.2): create, legalise (flip), wake, sleep, move, delete, with log, rewind, replay and journal undo; `capacityOf`: a gate's room by its width less what the vias at its ends keep clear |
 | `Barrier` | union-find over obstacle groups for the barrier-closure cost (design 9.5) |
 | `Runs` | airwire paths and `crossCount` of two gate paths (design 9.4) |
-| `CostParams`, `Costs` | the cost model's parameters, scaled by the median pad pitch (design 9, 20) |
+| `CostParams`, `Costs` | the cost model's parameters, scaled by the median pad pitch (design 9, 20); `viaTries`: how many plans `Paths.place` makes for a connection whose via does not fit (8) |
 
 ### `plan`: routes across layers and the phases
 
 | Class | Role |
 |---|---|
-| `Context` | the whole routing of one board: layers (`Layer`: map, state, barrier, capacities, history), connections, the unrouted set, airwire index, demand map, parameters, options. `decompose` and `spanningPairs` make the connections (a spanning tree per net over groups of touching pads); `commit`, `rip`, `lift`, `putBack`, `record`, `undo`, `snapshot`, `restore`; `wireCopper` (what a wire adds, a ride beside its net's copper counted as the search counts it); `copy` for a worker thread |
+| `Context` | the whole routing of one board: layers (`Layer`: map, state, barrier, capacities, history), connections, the unrouted set, airwire index, demand map, parameters, options. `decompose` and `spanningPairs` make the connections (a spanning tree per net over groups of touching pads; a pad that lies under another of its net, or that no trace gets away from, `shutIn`, is never the end of a connection where its group has another); `commit`, `rip`, `lift`, `putBack`, `record`, `undo`, `snapshot`, `restore`; `wireCopper` (what a wire adds, a ride beside its net's copper counted as the search counts it); `copy` for a worker thread |
 | `Connection` | a connection, or a piece of one through vias (`parent`, `pieces`, `sites`), with its marks of failure |
 | `Paths`, `Plan`, `Legal` | the route of a connection across layers (`Paths.find`, design 12.3: a chain of searches, one per layer, seeded at via points), committing it with retries (`place`), finding the triangle a point lies in (`locate`: the triangles sorted into cells, kept up to date triangle by triangle from the edges a map change touched, `PlanarMap.movedEdges`; `-Dwe.check.locate=true` compares the cells with a fresh sorting after every update), the legal positions of vias (`Legal`: free on every layer, outside `Board.viaKeepouts`), the result in pieces with joints (`Plan`) |
 | `Candidates` | Phase 1: K diverse candidates per connection on the empty map, scored (`generateAll`); `routeBatch`, the reroute of a batch of connections used by every later phase |
 | `Select` | Phase 1: one candidate per connection for all at once (iterated conditional modes, design 10) |
 | `Commit` | Phase 2: commit in regret order, replaying the chosen candidate, then a corridor search, then a free one |
-| `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `unvia` (vias that a wire in the way keeps: the wire is moved), `replan` (vias where a trace would do), `rescue` (the wires in the way of an open connection give way to it), `viaWorth` |
+| `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `unvia` (vias that a wire in the way keeps: the wire is moved), `replan` (vias where a trace would do), `rescue` (the wires in the way of an open connection give way to it; failing that, the connections whose vias stand at the ends of the gaps without room), `viaWorth`. The settle ends with no gate over capacity (`overFull`, `legalise`: `replan` can leave one where a via it took out let the triangles fall back) |
 | `Slide` | vias moved towards the line between their traces' corners, with the geometry checked (design 13.3) |
-| `Fanout` | a via beside each pad its net's pour does not reach (design 11.2), or a trace to a via of its net that stands in the pour already: before routing on the empty board (`before`: the vias and stubs become pads of the board, as a dog-bone's do), and after it among the traces for the pads that had no place (`fanout`) |
-| `Breakout` | before routing, the way out of an area array for each ball shut in on its own layer that gets no dog-bone: a stub into a channel between the balls outside it and along it to past the outer row, the channels given out by `Dogbone.assign` (as many balls as can be, then turned towards their nets), every stub clear of the board by `Room`; the stub and the round at its end are pads, the end standing for the ball (`Pad.stubEnd`) |
+| `Fanout` | a via beside each pad its net's pour does not reach (design 11.2), or a trace to a via of its net that stands in the pour already: before routing on the empty board (`before`: the vias and stubs become pads of the board, as a dog-bone's do), and after it among the traces for the pads that had no place (`fanout`; a pad with a branch, `Router.branches`, is left to that) |
+| `Breakout` | before routing, the way out of an area array for each ball shut in on its own layer that gets no dog-bone: a stub into a channel between the balls outside it and along it to past the outer row, the channels given out by `Dogbone.assign` (as many balls as can be, then turned towards their nets), every stub clear of the board by `Room`; the stub and the round at its end are pads, the end standing for the ball (`Pad.stubEnd`). A ball of the outer row gets a stub straight out to the same line. `back`: the same on the far layer from the via of a dog-bone, between two columns of vias, for a via whose net has nothing else to join under the array (`within`); the via is then boned to the stub's end |
 | `Dogbone` | before routing, a via in a gap of an area array (BGA) for each deep ball and each ball of a plane net, joined by a stub: the lattice of the array (`lattice`), the gaps by a least-cost assignment (`assign`, the gap away from the array's middle cheapest), each via and stub kept clear of everything (`Room`); the stub is a pad of the ball's net, the via stands for the ball in its connections (`Pad.boned`, `Pad.boneOf`, `Pad.terminal`) |
 | `Room` | what a via and stub put down by themselves keep clear of, per layer, and the test of it (`Fanout`, `Dogbone`): clearances, the distance between drilled holes (within a net too), the areas that forbid vias |
 | `Diagnosis` | why what should be joined is not, found on the finished routing and leaving it as it is. Per open connection: taken off for a rule its trace broke that no repair mended (`RULE`, from `Context.broke`, which `Router.routeOnce` fills in); else its cheapest way with ever more allowed: room everywhere (it is put in as `Ripup.fill` would and taken out again exactly: it goes, `FITS`, or the via it needs does not fit, `VIA`, with what `Context.commit` refused it for, `Context.Refusal`), through gates with no room (`CHANNEL`), across other wires (`CROSSING`), none (`WALLED`). The gates on that way with no room (`Tight`: where, what stands at its two ends, the wires on it, whether it is too narrow by itself or was narrowed by the rule repair), and all that is in the way (`Blocker`), each known as the router's own (a wire, a via, a plane via, a dog-bone: it could give way) or the board's (a pad, fixed copper, the edge). Per plane pad left (from `Fanout`, through `Room.refusers`): no copper of its plane within reach and how far it is (`NO_PLANE`), or what refuses each place its via could stand at, and how many places only the router's own refuse (`NO_PLACE`, `Open.free`). `issues` puts the open things together by the part in their way |
-| `Escape` | when the routing is done, the way out of an area array for each ball an open connection ends on: `make` plans and commits them (a search from the ball through gaps with room, `Paths.viaPoints` for where a via may stand, the place of the least length plus half the distance to the connection's other end), `Made` and `Left` say what went in and which balls have no way out and why, `undo` takes them out again. Drawn and checked by `Router.escape` |
+| `Escape` | when the routing is done, the way out of an area array for each ball an open connection ends on: `make` plans and commits them (a search from the ball through gaps with room, `Paths.viaPoints` for where a via may stand, the place of the least length plus half the distance to the connection's other end), `Made` and `Left` say what went in and which balls have no way out and why, `undo` takes them out again. Drawn and checked by `Router.escape`, which bars a place whose drawing broke a rule so that the ball is tried at its next place (three at most). `giving`: where no gap on the way out has room, the wires on the full gates are lifted, the escape goes in and they are placed again; kept if all are back and nothing else is open |
 | `Pairs` | the report on the board's differential pairs after the routing, which it leaves as it is: per pair (`Report`) and for each of its two nets (`Half`) whether it is routed in full, the length of its traces as drawn, its layers and its vias; `differ` and `over` hold the two lengths against the pair's skew limit |
-| `Options` | the feature switches (phases, vias, slide, smooth, untangle, rescue, narrow, planes, fanout and fanoutFirst, breakout, dogbone and dogboneDepth, escape, teardrops and their sizes, portfolio, raceAll, heat) |
+| `Options` | the feature switches (phases, vias, slide, smooth, untangle, rescue, narrow, planes, fanout and fanoutFirst, breakout and breakoutBack, ends, branches, giveBack, dogbone and dogboneDepth, escape, teardrops and their sizes, portfolio, raceAll, heat) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
 
 ### `realize`: topology to coordinates
@@ -134,7 +138,7 @@ This is the core (design 6 to 9, 12.2).
 |---|---|
 | `Relax`, `RelaxKernel` | the rubber band with thickness (design 13.1): each wire pulled taut against discs at the vertices it passes, radii from the wires between; kept per wire while nothing on its gates changed; repair discs after the check (13.2). The kernel departs from the design's funnel in four places, each met on a real board: a disc is not dropped while the string that would leave runs through it (`held`, `cuts`, `drops`: the limit on the turn round a disc is an estimate); a disc that shows only behind the one the string is on is not touched (`behind`); a string that still has discs of its own is blocked by a disc of the other string only where it runs through it; and a string hung from a new disc does not go back to an earlier disc of that side. What the wires of a gate keep from a vertex is worked out for the local rules of everything within that distance (`Locals.placeWithin`), not of the vertex alone. A repair disc at a vertex of the wire's own route only widens the wire's disc there, and the wires on the far side of a repaired wire get the disc with it (`cutAll`). An arc held beyond the disc's limit is drawn as it is, up to `HELD_MOST`, not as a chord, and an end straightened into its pad keeps the wire's own extra clearance too (`mergePressedEnds`, `besides`) |
 | `Terminals` | where a trace leaves its pad: ends pressed against a corner moved to the next edge, ends at via sites |
-| `Drc` | the check of the realised geometry: trace to foreign copper, trace to trace, to the edge, to vias |
+| `Drc` | the check of the realised geometry: trace to foreign copper, trace to trace, to the edge, to vias; a trace may come four fifths into the routing margin before it objects (`MARGIN_SLACK`) |
 | `Smooth` | sharp corners rounded into arcs where the rules leave room |
 | `Teardrop` | teardrops on pads and vias, shortened, narrowed or left out where there is no room; pairs made together on short traces |
 
@@ -185,6 +189,21 @@ This is the core (design 6 to 9, 12.2).
    `Options.planes` off (`--route-power-layers`) clears the set.
    **Neck.** `Router.neck` necks traces down inside the courtyards of
    fine-pitch parts (needs the KiCad board: courtyards and the minimum width).
+   **Ends.** `Router.ends` gives each routed net whose trace is wider than
+   some of its pads an area round those pads (each grown by the trace's
+   width) in which the net is as wide as the narrowest of them: a trace that
+   stands out of the pad it ends on takes room beside the pad that no gate
+   counts. Only where the trace is a quarter wider than the pad at least
+   (`Router.ENDS`), never under the board's trace width, and the rules' own
+   minimum widths still hold by place. Where the copper beside a pad stands
+   nearer than a trace of its net may come to it with the routing margin
+   (`Router.pinched`: a fine-pitch pin at exactly its class's clearance), the
+   end is narrower than the pad by twice that, down to the board's minimum
+   width (`Router.endWidth`). The area reaches over the foreign copper within
+   the trace's width of the pad, as far as the full-width trace keeps from
+   it, and on along those parts' rows of pads (`Router.endZone`): where the
+   full width begins it is clear of the pins beside the one it left.
+   `Options.ends`, `--no-ends`.
    **Ways out.** `Breakout.place` gives each ball of an area array that is
    shut in on its own layer and gets no dog-bone (the second ring at the
    default depth) a stub between the balls outside it: half a step diagonally
@@ -192,8 +211,14 @@ This is the core (design 6 to 9, 12.2).
    outer row, one stub to a channel, by an assignment that serves as many
    balls as can be and turns the stubs towards where their nets go. The round
    at the stub's end (`Pad.stubEnd`) is the ball's end in its net's
-   connections. It runs first: what follows has more places to choose from
+   connections. A ball of the outer row gets a stub straight out to the same
+   line. It runs first: what follows has more places to choose from
    and keeps clear of the stubs (`Options.breakout`; off, `--no-breakout`).
+   After the dog-bones, `Breakout.back` lays ways out on the far layer from
+   their vias if asked (`Options.breakoutBack`, off; `--breakout-back`): along the nearer
+   edge's direction in the channel either side of the via, a line between two
+   columns of vias, one stub to a channel; not for a via whose net has another
+   ball of the part or a pad of another part under the array.
    **Dog-bones.** `Dogbone.place` puts vias in the gaps of area arrays for
    their deep balls and their plane balls, each joined to its ball by a stub;
    the via is the ball's end in its net's connections.
@@ -202,13 +227,26 @@ This is the core (design 6 to 9, 12.2).
    in the plane), while the board is empty and nearly every pad has room: the
    via and the stub are pads of the board that is routed, so the traces go
    round them (`Options.fanoutFirst`; off, `--fanout-last`: only step 5).
+   **Branches.** `Router.branches` makes a connection for each plane pad that
+   `Fanout.before` leaves (no copper of its plane within reach, no place for a
+   via): to the nearest copper of its net that is in the plane, a via the
+   fanout placed or a dog-bone's, or a pad the plane reaches. They are added
+   after the routed nets' connections and routed with them, at the class's
+   width and no wider than the pad and the via near those (areas as `ends`
+   makes them). `Board.branchNets` names the nets (`Board.routedNets()` for
+   the local rules' view); the final fanout leaves a pad with a branch alone;
+   `Stats.branched` says which were joined (`Options.branches`,
+   `--no-branches`).
 1. **Reach.** `Router.reach` builds the layers, finds pads no trace can reach
    at their class's width, and narrows those nets step by step down to the
    board's minimum (`Rules.netDrawn`), rebuilding the maps each step.
 2. **Decompose.** `Context.decompose`: pads of one net that touch are one
    piece of copper; a minimum spanning tree over the pieces gives the
    connections; pads with no legal exit on any layer that takes traces are
-   "buried".
+   "buried". Within a piece the connection ends on a pad a trace reaches by
+   itself: not on one that lies under another pad of its net, nor on one no
+   trace gets away from (`Context.shutIn`: fewer than 64 triangles reached
+   through gaps with room on the empty map).
 3. **Race.** `routePortfolio`: up to eight variants (`Router.VARIANTS`:
    search weighting and price growth), in heats of `Options.heat`
    (`--heat`, four unless told otherwise), each `routeOnce` on its own `Context.copy()`; the
@@ -238,7 +276,10 @@ This is the core (design 6 to 9, 12.2).
      back where they fit; kept if it is in, nothing else is open for it and no
      gate is newly over-full, else undone exactly. Where it has room and its
      via is refused, a second try also lifts the wires beside the via and the
-     owners of the vias at the corners of the place (`Context.Refusal`).
+     owners of the vias at the corners of the place (`Context.Refusal`). If
+     it still has no way, a last try lifts the connections whose vias stand at
+     the ends of the gates without room (`Ripup.viasAtEnds`): a gate at a via
+     has its room less what the via keeps, so it can be empty and too narrow.
      (It comes last: earlier it takes room `untangle`, `unvia` and `replan`
      use.)
    - Geometry: `Router.realize` per layer in threads; DRC feedback
@@ -249,7 +290,10 @@ This is the core (design 6 to 9, 12.2).
      again, three tries at most: a try the check passes is taken; from one
      it objects to, what breaks a rule is dropped, and the try that leaves
      fewest open is taken if that is fewer than before the settle (the
-     connections that broke a rule are held out of the next try). Then the
+     connections that broke a rule are held out of the next try). Then a gate
+     that `penalise` narrowed gets the room back that its width gives it
+     (`Router.giveBack`, `Context.narrowed`): the last fill keeps only what is
+     drawn clean, so it needs no closed gates. Then the
      last fill (`Router.fillLast`): taking out what breaks a rule leaves
      room, so every open connection that fits with no gate over capacity is
      placed (`Ripup.fill`; one in `Context.broke` is left alone), the board
@@ -271,7 +315,12 @@ This is the core (design 6 to 9, 12.2).
    connection of its own (`Connection.escapeOf`), one piece ending on the via
    made for it; the open connection stays open in every count. The board is
    drawn again with the escapes in; one whose trace the check names is taken
-   out and the rest made afresh until the drawing is as clean as it was.
+   out and the rest made afresh until the drawing is as clean as it was (the
+   place is barred, not the ball: it is tried at its next place, three at
+   most). A ball with no way out through gaps with room is tried once more
+   with the wires on the full gates of its cheapest way lifted
+   (`Escape.giving`); they are placed again afterwards, and it stands only if
+   all of them are back and nothing else is open or over-full.
    `redundant` leaves the escape's via alone (it is where routing by hand
    starts, not a dead end). `Options.escape`, `--no-escape`.
 5. **What to draw, smoothing, teardrops.** `redundant` chooses what to draw

@@ -196,7 +196,42 @@ boards route to the same SES, byte for byte, with and without the change.
 - **The ways out of an area array are laid before routing** (`plan.Breakout`, 2026-11-21): a
   ball of the second ring, which can leave only between two balls of the outer row, gets a
   stub into a channel and out along it, one stub to a channel, and is routed from its end
-  (`Pad.stubEnd`). `--no-breakout`.
+  (`Pad.stubEnd`). `--no-breakout`. Since 2026-11-22 the balls of the outer row get a stub
+  straight out as well; with `--breakout-back` the vias of the dog-bones get one on the far
+  layer (`Breakout.back`; off by default, it routed worse on the mainboard).
+- **The way out for an open ball is tried again** (`Escape`, `Router.escape`, 2026-11-22): at
+  the ball's next place where the drawing of the first broke a rule, and with the wires on
+  the full gaps of its way lifted and placed again where no gap has room (`Escape.giving`).
+- **A trace needs no room between two pads of its own net** (`PlanarMap.gapNet`,
+  `TopoState.ownGap`, 2026-11-22): a gate between two pads or vias of one net that holds
+  only that net's wires is never full, the search does not charge it, and the drawing keeps
+  nothing from either pad there. The Python charges such a gate as any other.
+- **A connection ends on a pad a trace can reach** (`Context.decompose`, `Context.shutIn`,
+  2026-11-22): of pads of one net that touch, not on one that lies under another or that no
+  trace gets away from.
+- **The ends of wide traces** (`Router.ends`, `Router.pinched`, `Locals.ends`, 2026-11-22):
+  near a pad narrower than its trace a net is as wide as the pad, and narrower still where
+  the pad's neighbours leave no room for the routing margin; "near" reaches over the foreign
+  copper beside the pad (`Router.endZone`). `--no-ends`. Needs the KiCad
+  board, so the Python's boards are not touched.
+- **Fixed copper is inflated by what a trace still owes it** (`Locals.View.owed`,
+  2026-11-22), not by all the item asks, where a rule lets some nets closer: the difference
+  was counted twice (in the item's keep-off and in the trace's weight).
+- **A plane pad no via can serve is joined to its plane by a trace** (`Router.branches`,
+  2026-11-22): a connection to the nearest via or pad of its net in the plane, routed with
+  the signals. `--no-branches`. The Python leaves such a pad open.
+- **The repair** (2026-11-22): `Ripup.settle` ends with no gate over capacity (a via taken
+  out by `replan` could leave one); a gate narrowed after a broken rule gets its room back
+  before the last fill (`Router.giveBack`); `Ripup.rescue` also lifts the connections whose
+  vias stand at the ends of the gaps without room.
+- **A connection whose via does not fit is planned eight times, not three**
+  (`CostParams.viaTries`, 2026-11-22); judged over perturbed runs.
+- **The in-loop check lets a trace four fifths into the routing margin** (`Drc.MARGIN_SLACK`
+  0.5 -> 0.8, 2026-11-22): connections were dropped for 0.353 mm where the board asks 0.35
+  and the routing aims at 0.36.
+- **The diagnosis measures a narrowed gap against its own room** (`Diagnosis.tight`,
+  `Sites.capacityOf`, 2026-11-22): it took every full gap with a via at an end for one
+  narrowed after a broken rule.
 
 ## Layout
 

@@ -13,10 +13,11 @@ came out of them: `Slide` no longer hands back a routing with violations,
 and the design-rule check lets a trace into half the routing margin, which
 completes km11g-big for the first time (section 5).
 
-**Status (2026-11-21):** since 2026-11-10 the work has been on boards with a
+**Status (2026-11-22):** since 2026-11-10 the work has been on boards with a
 BGA and plane layers, measured on omnibone-mainboard: from 402 of its 2358
-connections open by KiCad's count to 70. Section 5 is the record of it,
-section 6 says where it stands and what comes next. 2.4 to 2.6 and section
+connections open by KiCad's count to 33. Section 5 is the record of it,
+section 6 says where it stood on 2026-11-21 and section 7 what was done to
+it since. 2.4 to 2.6 and section
 3.2 are as they were.
 
 The Java is a faithful port, so it inherits the Python's quality ceiling. Every
@@ -517,13 +518,16 @@ about 1.75 h each, and `--heat 8` races them at once.
 | the same with the search held to a window round its connection (not kept, below) | 80 | 61 / 19 | 1169 | 1:20 |
 | 3b6cbcf (the way out of the array for open balls) with two drawing fixes that are not committed (below) | 70 | 51 / 19 | 1179 | 1:43 |
 | bac98b1 (the second fill after the vias are slid) with the ways out laid before routing (`plan.Breakout`, section 6) | 69 | 50 / 19 | 1180 | 1:55 |
+| 2026-11-22: 0d8b3b0 with the work of section 7, its first eleven items (not committed), eight via tries | 40 | 35 / 5 | 1212 of 1251 (20 of them branches to plane pads) | 1:57 |
+| the same with items 12 to 15 | 38 | 37 / 1 | 1214 of 1251 | 2:05 |
+| the same with item 16 (and two end areas a net, not kept) | 36 | 36 / 0 | 1214 of 1251 | 2:02 |
+| that code without item 12 (the ways out on the far layer) | 33 | 33 / 0 | 1219 of 1251 | 2:08 |
 
 The first row's SES is 9dd2507's byte for byte: eight variants at once give
 the result of two heats of four in half the time, the grid changes nothing,
 and the last fill does not change the kept variant here (it closed one
 connection in four of the other seven). Per variant the eight leave 68, 51,
-83, 72, 65, 82, 69 and 68 open. Its causes: 19 with no room in a gap (11 of
-them a gap narrowed for good after a rule was broken there), 13 taken off for
+83, 72, 65, 82, 69 and 68 open. Its causes: 19 with no room in a gap, 13 taken off for
 a rule, 12 with no place for their via, 3 that fit at the end, 4 other.
 
 **The way out for open balls** (`plan.Escape`, 3b6cbcf; third row): 19 balls
@@ -562,9 +566,13 @@ the committed code:
 
 The second fill alone, on top of the fixes: more in 3 runs of km11g-big, one
 of ulx3s, fewer in none; no connection is left open that fits (2 before).
-On the mainboard the fixes halve the gaps narrowed for good (11 -> 5) and take
+On the mainboard the fixes take
 two rule cases away (13 -> 11) for one connection more: a wash in what is
-routed, on both. The gross rule cases that are left are the wide trace's end
+routed, on both. (An earlier version of this text said they halve the gaps
+"narrowed for good after a rule was broken": that count was a fault of the
+diagnosis, see the correction of 2026-11-22 in section 6. On top of the ways
+out laid before the routing the two fixes lose on the mainboard: open per
+variant 475 -> 505 in sum, more in five of eight. They stay a patch.) The gross rule cases that are left are the wide trace's end
 (section 6, item 3).
 
 **Measured and not kept** (each is a patch outside the repository; the numbers
@@ -641,14 +649,19 @@ router that routes boards like it, so each item is a mechanism, not a setting.
    second ring have copper out of the array; ten of their connections are
    still open, each from its way out on. What it costs: seven connections of
    the outer row are open (none before) and six of those balls have no copper
-   out. The diagnosis names the cause: gaps just outside the array, beside the
-   ends of the ways out, narrowed for good after a first drawing broke a rule
-   there. 19 of the 49 open connections now pass such a gap (13 before).
-   Next, either or both: the outer row gets its way out as well, so that every
-   ball out to the dog-bone depth leaves by construction; and a gap's
-   narrowing is given back when what broke the rule there has gone.
+   out. Their way is through gaps just outside the array, beside the ends of
+   the ways out, that are full: a via of another net stands at the gap's end.
+   **Correction (2026-11-22):** this text said those gaps were "narrowed for
+   good after a rule was broken" and that 19 of the 49 open connections pass
+   such a gap. That was a fault of the diagnosis: it took what a gap lost
+   against its width, and a gap with a via at an end has its room less the
+   via's keep-off, so every full gap beside a routed via was reported as
+   narrowed. 18 of the 19 are that (9 of the control's 13). The diagnosis
+   goes by the gap's own room now.
+   Next: the outer row gets its way out as well, so that every
+   ball out to the dog-bone depth leaves by construction.
 2. **Traces drawn too near what they have no disc for** (about a quarter of
-   what is open: "taken off for a rule", and the gaps narrowed after it). A
+   what is open: "taken off for a rule"). A
    wire is pulled taut round discs at the corners of the map it passes. With
    the nine faults mended it honours its discs; what is left is copper it is
    given no disc for: what its neighbour in the row bends round when that is
@@ -686,3 +699,119 @@ router that routes boards like it, so each item is a mechanism, not a setting.
    long gates pull routes towards parts (design, risks, item 3). A candidate:
    cross each gate at the point nearest the line to the goal. It changes
    every board's routing and needs a full perturbed comparison.
+
+## 7. The work of 2026-11-22 (in the working tree, not committed)
+
+Section 6's items 1, 3 and 4 and part of 5, taken up one by one from what the
+diagnosis said of the connections that stay open in every run. One mainboard
+run has the first eleven (the table in section 5): KiCad counts 40 of 2358
+open where it counted 69, signals 35 (50) and plane nets 5 (19); each of the
+eight variants leaves fewer open than its control (475 -> 394 in sum, with the
+20 new branch connections counted in); every signal ball of the three outer
+rings of U1 has copper out of the array (6 had none); KiCad's check has no
+clearance and no width error from them, and one thermal relief with a spoke
+too few (a trace beside a through-hole ground pad: the router knows nothing of
+spokes). On the bench boards the perturbed sets show a small gain on
+km11g-big and no change elsewhere for those that reach them.
+
+1. **The outer row gets its way out too** (`Breakout.ways`), so every ball out
+   to the dog-bone depth leaves the array by construction.
+2. **The way out of an open ball is tried at its next place** when the drawing
+   of the first breaks a rule, and **with the wires in its way lifted** where
+   no gap has room (`Escape.giving`).
+3. **The settle ends with no gate over capacity.** `Ripup.replan` could leave
+   one: the via it takes out goes to sleep, the triangles fall back, and an
+   edge nobody measured before holds two wires.
+4. **A narrowed gate gets its room back before the last fill**
+   (`Router.giveBack`).
+5. **A trace needs no room between two pads of its own net.** Four
+   connections of one supply were open in every run, each "1 gap too narrow
+   for its trace with nothing in it": the gap between the connection's own
+   two pads.
+6. **A connection ends on a pad a trace reaches**: not on one that lies under
+   another pad of its net (a net tie), nor on one no trace gets away from (a
+   dog-bone's via standing on a capacitor's pad).
+7. **A wide trace is no wider than the pad it ends on, near that pad**
+   (`Router.ends`; section 6, item 3, its first form).
+8. **Fixed copper is inflated by what a trace still owes it**, where a rule
+   lets some nets closer than the item asks of the rest: the difference was
+   counted twice, and the gaps between the vias of the transceiver corner
+   had no room for any default trace.
+9. **More plans for a via that does not fit** (`CostParams.viaTries`, 3 ->
+   8): the level-shifter cells go from 522 to 529 of 531 with it (one run),
+   and over the perturbed bench km11g-big routes more in 5 of 9 runs, as
+   many in 2 and fewer in 2 (median 397 -> 399 of 399), blinkSP1 one fewer
+   in 1 run, ulx3s more in 2 and fewer in 1, the other six the same; no
+   violation in any run.
+10. **The diagnosis measures a narrowed gap against its own room.** It had
+    taken every full gap with a via at an end for one narrowed after a broken
+    rule; what section 6 said of those gaps was wrong and is corrected there.
+11. **A plane pad no via can serve is joined to its plane by a trace**
+    (`Router.branches`; section 6, item 4): 14 of the 20 on the mainboard run.
+
+Built after that run. Items 12 to 15 were in a second run and item 16 in a
+third (the table in section 5), and a fourth run is the third's code without
+item 12: KiCad counts 38, then 36, then 33 open, the plane
+nets going from 5 open to 1 to none (19 of the 20 plane pads no via can
+serve are joined by a trace; the twentieth touches its pour) while the
+signals stand at 35, 37, 36 and 33. The signals gained little because item 12
+costs some (below) and because one supply
+net changed sides: with item 14 the 0.6 mm net of the module's 0.4 mm-pitch
+connector can leave its pin at 0.175 mm, so it is no longer narrowed to
+0.127 mm all along (which every run before did, and which routed all of
+it); at its class's width with narrow ends three of its connections stay
+open and three signals beside them. That is the honest width, and it shows
+what is missing: a trace narrowed along its way where its class's width
+does not fit, not only at its ends. KiCad's check has no clearance and no
+width error in either run.
+
+12. **Ways out on the far layer from the dog-bones' vias** (`Breakout.back`),
+    only for a via whose net has nothing else to join under the array: 33 of
+    51 on the mainboard; the capacitors on the back shut the rest. **Off by
+    default after a run with and one without them on the same code:** KiCad
+    counts 36 open with them and 33 without, and the eight variants leave
+    375 and 328 open in sum (fewer without in five, more in three). The
+    stubs take room on the far side that the router uses better itself.
+    `--breakout-back` turns them on.
+13. **The in-loop check lets a trace four fifths into the routing margin**
+    (it was a half): connections were dropped for 0.353 mm where the board
+    asks 0.35.
+14. **The end of a trace on a pinched pad is narrower than the pad**
+    (`Router.pinched`): a pin at exactly its class's clearance from its
+    neighbours leaves a pad-wide trace nothing for the margin. With it 19 of
+    the 20 plane pads are joined on the three supply nets alone; the last is
+    forbidden by the board's own minimum width.
+15. **The connections whose vias stand at the ends of a full gap give way**
+    (`Ripup.viasAtEnds`; section 6, item 5, for routed vias): 12 of the 26
+    connections open for want of room had another net's via at the end of
+    their first such gap.
+16. **The area of a narrowed end reaches over the foreign copper beside the
+    pad** (`Router.endZone`): just outside the pad's own surroundings the
+    full-width trace stood too near the pin next to the one it left (a 0.6 mm
+    supply at a 0.4 mm-pitch connector; the 2.0 mm one past a resistor).
+
+Measured and not kept: the negotiation ripping the connection whose via
+makes a gap over-full, with the wires on the gap (a gap at a via has its room
+less what the via keeps, and the via's own connection is not on it, so only
+the wire through it was ripped: the level-shifter cells route 549 of 551 with
+it against 546, one run, but over the perturbed bench km11g-big routes fewer
+in 5 of 9 runs and more in 2, ulx3s fewer in 5, and two boards take more
+vias); two end areas a net (its narrowest pads, and the
+rest: a wider end comes too near the next pad and costs the 2.0 mm supply a
+connection, on the subset and on the board); plane vias that prefer a place
+which closes no passage (four connections fewer on rings 1 and 2, two more
+on the level-shifter cells, a plane pad lost on both); a piece of a plan found again beside the plan's own
+new vias instead of the plan being refused (the level-shifter cells route 545
+of 551 with it and 550 without, with a crossing among the losses); the two drawing fixes held back in section 5 lose on
+top of the ways out (open per variant 475 -> 505 in sum, more in five of
+eight); an open connection made between other pads of the two pieces of its
+net changes nothing (a search already runs along its own net's copper for
+next to nothing, so which pads a connection names hardly matters).
+
+What is left open on that run (39 by the router's count): bus nets with ten
+to thirty traces across their only way (9); vias with no place (9, four of
+them plans the commit refuses for the way their own pieces lie at a new via); gaps with another net's via at their end
+(10; item 15); traces taken off for a rule (6: the 2.0 mm supply past the end
+of its narrowed stretch, two crossings, two near misses); the four branches
+at fine-pitch pins (item 14 answers three).
+

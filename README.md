@@ -107,6 +107,12 @@ short trace to a via of its net that stands in the pour already. These vias
 are placed before the routing, while there is room for them, and the traces
 go round them; a pad that had no place then is tried again when the board is
 routed (`--fanout-last`: all of them only then, where the traces left room).
+A pad no via can serve on the empty board (no copper of its plane within
+reach, or no place beside the pad) is joined to its plane by a trace instead:
+to the nearest via or pad of its net that stands in the plane, routed with
+the signals at the width of the net's class, and narrower near the pad and
+the via it ends on (`--no-branches` leaves such pads open). The result names
+the pads joined this way.
 Where zones of different nets overlap on a layer, the one with the higher
 priority has the copper, as KiCad fills them: a plane does not count where
 another net's zone lies over it, and no via is put there for it. The
@@ -130,7 +136,14 @@ the report on the pairs only, and length and the other constraints are left to
 KiCad's check. Inside a fine-pitch part (a BGA's ball field) whose pads are too close
 for a trace of the default width to pass between them, but not for one the
 board's minimum width allows, traces are necked down within its courtyard
-(`--no-narrowing` turns that off with the other narrowing).
+(`--no-narrowing` turns that off with the other narrowing). A trace of a wide
+class is no wider than the pads it ends on while it is near them (a 2 mm
+supply trace on a 0.6 mm resistor pad), as a designer necks the last stretch
+down; where a pad stands at exactly its class's clearance from the pads
+beside it (a fine-pitch pin), the end is narrower than the pad by what the
+routing margin needs. The board's own minimum widths still hold, by place, as
+its rules give them. `--no-ends` turns this off; it needs the KiCad board
+beside the DSN, as the necking does.
 
 Before routing, the balls of a BGA (an area array of pads) get dog-bone vias:
 each ball from the array's third ring in whose net is routed, and each ball of
@@ -148,15 +161,26 @@ before routing, as a designer would: a short trace from the ball diagonally
 into a channel and straight out along it to a pitch past the outer row, each
 ball with a channel of its own, turned towards where its net goes. The router
 routes the ball's connections from the end of that trace. This is done first,
-so the dog-bone and plane vias keep clear of the channels in use.
-`--no-breakout` turns it off.
+so the dog-bone and plane vias keep clear of the channels in use. The balls
+of the outer row get a trace straight out to the same line, so that every
+ball out to the dog-bone depth has copper out of the array before the routing
+starts. `--no-breakout` turns it off.
+
+With `--breakout-back` the via of a dog-bone gets a way out as well, on the
+far layer: between two columns of vias and straight out past the outer row,
+where nothing on that side (the capacitors under the part) is in the way,
+one to a channel; not a via whose net has more to join under the array
+(another ball, a capacitor there). It is off by default: on the board it was
+measured on the router does better finding its own way from those vias.
 
 A ball whose connection stays open still gets a trace out of the array: from
 the ball (or its dog-bone's via) through gaps that have room to a via just
 outside the array, from which the connection can be finished by hand on any
-layer. The connection is still reported as unrouted; the report names the
-balls that got such a trace and those that have no way out, with the reason.
-`--no-escape` turns it off.
+layer. If the drawing of such a trace breaks a rule it is tried at the next
+place, and where every gap on its way out is full the traces in them give way
+if they can be put back elsewhere. The connection is still reported as
+unrouted; the report names the balls that got such a trace and those that
+have no way out, with the reason. `--no-escape` turns it off.
 
 ### Command line options
 
@@ -170,6 +194,9 @@ balls that got such a trace and those that have no way out, with the reason.
 | `--no-teardrops`, `--no-ses-teardrops` | no teardrops at all, or teardrops drawn but kept out of the SES |
 | `--no-fanout`, `--fanout-last` | no vias joining pads to their net's plane, or those vias placed only when the board is routed (default: before the routing, and after it for the pads that had no place) |
 | `--no-breakout` | no way out laid before routing for a BGA ball that is shut in on its own layer (default: a trace between the balls outside it to past the outer row, from which it is routed) |
+| `--breakout-back` | also a way out on the far layer from the via of a dog-bone, laid before routing (default: off) |
+| `--no-ends` | a trace wider than a pad it ends on keeps its width up to the pad (default: near the pad it is no wider than the pad) |
+| `--no-branches` | a pad of a plane net that no via can join to its plane is left open (default: a trace joins it to a via or pad in the plane) |
 | `--no-escape` | a BGA ball whose connection stays open gets no trace out of the array to a via (default: it gets one where there is room) |
 | `--no-dogbone`, `--dogbone-depth N` | no dog-bone vias under BGAs before routing, or the ring of the array from which balls get one (default 3) |
 | `--no-narrowing` | never route a net narrower than its class to reach fine-pitch pins |
