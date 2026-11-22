@@ -18,6 +18,7 @@ import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Spatial;
 import to.etc.weaveengine.topo.PlanarMap;
 import to.etc.weaveengine.topo.Search;
+import to.etc.weaveengine.topo.Sites;
 import to.etc.weaveengine.topo.Site;
 import to.etc.weaveengine.topo.TopoState;
 import to.etc.weaveengine.util.Num;
@@ -328,7 +329,9 @@ public final class Diagnosis {
         m.edgeMid[2 * e + 1],
         s.cap[e] - s.load[e],
         s.on(e, c.weight, c.netId),
-        m.edgeKind[e] == PlanarMap.WALL_EDGE ? 0.0 : Math.max(0.0, m.capacity(e, m.edgeWidth[e]) - s.cap[e]),
+        // (against its room by its width with the vias that stand at its ends: what a via keeps
+        // clear is no narrowing)
+        m.edgeKind[e] == PlanarMap.WALL_EDGE ? 0.0 : Math.max(0.0, Sites.capacityOf(m, e) - s.cap[e]),
         who.at(l, m.edgeV[2 * e]),
         who.at(l, m.edgeV[2 * e + 1]),
         List.copyOf(wires));

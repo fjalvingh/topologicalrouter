@@ -1942,7 +1942,7 @@ public final class Router {
 
   /**
    * The gates narrowed by {@link #penalise} get their room back, where they still are the gates
-   * they were (same ends, same room by their width). Returns how many did.
+   * they were (the same ends): the room their width gives them now. Returns how many did.
    *
    * <p>A gate is narrowed so that the negotiation moves a wire away from where a drawing broke a
    * rule, and it stays narrowed for the rest of the pass: what the drawing could not do with those
@@ -1963,8 +1963,10 @@ public final class Router {
           || pmap.edgeV[2 * e + 1] != n.v()) {
         continue;
       }
+      // (its room by its width now: a via at an end of it may have come, gone or changed since)
       double room = Sites.capacityOf(pmap, e);
-      if (Math.abs(room - n.room()) < 1e-9 && layer.state.cap[e] < room) {
+      boolean free = layer.state.cap[e] == 0.0 && layer.state.gateOrder.get(e).isEmpty(); // (a slot with no site)
+      if (!free && layer.state.cap[e] < room) {
         layer.state.cap[e] = room;
         given++;
       }
