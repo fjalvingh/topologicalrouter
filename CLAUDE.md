@@ -8,32 +8,34 @@ This file holds the working rules and where things stand; the journal of how it 
 measurement, is in `notes/` (index: `notes/README.md`). Read the part you need, not all of it.
 When something is learnt, put the conclusion here (a line) and the evidence in the journal.
 
-## Start here (state on 2026-11-22, after the width rule's commit)
+## Start here (state on 2026-11-22, afternoon)
 
-- **Committed:** the night's work of 2026-11-21/22 as 24 commits on `main` (934483a to cbbce22), each
-  tested; then the notes (baa0a7c, and the split into `notes/`); then **the rule on widths** (the user, 2026-11-22:
-  "Trace widths cannot be reduced except as defined earlier, as a single trace to a single component, or as part
-  of a rule. We could add an option to allow narrowing them." and "Narrowing inside a courtyard is fine, as long as
-  it ends in there; a 2mm trace should not narrow there, pass through, and widen to 2mm."): `Router.java` (`neck`,
-  `ends`, the `reach` switch), `Options.java` (`narrowNets`), `Cli.java` (`--narrow-nets`).
-  `./gradlew -q test fatJar`: 242 tests, all pass. Its jar is `build/eval-2026-11-17/brk/we-w2.jar` (the patch
-  `brk/width-rules-w2.patch`). Details: `notes/05-night-2026-11-21.md`, "The morning of 2026-11-22".
-- **Waiting on the user:** leave to start a mainboard run of HEAD (the width rule; 2 h, `-Xmx16g`; the user said
-  not yet, 2026-11-22). The run (compare with `mainboard-n33-noback`: KiCad 33 open, all signals; per variant 328):
-  `O=build/eval-2026-11-17/mainboard-w2; mkdir -p $O; cp build/eval-2026-11-17/brk/we-w2.jar $O/we.jar;` then the
-  mainboard command of "Build and check" with `--workers 24 --portfolio 8 --heat 8`, and
-  `bash build/eval-2026-11-17/tools/mbeval.sh $O build/eval-2026-11-17/mainboard-n33-noback`.
-  It would be the first mainboard run of the committed tree exactly. w2 (the neck for nets with a pad inside the
-  courtyard) has had no subset run; w1 had (rings 1 and 2: 251 of 252).
-  `--heat` above the portfolio's size gains nothing: a heat holds at most `--portfolio` variants.
-- **Nothing is running.** No mainboard run has HEAD exactly; R5 (`mainboard-n33-noback`) is nearest.
-- **The mainboard stands at 33 of 2358 open by KiCad's count (69 the evening before), plane nets whole.** What is
-  left and why: `notes/05-night-2026-11-21.md` ("Where the night ended", R4, R5); the changes measured and taken out are below and in
-  `build/eval-2026-11-17/brk/` and `rep/`.
-- **Next candidates, none started:** a trace necked down along its way where its class's width does not fit
-  (the Todo's width item, second form: /mpu/MPU_3V3 loses two or three connections without it); the connection
-  drawn through a pad between two pins of one row (J1603-78 -> J1603-84); bus nets with 10 to 30 traces across
-  their only way; the pair routing (postponed by the user).
+- **Committed on 2026-11-22:** the width rule (a38839e; the user's words: "Trace widths cannot be reduced except as
+  defined earlier, as a single trace to a single component, or as part of a rule." and "Narrowing inside a
+  courtyard is fine, as long as it ends in there; a 2mm trace should not narrow there, pass through, and widen to
+  2mm."); two boards in `boards-large/` (Glasgow, PocketBeagle; CPArti is there too but not in git: its repository
+  states no licence); **a via is its net class's own** (`Rules.netVia`; dog-bones fall back to the board's smallest
+  where the class's does not fit); **fixed copper holds all of a trace's round ends** (`Geo.stroke`); **the pours on
+  layers that carry traces sorted** (`plan.Pours`: island = its net's copper, a pad of it; flood = joins nothing;
+  a net with islands only is routed as traces; `--pours-as-planes` for the old way). 250 tests.
+  Patches and jars of each step: `build/eval-2026-11-17/vias/` (`we-vias.jar`, `we-stroke.jar`, `we-pours.jar`).
+- **The width rule on the mainboard** (`mainboard-w2`, HEAD a38839e, `--heat 8`, 1:37): KiCad 27 open (26 signals,
+  1 plane) against R5's 33; per variant 340 against 328 (fewer in 4, more in 4). It had one clearance violation
+  (+5V stub end at C1605, 0.1908 where 0.2): the round-end fault, fixed since. No mainboard run of the vias, the
+  stroke fix or the pours yet: **ask first** (the user, 2026-11-22: "Wait with the mainboard run").
+- **PocketBeagle is the cheap test board** (4:50 a run, `-Xmx4g`): KiCad 52 open at a38839e, 32 with the pours sorted
+  (zone nets 26 -> 1), no DRC error (`pb-head`, `pb-pours4`). Check with `tools/kicad_check.sh DIR SES pocketbeagle`.
+  It has one class and one via size: it does not show the mainboard's width and via issues.
+- **The user's mainboard issues of 2026-11-22 (on R6), causes found:** (1a) ends narrowed where the pad is narrower
+  than the trace though the neighbours are its own net's (Q2/Q3 pins 5-8, F1-2 -> Q2 at 0.6): narrow only where
+  foreign copper forces it, a row of same-net pins as one pad; (1b) vias: done; (1c) +5V R1401 -> C1719 branch
+  through two vias where one F.Cu trace would do: not looked into; (2) BUS_5V_PRESENT's via placed on the far side
+  of C22 (the trace comes back under it); +1V8 at R52 a 37 mm wire for 10 mm (kind C, the rescue); (3) the five
+  +1V8 (VCCAUX) balls chained ball to ball at 0.14 mm, 40 mm on B.Cu: power needs its own rule (each ball its own
+  branch to a trunk at class width at the array's edge). Agreed order: vias (done), 1a, 3, then 2 and 1c.
+- **Next candidates (older):** a branch necked along its way (waits on 1a and 3: the user asked "What would set
+  those widths per wire?"; per wire width is a large change); J1603-78 -> J1603-84 drawn through a pad; bus nets;
+  pairs (postponed).
 - The rule on long runs holds again: ask before anything over 30 minutes. Beside a mainboard run (18 GB) at most
   two perturb jobs or one subset; two mainboard runs at once fit only with nothing else.
 
@@ -101,7 +103,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (242 at the width rule's commit, all passing) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (250 on 2026-11-22 afternoon, all passing) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -157,6 +159,7 @@ and `notes/05-night-2026-11-21.md`.
 | `mainboard-n16` (R2) | the night's changes 2 to 15, eight via tries | 1212 / 1251 | 40 (35 / 5) | 394 |
 | `mainboard-n33-noback` (R5) | nearest to HEAD (had change 25 too, which is out) | 1219 / 1251 | 33 (33 / 0) | 328 |
 | `mainboard-n36` (R6) | R5's with 26 (out) and without 25 | | 31 (31 / 0) | 362 |
+| `mainboard-w2` | a38839e, the width rule (`--heat 8`); one clearance error (fixed by e3b6e4f) | 1225 / 1251 | 27 (26 / 1) | 340 |
 
 From R2 on the routed count holds the 20 branch connections to plane pads. KiCad's DRC from the routing in the
 late runs: only `skew_out_of_range` (skew is left to KiCad), `track_dangling` (ways out of open connections, by
