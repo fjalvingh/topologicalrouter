@@ -50,6 +50,9 @@ public final class Escape {
   /** Places tried for the via of one escape. */
   static final int TRIES = 64;
 
+  /** How many places of a ball may be drawn and found to break a rule before it is given up. */
+  static final int DRAWN = 3;
+
   /**
    * An escape that is in: the open connection it is for, the end of that it starts at (a ball, or
    * its dog-bone's via) and the ball, the net, the escape's own connection, its via and where
@@ -118,11 +121,11 @@ public final class Escape {
 
   /**
    * Gives every ball of an area array that an open connection ends on, and that nothing leaves the
-   * array from, its way out. {@code barred}: ends ({@link #key}) that are to get none (their trace
-   * broke a rule when it was drawn). In order of the connections' ids, each one's first end
-   * first.
+   * array from, its way out. {@code barred}: per end ({@link #key}) the places its way out is not
+   * to end at (its trace there broke a rule when it was drawn); an end with {@link #DRAWN} of
+   * them gets none. In order of the connections' ids, each one's first end first.
    */
-  public static Result make(Context ctx, Set<Long> barred) {
+  public static Result make(Context ctx, Map<Long, List<double[]>> barred) {
     List<Made> made = new ArrayList<>();
     List<Left> left = new ArrayList<>();
     if (ctx.unrouted.isEmpty() || !ctx.vias()) {
@@ -193,13 +196,17 @@ public final class Escape {
           continue; // a trace leaves the array from it already
         }
         int ball = ballOf.getOrDefault(end, end);
-        if (barred.contains(key(w, end))) {
+        List<double[]> not = barred.getOrDefault(key(w, end), List.of());
+        if (not.size() >= DRAWN) {
           left.add(new Left(w, end, ball, c.netId, "its trace out would break a rule"));
           continue;
         }
         done.add(end);
         String[] why = new String[1];
-        Connection esc = one(ctx, c, end, other, arrays.get(a).region(), why);
+        Connection esc = one(ctx, c, end, other, arrays.get(a).region(), not, why);
+        if (esc == null && !not.isEmpty()) {
+          why[0] = "its trace out would break a rule";
+        }
         if (esc == null) {
           left.add(new Left(w, end, ball, c.netId, why[0]));
         } else {
@@ -228,11 +235,11 @@ public final class Escape {
 
   /**
    * The escape of connection {@code c} from its end {@code end}: the cheapest way, through gaps
-   * with room only, to a place outside {@code region} where a via fits. Null, with the reason in
-   * {@code why[0]}, if there is none.
+   * with room only, to a place outside {@code region} where a via fits, and that is none of {@code
+   * not}. Null, with the reason in {@code why[0]}, if there is none.
    */
   private static Connection one(
-      Context ctx, Connection c, int end, int other, Geometry region, String[] why) {
+      Context ctx, Connection c, int end, int other, Geometry region, List<double[]> not, String[] why) {
     double[] goal = ctx.padCentre(other);
     double[][] taken = Paths.taken(ctx, List.of());
     List<Place> places = new ArrayList<>();
@@ -277,6 +284,13 @@ public final class Escape {
         double x = pts.x()[k];
         double y = pts.y()[k];
         if (region.contains(Geo.point(x, y))) {
+          continue;
+        }
+        boolean barred = false;
+        for (double[] q : not) {
+          barred |= Geo.hypot(x - q[0], y - q[1]) < 1e-6;
+        }
+        if (barred) {
           continue;
         }
         places.add(

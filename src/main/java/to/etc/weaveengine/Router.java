@@ -1521,13 +1521,14 @@ public final class Router {
 
   /**
    * The ways out of the area arrays for what is open ({@link Escape}), drawn: an escape whose trace
-   * the check names is taken out again and the rest made afresh, until the drawing is as clean as
-   * it was. (If the check names only traces that were there, the escape made last goes.) Adds
+   * the check names is taken out again and all are made afresh, that one to another place (to none
+   * after {@code Escape.DRAWN} places), until the drawing is as clean as it was. (If the check
+   * names only traces that were there, the escape made last goes.) Adds
    * what is in to {@code made} and the balls with no way out to {@code left}; returns the drawing
    * with the escapes, or {@code now} if there are none.
    */
   static Realized escape(Context ctx, Realized now, List<Escape.Made> made, List<Escape.Left> left) {
-    Set<Long> barred = new LinkedHashSet<>();
+    Map<Long, List<double[]>> barred = new HashMap<>();
     while (true) {
       Context.Snapshot before = ctx.snapshot();
       Escape.Result r = Escape.make(ctx, barred);
@@ -1541,13 +1542,13 @@ public final class Router {
       for (Escape.Made m : r.made()) {
         byWire.put(m.wire(), m);
       }
-      Set<Long> named = new LinkedHashSet<>();
+      Map<Long, double[]> named = new LinkedHashMap<>();
       for (Drc.Violation v : with.violations()) {
         for (int w : v.wires) {
           Connection c = ctx.conns.get(w);
           Escape.Made m = c == null ? null : byWire.get(c.whole());
           if (m != null) {
-            named.add(Escape.key(m.conn(), m.pad()));
+            named.put(Escape.key(m.conn(), m.pad()), m.at());
           }
         }
       }
@@ -1558,10 +1559,12 @@ public final class Router {
       }
       if (named.isEmpty()) {
         Escape.Made last = r.made().get(r.made().size() - 1);
-        named.add(Escape.key(last.conn(), last.pad()));
+        named.put(Escape.key(last.conn(), last.pad()), last.at());
       }
       Escape.undo(ctx, before, r.made());
-      barred.addAll(named);
+      for (var e : named.entrySet()) {
+        barred.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(e.getValue());
+      }
     }
   }
 
