@@ -1989,7 +1989,9 @@ class RouterTest {
   @Test
   void aBallOfTheSecondRingIsRoutedFromItsWayOut() {
     Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
-    RoutingResult result = route(board, new Options());
+    Options both = new Options();
+    both.breakoutBack = true; // (off by default)
+    RoutingResult result = route(board, both);
     assertEquals(
         "ways out laid before routing at U1 32 of 32; ways out from the dog-bone vias laid before routing at U1 4 of 4",
         result.stats.brokenOut);

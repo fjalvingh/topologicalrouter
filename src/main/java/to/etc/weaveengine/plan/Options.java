@@ -79,9 +79,11 @@ public final class Options {
 
   /**
    * With {@link #breakout}: the balls that leave through a dog-bone's via get a way out from the
-   * via on the far layer as well ({@code Breakout.back}).
+   * via on the far layer as well ({@code Breakout.back}). Off: on the one board it was measured on
+   * (one run with, one without, the same code otherwise) it routes worse with them: the stubs take
+   * room on the far side, and the eight variants leave 375 open in sum where they leave 328 without.
    */
-  public boolean breakoutBack = true;
+  public boolean breakoutBack = false;
 
   /**
    * A gate narrowed after a rule was broken beside it ({@code Router.penalise}) has its room back

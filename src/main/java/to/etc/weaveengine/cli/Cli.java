@@ -195,7 +195,7 @@ public final class Cli {
     public boolean noDogbone;
     public boolean noEscape;
     public boolean noBreakout;
-    public boolean noBreakoutBack;
+    public boolean breakoutBack;
     public boolean noEnds;
     public boolean noBranches;
     public boolean routePowerLayers;
@@ -232,7 +232,7 @@ public final class Cli {
       "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
           + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--fanout-last]\n"
           + "                   [--no-dogbone] [--no-escape] [--no-breakout]\n"
-          + "                   [--no-breakout-back] [--no-ends] [--no-branches]\n"
+          + "                   [--breakout-back] [--no-ends] [--no-branches]\n"
           + "                   [--dogbone-depth N] [--route-power-layers] [--no-narrowing]\n"
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
@@ -264,7 +264,8 @@ public final class Cli {
           + "  --no-breakout         no way out laid before routing for a BGA ball that is shut\n"
           + "                        in on its own layer (default: a stub between the balls\n"
           + "                        outside it, to past the outer row; routing starts there)\n"
-          + "  --no-breakout-back    no way out on the far layer from the via of a dog-bone\n"
+          + "  --breakout-back       also a way out on the far layer from the via of a dog-bone\n"
+          + "                        (off by default: it routed worse on the board it was tried on)\n"
           + "  --no-ends             a trace wider than a pad it ends on keeps its width up to the\n"
           + "                        pad (default: near the pad it is no wider than the pad)\n"
           + "  --no-branches         a pad of a plane net that no via can join to its plane is\n"
@@ -315,7 +316,7 @@ public final class Cli {
           "--no-dogbone",
           "--no-escape",
           "--no-breakout",
-          "--no-breakout-back",
+          "--breakout-back",
           "--no-ends",
           "--no-branches",
           "--route-power-layers",
@@ -460,7 +461,7 @@ public final class Cli {
         case "--no-dogbone" -> a.noDogbone = true;
         case "--no-escape" -> a.noEscape = true;
         case "--no-breakout" -> a.noBreakout = true;
-        case "--no-breakout-back" -> a.noBreakoutBack = true;
+        case "--breakout-back" -> a.breakoutBack = true;
         case "--no-ends" -> a.noEnds = true;
         case "--no-branches" -> a.noBranches = true;
         case "--route-power-layers" -> a.routePowerLayers = true;
@@ -707,7 +708,7 @@ public final class Cli {
     options.dogbone = !args.noDogbone;
     options.escape = !args.noEscape;
     options.breakout = !args.noBreakout;
-    options.breakoutBack = !args.noBreakoutBack;
+    options.breakoutBack = args.breakoutBack;
     options.ends = !args.noEnds;
     options.branches = !args.noBranches;
     options.planes = !args.routePowerLayers;
