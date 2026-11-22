@@ -82,6 +82,22 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 - **KiCad files:** never hand-edit them, and work on copies with the `.kicad_pro` beside them.
   Never touch the omnibone source repository.
   `boards-large/` holds the mainboard's DSN together with its `.kicad_pcb`, `.kicad_pro` and `.kicad_dru`.
+  It holds Glasgow revD1 as well (added 2026-11-22: `glasgow.dsn`, `.kicad_pcb`, `.kicad_pro`; 0BSD), made by
+  `tools/export_dsn.py` from `~/git/routing/examples/glasgow/hardware/boards/glasgow/revD1` (7211 tracks and 1532
+  vias taken off the copy): 6 layers (In1, In4 planes), 2557 pads, a BGA-256 at 0.8 mm and two BGA-24, 29 pairs,
+  one net class, set on the copy to 0.09 / 0.1 mm (the class said 0.2; the original routing is mostly 0.09:
+  4501 segments, 841 at 0.2). The second BGA board of the Todo. Not in `boards/`: `DsnParityTest` wants a Python
+  dump of every DSN there, and the perturbed sets would change.
+  And CPArti (`cparti.dsn`, `.kicad_pcb`, `.kicad_pro`, `.kicad_dru`; the files renamed from "CPArti FPGA dev board";
+  its repository states no licence): from `~/git/routing/examples/CPArti-FPGA-Development-Board` (6487 tracks, 1785
+  arcs, 1149 vias taken off): 4 layers (In1, In2 planes) like the mainboard, 1535 pads, an Artix-7 FTG256 at 1.0 mm,
+  six net classes (Default 0.15 / 0.127), 10 plane nets, skew rules only in the `.kicad_dru`.
+  And PocketBeagle (`pocketbeagle.dsn`, `.kicad_pcb`, `.kicad_pro`; CC-BY-4.0): `KiCAD/PocketBeagle.kicad_pcb` of
+  github.com/beagleboard/pocketbeagle (KiCad 4 format, 2017), loaded and saved by pcbnew 10, then `export_dsn.py`
+  (1297 tracks, 171 vias off). Its class had clearance 0 (from the EAGLE conversion); on the copy the class is set to
+  what the original routing used: 0.1524 mm trace and clearance, vias 0.635 / 0.381; layer DigitalGND made a power
+  plane (2 tracks on it; Top, Bottom and VDD carried the traces). 4 layers, 484 pads, the OSD335x SiP (256 balls at
+  1.27 mm), 12 plane nets (most are pours on Top).
 
 ## Build and check
 
