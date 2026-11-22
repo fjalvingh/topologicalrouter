@@ -19,6 +19,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import org.locationtech.jts.geom.Geometry;
 import to.etc.weaveengine.board.Board;
+import to.etc.weaveengine.board.Component;
 import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
@@ -937,8 +938,8 @@ public final class Router {
       pairs.add(new Context.NetPair(pad.netId, pad.padId, best.padId));
       double width = rules.width(pad.netId);
       org.locationtech.jts.geom.Envelope box = pad.shape.getEnvelopeInternal();
-      zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(Geo.buffer(pad.shape, width));
-      zones.get(pad.netId).add(Geo.buffer(best.shape, width));
+      zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(endZone(board, pad, width));
+      zones.get(pad.netId).add(best.isVia ? Geo.buffer(best.shape, width) : endZone(board, best, width));
       least.merge(pad.netId, endWidth(board, pad, Math.min(Math.min(box.getWidth(), box.getHeight()), rules.viaDiameter)), Math::min);
       if (!best.isVia) {
         org.locationtech.jts.geom.Envelope other = best.shape.getEnvelopeInternal();
@@ -1015,6 +1016,83 @@ public final class Router {
   }
 
   /**
+   * The area round a pad in which a trace {@code width} wide that ends on it stays narrow: within
+   * the trace's width of the pad (where the full width begins, its round end then does not reach
+   * back to the pad), and as far from the foreign copper beside the pad as the trace at its full
+   * width must keep from that: else, just outside the area, the wide trace stands too near the
+   * pin next to the one it left. "Beside the pad": within the trace's width of it, and the other
+   * pads of those parts from one to the next while each is that near to the area so far (along a
+   * row of pins, to the end of the row).
+   */
+  static Geometry endZone(Board board, Pad pad, double width) {
+    Rules rules = board.rules;
+    double keep = width / 2.0 + rules.widestAny() + 0.01;
+    List<Geometry> parts = new ArrayList<>();
+    parts.add(Geo.buffer(pad.shape, width));
+    Map<Integer, Component> partOf = new HashMap<>();
+    for (Component c : board.components) {
+      for (int id : c.pads) {
+        partOf.put(id, c);
+      }
+    }
+    Set<Integer> taken = new HashSet<>();
+    Set<Component> comps = new java.util.LinkedHashSet<>();
+    org.locationtech.jts.geom.Envelope box = pad.shape.getEnvelopeInternal();
+    List<Pad> others = new ArrayList<>(); // foreign pads on a layer of the pad's that takes traces
+    for (int layer = 0; layer < board.layers.size(); layer++) {
+      if (!pad.on(layer) || !board.traces(layer)) {
+        continue;
+      }
+      for (Pad q : board.padsOn(layer)) {
+        if (q != pad && !(q.netId >= 0 && q.netId == pad.netId) && !others.contains(q)) {
+          others.add(q);
+        }
+      }
+      for (to.etc.weaveengine.board.Obstacle o : board.obstaclesOn(layer)) {
+        if (!(o.netId >= 0 && o.netId == pad.netId)
+            && box.distance(o.shape.getEnvelopeInternal()) < width
+            && o.shape.distance(pad.shape) < width) {
+          parts.add(Geo.buffer(o.shape, keep));
+        }
+      }
+    }
+    for (Pad q : others) {
+      if (box.distance(q.shape.getEnvelopeInternal()) < width && q.shape.distance(pad.shape) < width) {
+        parts.add(Geo.buffer(q.shape, keep));
+        taken.add(q.padId);
+        if (partOf.containsKey(q.padId)) {
+          comps.add(partOf.get(q.padId));
+        }
+      }
+    }
+    if (parts.size() == 1) {
+      return parts.get(0);
+    }
+    Geometry zone = org.locationtech.jts.operation.union.UnaryUnionOp.union(parts);
+    // along the rows of those parts
+    boolean more = !comps.isEmpty();
+    while (more) {
+      more = false;
+      List<Geometry> add = new ArrayList<>();
+      for (Pad q : others) {
+        if (taken.contains(q.padId) || !comps.contains(partOf.get(q.padId))) {
+          continue;
+        }
+        if (zone.getEnvelopeInternal().distance(q.shape.getEnvelopeInternal()) < keep && q.shape.distance(zone) < keep) {
+          add.add(Geo.buffer(q.shape, keep));
+          taken.add(q.padId);
+        }
+      }
+      if (!add.isEmpty()) {
+        add.add(zone);
+        zone = org.locationtech.jts.operation.union.UnaryUnionOp.union(add);
+        more = true;
+      }
+    }
+    return zone;
+  }
+
+  /**
    * The width of a trace's end on a pad {@code side} across: the pad's, in steps of 5 um, not under
    * the board's trace width; less where the pad is {@link #pinched} (then down to the board's
    * minimum width, a step under what fits exactly; a pad no trace of that width leaves either
@@ -1084,7 +1162,7 @@ public final class Router {
           continue;
         }
         Set<Integer> on = p.layers == null ? Set.of() : Set.copyOf(p.layers);
-        zones.computeIfAbsent(on, k -> new ArrayList<>()).add(Geo.buffer(p.shape, width));
+        zones.computeIfAbsent(on, k -> new ArrayList<>()).add(endZone(board, p, width));
         least.merge(on, endWidth(board, p, side), Math::min);
       }
       for (var e : zones.entrySet()) {

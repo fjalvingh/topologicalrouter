@@ -305,6 +305,33 @@ class LocalRulesTest {
     assertEquals(0.375, Router.endWidth(design.board, first, 0.4), 1e-9);
   }
 
+  /**
+   * The area in which a wide trace stays as narrow as the pad it ends on reaches over the foreign
+   * pads beside that pad, as far as the trace at its full width keeps from them: where the full
+   * width begins it is clear of them.
+   */
+  @Test
+  void theAreaOfANarrowedEndReachesOverThePadsBesideIt() throws Exception {
+    Design design = endsBoard();
+    to.etc.weaveengine.board.Pad first = null;
+    for (to.etc.weaveengine.board.Pad p : design.board.pads) {
+      double[] c = p.centre();
+      if (Math.abs(c[0] - 4.0) < 1e-6 && Math.abs(c[1] + 5.0) < 1e-6) {
+        first = p;
+      }
+    }
+    assertTrue(first != null);
+    org.locationtech.jts.geom.Geometry zone = Router.endZone(design.board, first, 1.0);
+    // the pad is 0.4 across at (4, -5): grown by the trace's width it reaches y = -3.8; the pad of
+    // the other net beside it ends at y = -4.0, and a 1.0 mm trace keeps 0.5 + 0.2 from it
+    assertTrue(zone.contains(to.etc.weaveengine.geom.Geo.point(4.0, -3.9)));
+    assertTrue(zone.contains(to.etc.weaveengine.geom.Geo.point(4.0, -3.35)));
+    assertFalse(zone.contains(to.etc.weaveengine.geom.Geo.point(4.0, -3.2)));
+    // away from the pads beside it, the trace's width from the pad and no more
+    assertTrue(zone.contains(to.etc.weaveengine.geom.Geo.point(5.15, -5.0)));
+    assertFalse(zone.contains(to.etc.weaveengine.geom.Geo.point(5.3, -5.0)));
+  }
+
   // -- boards ------------------------------------------------------------------------------
 
   /**
