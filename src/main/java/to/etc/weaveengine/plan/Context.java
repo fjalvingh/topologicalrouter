@@ -262,7 +262,8 @@ public final class Context {
   /**
    * {@link #spanningPairs(List, Map, Collection)}, with the pads in {@code hidden} never the end of
    * a connection where their group has another: no trace reaches them but through the copper of
-   * their net that they touch (a pad that lies under a larger one of its net).
+   * their net that they touch (a pad that lies under a larger one of its net), or none gets away
+   * from them ({@link #shutIn}).
    */
   public static List<PadPair> spanningPairs(
       List<Integer> pads, Map<Integer, double[]> centre, Collection<int[]> touching, Set<Integer> hidden) {
@@ -480,6 +481,54 @@ public final class Context {
     return out.isEmpty() ? group : out;
   }
 
+  /** How many triangles a pad's surroundings must have for it to count as open ({@link #shutIn}). */
+  static final int OPEN = 64;
+
+  /**
+   * Whether no trace gets away from the pad on any layer traces run on: from its edges, through
+   * gaps with room for a base trace on the empty board, fewer than {@link #OPEN} triangles are
+   * reached. (A via the router put down for a ball, standing on a pad of its net on the far side
+   * and between the stubs of its neighbours on the near one.)
+   */
+  static boolean shutIn(Board board, List<Layer> layers, int pad) {
+    for (Layer layer : layers) {
+      PlanarMap pmap = layer.pmap;
+      List<Integer> edges = board.traces(layer.index) ? pmap.padEdges.get(pad) : null;
+      if (edges == null) {
+        continue;
+      }
+      Set<Integer> seen = new HashSet<>();
+      java.util.ArrayDeque<Integer> todo = new java.util.ArrayDeque<>();
+      for (int e : edges) {
+        for (int side = 0; side < 2; side++) {
+          int t = pmap.edgeT[2 * e + side];
+          if (t >= 0 && seen.add(t)) {
+            todo.add(t);
+          }
+        }
+      }
+      while (!todo.isEmpty() && seen.size() < OPEN) {
+        int t = todo.poll();
+        for (int k = 0; k < 3; k++) {
+          int e = pmap.triE[3 * t + k];
+          if (pmap.edgeKind[e] != PlanarMap.GATE || pmap.capacity(e, pmap.edgeWidth[e]) < 1.0 - 1e-9) {
+            continue;
+          }
+          for (int side = 0; side < 2; side++) {
+            int t2 = pmap.edgeT[2 * e + side];
+            if (t2 >= 0 && seen.add(t2)) {
+              todo.add(t2);
+            }
+          }
+        }
+      }
+      if (seen.size() >= OPEN) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private static boolean sharesLayer(Pad a, Pad b) {
     if (a.layers == null || b.layers == null) {
       return true;
@@ -573,9 +622,11 @@ public final class Context {
           kept.add(pads.get(k));
         }
         Set<Integer> hidden = new HashSet<>();
-        for (int p : kept) {
-          if (!direct.contains(p)) {
-            hidden.add(p);
+        if (!near.isEmpty()) { // (it matters only where a group has more than one pad)
+          for (int p : kept) {
+            if (!direct.contains(p) || shutIn(board, layers, p)) {
+              hidden.add(p);
+            }
           }
         }
         for (PadPair pp : spanningPairs(kept, centre, near, hidden)) {

@@ -1407,6 +1407,34 @@ class RouterTest {
   }
 
   /**
+   * A pad no trace gets away from (walled round, here by keepouts) that touches another pad of its
+   * net: the net's connection ends on that other pad, which is open, though the walled one is
+   * nearer.
+   */
+  @Test
+  void aConnectionEndsOnThePadATraceGetsAwayFrom() {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.rect(0, 10, 10, 0.6, 0.6, 0)); // inside the frame
+    board.pads.add(Pad.rect(1, 10, 16, 1.0, 1.0, 0));
+    board.pads.add(Pad.rect(2, 10, 8.5, 0.4, 3.4, 0)); // from pad 0 out under the frame
+    double[][][] frame = {
+      {{8.8, 8.8}, {9.1, 8.8}, {9.1, 11.2}, {8.8, 11.2}},
+      {{10.9, 8.8}, {11.2, 8.8}, {11.2, 11.2}, {10.9, 11.2}},
+      {{8.8, 10.9}, {11.2, 10.9}, {11.2, 11.2}, {8.8, 11.2}},
+      {{8.8, 8.8}, {11.2, 8.8}, {11.2, 9.1}, {8.8, 9.1}}
+    };
+    for (double[][] box : frame) {
+      board.addKeepout(List.of(box), null);
+    }
+    RoutingResult result = route(board, new Options());
+    assertEquals(List.of(), result.unrouted);
+    assertEquals(1, result.stats.connections);
+    Connection c = result.connections.values().iterator().next();
+    assertTrue((c.src == 1 && c.dst == 2) || (c.src == 2 && c.dst == 1), c.src + " -> " + c.dst);
+    assertClean(board, result);
+  }
+
+  /**
    * A wide trace between two pads of its net that stand close together goes straight across: the
    * gap between them has no room for it by the count (it would keep its clearance from both), but
    * it keeps none from pads of its own net. It used to go the long way round, or stay open.
