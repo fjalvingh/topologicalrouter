@@ -191,4 +191,19 @@ class FanoutTest {
 
     assertTrue(fan(lonelyPad(29)).why().isEmpty());
   }
+
+  /**
+   * A stub's copper as the router keeps clear of it holds all of the copper the file has: the round
+   * end of a 2 mm stub too (mainboard, 2026-11-22: a trace 0.1908 mm from such an end where 0.2 is
+   * asked, the polygon's sides cutting 19 um inside the circle).
+   */
+  @Test
+  void aStubsPolygonHoldsItsRoundEnds() {
+    List<double[]> line = List.of(new double[] {93.6075, 109.11}, new double[] {94.0216, 107.5645});
+    Geometry kept = Room.stroke(line, 1.0);
+    Geometry exact = Geo.buffer(Geo.line(line), 1.0, 256);
+    assertTrue(exact.difference(kept).getArea() < 1e-9, "copper outside the polygon");
+    // and no more than 2 % beyond it
+    assertTrue(Geo.buffer(Geo.line(line), 1.0 * 1.02, 256).covers(kept));
+  }
 }

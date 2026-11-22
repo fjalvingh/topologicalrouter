@@ -222,7 +222,7 @@ public final class Teardrop {
     }
     for (List<double[]> poly : polys) {
       for (Ses.Track t : Ses.teardropTracks(poly, width)) {
-        parts.add(Geo.buffer(Geo.line(t.start(), t.end()), t.width() / 2.0, 4));
+        parts.add(Geo.stroke(List.of(t.start(), t.end()), t.width() / 2.0)); // (all of its round ends)
       }
     }
     return Geo.union(parts);

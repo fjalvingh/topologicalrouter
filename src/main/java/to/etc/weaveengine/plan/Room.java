@@ -327,8 +327,14 @@ final class Room {
     return Math.max(keepOf(net), keepOf(other));
   }
 
+  /**
+   * A trace's copper, {@code half} its width either side, as a polygon that holds all of it and is
+   * no wider across ({@link Geo#stroke}): a buffer's round ends cut inside the circle by up to 2 % of
+   * the radius (19 um at the end of a 2 mm trace), and fixed copper is kept clear of as this polygon
+   * while the file has the round end.
+   */
   static Geometry stroke(List<double[]> line, double half) {
-    return Geo.buffer(Geo.line(line), half, 4);
+    return Geo.stroke(line, half);
   }
 
   /**

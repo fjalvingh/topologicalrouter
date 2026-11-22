@@ -104,6 +104,64 @@ public final class Geo {
     return BufferOp.bufferOp(g, d, p);
   }
 
+  /**
+   * A trace's copper, {@code half} its width either side of {@code line}, as a polygon that holds
+   * all of it and is no wider than it across: each segment exactly (a rectangle), and at each vertex
+   * a 16-gon drawn round the circle there ({@code half / cos(pi/16)} to its corners, as {@code
+   * Pad.circlePolygon}), turned so that its sides touch the circle across the segment: none of its
+   * corners stands out sideways. (A buffer's corners lie on the circle and its sides cut inside it,
+   * by up to 2 % of the radius: 19 um at the end of a 2 mm trace.)
+   */
+  public static Geometry stroke(List<double[]> line, double half) {
+    List<Geometry> parts = new ArrayList<>();
+    double reach = half / Math.cos(Math.PI / 16.0);
+    double along = 0.0; // (the direction at a vertex: of the segment before it, the first's at the start)
+    boolean known = false;
+    for (int i = 0; i + 1 < line.size(); i++) {
+      double[] a = line.get(i);
+      double[] b = line.get(i + 1);
+      double dx = b[0] - a[0];
+      double dy = b[1] - a[1];
+      double len = Math.hypot(dx, dy);
+      if (len == 0.0) {
+        continue;
+      }
+      if (!known) {
+        along = Math.atan2(dy, dx);
+        known = true;
+      }
+      double nx = -dy / len * half;
+      double ny = dx / len * half;
+      parts.add(polygon(List.of(
+          new double[] {a[0] + nx, a[1] + ny},
+          new double[] {b[0] + nx, b[1] + ny},
+          new double[] {b[0] - nx, b[1] - ny},
+          new double[] {a[0] - nx, a[1] - ny})));
+    }
+    double[] dir = new double[line.size()];
+    double now = along;
+    for (int i = 0; i < line.size(); i++) {
+      if (i > 0) {
+        double[] a = line.get(i - 1);
+        double[] b = line.get(i);
+        if (b[0] != a[0] || b[1] != a[1]) {
+          now = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        }
+      }
+      dir[i] = now;
+    }
+    for (int i = 0; i < line.size(); i++) {
+      double[] c = line.get(i);
+      List<double[]> ring = new ArrayList<>();
+      for (int k = 0; k < 16; k++) {
+        double t = dir[i] + Math.PI / 2.0 + Math.PI / 16.0 + k * Math.PI / 8.0;
+        ring.add(new double[] {c[0] + reach * Math.cos(t), c[1] + reach * Math.sin(t)});
+      }
+      parts.add(polygon(ring));
+    }
+    return union(parts);
+  }
+
   /** shapely ``geom.buffer(d, join_style="mitre", mitre_limit=limit)``. */
   public static Geometry bufferMitre(Geometry g, double d, double limit) {
     BufferParameters p = new BufferParameters();
