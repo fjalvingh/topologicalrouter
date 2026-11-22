@@ -471,11 +471,36 @@ public final class Router {
     placed.addAll(broken.bones());
     placed.addAll(boned.bones());
     placed.addAll(planedFirst.bones());
+    // (a dog-bone's via that touches a pad of its net in use is in use too: the decomposition took
+    // the two for one piece of copper, and joined the pad, not the via)
+    Map<Integer, Pad> byIdW = new HashMap<>();
+    for (Pad p : work.pads) {
+      byIdW.put(p.padId, p);
+    }
+    Map<Integer, List<Pad>> usedOfNet = new HashMap<>();
+    for (int id : used) {
+      Pad p = byIdW.get(id);
+      if (p != null) {
+        usedOfNet.computeIfAbsent(p.netId, k -> new ArrayList<>()).add(p);
+      }
+    }
     for (Dogbone.Bone b : placed) {
+      boolean touching = false;
+      Pad via = byIdW.get(b.via());
+      if (via != null && !used.contains(b.via())) {
+        for (Pad q : usedOfNet.getOrDefault(b.net(), List.of())) {
+          if (q.padId != b.via() && (q.layers == null || via.layers == null || !java.util.Collections.disjoint(q.layers, via.layers))
+              && q.shape.intersects(via.shape)) {
+            touching = true;
+            break;
+          }
+        }
+      }
       if (board.planeNets.contains(b.net())
           || used.contains(b.via())
           || used.contains(b.stub())
-          || used.contains(b.ball())) {
+          || used.contains(b.ball())
+          || touching) {
         bones.add(b);
         used.add(b.ball()); // (what it starts from is in use)
       } else {
