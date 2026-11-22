@@ -8,26 +8,25 @@ This file holds the working rules and where things stand; the journal of how it 
 measurement, is in `notes/` (index: `notes/README.md`). Read the part you need, not all of it.
 When something is learnt, put the conclusion here (a line) and the evidence in the journal.
 
-## Start here (state on 2026-11-22, 11:10)
+## Start here (state on 2026-11-22, after the width rule's commit)
 
 - **Committed:** the night's work of 2026-11-21/22 as 24 commits on `main` (934483a to cbbce22), each
-  tested; after them only the notes (baa0a7c, and the split into `notes/`). `./gradlew -q test fatJar`: 242 tests.
-- **In the working tree, NOT committed: the rule on widths** (the user, 2026-11-22: "Trace widths cannot be reduced
-  except as defined earlier, as a single trace to a single component, or as part of a rule. We could add an option
-  to allow narrowing them." and "Narrowing inside a courtyard is fine, as long as it ends in there; a 2mm trace
-  should not narrow there, pass through, and widen to 2mm."). Files: `Router.java` (`neck`, `ends`, the `reach`
-  switch), `Options.java` (`narrowNets`), `Cli.java` (`--narrow-nets`), two tests, README, architecture, PORTING,
-  `improvement-plan-1.md`. 243 tests pass. Saved as `build/eval-2026-11-17/brk/width-rules-w2.patch`, jar
-  `brk/we-w2.jar`. Details: `notes/05-night-2026-11-21.md`, "The morning of 2026-11-22".
-- **Waiting on the user:** (1) leave to start a mainboard run of the width rule (2 h, `-Xmx16g`; the user was at
-  a usage limit and said to wait); (2) whether to commit the width rule before or after that run.
-  The run, when allowed (compare with `mainboard-n33-noback`: KiCad 33 open, all signals; per variant 328):
+  tested; then the notes (baa0a7c, and the split into `notes/`); then **the rule on widths** (the user, 2026-11-22:
+  "Trace widths cannot be reduced except as defined earlier, as a single trace to a single component, or as part
+  of a rule. We could add an option to allow narrowing them." and "Narrowing inside a courtyard is fine, as long as
+  it ends in there; a 2mm trace should not narrow there, pass through, and widen to 2mm."): `Router.java` (`neck`,
+  `ends`, the `reach` switch), `Options.java` (`narrowNets`), `Cli.java` (`--narrow-nets`).
+  `./gradlew -q test fatJar`: 242 tests, all pass. Its jar is `build/eval-2026-11-17/brk/we-w2.jar` (the patch
+  `brk/width-rules-w2.patch`). Details: `notes/05-night-2026-11-21.md`, "The morning of 2026-11-22".
+- **Waiting on the user:** leave to start a mainboard run of HEAD (the width rule; 2 h, `-Xmx16g`; the user said
+  not yet, 2026-11-22). The run (compare with `mainboard-n33-noback`: KiCad 33 open, all signals; per variant 328):
   `O=build/eval-2026-11-17/mainboard-w2; mkdir -p $O; cp build/eval-2026-11-17/brk/we-w2.jar $O/we.jar;` then the
   mainboard command of "Build and check" with `--workers 24 --portfolio 8 --heat 8`, and
   `bash build/eval-2026-11-17/tools/mbeval.sh $O build/eval-2026-11-17/mainboard-n33-noback`.
-  The last version (w2: the neck for nets with a pad inside the courtyard) has had no subset run; w1 had
-  (rings 1 and 2: 251 of 252).
-- **Nothing is running.** No mainboard run has the committed tree exactly; R5 (`mainboard-n33-noback`) is nearest.
+  It would be the first mainboard run of the committed tree exactly. w2 (the neck for nets with a pad inside the
+  courtyard) has had no subset run; w1 had (rings 1 and 2: 251 of 252).
+  `--heat` above the portfolio's size gains nothing: a heat holds at most `--portfolio` variants.
+- **Nothing is running.** No mainboard run has HEAD exactly; R5 (`mainboard-n33-noback`) is nearest.
 - **The mainboard stands at 33 of 2358 open by KiCad's count (69 the evening before), plane nets whole.** What is
   left and why: `notes/05-night-2026-11-21.md` ("Where the night ended", R4, R5); the changes measured and taken out are below and in
   `build/eval-2026-11-17/brk/` and `rep/`.
@@ -86,7 +85,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (232 at HEAD 0d8b3b0; 242 with the working tree of 2026-11-22, all passing) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (242 at the width rule's commit, all passing) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.

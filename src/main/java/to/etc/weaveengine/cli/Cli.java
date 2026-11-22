@@ -201,6 +201,7 @@ public final class Cli {
     public boolean routePowerLayers;
     public Integer dogboneDepth;
     public boolean noNarrowing;
+    public boolean narrowNets;
     public boolean noSesTeardrops;
     public Double edgeClearance;
     public String kicadPro;
@@ -278,9 +279,12 @@ public final class Cli {
           + "                        balls of a net with a plane get one in any ring)\n"
           + "  --route-power-layers  route traces on the layers the DSN declares as power planes\n"
           + "                        too (default: vias pass through them, no trace lies there)\n"
-          + "  --no-narrowing        never route a net narrower than its class, even where its\n"
-          + "                        pads cannot be reached otherwise, nor neck traces down\n"
-          + "                        inside a BGA (custom rules still set their widths)\n"
+          + "  --no-narrowing        every trace at its class's width: no neck inside a BGA for\n"
+          + "                        the nets that end there, no narrower end on a small pad\n"
+          + "                        (custom rules still set their widths)\n"
+          + "  --narrow-nets         a net whose width cannot reach one of its pads is routed\n"
+          + "                        narrower all along (default: a trace is narrowed only\n"
+          + "                        where it ends, and such a pad is left open)\n"
           + "  --no-ses-teardrops    keep teardrops out of the SES (they are written as short\n"
           + "                        widening traces; leave them out to use the CAD tool's own\n"
           + "                        teardrops instead)\n"
@@ -322,6 +326,7 @@ public final class Cli {
           "--route-power-layers",
           "--dogbone-depth",
           "--no-narrowing",
+          "--narrow-nets",
           "--no-ses-teardrops",
           "--edge-clearance",
           "--kicad-pro",
@@ -467,6 +472,7 @@ public final class Cli {
         case "--route-power-layers" -> a.routePowerLayers = true;
         case "--dogbone-depth" -> a.dogboneDepth = intArg(name, one.get());
         case "--no-narrowing" -> a.noNarrowing = true;
+        case "--narrow-nets" -> a.narrowNets = true;
         case "--no-ses-teardrops" -> a.noSesTeardrops = true;
         case "--ignore-keepouts" -> a.ignoreKeepouts = true;
         case "--quiet" -> a.quiet = true;
@@ -703,6 +709,7 @@ public final class Cli {
     options.portfolio = args.portfolio;
     options.heat = args.heat;
     options.narrow = !args.noNarrowing;
+    options.narrowNets = args.narrowNets;
     options.fanout = !args.noFanout;
     options.fanoutFirst = !args.fanoutLast;
     options.dogbone = !args.noDogbone;

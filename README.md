@@ -133,17 +133,27 @@ conditions on rule areas, courtyards, net classes, net names, the kind of
 copper and the layer (a rule with any other condition is left out, and the
 summary says so); the gap and skew rules of differential pairs are read for
 the report on the pairs only, and length and the other constraints are left to
-KiCad's check. Inside a fine-pitch part (a BGA's ball field) whose pads are too close
-for a trace of the default width to pass between them, but not for one the
-board's minimum width allows, traces are necked down within its courtyard
-(`--no-narrowing` turns that off with the other narrowing). A trace of a wide
-class is no wider than the pads it ends on while it is near them (a 2 mm
-supply trace on a 0.6 mm resistor pad), as a designer necks the last stretch
-down; where a pad stands at exactly its class's clearance from the pads
-beside it (a fine-pitch pin), the end is narrower than the pad by what the
-routing margin needs. The board's own minimum widths still hold, by place, as
-its rules give them. `--no-ends` turns this off; it needs the KiCad board
-beside the DSN, as the necking does.
+KiCad's check.
+
+A trace keeps the width of its class, with three exceptions, each where it
+ends on a single part or where a rule of the board says so. Inside a
+fine-pitch part (a BGA's ball field) whose pads are too close for a trace of
+the default width to pass between them, but not for one the board's minimum
+width allows, the traces of the nets that have a pad inside its courtyard
+(the part's own, or a capacitor's under it) are necked down in there; a trace
+of another net keeps its width there, so none narrows, passes through and
+widens again. A trace is no wider than the
+pads it ends on while it is near them (a 2 mm supply trace on a 0.6 mm
+resistor pad), as a designer necks the last stretch down; where a pad stands
+at exactly its class's clearance from the pads beside it (a fine-pitch pin),
+the end is narrower than the pad by what the routing margin needs. And a
+branch that joins a single pad to its plane (below) is no wider than that
+pad near it. The board's own minimum widths still hold, by place, as its
+rules give them. `--no-narrowing` turns the first two off, `--no-ends` the
+second alone; both need the KiCad board beside the DSN. A net whose width
+cannot reach one of its pads even so keeps its width and that pad is left
+open and named; `--narrow-nets` routes such a net narrower all along instead
+(down to the board's minimum width).
 
 Before routing, the balls of a BGA (an area array of pads) get dog-bone vias:
 each ball from the array's third ring in whose net is routed, and each ball of
@@ -199,7 +209,8 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--no-branches` | a pad of a plane net that no via can join to its plane is left open (default: a trace joins it to a via or pad in the plane) |
 | `--no-escape` | a BGA ball whose connection stays open gets no trace out of the array to a via (default: it gets one where there is room) |
 | `--no-dogbone`, `--dogbone-depth N` | no dog-bone vias under BGAs before routing, or the ring of the array from which balls get one (default 3) |
-| `--no-narrowing` | never route a net narrower than its class to reach fine-pitch pins |
+| `--no-narrowing` | every trace at its class's width: no neck inside a BGA for the nets that end there, no narrower end on a small pad |
+| `--narrow-nets` | a net whose width cannot reach one of its pads is routed narrower all along (default: a trace is narrowed only where it ends; such a pad is left open) |
 | `--edge-clearance MM`, `--kicad-pro FILE` | the copper-to-edge clearance, or the KiCad project to take it from |
 | `--trace-width MM`, `--clearance MM`, `--via DIAMETER DRILL` | override the DSN's rules (`--clearance` sets one clearance for every net, its class's or not) |
 | `--ignore-keepouts` | drop the DSN's keepout areas |

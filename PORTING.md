@@ -224,6 +224,11 @@ boards route to the same SES, byte for byte, with and without the change.
   out by `replan` could leave one); a gate narrowed after a broken rule gets its room back
   before the last fill (`Router.giveBack`); `Ripup.rescue` also lifts the connections whose
   vias stand at the ends of the gaps without room.
+- **A trace keeps its class's width but for where it ends** (2026-11-22): the neck inside a
+  fine-pitch part holds for the nets that have a pad in its courtyard only (`Router.neck`); an end is
+  narrowed for any net at a pad it cannot leave at its width (`Router.ends`); and a net is
+  narrowed all along to reach a pad (`Router.reach`, which the Python always does) only
+  with `--narrow-nets` (`Options.narrowNets`).
 - **A connection whose via does not fit is planned eight times, not three**
   (`CostParams.viaTries`, 2026-11-22); judged over perturbed runs.
 - **The in-loop check lets a trace four fifths into the routing margin** (`Drc.MARGIN_SLACK`

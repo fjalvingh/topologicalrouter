@@ -23,7 +23,7 @@ explain why the code is as it is.
     │     plan.Breakout.back: ways out on the far layer from the dog-bones' vias (off by default)
     │     plan.Fanout.before: vias from pads to their net's plane, on the empty board
     │     Router.branches: a connection to the plane's copper for each plane pad no via serves
-    │     Router.reach: nets narrowed to reach fine-pitch pins (design 4.1)
+    │     Router.reach: with --narrow-nets, nets narrowed all along to reach fine-pitch pins (design 4.1)
     │     per layer: geom.Inflate/FreeSpace → geom.Triangulate → topo.PlanarMap (+ geom.Capacity, geom.Exits)
     │               topo.TopoState (the wires on the gates)
     │     plan.Context: the layers, the connections (Context.decompose: spanning tree per net),
@@ -129,7 +129,7 @@ This is the core (design 6 to 9, 12.2).
 | `Diagnosis` | why what should be joined is not, found on the finished routing and leaving it as it is. Per open connection: taken off for a rule its trace broke that no repair mended (`RULE`, from `Context.broke`, which `Router.routeOnce` fills in); else its cheapest way with ever more allowed: room everywhere (it is put in as `Ripup.fill` would and taken out again exactly: it goes, `FITS`, or the via it needs does not fit, `VIA`, with what `Context.commit` refused it for, `Context.Refusal`), through gates with no room (`CHANNEL`), across other wires (`CROSSING`), none (`WALLED`). The gates on that way with no room (`Tight`: where, what stands at its two ends, the wires on it, whether it is too narrow by itself or was narrowed by the rule repair), and all that is in the way (`Blocker`), each known as the router's own (a wire, a via, a plane via, a dog-bone: it could give way) or the board's (a pad, fixed copper, the edge). Per plane pad left (from `Fanout`, through `Room.refusers`): no copper of its plane within reach and how far it is (`NO_PLANE`), or what refuses each place its via could stand at, and how many places only the router's own refuse (`NO_PLACE`, `Open.free`). `issues` puts the open things together by the part in their way |
 | `Escape` | when the routing is done, the way out of an area array for each ball an open connection ends on: `make` plans and commits them (a search from the ball through gaps with room, `Paths.viaPoints` for where a via may stand, the place of the least length plus half the distance to the connection's other end), `Made` and `Left` say what went in and which balls have no way out and why, `undo` takes them out again. Drawn and checked by `Router.escape`, which bars a place whose drawing broke a rule so that the ball is tried at its next place (three at most). `giving`: where no gap on the way out has room, the wires on the full gates are lifted, the escape goes in and they are placed again; kept if all are back and nothing else is open |
 | `Pairs` | the report on the board's differential pairs after the routing, which it leaves as it is: per pair (`Report`) and for each of its two nets (`Half`) whether it is routed in full, the length of its traces as drawn, its layers and its vias; `differ` and `over` hold the two lengths against the pair's skew limit |
-| `Options` | the feature switches (phases, vias, slide, smooth, untangle, rescue, narrow, planes, fanout and fanoutFirst, breakout and breakoutBack, ends, branches, giveBack, dogbone and dogboneDepth, escape, teardrops and their sizes, portfolio, raceAll, heat) |
+| `Options` | the feature switches (phases, vias, slide, smooth, untangle, rescue, narrow and narrowNets, planes, fanout and fanoutFirst, breakout and breakoutBack, ends, branches, giveBack, dogbone and dogboneDepth, escape, teardrops and their sizes, portfolio, raceAll, heat) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
 
 ### `realize`: topology to coordinates
@@ -187,10 +187,17 @@ This is the core (design 6 to 9, 12.2).
    and its planes are joined to their pads, but no search runs on it
    (`Board.traces`, asked in `Context`, `Context.decompose` and `Paths.find`).
    `Options.planes` off (`--route-power-layers`) clears the set.
+   **Widths.** A trace keeps its class's width but for where it ends on a
+   single part, or where a rule of the board says otherwise.
    **Neck.** `Router.neck` necks traces down inside the courtyards of
-   fine-pitch parts (needs the KiCad board: courtyards and the minimum width).
+   fine-pitch parts (needs the KiCad board: courtyards and the minimum
+   width), those of the nets that have a pad inside the courtyard only
+   (the part's own, or of a part that stands in it; a `Locals.End` for those
+   nets): a trace of another net keeps its width there and so does not
+   narrow, pass through and widen again.
    **Ends.** `Router.ends` gives each routed net whose trace is wider than
-   some of its pads an area round those pads (each grown by the trace's
+   some of its pads, or cannot leave one at its width for the pads beside
+   it, an area round those pads (each grown by the trace's
    width) in which the net is as wide as the narrowest of them: a trace that
    stands out of the pad it ends on takes room beside the pad that no gate
    counts. Only where the trace is a quarter wider than the pad at least
@@ -237,9 +244,12 @@ This is the core (design 6 to 9, 12.2).
    the local rules' view); the final fanout leaves a pad with a branch alone;
    `Stats.branched` says which were joined (`Options.branches`,
    `--no-branches`).
-1. **Reach.** `Router.reach` builds the layers, finds pads no trace can reach
-   at their class's width, and narrows those nets step by step down to the
-   board's minimum (`Rules.netDrawn`), rebuilding the maps each step.
+1. **Reach.** Only with `Options.narrowNets` (`--narrow-nets`; off):
+   `Router.reach` builds the layers, finds pads no trace can reach
+   at their class's width, and narrows those nets all along, step by step
+   down to the board's minimum (`Rules.netDrawn`), rebuilding the maps each
+   step. Without it such a pad is left, and reported as one no trace can
+   reach.
 2. **Decompose.** `Context.decompose`: pads of one net that touch are one
    piece of copper; a minimum spanning tree over the pieces gives the
    connections; pads with no legal exit on any layer that takes traces are

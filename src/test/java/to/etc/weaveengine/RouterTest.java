@@ -1815,8 +1815,14 @@ class RouterTest {
     assertTrue(plainRun.stats.narrowed.isEmpty());
     RoutingResult unknown = route(pinsBoard(0.0)); // no least width known: nothing is narrowed
     assertEquals(List.of(0, 2, 4), unknown.stats.buriedPads);
+    // a net keeps its width unless that is asked for: the pads are left, and said to be
+    RoutingResult kept = route(pinsBoard(0.2));
+    assertEquals(List.of(0, 2, 4), kept.stats.buriedPads);
+    assertTrue(kept.stats.narrowed.isEmpty());
     Board board = pinsBoard(0.2);
-    RoutingResult result = route(board);
+    Options all = new Options();
+    all.narrowNets = true;
+    RoutingResult result = route(board, all);
     assertTrue(result.stats.buriedPads.isEmpty() && result.unrouted.isEmpty());
     // drawn at the least width the rules allow,
     assertEquals(Set.of(0, 1, 2), result.stats.narrowed.keySet());

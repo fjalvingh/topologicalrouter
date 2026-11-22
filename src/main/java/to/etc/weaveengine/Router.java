@@ -321,7 +321,7 @@ public final class Router {
     List<Layer> layers = layers(board, workers, a.maps);
     Context.Decomposed d = Context.decompose(board, layers);
     Map<Integer, Double> narrowed = new LinkedHashMap<>();
-    if (options.narrow && !d.buried().isEmpty()) {
+    if (options.narrow && options.narrowNets && !d.buried().isEmpty()) {
       Reached r = reach(board, layers, d.buried(), workers, a.maps);
       board = r.board();
       layers = r.layers();
@@ -798,9 +798,11 @@ public final class Router {
   /**
    * Neck-downs inside fine-pitch area arrays ({@link #array}): where the pads of one are too close together for a trace
    * of the default width to pass between two of them with its clearance either side, but a trace of
-   * at least the narrowest width the board allows ({@code Rules.minWidth}) would, every trace inside
-   * the part's courtyard is narrowed to the widest that passes (a BGA's ball field, say; a designer
-   * necks down there by hand). The gap of a part is the median of the distances from each of its pads
+   * at least the narrowest width the board allows ({@code Rules.minWidth}) would, the traces of the
+   * nets that have a pad inside the part's courtyard (the part's own, or those of a part that stands
+   * in it) are narrowed in there to the widest that passes (a BGA's ball field, say; a designer
+   * necks down there by hand). Only those: a trace that ends in there may be narrow in there; one
+   * of another net keeps its width, and so does not narrow, pass through and widen again. The gap of a part is the median of the distances from each of its pads
    * to the nearest other; the clearance is what the rules give a default trace beside its pads. The
    * rules' own minimum widths still hold (a class that may not be narrower keeps its width). Needs
    * the board's minimum width and the courtyards (a KiCad board beside the DSN); returns the board
@@ -867,8 +869,24 @@ public final class Router {
         continue;
       }
       double width = Math.max(rules.minWidth, Math.floor(fit / 0.005 + 1e-9) * 0.005);
+      // the nets that end in there: with a pad of the part, or of a part that stands in its
+      // courtyard (a capacitor or a net tie under a BGA)
+      Set<Integer> own = new java.util.TreeSet<>();
+      for (Pad p : board.pads) {
+        if (p.netId >= 0 && !p.isVia && p.boneOf < 0) {
+          double[] at = p.centre();
+          if (shape.contains(Geo.point(at[0], at[1]))) {
+            own.add(p.netId);
+          }
+        }
+      }
+      for (Pad p : pads) {
+        if (p.netId >= 0) {
+          own.add(p.netId);
+        }
+      }
       int bit = l.area("neck-down of " + c.reference, shape, null);
-      l.necks.put(bit, width);
+      l.ends.put(bit, new Locals.End(Set.copyOf(own), width));
       parts.add(c.reference + " to " + Num.g(width) + " mm");
     }
     if (parts.isEmpty()) {
@@ -1112,7 +1130,8 @@ public final class Router {
   }
 
   /**
-   * Narrower ends for wide traces: a net whose trace is wider than some of its pads is routed, near
+   * Narrower ends: a net whose trace is wider than some of its pads, or cannot leave one at its
+   * width for the pads beside it ({@link #pinched}), is routed, near
    * each such pad, no wider than the narrowest of them (never under the board's own trace width,
    * nor under a minimum the rules give it there); everywhere else it keeps its width. A trace
    * that stands out of the pad it ends on takes room beside the pad that no gap counts, and what
@@ -1134,12 +1153,7 @@ public final class Router {
     for (Pad p : board.pads) {
       byId.put(p.padId, p);
     }
-    List<Integer> wide = new ArrayList<>();
-    for (int n : nets.keySet()) {
-      if (rules.width(n) > rules.traceWidth + 1e-9) {
-        wide.add(n);
-      }
-    }
+    List<Integer> wide = new ArrayList<>(nets.keySet());
     wide.sort((x, y) -> {
       int c = Double.compare(rules.width(y), rules.width(x));
       return c != 0 ? c : Integer.compare(x, y);
@@ -1151,6 +1165,8 @@ public final class Router {
       // per set of layers: the pads of the net narrower than its trace, and the narrowest
       Map<Set<Integer>, List<Geometry>> zones = new LinkedHashMap<>();
       Map<Set<Integer>, Double> least = new LinkedHashMap<>();
+      Set<Set<Integer>> pinched = new HashSet<>(); // layer sets with a pad the trace cannot leave at its width
+      double near = width + 2.0 * (rules.widestAny() + rules.margin);
       for (int id : nets.get(n)) {
         Pad p = byId.get(id);
         if (p == null || p.isVia || p.boneOf >= 0) {
@@ -1158,20 +1174,29 @@ public final class Router {
         }
         org.locationtech.jts.geom.Envelope box = p.shape.getEnvelopeInternal();
         double side = Math.min(box.getWidth(), box.getHeight());
-        if (side >= width - 1e-9) {
+        if (side >= near) {
+          continue; // (no neighbour takes that much from a pad)
+        }
+        // a pad narrower than the trace, or one its neighbours leave less than the trace's width of
+        double end = endWidth(board, p, side);
+        boolean narrower = side < width - 1e-9;
+        if (!narrower && end >= width - 1e-9) {
           continue;
         }
         Set<Integer> on = p.layers == null ? Set.of() : Set.copyOf(p.layers);
         zones.computeIfAbsent(on, k -> new ArrayList<>()).add(endZone(board, p, width));
-        least.merge(on, endWidth(board, p, side), Math::min);
+        least.merge(on, end, Math::min);
+        if (end < Math.min(side, width) - 1e-9) {
+          pinched.add(on);
+        }
       }
       for (var e : zones.entrySet()) {
         if (l.areas.size() >= 62) {
           break; // (the rules' areas are bits of a long; what is left keeps its width)
         }
         double to = least.get(e.getKey());
-        if (width < ENDS * to) {
-          continue; // (not worth an area: the trace is hardly wider than the pad)
+        if (width < ENDS * to && !pinched.contains(e.getKey())) {
+          continue; // (not worth an area: the trace is hardly wider than the pad, and can leave it)
         }
         Geometry shape = e.getValue().size() == 1 ? e.getValue().get(0) : org.locationtech.jts.operation.union.UnaryUnionOp.union(e.getValue());
         int bit = l.area("ends of " + board.netNames.getOrDefault(n, "net " + n), shape, e.getKey().isEmpty() ? null : e.getKey());
@@ -1186,9 +1211,11 @@ public final class Router {
     Board out = board.shallowCopy();
     out.rules = rules.copy();
     out.rules.locals = l;
-    Set<Integer> named = new java.util.TreeSet<>();
-    for (Locals.End e : l.ends.values()) {
-      named.addAll(e.nets());
+    Set<Integer> named = new java.util.TreeSet<>(); // (the nets given an end here: not a part's neck)
+    for (var e : l.ends.entrySet()) {
+      if (!rules.locals.ends.containsKey(e.getKey())) {
+        named.addAll(e.getValue().nets());
+      }
     }
     return new Necked(out, named.size() + (named.size() == 1 ? " net ends" : " nets end") + " no wider than the pads they end on");
   }

@@ -190,6 +190,23 @@ class LocalRulesTest {
     Design design = ballBoard(true);
     Router.Necked n = Router.neck(design.board);
     assertTrue(n.said().contains("U1 to 0.14 mm"), n.said()); // (the balls are 16-gons round them)
+    // Only the nets that end on the part are necked in there: a trace of another net keeps its
+    // width, so none narrows in the courtyard, passes through and widens again.
+    to.etc.weaveengine.board.Pad ball = null;
+    for (to.etc.weaveengine.board.Component c : n.board().components) {
+      if (c.reference.equals("U1")) {
+        for (to.etc.weaveengine.board.Pad p : n.board().pads) {
+          if (p.padId == c.pads.get(0)) {
+            ball = p;
+          }
+        }
+      }
+    }
+    assertTrue(ball != null && ball.netId >= 0);
+    Rules necked = n.board().rules;
+    long inside = necked.maskAt(ball.centre()[0], ball.centre()[1], 0);
+    assertEquals(0.14, necked.widthIn(ball.netId, 0, inside), 1e-9);
+    assertEquals(0.2, necked.widthIn(987654, 0, inside), 1e-9); // a net with no pad on U1
     RoutingResult result = Router.routeBoard(design.board);
     assertEquals(0, result.unrouted.size(), result.stats.necked);
     assertTrue(result.violations.isEmpty(), result.violations::toString);
@@ -271,14 +288,23 @@ class LocalRulesTest {
     Check.Measured measured = Check.measure(design, ses.toString());
     assertTrue(measured.ok(), measured::toString);
 
+    // with that off the pad cannot be left at the net's width, and is left,
     to.etc.weaveengine.plan.Options off = new to.etc.weaveengine.plan.Options();
     off.ends = false;
+    RoutingResult none = Router.routeBoard(endsBoard().board, Router.args().options(off));
+    assertFalse(none.stats.buriedPads.isEmpty());
+    assertTrue(none.stats.narrowed.isEmpty());
+    // unless whole nets may be narrowed: then all of it is
+    off.narrowNets = true;
     Design plain = endsBoard();
     RoutingResult without = Router.routeBoard(plain.board, Router.args().options(off));
     assertEquals(0, without.unrouted.size());
+    assertFalse(without.stats.narrowed.isEmpty());
     Path other = tmp.resolve("ends-off.ses");
     Ses.writeSes(plain, without, other.toString(), false);
-    assertFalse(Files.readString(other).contains("(path F.Cu 10000 "), "the whole net is narrowed");
+    String narrowed = Files.readString(other);
+    assertTrue(narrowed.contains("(path F.Cu "), narrowed);
+    assertFalse(narrowed.contains("(path F.Cu 10000 "), "the whole net is narrowed");
   }
 
   /**

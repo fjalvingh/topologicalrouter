@@ -518,7 +518,7 @@ about 1.75 h each, and `--heat 8` races them at once.
 | the same with the search held to a window round its connection (not kept, below) | 80 | 61 / 19 | 1169 | 1:20 |
 | 3b6cbcf (the way out of the array for open balls) with two drawing fixes that are not committed (below) | 70 | 51 / 19 | 1179 | 1:43 |
 | bac98b1 (the second fill after the vias are slid) with the ways out laid before routing (`plan.Breakout`, section 6) | 69 | 50 / 19 | 1180 | 1:55 |
-| 2026-11-22: 0d8b3b0 with the work of section 7, its first eleven items (not committed), eight via tries | 40 | 35 / 5 | 1212 of 1251 (20 of them branches to plane pads) | 1:57 |
+| 2026-11-22: 0d8b3b0 with the work of section 7, its first eleven items, eight via tries | 40 | 35 / 5 | 1212 of 1251 (20 of them branches to plane pads) | 1:57 |
 | the same with items 12 to 15 | 38 | 37 / 1 | 1214 of 1251 | 2:05 |
 | the same with item 16 (and two end areas a net, not kept) | 36 | 36 / 0 | 1214 of 1251 | 2:02 |
 | that code without item 12 (the ways out on the far layer) | 33 | 33 / 0 | 1219 of 1251 | 2:08 |
@@ -700,7 +700,7 @@ router that routes boards like it, so each item is a mechanism, not a setting.
    cross each gate at the point nearest the line to the goal. It changes
    every board's routing and needs a full perturbed comparison.
 
-## 7. The work of 2026-11-22 (in the working tree, not committed)
+## 7. The work of 2026-11-22 (committed as 934483a to cbbce22)
 
 Section 6's items 1, 3 and 4 and part of 5, taken up one by one from what the
 diagnosis said of the connections that stay open in every run. One mainboard
@@ -815,3 +815,18 @@ them plans the commit refuses for the way their own pieces lie at a new via); ga
 of its narrowed stretch, two crossings, two near misses); the four branches
 at fine-pitch pins (item 14 answers three).
 
+**The rule on widths (2026-11-22, the owner's; in the working tree, not yet
+committed, no mainboard run yet).** A trace keeps the width of its class
+except where it ends on a single part or where a rule of the board says
+otherwise. Three consequences in the code: the neck inside a fine-pitch
+part holds only for the nets that have a pad inside its courtyard (no trace
+narrows there, passes through and widens again; measured on five mainboard
+results, none did: the only two nets without a ball on the BGA that have
+copper in its courtyard end on parts under it); a net is narrowed all along
+to reach a pad only with `--narrow-nets` (the one net the mainboard still
+narrowed so, a 0.2 mm signal at 0.16 mm, now gets a narrowed end at its
+pin instead); and an end is narrowed for any net at a pad it cannot leave
+at its width, not only for the wide classes. Rings 1 and 2 of the BGA route
+251 of 252 with it (250 before), one run. What it leaves open is the case
+of section 6, item 3's second form: a wide trunk that does not fit along
+its way stays at its width and its connection stays open.

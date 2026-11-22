@@ -37,8 +37,20 @@ public final class Options {
    */
   public boolean rescue = true;
 
-  /** Narrower traces for nets whose pads their width cannot reach ({@code router.reach}). */
+  /**
+   * Traces narrower than their class where the board calls for it: necked down inside a
+   * fine-pitch part for the nets that end there ({@code Router.neck}), no wider than a pad near
+   * the pad they end on ({@link #ends}). Off: every trace at its class's width (custom rules still
+   * set theirs).
+   */
   public boolean narrow = true;
+
+  /**
+   * A net whose pads its width cannot reach is routed narrower all along ({@code Router.reach}).
+   * Off: a trace keeps its class's width but for where it ends ({@link #narrow}) and where a rule
+   * says otherwise; a pad that cannot be reached so is left, and said to be.
+   */
+  public boolean narrowNets = false;
 
   /**
    * A trace wider than a pad of its net is no wider than that pad near it ({@code Router.ends});
@@ -145,6 +157,7 @@ public final class Options {
     o.untangle = untangle;
     o.rescue = rescue;
     o.narrow = narrow;
+    o.narrowNets = narrowNets;
     o.ends = ends;
     o.planes = planes;
     o.fanout = fanout;
