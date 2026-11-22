@@ -256,6 +256,16 @@ public final class Context {
    */
   public static List<PadPair> spanningPairs(
       List<Integer> pads, Map<Integer, double[]> centre, Collection<int[]> touching) {
+    return spanningPairs(pads, centre, touching, Set.of());
+  }
+
+  /**
+   * {@link #spanningPairs(List, Map, Collection)}, with the pads in {@code hidden} never the end of
+   * a connection where their group has another: no trace reaches them but through the copper of
+   * their net that they touch (a pad that lies under a larger one of its net).
+   */
+  public static List<PadPair> spanningPairs(
+      List<Integer> pads, Map<Integer, double[]> centre, Collection<int[]> touching, Set<Integer> hidden) {
     int n = pads.size();
     double[][] dist = new double[n][n];
     for (int i = 0; i < n; i++) {
@@ -323,6 +333,10 @@ public final class Context {
         if (g[i] == b) {
           ib.add(i);
         }
+      }
+      if (!hidden.isEmpty()) {
+        ia = shown(ia, pads, hidden);
+        ib = shown(ib, pads, hidden);
       }
       int bx = 0;
       int by = 0;
@@ -455,6 +469,17 @@ public final class Context {
     return out;
   }
 
+  /** Those of a group (indices into {@code pads}) that are not hidden; all of it if all are. */
+  private static IntList shown(IntList group, List<Integer> pads, Set<Integer> hidden) {
+    IntList out = new IntList();
+    for (int i = 0; i < group.size(); i++) {
+      if (!hidden.contains(pads.get(group.get(i)))) {
+        out.add(group.get(i));
+      }
+    }
+    return out.isEmpty() ? group : out;
+  }
+
   private static boolean sharesLayer(Pad a, Pad b) {
     if (a.layers == null || b.layers == null) {
       return true;
@@ -486,6 +511,7 @@ public final class Context {
     }
     List<NetPair> pairs = new ArrayList<>();
     List<Integer> buried = new ArrayList<>();
+    Set<Integer> direct = Set.copyOf(reachable); // (the pads a trace reaches by itself)
     for (var e : new TreeMap<>(board.nets()).entrySet()) {
       int netId = e.getKey();
       // (a ball's dog-bone via stands for it, and the stub between them is neither)
@@ -546,7 +572,13 @@ public final class Context {
         for (int k : keep) {
           kept.add(pads.get(k));
         }
-        for (PadPair pp : spanningPairs(kept, centre, near)) {
+        Set<Integer> hidden = new HashSet<>();
+        for (int p : kept) {
+          if (!direct.contains(p)) {
+            hidden.add(p);
+          }
+        }
+        for (PadPair pp : spanningPairs(kept, centre, near, hidden)) {
           pairs.add(new NetPair(netId, pp.a(), pp.b()));
         }
       }

@@ -1388,6 +1388,25 @@ class RouterTest {
   }
 
   /**
+   * A pad that lies under a larger pad of its net (a net tie's pad on a capacitor's) is reached by
+   * no trace of its own; the net's connection ends on the larger pad, not on the nearer hidden one,
+   * which left it open.
+   */
+  @Test
+  void aConnectionEndsOnThePadThatHidesAnotherOfItsNet() {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), null);
+    board.pads.add(Pad.rect(0, 10, 10, 2.0, 2.0, 0));
+    board.pads.add(Pad.rect(1, 10.6, 10, 0.4, 0.4, 0)); // under pad 0, towards pad 2
+    board.pads.add(Pad.rect(2, 20, 10, 1.0, 1.0, 0));
+    RoutingResult result = route(board, new Options());
+    assertEquals(List.of(), result.unrouted);
+    assertEquals(1, result.stats.connections);
+    Connection c = result.connections.values().iterator().next();
+    assertTrue((c.src == 0 && c.dst == 2) || (c.src == 2 && c.dst == 0), c.src + " -> " + c.dst);
+    assertClean(board, result);
+  }
+
+  /**
    * A wide trace between two pads of its net that stand close together goes straight across: the
    * gap between them has no room for it by the count (it would keep its clearance from both), but
    * it keeps none from pads of its own net. It used to go the long way round, or stay open.
