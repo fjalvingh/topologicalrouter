@@ -593,13 +593,14 @@ public final class Router {
       for (Layer layer : ctx.layers) {
         anchors.add(layer.pmap.padAnchor);
       }
-      // (a pad its branch reached is joined)
+      // (a pad with a branch is that connection's business: joined if it is routed, and listed
+      // with what is open if not; it had no place for a via on the empty board, and has none now)
       Set<Integer> joined = new HashSet<>();
       List<String> names = new ArrayList<>();
       for (Context.NetPair np : branches) {
+        joined.add(np.a());
         for (Connection c : ctx.conns.values()) {
           if (c.parent == null && c.netId == np.net() && c.src == np.a() && c.dst == np.b() && c.routed()) {
-            joined.add(np.a());
             for (Pad p : work.pads) {
               if (p.padId == np.a()) {
                 names.add(p.name);
@@ -610,7 +611,7 @@ public final class Router {
       }
       if (!branches.isEmpty()) {
         branched =
-            joined.size()
+            names.size()
                 + " of "
                 + branches.size()
                 + " plane pads with no place for a via are joined to their plane by a trace"

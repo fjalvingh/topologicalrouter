@@ -130,7 +130,7 @@ public final class Fanout {
     return fanout(board, lines, wireNet, wireLayer, shapes, anchors, Set.of());
   }
 
-  /** The same; the pads in {@code joined} are joined to their plane by a trace already. */
+  /** The same; the pads in {@code joined} are joined to their plane by a trace, or meant to be: they are not looked at. */
   public static Result fanout(
       Board board,
       Map<Integer, List<double[]>> lines,
