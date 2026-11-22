@@ -1183,6 +1183,9 @@ public final class Cli {
     if (!stats.necked.isEmpty()) {
       out.println("  " + stats.necked);
     }
+    if (!stats.branched.isEmpty()) {
+      out.println("  " + stats.branched);
+    }
     if (!stats.brokenOut.isEmpty()) {
       out.println("  " + stats.brokenOut);
     }

@@ -273,6 +273,7 @@ public final class Router {
       board.powerLayers = new java.util.LinkedHashSet<>();
     }
     String necked = "";
+    String branched = "";
     if (options.narrow) {
       Necked n = neck(board);
       board = n.board();
@@ -303,6 +304,13 @@ public final class Router {
       planedFirst = Fanout.before(board, whyFirst);
       board = planedFirst.board();
     }
+    // the plane pads that got none: a trace each to a via of its net that stands in the plane
+    List<Context.NetPair> branches = List.of();
+    if (options.branches && !whyFirst.isEmpty()) {
+      Branched b = branches(board, whyFirst);
+      board = b.board();
+      branches = b.pairs();
+    }
     List<Layer> layers = layers(board, workers, a.maps);
     Context.Decomposed d = Context.decompose(board, layers);
     Map<Integer, Double> narrowed = new LinkedHashMap<>();
@@ -316,6 +324,10 @@ public final class Router {
       }
     }
     List<Context.NetPair> pairs = d.pairs();
+    if (!branches.isEmpty()) {
+      pairs = new ArrayList<>(pairs);
+      pairs.addAll(branches); // (last: the connections of the routed nets keep their numbers)
+    }
     List<Integer> buried = d.buried();
     CostParams runParams =
         a.params != null ? a.params.copy() : CostParams.forMap(layers.get(0).pmap, a.overrides);
@@ -571,7 +583,30 @@ public final class Router {
       for (Layer layer : ctx.layers) {
         anchors.add(layer.pmap.padAnchor);
       }
-      Fanout.Result f = Fanout.fanout(work, lines, wireNet, wireLayer, shapes, anchors);
+      // (a pad its branch reached is joined)
+      Set<Integer> joined = new HashSet<>();
+      List<String> names = new ArrayList<>();
+      for (Context.NetPair np : branches) {
+        for (Connection c : ctx.conns.values()) {
+          if (c.parent == null && c.netId == np.net() && c.src == np.a() && c.dst == np.b() && c.routed()) {
+            joined.add(np.a());
+            for (Pad p : work.pads) {
+              if (p.padId == np.a()) {
+                names.add(p.name);
+              }
+            }
+          }
+        }
+      }
+      if (!branches.isEmpty()) {
+        branched =
+            joined.size()
+                + " of "
+                + branches.size()
+                + " plane pads with no place for a via are joined to their plane by a trace"
+                + (names.isEmpty() ? "" : ": " + String.join(", ", names));
+      }
+      Fanout.Result f = Fanout.fanout(work, lines, wireNet, wireLayer, shapes, anchors, joined);
       planed = f.vias();
       unplaned = f.left();
       // (a pad with no place on the empty board: what was in its way there is why, not the traces)
@@ -658,6 +693,7 @@ public final class Router {
     stats.buriedPads = List.copyOf(buried);
     stats.narrowed = narrowed;
     stats.necked = necked;
+    stats.branched = branched;
     Set<Integer> dogboned = new HashSet<>(); // (the balls with a dog-bone: not a way out, not a plane via)
     for (Dogbone.Bone b : boned.bones()) {
       dogboned.add(b.ball());
@@ -831,6 +867,98 @@ public final class Router {
     out.rules = rules.copy();
     out.rules.locals = l;
     return new Necked(out, "traces necked down inside " + String.join(", ", parts));
+  }
+
+  /** What {@link #branches} gives: the board, and a connection for each pad. */
+  public record Branched(Board board, List<Context.NetPair> pairs) {}
+
+  /**
+   * Connections for the pads of plane nets that have no place for a via to their plane on the
+   * empty board ({@code left}, from {@code Fanout.before}: no copper of the plane within reach of
+   * the pad, mostly; a resistor's pad some millimetres from the plane it belongs to). Each is to
+   * be joined by a trace to the nearest copper of its net that is in the plane: a via the fanout
+   * placed for another pad, a dog-bone's, or a pad the plane reaches. They are routed with the
+   * signals, on the layers
+   * traces run on, at the width of the net's class and no wider than the pad and the via near
+   * those ({@link #ends}'s areas, where the rules have areas left). The board returned names the
+   * nets as routed ({@code Board.branchNets}); the input is not changed.
+   */
+  public static Branched branches(Board board, List<Diagnosis.Open> left) {
+    Rules rules = board.rules;
+    Map<Integer, Pad> byId = new HashMap<>();
+    Map<Integer, List<Pad>> standing = new LinkedHashMap<>();
+    Set<Integer> lonely = new HashSet<>();
+    for (Pad p : Fanout.lonely(board)) {
+      lonely.add(p.padId);
+    }
+    for (Pad p : board.pads) {
+      byId.put(p.padId, p);
+      if (!board.planeNets.contains(p.netId)) {
+        continue;
+      }
+      // in its plane: a via the fanout placed or a dog-bone's, or a pad its plane reaches
+      if (p.isVia ? (p.fanout || p.boneOf >= 0) : (p.terminal() && !lonely.contains(p.padId))) {
+        standing.computeIfAbsent(p.netId, k -> new ArrayList<>()).add(p);
+      }
+    }
+    List<Context.NetPair> pairs = new ArrayList<>();
+    Map<Integer, List<Geometry>> zones = new LinkedHashMap<>();
+    Map<Integer, Double> least = new LinkedHashMap<>();
+    for (Diagnosis.Open o : left) {
+      Pad pad = byId.get(o.src());
+      if (pad == null || !o.planePad() || !pad.terminal()) {
+        continue;
+      }
+      double[] at = pad.centre();
+      Pad best = null;
+      double near = Double.POSITIVE_INFINITY;
+      for (Pad v : standing.getOrDefault(pad.netId, List.of())) {
+        double[] c = v.centre();
+        double dist = Geo.hypot(c[0] - at[0], c[1] - at[1]);
+        if (dist < near) {
+          near = dist;
+          best = v;
+        }
+      }
+      if (best == null) {
+        continue;
+      }
+      pairs.add(new Context.NetPair(pad.netId, pad.padId, best.padId));
+      double width = rules.width(pad.netId);
+      org.locationtech.jts.geom.Envelope box = pad.shape.getEnvelopeInternal();
+      zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(Geo.buffer(pad.shape, width));
+      zones.get(pad.netId).add(Geo.buffer(best.shape, width));
+      least.merge(pad.netId, Math.min(Math.min(box.getWidth(), box.getHeight()), rules.viaDiameter), Math::min);
+    }
+    if (pairs.isEmpty()) {
+      return new Branched(board, List.of());
+    }
+    Board out = board.shallowCopy();
+    out.branchNets = new java.util.LinkedHashSet<>(zones.keySet());
+    if (rules.minWidth != 0.0 && rules.locals != null) {
+      Locals l = rules.locals.copy();
+      boolean any = false;
+      for (var e : zones.entrySet()) {
+        int n = e.getKey();
+        double to = Math.max(Math.max(rules.traceWidth, rules.minWidth), Math.floor(least.get(n) / 0.005 + 1e-9) * 0.005);
+        if (l.areas.size() >= 63 || to >= rules.width(n) - 1e-9) {
+          continue;
+        }
+        int bit =
+            l.area(
+                "branches of " + board.netNames.getOrDefault(n, "net " + n),
+                org.locationtech.jts.operation.union.UnaryUnionOp.union(e.getValue()),
+                null);
+        l.ends.put(bit, new Locals.End(Set.of(n), to));
+        any = true;
+      }
+      if (any) {
+        l.prepare(Kicad.reach(rules, l));
+        out.rules = rules.copy();
+        out.rules.locals = l;
+      }
+    }
+    return new Branched(out, pairs);
   }
 
   /**

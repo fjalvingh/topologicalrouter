@@ -2099,6 +2099,52 @@ class RouterTest {
   }
 
   /**
+   * Ground poured on the back in the right half of the board only; a front pad of ground far to
+   * the left has no copper of its plane within reach, so no via beside it can join it. It is
+   * joined by a trace to the via of the ground pad that has one; switched off, it is left.
+   */
+  @Test
+  void aPlanePadFarFromItsPlaneIsJoinedByATrace() {
+    Board board = Board.rectangle(40, 20, new Rules(0.25, 0.2), List.of("F.Cu", "B.Cu"));
+    Set<Integer> front = Set.of(0);
+    board.pads.add(Pad.rect(0, 30, 10, 1.0, 1.4, 0, 0, "A", front));
+    board.pads.add(Pad.rect(1, 8, 10, 1.0, 1.4, 0, 0, "B", front));
+    board.pads.add(Pad.rect(2, 5, 15, 1.0, 1.0, 1, 0, "", front));
+    board.pads.add(Pad.rect(3, 35, 15, 1.0, 1.0, 1, 0, "", front));
+    board.planeNets = new java.util.LinkedHashSet<>(Set.of(0));
+    board.pours = new ArrayList<>(List.of(new Pour(0, 1, Geo.box(21, 1, 39, 19))));
+    RoutingResult result = route(board);
+    assertEquals(List.of(), result.unrouted);
+    assertEquals(List.of(), result.stats.planeLeft);
+    assertEquals(
+        "1 of 1 plane pads with no place for a via are joined to their plane by a trace: B", result.stats.branched);
+    assertEquals(1, result.stats.fanout);
+    Pad via = result.vias.stream().filter(v -> v.fanout).findFirst().orElseThrow();
+    // a trace from the far pad to the pad that has the via (it is joined to it by its stub), or to
+    // the via itself
+    boolean joined = false;
+    for (var e : result.polylines.entrySet()) {
+      List<double[]> line = e.getValue();
+      if (result.wireNet.get(e.getKey()) == 0 && Relax.polylineLength(line) > 15.0) {
+        double[] a = line.get(0);
+        double[] b = line.get(line.size() - 1);
+        double[] far = board.pads.get(1).centre();
+        for (double[] end : List.of(via.centre(), board.pads.get(0).centre())) {
+          joined |= (dist(a, far) < 1e-6 && dist(b, end) < 1e-6) || (dist(b, far) < 1e-6 && dist(a, end) < 1e-6);
+        }
+      }
+    }
+    assertTrue(joined, "no trace from the far pad to the copper in the plane");
+    assertClean(board, result);
+
+    Options off = new Options();
+    off.branches = false;
+    RoutingResult without = route(board, off);
+    assertEquals(1, without.stats.planeLeft.size());
+    assertEquals("", without.stats.branched);
+  }
+
+  /**
    * The one place for a pad's via lies where a trace would run straight past the pad (the pad is
    * at the board's edge, the plane begins at its other side, and the trace's pads are in line just
    * beyond that). The via is put

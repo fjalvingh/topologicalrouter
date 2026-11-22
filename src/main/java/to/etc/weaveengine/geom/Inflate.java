@@ -47,7 +47,7 @@ public final class Inflate {
     double base = rules.baseClearance();
     // (Where local rules hold, by what it asks where it is, for the narrowest trace that may come
     // near it: Locals.View.)
-    Locals.View view = rules.view(board.nets().keySet());
+    Locals.View view = rules.view(board.routedNets());
     Map<Integer, Geometry> inflatedPads = new LinkedHashMap<>();
     for (Pad p : board.padsOn(layer)) {
       inflatedPads.put(

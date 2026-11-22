@@ -61,6 +61,13 @@ public final class Options {
    */
   public boolean fanoutFirst = true;
 
+  /**
+   * A pad of a plane net with no place for such a via on the empty board (no copper of its plane
+   * within reach, mostly) is joined by a trace to a via of its net that stands in the plane ({@code
+   * Router.branches}); with {@link #fanoutFirst}.
+   */
+  public boolean branches = true;
+
   /** Vias in the gaps of area arrays (BGAs) before routing ({@link Dogbone}). */
   public boolean dogbone = true;
 
@@ -134,6 +141,7 @@ public final class Options {
     o.planes = planes;
     o.fanout = fanout;
     o.fanoutFirst = fanoutFirst;
+    o.branches = branches;
     o.dogbone = dogbone;
     o.escape = escape;
     o.giveBack = giveBack;

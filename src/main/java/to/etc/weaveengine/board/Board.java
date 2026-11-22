@@ -28,6 +28,12 @@ public final class Board {
   /** Nets connected by a copper plane: not routed as traces. */
   public Set<Integer> planeNets = new LinkedHashSet<>();
 
+  /**
+   * Plane nets with a pad no plane of its net reaches and no via can serve, which is joined by a
+   * trace to a via of its net that stands in the plane ({@code Router.branches}).
+   */
+  public Set<Integer> branchNets = Set.of();
+
   /** Each of those planes ({@code plan.Fanout}). */
   public List<Pour> pours = new ArrayList<>();
 
@@ -73,6 +79,7 @@ public final class Board {
     b.layers = layers;
     b.powerLayers = powerLayers;
     b.planeNets = planeNets;
+    b.branchNets = branchNets;
     b.pours = pours;
     b.margin = margin;
     b.viaKeepouts = viaKeepouts;
@@ -143,6 +150,16 @@ public final class Board {
         out.add(o);
       }
     }
+    return out;
+  }
+
+  /**
+   * The nets traces are routed for: those of {@link #nets}, and the plane nets a pad of which is
+   * joined to its plane by a trace ({@link #branchNets}).
+   */
+  public Set<Integer> routedNets() {
+    Set<Integer> out = new java.util.LinkedHashSet<>(nets().keySet());
+    out.addAll(branchNets);
     return out;
   }
 

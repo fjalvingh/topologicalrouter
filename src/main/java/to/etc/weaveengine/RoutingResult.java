@@ -92,6 +92,9 @@ public final class RoutingResult implements Ses.Routed {
     /** The parts inside which every trace was necked down, and to what ({@link Router#neck}; "": none). */
     public String necked = "";
 
+    /** The plane pads joined to their plane by a trace, and those meant to be ({@link Router#branches}; "": none). */
+    public String branched = "";
+
     /** Dog-bone vias put under area arrays before routing and kept ({@code plan.Dogbone}). */
     public int dogbones;
 

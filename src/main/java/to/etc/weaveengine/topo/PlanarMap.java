@@ -402,7 +402,7 @@ public final class PlanarMap {
         fromTriangles(
             tri.verts(), tri.tris(), tri.vObs(), tri.segs(), board.rules.pitch(), fs.obsGeom(),
             centres, nets, layer, tri.vNbr(), fs);
-    pmap.view = board.rules.view(board.nets().keySet());
+    pmap.view = board.rules.view(board.routedNets());
     if (pmap.view != null) {
       pmap.edgeMix = new int[pmap.edgeLen.length];
       pmap.mixes.add(null);

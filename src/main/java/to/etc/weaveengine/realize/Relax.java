@@ -284,7 +284,7 @@ public final class Relax {
       this.cuts = cuts;
       this.pmap = state.map;
       this.d = board.rules.pitch();
-      this.view = board.rules.view(board.nets().keySet());
+      this.view = board.rules.view(board.routedNets());
       this.order = state.gateOrder;
       // Where each trace ends on its pad: the centre, or the anchor of a pad whose centre lies in a
       // keepout.

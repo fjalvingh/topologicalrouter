@@ -127,8 +127,21 @@ public final class Fanout {
       Map<Integer, Integer> wireLayer,
       Collection<Shape> shapes,
       List<Map<Integer, double[]>> anchors) {
+    return fanout(board, lines, wireNet, wireLayer, shapes, anchors, Set.of());
+  }
+
+  /** The same; the pads in {@code joined} are joined to their plane by a trace already. */
+  public static Result fanout(
+      Board board,
+      Map<Integer, List<double[]>> lines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, Integer> wireLayer,
+      Collection<Shape> shapes,
+      List<Map<Integer, double[]>> anchors,
+      Set<Integer> joined) {
     Rules rules = board.rules;
     List<Pad> lonely = lonely(board);
+    lonely.removeIf(p -> joined.contains(p.padId));
     if (lonely.isEmpty()) {
       return new Result(List.of(), List.of(), List.of(), List.of());
     }
