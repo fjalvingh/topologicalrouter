@@ -104,6 +104,32 @@ class LocalRulesTest {
   }
 
   /**
+   * What a fixed item is inflated by ({@code Locals.View.owed}): all it asks where the class
+   * clearances hold; where a rule lets the differential pairs closer (the neck-down at the FPGA's
+   * pins), only the pairs' clearance: every other net carries the rest itself, and inflating the
+   * item by all it asks counted that twice.
+   */
+  @Test
+  void whereARuleLetsSomeNetsCloserAnItemIsInflatedForThem() throws Exception {
+    Design design = Dsn.readDsn("boards-large/omnibone-mainboard.dsn");
+    Rules rules = design.board.rules;
+    Locals.View view = rules.view(design.board.nets().keySet());
+    int gnd = design.netIds.get("GND");
+    int plain = design.netIds.get("/+15");
+    Locals.Place neck = rules.locals.placeAt(144, -140, 0);
+    Locals.Place ball = rules.locals.placeAt(150.5, -150.5, 0); // in the FPGA's courtyard, no neck-down
+    Locals.Place none = rules.locals.placeAt(10, -10, 0);
+    assertEquals(0.15, view.ask(gnd, Locals.VIA, neck), 1e-9);
+    assertEquals(0.1, view.baseClearance(neck), 1e-9);
+    assertEquals(0.1, view.owed(gnd, Locals.VIA, neck), 1e-9);
+    assertEquals(0.1, view.owed(plain, Locals.PAD, neck), 1e-9);
+    for (Locals.Place p : new Locals.Place[] {ball, none}) {
+      assertEquals(view.ask(gnd, Locals.VIA, p), view.owed(gnd, Locals.VIA, p), 1e-9);
+      assertEquals(view.ask(plain, Locals.PAD, p), view.owed(plain, Locals.PAD, p), 1e-9);
+    }
+  }
+
+  /**
    * A plan near the edge of an area keeps what either side of it asks: where a vertex may be in the
    * area or not, a power trace there may be held to its class.
    */
@@ -219,7 +245,93 @@ class LocalRulesTest {
     assertEquals(1.0, inside[view.kind(design.netIds.get("THIN"))], 1e-12);
   }
 
+  /**
+   * A net of a 1.0 mm class between two 0.4 mm pads, with pads of another net 0.4 mm either side of
+   * the first: at its full width the trace cannot leave that pad (it would come 0.1 mm from them).
+   * Near the pads it ends on it is no wider than they are, and at its width between; with that
+   * switched off the whole net is narrowed to reach the pad ({@code Router.reach}).
+   */
+  @Test
+  void aWideTraceIsNoWiderThanThePadItEndsOn() throws Exception {
+    Design design = endsBoard();
+    Router.Necked n = Router.ends(design.board);
+    assertEquals("1 net ends no wider than the pads they end on", n.said());
+    RoutingResult result = Router.routeBoard(design.board);
+    assertEquals(0, result.unrouted.size(), result.stats.necked);
+    assertTrue(result.violations.isEmpty(), result.violations::toString);
+    Path ses = tmp.resolve("ends.ses");
+    Ses.writeSes(design, result, ses.toString(), false);
+    String text = Files.readString(ses);
+    Matcher m = Pattern.compile("\\(wire \\(path F\\.Cu (\\d+) ").matcher(text);
+    java.util.Set<String> widths = new java.util.TreeSet<>();
+    while (m.find()) {
+      widths.add(m.group(1));
+    }
+    assertEquals(java.util.Set.of("10000", "2000", "4000"), widths, text); // 0.1 um units
+    Check.Measured measured = Check.measure(design, ses.toString());
+    assertTrue(measured.ok(), measured::toString);
+
+    to.etc.weaveengine.plan.Options off = new to.etc.weaveengine.plan.Options();
+    off.ends = false;
+    Design plain = endsBoard();
+    RoutingResult without = Router.routeBoard(plain.board, Router.args().options(off));
+    assertEquals(0, without.unrouted.size());
+    Path other = tmp.resolve("ends-off.ses");
+    Ses.writeSes(plain, without, other.toString(), false);
+    assertFalse(Files.readString(other).contains("(path F.Cu 10000 "), "the whole net is narrowed");
+  }
+
   // -- boards ------------------------------------------------------------------------------
+
+  /**
+   * 20 x 10 mm, one layer; a net W of a class 1.0 mm wide between 0.4 mm pads at (4, -5) and (16,
+   * -5); pads of a net B at (4, -4.2) and (4, -5.8), 0.4 mm from the first pad of W. With a KiCad
+   * board beside it (for the minimum width).
+   */
+  private Design endsBoard() throws Exception {
+    Path dir = Files.createDirectories(tmp.resolve("ends"));
+    String dsn =
+        """
+        (pcb ends
+          (parser (host_cad weaveengine))
+          (resolution um 10)
+          (unit um)
+          (structure
+            (layer F.Cu (type signal))
+            (boundary (path pcb 0 0 0 20000 0 20000 -10000 0 -10000 0 0))
+            (rule (width 200) (clearance 200))
+          )
+          (placement
+            (component IMG (place P1 4000 -5000 front 0) (place P2 16000 -5000 front 0)
+              (place X1 4000 -4200 front 0) (place X2 4000 -5800 front 0))
+          )
+          (library
+            (image IMG (pin SQ 1 0 0))
+            (padstack SQ (shape (polygon F.Cu 0 -200 -200 200 -200 200 200 -200 200 -200 -200)) (attach off))
+          )
+          (network
+            (net W (pins P1-1 P2-1))
+            (net B (pins X1-1 X2-1))
+            (class kicad_default B (rule (width 200) (clearance 200)))
+            (class wide W (rule (width 1000) (clearance 200)))
+          )
+          (wiring)
+        )
+        """;
+    Files.writeString(dir.resolve("ends.dsn"), dsn, StandardCharsets.UTF_8);
+    Files.writeString(
+        dir.resolve("ends.kicad_pcb"),
+        """
+        (kicad_pcb (version 20240108) (generator "test")
+          (layers (0 "F.Cu" signal))
+          (footprint "IMG" (layer "F.Cu") (at 16 5)
+            (property "Reference" "P2" (at 0 0) (layer "F.SilkS"))
+            (fp_rect (start -0.5 -0.5) (end 0.5 0.5) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd")))
+        )
+        """,
+        StandardCharsets.UTF_8);
+    return Dsn.readDsn(dir.resolve("ends.dsn").toString());
+  }
 
   /**
    * 20 x 10 mm, one layer, pads of net A at x 2 and 18; a wall across at x 10 with a gap of 0.55 mm

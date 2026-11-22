@@ -158,7 +158,7 @@ public final class Inflate {
     List<Geometry> grown = new ArrayList<>();
     for (var part : rules.locals.parts(shape, layer)) {
       Locals.Place place = part.getValue();
-      double ask = view.ask(net, kind, place);
+      double ask = view.owed(net, kind, place);
       if (own > 0) {
         ask = Math.max(ask, own + rules.margin);
       }

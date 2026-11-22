@@ -783,6 +783,48 @@ public final class Locals {
       return most;
     }
 
+    private record OwedKey(int rep, int kind, Place p) {}
+
+    /**
+     * What a fixed item of {@code net} and {@code kind} at {@code p} is inflated by, for the
+     * clearance: what a trace near it owes it beyond what the trace carries itself. A wire is
+     * counted, and drawn, with what its own class asks there over the smallest clearance of any
+     * routed net ({@link #ask} less {@link #baseClearance}); the item's copper has to stand in for
+     * the rest of what the two need between them, for whichever routed net leaves most.
+     *
+     * <p>That is {@link #ask} where the class clearances hold (a net of the smallest clearance
+     * owes the item all the item asks). It is less where a rule lets some nets closer than the
+     * item asks of the others (a neck-down for differential pairs): there the smallest clearance
+     * is theirs, every other net carries its own difference, and inflating the item by all it
+     * asks counted that difference twice: a gap between two vias with room for one trace was
+     * shut to every net but the pairs.
+     */
+    public double owed(int net, int kind, Place p) {
+      int rep = rep(net);
+      OwedKey key = new OwedKey(rep, kind, p);
+      Double got = memo.get(key);
+      if (got != null) {
+        return got;
+      }
+      Side own = new Side(rep, kind, p.layer, p.ownWhole, p.ownIn, p.ownMaybe);
+      double most = Double.NEGATIVE_INFINITY;
+      for (long m : masks(p.nearIn, p.nearMaybe)) {
+        Place q = new Place(p.layer, m, m, m, m, m);
+        double base = baseClearance(q);
+        most = Math.max(most, base);
+        for (int n : groups) {
+          Side them = new Side(rep(n), TRACK, p.layer, m, m, m);
+          most = Math.max(most, l.pair(r, own, them) - ask(n, TRACK, q) + base);
+        }
+      }
+      if (groups.isEmpty()) {
+        most = ask(net, kind, p);
+      }
+      most = Math.min(most, ask(net, kind, p)); // (never more than it was)
+      memo.put(key, most);
+      return most;
+    }
+
     static Side near(int net, int kind, Place p) {
       return new Side(net, kind, p.layer, p.nearIn, p.nearIn, p.nearMaybe);
     }
