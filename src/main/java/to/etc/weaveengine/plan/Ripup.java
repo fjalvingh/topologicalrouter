@@ -619,7 +619,8 @@ public final class Ripup {
    * wires on the gates with no room for it, the wires crossed); they are taken out, it is put in
    * with no gate over-full, and they are put back wherever they now fit. If it has room and its
    * via does not fit, the wires beside the via and the connections whose vias stand there are
-   * taken out with the next try. A try is kept if the connection is in, nothing is open that was
+   * taken out with the next try; if it still has no way, the connections whose vias stand at the
+   * ends of the gates without room are (a via takes room from the gates it stands at). A try is kept if the connection is in, nothing is open that was
    * not, and no gate is over-full that was not; otherwise the board is restored exactly. A
    * connection taken off for a rule its trace broke ({@link Context#broke}) is left: it would go
    * the same way. Returns the number of connections gained.
@@ -681,7 +682,10 @@ public final class Ripup {
       }
     }
     move.remove(w);
-    for (int round = 0; round < 2; round++) {
+    Set<Integer> atEnds = viasAtEnds(ctx, conn, way); // (now: lifting a wire changes the map)
+    atEnds.remove(w);
+    boolean ends = false;
+    for (int round = 0; round < 3; round++) {
       for (int x : move) {
         if (hold.contains(x)) {
           return false;
@@ -746,17 +750,59 @@ public final class Ripup {
       if (check != null) {
         same(ctx, check);
       }
-      if (in || said.isEmpty()) {
+      if (in) {
         return false;
       }
       // It had room and its via did not fit: once more with what stands beside the via out too.
-      Set<Integer> more = besideVia(ctx, said);
+      Set<Integer> more = said.isEmpty() ? new TreeSet<>() : besideVia(ctx, said);
       more.remove(w);
       if (!move.addAll(more)) {
-        return false;
+        // Nothing more beside a via: once with the connections out whose vias stand at the ends
+        // of the gates that had no room (a gate at a via has its room less what the via keeps).
+        if (ends || !move.addAll(atEnds)) {
+          return false;
+        }
+        ends = true;
       }
     }
     return false;
+  }
+
+  /**
+   * The connections whose vias stand at an end of a gate of {@code way} that has no room for {@code
+   * conn}: such a gate may be empty and still too narrow, for what the via keeps clear, and then
+   * no wire on it can give way; the via's connection can.
+   */
+  private static Set<Integer> viasAtEnds(Context ctx, Connection conn, Plan way) {
+    Map<Integer, Integer> owner = null; // via pad -> the connection routed through it
+    Set<Integer> out = new TreeSet<>();
+    for (Route r : way.routes) {
+      Layer l = ctx.layers.get(r.layer);
+      for (int g : r.gates()) {
+        if (l.state.fits(g, conn.weight, conn.netId)) {
+          continue;
+        }
+        for (int k = 0; k < 2; k++) {
+          Site s = l.pmap.siteOfVertex.get(l.pmap.edgeV[2 * g + k]);
+          if (s == null || s.net < 0) {
+            continue;
+          }
+          if (owner == null) {
+            owner = new HashMap<>();
+            for (Connection c : ctx.conns.values()) {
+              for (int pad : c.sites) {
+                owner.put(pad, c.whole());
+              }
+            }
+          }
+          Integer x = owner.get(s.pad);
+          if (x != null) {
+            out.add(x);
+          }
+        }
+      }
+    }
+    return out;
   }
 
   /**
