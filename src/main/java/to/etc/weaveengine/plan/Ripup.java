@@ -193,6 +193,11 @@ public final class Ripup {
    * unrouted that fits without creating overflow.
    */
   public static void legalise(Context ctx) {
+    legalise(ctx, Set.of());
+  }
+
+  /** {@link #legalise(Context)}, with the open connections in {@code hold} left open. */
+  public static void legalise(Context ctx, Set<Integer> hold) {
     while (true) {
       Map<Integer, Integer> count = new LinkedHashMap<>();
       for (Layer layer : ctx.layers) {
@@ -216,7 +221,17 @@ public final class Ripup {
       ctx.rip(worst);
     }
     ctx.rebuildBarrier();
-    fill(ctx);
+    fill(ctx, hold);
+  }
+
+  /** Whether any gate is over capacity. */
+  static boolean overFull(Context ctx) {
+    for (Layer layer : ctx.layers) {
+      if (!layer.state.overflowedGates().isEmpty()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public static int fill(Context ctx) {
@@ -306,6 +321,14 @@ public final class Ripup {
       if (ctx.options.rescue && rescue(ctx, hold, RESCUE_SWEEPS) != 0) {
         refine(ctx, 2, hold);
         fill(ctx, hold);
+      }
+      // A via that went (a connection planned again without it) lets the map's triangles round
+      // its place fall back, and a side that then joins two things with wires between them may
+      // show a gap no side measured before, with more in it than fit. It is known now: what is
+      // over goes out and is placed again where there is room.
+      if (overFull(ctx)) {
+        legalise(ctx, hold);
+        refine(ctx, 2, hold);
       }
     }
   }
