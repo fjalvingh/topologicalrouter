@@ -308,6 +308,38 @@ class LocalRulesTest {
   }
 
   /**
+   * The far pad of W has nothing of another net beside it: the 1.0 mm trace may stand out of it, so
+   * its end is not narrowed; the near one, between B's pads, is (the user, 2026-11-22, of BUS_5V_F
+   * on Q2's pins 5 to 8: "a large power line, it should not need a narrowing at all").
+   */
+  @Test
+  void aWideTraceKeepsItsWidthAtAPadWithNothingForeignBesideIt() throws Exception {
+    Design design = endsBoard();
+    Router.Necked n = Router.ends(design.board);
+    to.etc.weaveengine.board.Locals l = n.board().rules.locals;
+    org.locationtech.jts.geom.Geometry area = null;
+    for (var e : l.ends.entrySet()) {
+      if (l.areas.get(e.getKey()).name.equals("ends of W")) {
+        area = l.areas.get(e.getKey()).shape;
+      }
+    }
+    assertTrue(area != null, "an end area for W");
+    to.etc.weaveengine.board.Pad near = null;
+    to.etc.weaveengine.board.Pad far = null;
+    for (to.etc.weaveengine.board.Pad p : design.board.pads) {
+      if (p.name.equals("P1-1")) {
+        near = p;
+      } else if (p.name.equals("P2-1")) {
+        far = p;
+      }
+    }
+    assertTrue(area.intersects(near.shape), "the end between B's pads is narrowed");
+    assertFalse(area.intersects(far.shape), "the end with nothing beside it keeps the width");
+    assertTrue(Router.overhangs(design.board, near, 1.0, 0.4));
+    assertFalse(Router.overhangs(design.board, far, 1.0, 0.4));
+  }
+
+  /**
    * A pad that stands nearer to the pads beside it than a trace of its net may come to them leaves
    * a trace as wide as itself no room: the end on it is narrower than the pad by twice what is
    * short, and a step.

@@ -951,6 +951,7 @@ public final class Router {
     List<Context.NetPair> pairs = new ArrayList<>();
     Map<Integer, List<Geometry>> zones = new LinkedHashMap<>();
     Map<Integer, Double> least = new LinkedHashMap<>();
+    Set<Integer> named = new java.util.LinkedHashSet<>(); // (the nets routed as branches)
     for (Diagnosis.Open o : left) {
       Pad pad = byId.get(o.src());
       if (pad == null || !o.planePad() || !pad.terminal()) {
@@ -971,21 +972,36 @@ public final class Router {
         continue;
       }
       pairs.add(new Context.NetPair(pad.netId, pad.padId, best.padId));
+      named.add(pad.netId);
       double width = rules.width(pad.netId);
+      // each end no wider than what it ends on only where a trace of the net's width would stand
+      // out of it near another net's copper (overhangs), or the pad's neighbours pinch it
       org.locationtech.jts.geom.Envelope box = pad.shape.getEnvelopeInternal();
-      zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(endZone(board, pad, width));
-      zones.get(pad.netId).add(best.isVia ? Geo.buffer(best.shape, width) : endZone(board, best, width));
-      least.merge(pad.netId, endWidth(board, pad, Math.min(Math.min(box.getWidth(), box.getHeight()), rules.viaDiameter(pad.netId))), Math::min);
-      if (!best.isVia) {
+      double side = Math.min(box.getWidth(), box.getHeight());
+      if (needsEnd(board, pad, width, side)) {
+        zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(endZone(board, pad, width));
+        least.merge(pad.netId, endWidth(board, pad, side), Math::min);
+      }
+      if (best.isVia) {
+        double d = best.radius != null ? 2.0 * best.radius : rules.viaDiameter(pad.netId);
+        if (d < width - 1e-9 && overhangs(board, best, width, d)) {
+          zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(Geo.buffer(best.shape, width));
+          least.merge(pad.netId, endWidth(board, best, d), Math::min);
+        }
+      } else {
         org.locationtech.jts.geom.Envelope other = best.shape.getEnvelopeInternal();
-        least.merge(pad.netId, endWidth(board, best, Math.min(other.getWidth(), other.getHeight())), Math::min);
+        double s2 = Math.min(other.getWidth(), other.getHeight());
+        if (needsEnd(board, best, width, s2)) {
+          zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(endZone(board, best, width));
+          least.merge(pad.netId, endWidth(board, best, s2), Math::min);
+        }
       }
     }
     if (pairs.isEmpty()) {
       return new Branched(board, List.of());
     }
     Board out = board.shallowCopy();
-    out.branchNets = new java.util.LinkedHashSet<>(zones.keySet());
+    out.branchNets = named;
     if (rules.minWidth != 0.0 && rules.locals != null) {
       Locals l = rules.locals.copy();
       boolean any = false;
@@ -1010,6 +1026,62 @@ public final class Router {
       }
     }
     return new Branched(out, pairs);
+  }
+
+  /**
+   * Whether a trace {@code width} wide that ends on {@code pad} ({@code side} across) is narrowed
+   * near it: where it would stand out of the pad near another net's copper ({@link #overhangs}), or
+   * where the pad's neighbours leave it less than its own width ({@link #pinched}). A trace wider
+   * than its pad with nothing foreign beside it keeps its width: the 2 mm trace lies over a row of
+   * pins of its own net (the user, 2026-11-22: "a large power line, it should not need a narrowing
+   * at all").
+   */
+  static boolean needsEnd(Board board, Pad pad, double width, double side) {
+    if (pinched(board, pad) > 1e-9) {
+      return true; // (its neighbours leave less than its own width)
+    }
+    return side < width - 1e-9 && overhangs(board, pad, width, side);
+  }
+
+  /**
+   * Whether a trace {@code width} wide that ends on {@code pad} ({@code side} across), where it
+   * stands out of the pad (by half of what it is wider), comes nearer another net's copper on the
+   * pad's layers than the two keep apart.
+   */
+  static boolean overhangs(Board board, Pad pad, double width, double side) {
+    double out = (width - side) / 2.0;
+    if (out <= 1e-9) {
+      return false;
+    }
+    Rules rules = board.rules;
+    double[] at = pad.centre();
+    double far = out + rules.widestAny() + rules.margin;
+    org.locationtech.jts.geom.Envelope box = pad.shape.getEnvelopeInternal();
+    for (int layer = 0; layer < board.layers.size(); layer++) {
+      if (!pad.on(layer) || !board.traces(layer)) {
+        continue;
+      }
+      Locals.Side trace = Rules.track(pad.netId, layer, rules.maskAt(at[0], at[1], layer));
+      for (Pad q : board.padsOn(layer)) {
+        if (q == pad || (q.netId >= 0 && q.netId == pad.netId) || box.distance(q.shape.getEnvelopeInternal()) > far) {
+          continue;
+        }
+        Locals.Side other = Rules.side(q.netId, q.isVia ? Locals.VIA : Locals.PAD, layer, rules.maskOf(q.shape, layer));
+        if (pad.shape.distance(q.shape) < out + Drc.need(rules, trace, other, q.clearance) - 1e-9) {
+          return true;
+        }
+      }
+      for (to.etc.weaveengine.board.Obstacle o : board.obstaclesOn(layer)) {
+        if ((o.netId >= 0 && o.netId == pad.netId) || box.distance(o.shape.getEnvelopeInternal()) > far) {
+          continue;
+        }
+        Locals.Side other = Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer));
+        if (pad.shape.distance(o.shape) < out + Drc.need(rules, trace, other, o.clearance) - 1e-9) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** How much wider than the pads it ends on a trace must be for {@link #ends} to narrow it there. */
@@ -1196,8 +1268,7 @@ public final class Router {
         }
         // a pad narrower than the trace, or one its neighbours leave less than the trace's width of
         double end = endWidth(board, p, side);
-        boolean narrower = side < width - 1e-9;
-        if (!narrower && end >= width - 1e-9) {
+        if (!needsEnd(board, p, width, side)) {
           continue;
         }
         Set<Integer> on = p.layers == null ? Set.of() : Set.copyOf(p.layers);
