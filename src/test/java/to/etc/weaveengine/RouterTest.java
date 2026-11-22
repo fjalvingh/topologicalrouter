@@ -1839,6 +1839,7 @@ class RouterTest {
     Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
     Options depth3 = new Options();
     depth3.dogboneDepth = 3;
+    depth3.breakoutBack = false; // (the vias themselves are the ends here)
     RoutingResult result = route(board, depth3);
     assertTrue(result.unrouted.isEmpty(), () -> "open: " + result.unrouted);
     assertEquals(4, result.stats.dogbones);
@@ -1902,6 +1903,7 @@ class RouterTest {
     }
     Options depth3 = new Options();
     depth3.dogboneDepth = 3;
+    depth3.breakoutBack = false; // (the vias themselves are the ends here)
     RoutingResult result = route(board, depth3);
     assertEquals(1, result.unrouted.size(), () -> "open: " + result.unrouted);
     assertEquals(4, result.stats.dogbones);
@@ -1935,6 +1937,7 @@ class RouterTest {
     }
     Options depth3 = new Options();
     depth3.dogboneDepth = 3;
+    depth3.breakoutBack = false; // (the vias themselves are the ends here)
     RoutingResult result = route(board, depth3);
     assertEquals(1, result.unrouted.size(), () -> "open: " + result.unrouted);
     assertEquals(result.stats.connections - result.stats.unreachable - 1, result.stats.routed);
@@ -1968,6 +1971,7 @@ class RouterTest {
     assertClean(board, result);
     Options off = new Options();
     off.dogboneDepth = 3;
+    off.breakoutBack = false;
     off.escape = false;
     RoutingResult without = route(board, off);
     assertEquals(List.of(), without.escapes);
@@ -1986,7 +1990,9 @@ class RouterTest {
   void aBallOfTheSecondRingIsRoutedFromItsWayOut() {
     Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
     RoutingResult result = route(board, new Options());
-    assertEquals("ways out laid before routing at U1 32 of 32", result.stats.brokenOut);
+    assertEquals(
+        "ways out laid before routing at U1 32 of 32; ways out from the dog-bone vias laid before routing at U1 4 of 4",
+        result.stats.brokenOut);
     assertEquals(List.of(), result.unrouted);
     assertClean(board, result);
     Map<Integer, Pad> pads = pads(result.board);
@@ -2027,7 +2033,23 @@ class RouterTest {
       assertTrue(drawn, () -> "the way out of " + ball.name + " is not drawn");
       assertFalse(result.vias.contains(end));
     }
-    assertEquals(32, ends);
+    assertEquals(36, ends);
+    // the four balls in the middle leave through their dog-bone's via, and from it on the back:
+    // a stub there to a pitch past the outer row (the balls span 17.5 to 22.5)
+    int back = 0;
+    for (Pad end : pads.values()) {
+      if (end.stubEnd && end.layers.equals(Set.of(1))) {
+        back++;
+        Pad via = pads.get(end.boneOf);
+        assertTrue(via.isVia && via.boneOf >= 0 && via.boned == end.padId);
+        double[] c = end.centre();
+        assertTrue(
+            Math.abs(c[0] - 16.5) < 1e-9 || Math.abs(c[0] - 23.5) < 1e-9 || Math.abs(c[1] - 16.5) < 1e-9 || Math.abs(c[1] - 23.5) < 1e-9,
+            "ends at " + c[0] + ", " + c[1]);
+        assertTrue(result.vias.contains(via));
+      }
+    }
+    assertEquals(4, back);
     Options off = new Options();
     off.breakout = false;
     RoutingResult without = route(board, off);

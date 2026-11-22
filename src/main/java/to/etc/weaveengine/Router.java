@@ -297,6 +297,12 @@ public final class Router {
       boned = Dogbone.place(board, options.dogboneDepth);
       board = boned.board();
     }
+    // the ways out on the far layer from the dog-bones' vias (plan.Breakout.back)
+    Dogbone.Result backed = new Dogbone.Result(board, List.of(), "");
+    if (options.breakout && options.breakoutBack && !boned.bones().isEmpty()) {
+      backed = Breakout.back(board);
+      board = backed.board();
+    }
     // the vias down to the planes, while the board is empty (plan.Fanout.before)
     Dogbone.Result planedFirst = new Dogbone.Result(board, List.of(), "");
     List<Diagnosis.Open> whyFirst = new ArrayList<>(); // (the plane pads with no place on the empty board)
@@ -400,6 +406,7 @@ public final class Router {
     }
     List<Dogbone.Bone> stubs = new ArrayList<>(broken.bones());
     stubs.addAll(boned.bones());
+    stubs.addAll(backed.bones());
     Set<Integer> loops = redundant(ctx, lines, viaPads, stubs);
     Map<Integer, List<double[]>> kept = new LinkedHashMap<>();
     for (var e : lines.entrySet()) { // (not a piece of no length)
@@ -452,7 +459,9 @@ public final class Router {
     }
     List<Dogbone.Bone> bones = new ArrayList<>();
     Set<Integer> dropped = new HashSet<>();
-    List<Dogbone.Bone> placed = new ArrayList<>(broken.bones());
+    // (the ways out from the vias first: a dog-bone whose via one of them starts from is used by it)
+    List<Dogbone.Bone> placed = new ArrayList<>(backed.bones());
+    placed.addAll(broken.bones());
     placed.addAll(boned.bones());
     placed.addAll(planedFirst.bones());
     for (Dogbone.Bone b : placed) {
@@ -461,6 +470,7 @@ public final class Router {
           || used.contains(b.stub())
           || used.contains(b.ball())) {
         bones.add(b);
+        used.add(b.ball()); // (what it starts from is in use)
       } else {
         dropped.add(b.stub());
         dropped.add(b.via());
@@ -704,7 +714,7 @@ public final class Router {
     }
     stats.dogbones = keptBones;
     stats.dogboned = boned.said();
-    stats.brokenOut = broken.said();
+    stats.brokenOut = broken.said().isEmpty() ? backed.said() : backed.said().isEmpty() ? broken.said() : broken.said() + "; " + backed.said();
     int first = 0;
     for (Pad p : work.pads) {
       first += p.isVia && p.fanout && p.boneOf >= 0 ? 1 : 0;

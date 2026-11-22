@@ -78,6 +78,12 @@ public final class Options {
   public boolean escape = true;
 
   /**
+   * With {@link #breakout}: the balls that leave through a dog-bone's via get a way out from the
+   * via on the far layer as well ({@code Breakout.back}).
+   */
+  public boolean breakoutBack = true;
+
+  /**
    * A gate narrowed after a rule was broken beside it ({@code Router.penalise}) has its room back
    * before the last fill, which keeps only what is drawn clean.
    */
@@ -144,6 +150,7 @@ public final class Options {
     o.branches = branches;
     o.dogbone = dogbone;
     o.escape = escape;
+    o.breakoutBack = breakoutBack;
     o.giveBack = giveBack;
     o.breakout = breakout;
     o.dogboneDepth = dogboneDepth;
