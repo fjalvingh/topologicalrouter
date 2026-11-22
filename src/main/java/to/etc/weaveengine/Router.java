@@ -952,7 +952,7 @@ public final class Router {
       for (var e : zones.entrySet()) {
         int n = e.getKey();
         double to = Math.max(Math.max(rules.traceWidth, rules.minWidth), Math.floor(least.get(n) / 0.005 + 1e-9) * 0.005);
-        if (l.areas.size() >= 63 || to >= rules.width(n) - 1e-9) {
+        if (l.areas.size() >= 63 || rules.width(n) < ENDS * to) {
           continue;
         }
         int bit =
@@ -972,12 +972,16 @@ public final class Router {
     return new Branched(out, pairs);
   }
 
+  /** How much wider than the pads it ends on a trace must be for {@link #ends} to narrow it there. */
+  static final double ENDS = 1.25;
+
   /**
    * Narrower ends for wide traces: a net whose trace is wider than some of its pads is routed, near
    * each such pad, no wider than the narrowest of them (never under the board's own trace width,
    * nor under a minimum the rules give it there); everywhere else it keeps its width. A trace
    * that stands out of the pad it ends on takes room beside the pad that no gap counts, and what
    * is routed past the pad is drawn through its copper; a designer necks the last stretch down.
+   * (Only where the trace is a quarter wider than that at least: {@link #ENDS}.)
    * "Near": within the trace's own width of the pad, so that where the full width begins its
    * round end does not reach back to the pad. One area a net and layer set, while the rules have
    * areas left (the widest nets first). Needs the local rules (a KiCad board beside the DSN) and
@@ -1030,8 +1034,8 @@ public final class Router {
           break; // (the rules' areas are bits of a long; what is left keeps its width)
         }
         double to = Math.max(Math.max(rules.traceWidth, rules.minWidth), Math.floor(least.get(e.getKey()) / 0.005 + 1e-9) * 0.005);
-        if (to >= width - 1e-9) {
-          continue;
+        if (width < ENDS * to) {
+          continue; // (not worth an area: the trace is hardly wider than the pad)
         }
         Geometry shape = e.getValue().size() == 1 ? e.getValue().get(0) : org.locationtech.jts.operation.union.UnaryUnionOp.union(e.getValue());
         int bit = l.area("ends of " + board.netNames.getOrDefault(n, "net " + n), shape, e.getKey().isEmpty() ? null : e.getKey());
