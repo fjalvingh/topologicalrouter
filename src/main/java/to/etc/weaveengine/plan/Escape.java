@@ -22,6 +22,7 @@ import to.etc.weaveengine.topo.Search;
 import to.etc.weaveengine.topo.Search.Reach;
 import to.etc.weaveengine.topo.Search.Route;
 import to.etc.weaveengine.topo.Sites;
+import to.etc.weaveengine.topo.TopoState;
 
 /**
  * The way out of an area array for a connection that stays open.
@@ -128,6 +129,7 @@ public final class Escape {
   public static Result make(Context ctx, Map<Long, List<double[]>> barred) {
     List<Made> made = new ArrayList<>();
     List<Left> left = new ArrayList<>();
+    boolean gave = false;
     if (ctx.unrouted.isEmpty() || !ctx.vias()) {
       return new Result(made, left);
     }
@@ -204,6 +206,11 @@ public final class Escape {
         done.add(end);
         String[] why = new String[1];
         Connection esc = one(ctx, c, end, other, arrays.get(a).region(), not, why);
+        if (esc == null && ctx.options.rescue) {
+          // no way out with room: what is in the way gives way, if it can
+          esc = giving(ctx, c, end, other, arrays.get(a).region(), not);
+          gave |= esc != null;
+        }
         if (esc == null && !not.isEmpty()) {
           why[0] = "its trace out would break a rule";
         }
@@ -214,7 +221,88 @@ public final class Escape {
         }
       }
     }
+    if (gave) {
+      ctx.rebuildBarrier();
+    }
     return new Result(made, left);
+  }
+
+  /** How many places {@link #giving} tries for one ball. */
+  static final int GIVING = 3;
+
+  /**
+   * The escape of {@code c} from {@code end} where no way out has room: the wires on the gates of
+   * its cheapest way out that have no room for it are taken out, the escape goes in through gaps
+   * with room ({@link #one}), and they are put back wherever they now fit ({@code Ripup.rescue}'s
+   * move, with a way out of the array as its goal). Kept if every one of them is in again and no
+   * gate is over capacity; otherwise the board is as it was, and the next place is tried, {@link
+   * #GIVING} at most. Null if none does.
+   */
+  private static Connection giving(
+      Context ctx, Connection c, int end, int other, Geometry region, List<double[]> not) {
+    List<Place> places = places(ctx, c, end, other, region, not, false, new boolean[1]);
+    Set<Set<Integer>> tried = new HashSet<>();
+    for (Place p : places) {
+      if (tried.size() >= GIVING) {
+        break;
+      }
+      if (!fits(ctx, c.netId, p)) {
+        continue;
+      }
+      Route r = p.seen().routeTo(p.tri());
+      if (r == null) {
+        continue;
+      }
+      TopoState state = ctx.layers.get(p.layer()).state;
+      Set<Integer> move = new TreeSet<>();
+      boolean fixed = false;
+      for (int g : r.gates()) {
+        if (!state.fits(g, c.weight, c.netId)) {
+          for (int x : state.gateOrder.get(g).toArray()) {
+            Connection in = ctx.conns.get(x);
+            int whole = in.whole();
+            fixed |= ctx.conns.get(whole).escapeOf != null; // (another ball's way out stays)
+            move.add(whole);
+          }
+        }
+      }
+      if (move.isEmpty() || fixed || move.size() > Ripup.MOST_MOVED || !tried.add(move)) {
+        continue;
+      }
+      Set<Integer> openBefore = new HashSet<>(ctx.unrouted);
+      boolean overBefore = Ripup.overFull(ctx);
+      Context.Snapshot before = ctx.snapshot();
+      for (int x : move) {
+        if (ctx.conns.get(x).routed()) {
+          ctx.rip(x);
+        }
+      }
+      Connection esc = one(ctx, c, end, other, region, not, new String[1]);
+      boolean ok = esc != null;
+      if (ok) {
+        List<Integer> back = new ArrayList<>(move);
+        back.sort(
+            (a, b) -> {
+              int d = Double.compare(ctx.conns.get(a).airLen, ctx.conns.get(b).airLen);
+              return d != 0 ? d : Integer.compare(a, b);
+            });
+        for (int x : back) {
+          Connection cx = ctx.conns.get(x);
+          if (!Paths.place(ctx, cx, Paths.find(ctx, cx, Paths.how().hardCap(true)), Paths.how().hardCap(true))) {
+            ok = false;
+            break;
+          }
+        }
+      }
+      if (ok && openBefore.containsAll(ctx.unrouted) && (overBefore || !Ripup.overFull(ctx))) {
+        return esc;
+      }
+      if (esc != null) {
+        ctx.conns.remove(esc.wireId);
+      }
+      ctx.restore(before);
+    }
+    return null;
   }
 
   private static int root(Map<Integer, Integer> parent, int p) {
@@ -234,16 +322,15 @@ public final class Escape {
   private record Place(double score, int layer, double x, double y, int tri, Reach seen) {}
 
   /**
-   * The escape of connection {@code c} from its end {@code end}: the cheapest way, through gaps
-   * with room only, to a place outside {@code region} where a via fits, and that is none of {@code
-   * not}. Null, with the reason in {@code why[0]}, if there is none.
+   * The places outside {@code region} where the escape of {@code c} from {@code end} could end, the
+   * best first: through gaps with room only ({@code hard}), or through any gap at its price. None of
+   * {@code not}. {@code reached[0]}: a way leads out of the array at all.
    */
-  private static Connection one(
-      Context ctx, Connection c, int end, int other, Geometry region, List<double[]> not, String[] why) {
+  private static List<Place> places(
+      Context ctx, Connection c, int end, int other, Geometry region, List<double[]> not, boolean hard, boolean[] reached) {
     double[] goal = ctx.padCentre(other);
     double[][] taken = Paths.taken(ctx, List.of());
     List<Place> places = new ArrayList<>();
-    boolean reached = false; // a way with room leads out of the array
     org.locationtech.jts.geom.Envelope box = region.getEnvelopeInternal();
     for (Layer layer : ctx.layers) {
       if (!ctx.board.traces(layer.index) || !layer.pmap.padEdges.containsKey(end)) {
@@ -262,17 +349,17 @@ public final class Escape {
                   .reach(true)
                   .target(goal)
                   .through(false)
-                  .hardCap(true));
+                  .hardCap(hard));
       Reach seen = f.reach();
       if (seen == null) {
         continue;
       }
       PlanarMap pmap = layer.pmap;
-      for (int t = 0; t < pmap.numTriangles && !reached; t++) {
+      for (int t = 0; t < pmap.numTriangles && !reached[0]; t++) {
         if (seen.best[t] < Double.POSITIVE_INFINITY) {
           double x = (pmap.vx[pmap.triV[3 * t]] + pmap.vx[pmap.triV[3 * t + 1]] + pmap.vx[pmap.triV[3 * t + 2]]) / 3.0;
           double y = (pmap.vy[pmap.triV[3 * t]] + pmap.vy[pmap.triV[3 * t + 1]] + pmap.vy[pmap.triV[3 * t + 2]]) / 3.0;
-          reached = !box.contains(x, y);
+          reached[0] = !box.contains(x, y);
         }
       }
       Paths.Points pts =
@@ -303,13 +390,6 @@ public final class Escape {
                 seen));
       }
     }
-    if (places.isEmpty()) {
-      why[0] =
-          reached
-              ? "its trace gets out, but reaches no place where a via may stand"
-              : "no way out through gaps with room";
-      return null;
-    }
     places.sort(
         (p, q) -> {
           int s = Double.compare(p.score(), q.score());
@@ -321,6 +401,26 @@ public final class Escape {
           }
           return s != 0 ? s : Double.compare(p.y(), q.y());
         });
+    return places;
+  }
+
+  /**
+   * The escape of connection {@code c} from its end {@code end}: the cheapest way, through gaps
+   * with room only, to a place outside {@code region} where a via fits, and that is none of {@code
+   * not}. Null, with the reason in {@code why[0]}, if there is none.
+   */
+  private static Connection one(
+      Context ctx, Connection c, int end, int other, Geometry region, List<double[]> not, String[] why) {
+    boolean[] out = new boolean[1]; // a way with room leads out of the array
+    List<Place> places = places(ctx, c, end, other, region, not, true, out);
+    boolean reached = out[0];
+    if (places.isEmpty()) {
+      why[0] =
+          reached
+              ? "its trace gets out, but reaches no place where a via may stand"
+              : "no way out through gaps with room";
+      return null;
+    }
     int id = ctx.nextWire;
     Connection esc = new Connection(id, c.netId, end, other);
     esc.weight = c.weight;
