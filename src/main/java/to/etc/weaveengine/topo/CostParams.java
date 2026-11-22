@@ -62,9 +62,11 @@ public final class CostParams {
 
   /**
    * How often a connection is planned when it is placed ({@code Paths.place}): the first plan, and
-   * one more for each time its via did not fit where it was planned.
+   * one more for each time its via did not fit where it was planned. (It was 3; with 8 the
+   * perturbed bench routes more of km11g-big in 5 of 9 runs and fewer in 2, and where parts stand
+   * over parts, each connection a via right there, most of what was open for its via goes in.)
    */
-  public int viaTries = 3;
+  public int viaTries = 8;
 
   /** Sweeps of {@code Ripup.unvia} in each settle (vias kept by a wire in the way); 0: none. */
   public int unviaSweeps = 3;

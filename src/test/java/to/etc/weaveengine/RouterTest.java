@@ -2017,7 +2017,9 @@ class RouterTest {
           from |= c.src == end.padId || c.dst == end.padId;
           // (a trace may end on a ball of the outer row itself: it is joined to its way out)
           from |= outer.contains(ball.padId) && (c.src == ball.padId || c.dst == ball.padId);
-          assertTrue(outer.contains(ball.padId) || (c.src != ball.padId && c.dst != ball.padId));
+          // (nor is a dog-bone's via with a way out on the far layer barred: a route of its net
+          // may run through it to change layer)
+          assertTrue(ball.isVia || outer.contains(ball.padId) || (c.src != ball.padId && c.dst != ball.padId));
         }
       }
       assertTrue(from, () -> "no trace from the way out of " + ball.name);

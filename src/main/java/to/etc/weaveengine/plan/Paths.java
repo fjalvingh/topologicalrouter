@@ -591,7 +591,7 @@ public final class Paths {
 
   /**
    * Commits {@code path}. If it does not fit as planned, plans again ({@code how}: as the first
-   * plan was made), twice at most ({@code CostParams.viaTries}): without the point where a via did
+   * plan was made), {@code CostParams.viaTries} plans at most: without the point where a via did
    * not fit, or, if it has no via, without going through pads of its net.
    */
   public static boolean place(Context ctx, Connection conn, Plan path, How how) {
