@@ -939,7 +939,11 @@ public final class Router {
       org.locationtech.jts.geom.Envelope box = pad.shape.getEnvelopeInternal();
       zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(Geo.buffer(pad.shape, width));
       zones.get(pad.netId).add(Geo.buffer(best.shape, width));
-      least.merge(pad.netId, Math.min(Math.min(box.getWidth(), box.getHeight()), rules.viaDiameter), Math::min);
+      least.merge(pad.netId, endWidth(board, pad, Math.min(Math.min(box.getWidth(), box.getHeight()), rules.viaDiameter)), Math::min);
+      if (!best.isVia) {
+        org.locationtech.jts.geom.Envelope other = best.shape.getEnvelopeInternal();
+        least.merge(pad.netId, endWidth(board, best, Math.min(other.getWidth(), other.getHeight())), Math::min);
+      }
     }
     if (pairs.isEmpty()) {
       return new Branched(board, List.of());
@@ -951,7 +955,7 @@ public final class Router {
       boolean any = false;
       for (var e : zones.entrySet()) {
         int n = e.getKey();
-        double to = Math.max(Math.max(rules.traceWidth, rules.minWidth), Math.floor(least.get(n) / 0.005 + 1e-9) * 0.005);
+        double to = least.get(n);
         if (l.areas.size() >= 63 || rules.width(n) < ENDS * to) {
           continue;
         }
@@ -974,6 +978,60 @@ public final class Router {
 
   /** How much wider than the pads it ends on a trace must be for {@link #ends} to narrow it there. */
   static final double ENDS = 1.25;
+
+  /**
+   * By how much the copper beside a pad stands nearer to it than a trace of the pad's net may come
+   * to that copper there (0: none does). A pin at exactly its class's clearance from the pins
+   * beside it leaves a trace as wide as itself nothing for the routing margin: the trace that
+   * leaves it must be narrower than the pad by twice this.
+   */
+  static double pinched(Board board, Pad pad) {
+    Rules rules = board.rules;
+    double[] at = pad.centre();
+    double far = rules.widestAny() + rules.margin;
+    org.locationtech.jts.geom.Envelope box = pad.shape.getEnvelopeInternal();
+    double most = 0.0;
+    for (int layer = 0; layer < board.layers.size(); layer++) {
+      if (!pad.on(layer) || !board.traces(layer)) {
+        continue;
+      }
+      Locals.Side trace = Rules.track(pad.netId, layer, rules.maskAt(at[0], at[1], layer));
+      for (Pad q : board.padsOn(layer)) {
+        if (q == pad || (q.netId >= 0 && q.netId == pad.netId) || box.distance(q.shape.getEnvelopeInternal()) > far) {
+          continue;
+        }
+        Locals.Side side = Rules.side(q.netId, q.isVia ? Locals.VIA : Locals.PAD, layer, rules.maskOf(q.shape, layer));
+        most = Math.max(most, Drc.need(rules, trace, side, q.clearance) - pad.shape.distance(q.shape));
+      }
+      for (to.etc.weaveengine.board.Obstacle o : board.obstaclesOn(layer)) {
+        if ((o.netId >= 0 && o.netId == pad.netId) || box.distance(o.shape.getEnvelopeInternal()) > far) {
+          continue;
+        }
+        Locals.Side side = Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer));
+        most = Math.max(most, Drc.need(rules, trace, side, o.clearance) - pad.shape.distance(o.shape));
+      }
+    }
+    return most;
+  }
+
+  /**
+   * The width of a trace's end on a pad {@code side} across: the pad's, in steps of 5 um, not under
+   * the board's trace width; less where the pad is {@link #pinched} (then down to the board's
+   * minimum width, a step under what fits exactly; a pad no trace of that width leaves either
+   * keeps the first).
+   */
+  static double endWidth(Board board, Pad pad, double side) {
+    Rules rules = board.rules;
+    double w = Math.max(Math.max(rules.traceWidth, rules.minWidth), Math.floor(side / 0.005 + 1e-9) * 0.005);
+    double by = pinched(board, pad);
+    if (by > 1e-9) {
+      double fit = Math.floor((side - 2.0 * by) / 0.005 + 1e-9) * 0.005 - 0.005;
+      if (fit >= rules.minWidth - 1e-9) {
+        w = Math.min(w, fit);
+      }
+    }
+    return w;
+  }
 
   /**
    * Narrower ends for wide traces: a net whose trace is wider than some of its pads is routed, near
@@ -1027,13 +1085,13 @@ public final class Router {
         }
         Set<Integer> on = p.layers == null ? Set.of() : Set.copyOf(p.layers);
         zones.computeIfAbsent(on, k -> new ArrayList<>()).add(Geo.buffer(p.shape, width));
-        least.merge(on, side, Math::min);
+        least.merge(on, endWidth(board, p, side), Math::min);
       }
       for (var e : zones.entrySet()) {
         if (l.areas.size() >= 62) {
           break; // (the rules' areas are bits of a long; what is left keeps its width)
         }
-        double to = Math.max(Math.max(rules.traceWidth, rules.minWidth), Math.floor(least.get(e.getKey()) / 0.005 + 1e-9) * 0.005);
+        double to = least.get(e.getKey());
         if (width < ENDS * to) {
           continue; // (not worth an area: the trace is hardly wider than the pad)
         }

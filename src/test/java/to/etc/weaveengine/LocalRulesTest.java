@@ -281,6 +281,30 @@ class LocalRulesTest {
     assertFalse(Files.readString(other).contains("(path F.Cu 10000 "), "the whole net is narrowed");
   }
 
+  /**
+   * A pad that stands nearer to the pads beside it than a trace of its net may come to them leaves
+   * a trace as wide as itself no room: the end on it is narrower than the pad by twice what is
+   * short, and a step.
+   */
+  @Test
+  void theEndOnAPadPinchedByItsNeighboursIsNarrowerThanThePad() throws Exception {
+    Design design = endsBoard();
+    to.etc.weaveengine.board.Pad first = null;
+    for (to.etc.weaveengine.board.Pad p : design.board.pads) {
+      double[] c = p.centre();
+      if (Math.abs(c[0] - 4.0) < 1e-6 && Math.abs(c[1] + 5.0) < 1e-6) {
+        first = p;
+      }
+    }
+    assertTrue(first != null);
+    // the pads beside it are 0.4 mm away and 0.2 is asked: nothing is short
+    assertEquals(0.0, Math.max(0.0, Router.pinched(design.board, first)), 1e-9);
+    assertEquals(0.4, Router.endWidth(design.board, first, 0.4), 1e-9);
+    design.board.rules.addMargin(0.21); // now 0.41 is asked
+    assertEquals(0.01, Router.pinched(design.board, first), 1e-9);
+    assertEquals(0.375, Router.endWidth(design.board, first, 0.4), 1e-9);
+  }
+
   // -- boards ------------------------------------------------------------------------------
 
   /**
