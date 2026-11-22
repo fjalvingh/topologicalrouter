@@ -88,6 +88,16 @@ public final class Context {
    */
   public Map<Integer, to.etc.weaveengine.realize.Drc.Violation> broke = new LinkedHashMap<>();
 
+  /**
+   * A gate whose capacity was lowered after a rule was broken beside it ({@code Router.penalise}):
+   * its layer, its ends as they were, and what its room was by its width then ({@code
+   * Sites.capacityOf}).
+   */
+  public record Narrowed(int layer, int edge, int u, int v, double room) {}
+
+  /** The gates narrowed so far, for {@code Router.giveBack}. Not part of a snapshot. */
+  public List<Narrowed> narrowed = new ArrayList<>();
+
   public int rounds;
 
   /** Ids of the pieces of connections through vias; never reused. */
@@ -227,6 +237,7 @@ public final class Context {
     c.pairs = pairs;
     c.unrouted = new LinkedHashSet<>(unrouted);
     c.broke = new LinkedHashMap<>(broke);
+    c.narrowed = new ArrayList<>(narrowed);
     c.rounds = rounds;
     c.nextWire = nextWire;
     c.nextPad = nextPad;

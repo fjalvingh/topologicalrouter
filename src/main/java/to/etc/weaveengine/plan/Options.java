@@ -65,6 +65,12 @@ public final class Options {
   public boolean escape = true;
 
   /**
+   * A gate narrowed after a rule was broken beside it ({@code Router.penalise}) has its room back
+   * before the last fill, which keeps only what is drawn clean.
+   */
+  public boolean giveBack = true;
+
+  /**
    * A ball of an area array that is shut in on its own layer and gets no dog-bone has its way out
    * between the balls outside it laid before routing ({@link Breakout}).
    */
@@ -123,6 +129,7 @@ public final class Options {
     o.fanoutFirst = fanoutFirst;
     o.dogbone = dogbone;
     o.escape = escape;
+    o.giveBack = giveBack;
     o.breakout = breakout;
     o.dogboneDepth = dogboneDepth;
     o.teardrops = teardrops;

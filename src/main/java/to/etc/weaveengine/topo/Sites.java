@@ -2013,6 +2013,11 @@ public final class Sites {
    * keep-off: it is not counted in the gate's load, {@link TopoState#tally}.)
    */
   public static void setCapacity(PlanarMap pmap, TopoState state, int e) {
+    state.cap[e] = capacityOf(pmap, e);
+  }
+
+  /** What {@link #setCapacity} sets: the room of gate e by its width and the sites at its ends. */
+  public static double capacityOf(PlanarMap pmap, int e) {
     double keep = 0.0;
     for (int j = 0; j < 2; j++) {
       Site site = pmap.siteOfVertex.get(pmap.edgeV[2 * e + j]);
@@ -2020,7 +2025,7 @@ public final class Sites {
         keep += site.active() ? site.keep : asleepKeep(pmap);
       }
     }
-    state.cap[e] = pmap.capacity(e, pmap.edgeWidth[e] - keep);
+    return pmap.capacity(e, pmap.edgeWidth[e] - keep);
   }
 
   /**

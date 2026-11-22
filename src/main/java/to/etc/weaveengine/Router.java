@@ -1500,6 +1500,9 @@ public final class Router {
       }
     }
     if (dropViolators && opts.refine) {
+      if (opts.giveBack && now.violations().isEmpty()) {
+        giveBack(ctx);
+      }
       now = fillLast(ctx, now);
     }
     if (opts.vias && opts.slide) {
@@ -1786,7 +1789,7 @@ public final class Router {
    * Capacity was only an estimate: lower it on the gate nearest each violation and add history, so
    * Phase 3 moves a wire away. Returns false if there was nothing to adjust.
    */
-  static boolean penalise(Context ctx, List<Drc.Violation> violations) {
+  public static boolean penalise(Context ctx, List<Drc.Violation> violations) {
     boolean changed = false;
     for (Drc.Violation v : violations) {
       Layer layer = ctx.layers.get(v.layer);
@@ -1842,11 +1845,49 @@ public final class Router {
           g = pool.get(k);
         }
       }
+      ctx.narrowed.add(
+          new Context.Narrowed(v.layer, g, pmap.edgeV[2 * g], pmap.edgeV[2 * g + 1], Sites.capacityOf(pmap, g)));
       state.cap[g] = pyMin(state.cap[g], state.load[g] - 1.0);
       state.hist[g] += ctx.params.histInc;
       changed = true;
     }
     return changed;
+  }
+
+  /**
+   * The gates narrowed by {@link #penalise} get their room back, where they still are the gates
+   * they were (same ends, same room by their width). Returns how many did.
+   *
+   * <p>A gate is narrowed so that the negotiation moves a wire away from where a drawing broke a
+   * rule, and it stays narrowed for the rest of the pass: what the drawing could not do with those
+   * wires there says little of what it can do with others, or once they have gone, but nothing
+   * asked again, and at the end connections were open for want of room in gaps with room to
+   * spare. Before the last fill the room is given back: that fill places what fits by the count
+   * and keeps only what is drawn clean.
+   */
+  public static int giveBack(Context ctx) {
+    int given = 0;
+    for (Context.Narrowed n : ctx.narrowed) {
+      Layer layer = ctx.layers.get(n.layer());
+      PlanarMap pmap = layer.pmap;
+      int e = n.edge();
+      if (e >= pmap.numEdges
+          || pmap.edgeKind[e] != PlanarMap.GATE
+          || pmap.edgeV[2 * e] != n.u()
+          || pmap.edgeV[2 * e + 1] != n.v()) {
+        continue;
+      }
+      double room = Sites.capacityOf(pmap, e);
+      if (Math.abs(room - n.room()) < 1e-9 && layer.state.cap[e] < room) {
+        layer.state.cap[e] = room;
+        given++;
+      }
+    }
+    ctx.narrowed.clear();
+    if (given > 0) {
+      ctx.rebuildBarrier();
+    }
+    return given;
   }
 
   /** Python's {@code min} of two floats (the first wins a tie). */

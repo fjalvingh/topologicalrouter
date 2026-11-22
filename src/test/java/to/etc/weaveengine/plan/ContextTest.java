@@ -585,6 +585,61 @@ class ContextTest {
   }
 
   /**
+   * A gate narrowed after a rule was broken beside it ({@code Router.penalise}) is narrowed for the
+   * rest of the pass; {@code Router.giveBack} gives it the room its width has, once, and a gate
+   * whose ends have changed since is left as it is.
+   */
+  @Test
+  void aNarrowedGateGetsItsRoomBack() {
+    Context ctx = routed(PlanBoards.crossingBoard(6));
+    int w = -1;
+    for (Connection c : ctx.conns.values()) {
+      if (c.routed() && c.parent == null && c.layer != null) {
+        w = c.wireId;
+        break;
+      }
+    }
+    Layer layer = ctx.layers.get(ctx.conns.get(w).layer);
+    int gate = -1;
+    for (int g : layer.paths.get(w).gates) {
+      if (layer.pmap.edgeKind[g] == to.etc.weaveengine.topo.PlanarMap.GATE) {
+        gate = g;
+        break;
+      }
+    }
+    assertTrue(gate >= 0);
+    double room = layer.state.cap[gate];
+    double[] at = {layer.pmap.edgeMid[2 * gate], layer.pmap.edgeMid[2 * gate + 1]};
+    assertTrue(
+        Router.penalise(
+            ctx,
+            List.of(
+                new to.etc.weaveengine.realize.Drc.Violation(
+                    "clearance", new int[] {w}, 0.15, 0.2, at, layer.index))));
+    assertEquals(1, ctx.narrowed.size());
+    int narrowed = ctx.narrowed.get(0).edge();
+    assertEquals(layer.state.load[narrowed] - 1.0, layer.state.cap[narrowed], 1e-12);
+    assertEquals(1, ctx.copy().narrowed.size());
+
+    assertEquals(1, Router.giveBack(ctx));
+    assertEquals(
+        to.etc.weaveengine.topo.Sites.capacityOf(layer.pmap, narrowed), layer.state.cap[narrowed], 1e-12);
+    if (narrowed == gate) {
+      assertEquals(room, layer.state.cap[gate], 1e-12);
+    }
+    assertTrue(ctx.narrowed.isEmpty());
+    assertEquals(0, Router.giveBack(ctx));
+
+    // a record of a gate that is another gate by now gives nothing back
+    Context.Narrowed was =
+        new Context.Narrowed(layer.index, narrowed, layer.pmap.edgeV[2 * narrowed + 1], layer.pmap.edgeV[2 * narrowed], 99.0);
+    layer.state.cap[narrowed] -= 1.0;
+    ctx.narrowed.add(was);
+    assertEquals(0, Router.giveBack(ctx));
+    layer.state.cap[narrowed] += 1.0;
+  }
+
+  /**
    * The diagnosis of a connection that is open with room for it ({@link Diagnosis}): by itself it
    * says only that it fits; if it was taken off for a rule its trace broke ({@link Context#broke},
    * which the router fills in) it says which rule, and the traces it broke it with are what is in
