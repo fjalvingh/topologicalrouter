@@ -97,11 +97,29 @@ public final class Check {
   /** A wire of a session, in mm. */
   public record Wire(String net, String layer, double width, List<double[]> points) {}
 
-  /** A via of a session, in mm. */
-  public record Via(String net, double x, double y) {}
+  /** A via of a session, in mm: its size from its padstack in the session (0: not given, the default's). */
+  public record Via(String net, double x, double y, double diameter, double drill) {
+    public Via(String net, double x, double y) {
+      this(net, x, y, 0.0, 0.0);
+    }
+
+    /** Its diameter, or the board's default via's where the session gave none. */
+    public double diameterOr(Rules rules) {
+      return diameter > 0.0 ? diameter : rules.viaDiameter;
+    }
+
+    /** Its drill, or the board's default via's where the session gave none. */
+    public double drillOr(Rules rules) {
+      return drill > 0.0 ? drill : rules.viaDrill;
+    }
+  }
 
   /** The wires and vias of a session. */
   public record Session(List<Wire> wires, List<Via> vias) {}
+
+  /** The drill in a via padstack's name ({@code Via[0-3]_600:300_um}), in um. */
+  private static final java.util.regex.Pattern DRILL =
+      java.util.regex.Pattern.compile("_(\\d+(?:\\.\\d+)?):(\\d+(?:\\.\\d+)?)_um");
 
   /** (wires, vias) of a SES file in mm: wires are (net, layer, width, points), vias (net, x, y). */
   public static Session readSession(String path) throws IOException {
@@ -116,6 +134,22 @@ public final class Check {
     double scale = Dsn.unitMm(unit) / Num.parse(res.get(2));
     List<Wire> wires = new ArrayList<>();
     List<Via> vias = new ArrayList<>();
+    // the via padstacks of the session: name -> {diameter (its largest circle), drill (from its name)}
+    Map<String, double[]> stacks = new LinkedHashMap<>();
+    List<Object> lib = Dsn.child(routes, "library_out");
+    if (lib != null) {
+      for (List<Object> ps : Dsn.children(lib, "padstack")) {
+        double d = 0.0;
+        for (List<Object> sh : Dsn.children(ps, "shape")) {
+          List<Object> c = Dsn.child(sh, "circle");
+          if (c != null && c.size() > 2) {
+            d = Math.max(d, Num.parse(c.get(2)) * scale);
+          }
+        }
+        java.util.regex.Matcher m = DRILL.matcher(Dsn.str(ps.get(1)));
+        stacks.put(Dsn.str(ps.get(1)), new double[] {d, m.find() ? Num.parse(m.group(2)) / 1000.0 : 0.0});
+      }
+    }
     for (List<Object> net : Dsn.children(Dsn.child(routes, "network_out"), "net")) {
       String name = Dsn.str(net.get(1));
       for (List<Object> wire : Dsn.children(net, "wire")) {
@@ -131,8 +165,9 @@ public final class Check {
         wires.add(new Wire(name, Dsn.str(p.get(1)), Num.parse(p.get(2)) * scale, pts));
       }
       for (List<Object> via : Dsn.children(net, "via")) {
+        double[] st = stacks.getOrDefault(Dsn.str(via.get(1)), new double[] {0.0, 0.0});
         vias.add(
-            new Via(name, Num.parse(via.get(2)) * scale, Num.parse(via.get(3)) * scale));
+            new Via(name, Num.parse(via.get(2)) * scale, Num.parse(via.get(3)) * scale, st[0], st[1]));
       }
     }
     return new Session(wires, vias);
@@ -201,13 +236,13 @@ public final class Check {
       }
     }
     for (Via v : session.vias()) {
-      Geometry circle = Geo.buffer(Geo.point(v.x(), v.y()), rules.viaDiameter / 2.0, 32);
+      Geometry circle = Geo.buffer(Geo.point(v.x(), v.y()), v.diameterOr(rules) / 2.0, 32);
       pads.add(new Layered(circle, null, true));
       padNet.add(v.net());
       beyond.add(
           Math.max(
               0.0,
-              Math.max(rules.viaClearance, classWant.applyAsDouble(design.netIds.getOrDefault(v.net(), -1)))
+              Math.max(rules.viaClearanceFor(v.diameterOr(rules), v.drillOr(rules)), classWant.applyAsDouble(design.netIds.getOrDefault(v.net(), -1)))
                   - cl));
     }
     List<Geometry> geoms = new ArrayList<>();
@@ -222,13 +257,13 @@ public final class Check {
     for (int i = 0; i < drilled.size(); i++) {
       Via v = drilled.get(i);
       if (noVias != null
-          && noVias.distance(Geo.point(v.x(), v.y())) < rules.viaDiameter / 2.0 - 1.1e-3) {
+          && noVias.distance(Geo.point(v.x(), v.y())) < v.diameterOr(rules) / 2.0 - 1.1e-3) {
         out.viasInKeepout++;
       }
       for (int j = i + 1; j < drilled.size(); j++) {
         Via u = drilled.get(j);
         out.holeToHole =
-            Math.min(out.holeToHole, Geo.hypot(v.x() - u.x(), v.y() - u.y()) - rules.viaDrill);
+            Math.min(out.holeToHole, Geo.hypot(v.x() - u.x(), v.y() - u.y()) - (v.drillOr(rules) + u.drillOr(rules)) / 2.0);
       }
     }
     if (rules.local()) {
@@ -330,7 +365,7 @@ public final class Check {
     for (Via v : session.vias()) {
       net.add(design.netIds.getOrDefault(v.net(), -1));
       kind.add(Locals.VIA);
-      own.add(rules.viaClearance);
+      own.add(rules.viaClearanceFor(v.diameterOr(rules), v.drillOr(rules)));
     }
     Map<Long, Locals.Side> sides = new HashMap<>();
     java.util.function.BiFunction<Integer, Integer, Locals.Side> sideOf =

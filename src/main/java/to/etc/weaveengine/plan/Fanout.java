@@ -145,12 +145,14 @@ public final class Fanout {
     if (lonely.isEmpty()) {
       return new Result(List.of(), List.of(), List.of(), List.of());
     }
-    double r = rules.viaDiameter / 2.0;
     Room room = new Room(board);
     java.util.function.IntToDoubleFunction keepOf = room::keepOf;
     boolean local = rules.local();
     double edge = rules.edgeClearanceOrDefault();
-    Geometry insideVia = Room.viaCentres(board, r, edge);
+    // (a via is its net's class's: the places for its centre by its radius, made once a size)
+    Map<Double, Geometry> insideVias = new HashMap<>();
+    java.util.function.DoubleFunction<Geometry> insideOf =
+        rad -> insideVias.computeIfAbsent(rad, k -> Room.viaCentres(board, k, edge));
     Geometry inEdge = Geo.buffer(board.outline, -edge);
     Geometry margin = null; // (KiCad holds copper off these too)
     if (!board.margin.isEmpty()) {
@@ -198,7 +200,7 @@ public final class Fanout {
           fill = fill.difference(UnaryUnionOp.union(held));
         }
         fill = Geo.buffer(Geo.buffer(fill, -FILL / 2.0), FILL / 2.0);
-        pours.computeIfAbsent(pour.net(), k -> new ArrayList<>()).add(new PourFill(pour.layer(), fill, Geo.buffer(pour.outline(), -r)));
+        pours.computeIfAbsent(pour.net(), k -> new ArrayList<>()).add(new PourFill(pour.layer(), fill, Geo.buffer(pour.outline(), -rules.viaDiameter(pour.net()) / 2.0)));
       }
     }
 
@@ -222,7 +224,7 @@ public final class Fanout {
     List<Trace> traces = new ArrayList<>();
     List<Pad> left = new ArrayList<>();
     List<Diagnosis.Open> why = new ArrayList<>();
-    Geometry inEdgeVia = Geo.buffer(board.outline, -(edge + r));
+    Map<Double, Geometry> inEdgeVias = new HashMap<>();
     int nextId = -1;
     for (Pad p : board.pads) {
       nextId = Math.max(nextId, p.padId);
@@ -239,6 +241,8 @@ public final class Fanout {
         }
       }
       final int layer = layer0;
+      final double r = rules.viaDiameter(pad.netId) / 2.0;
+      final Geometry insideVia = insideOf.apply(r);
       double keep = keepOf.applyAsDouble(pad.netId);
       double clearance = rules.clearance(pad.netId);
       // (not from a centre in a keepout)
@@ -322,7 +326,7 @@ public final class Fanout {
             for (Pad v : vias) {
               double[] vc = v.centre();
               double apart = room.viaApart(pad.netId, disc, v.netId, v.shape);
-              if (Geo.hypot(x - vc[0], y - vc[1]) < 2 * r + apart - 1e-9) {
+              if (Geo.hypot(x - vc[0], y - vc[1]) < r + v.radius + apart - 1e-9) {
                 return false;
               }
             }
@@ -411,6 +415,7 @@ public final class Fanout {
           Set<Diagnosis.Blocker> by = new LinkedHashSet<>();
           Geometry disc = Pad.circlePolygon(x, y, r);
           if (!insideVia.contains(pt)) {
+            Geometry inEdgeVia = inEdgeVias.computeIfAbsent(r, k -> Geo.buffer(board.outline, -(edge + k)));
             by.add(inEdgeVia.contains(pt) ? new Diagnosis.Blocker(Diagnosis.Kind.COPPER, -1, -1, "") : theEdge);
           } else if (marginF != null && disc.intersects(marginF)) {
             by.add(theEdge);
@@ -418,7 +423,7 @@ public final class Fanout {
           for (Pad v : vias) {
             double[] vc = v.centre();
             double apart = room.viaApart(pad.netId, disc, v.netId, v.shape);
-            if (Geo.hypot(x - vc[0], y - vc[1]) < 2 * r + apart - 1e-9) {
+            if (Geo.hypot(x - vc[0], y - vc[1]) < r + v.radius + apart - 1e-9) {
               by.add(own(served.get(v.padId)));
             }
           }

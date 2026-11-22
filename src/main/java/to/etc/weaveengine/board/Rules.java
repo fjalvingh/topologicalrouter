@@ -42,6 +42,18 @@ public final class Rules {
   public double viaClearance = 0.0;
 
   /**
+   * Net -> {diameter, drill} of its class's via, for the nets whose class asks another via than the
+   * default ({@code viaDiameter}, {@code viaDrill}); see {@link #viaDiameter(int)}.
+   */
+  public Map<Integer, double[]> netVia = new LinkedHashMap<>();
+
+  /**
+   * What copper keeps from the wall of a drilled hole (0: not known). A via's own {@link
+   * #viaClearance(int)} is what that asks beyond its ring.
+   */
+  public double holeClearance = 0.0;
+
+  /**
    * mm between the walls of two drilled holes, of one net or of two (KiCad's default minimum; the
    * board's own from its project).
    */
@@ -81,6 +93,8 @@ public final class Rules {
     r.viaDiameter = viaDiameter;
     r.viaDrill = viaDrill;
     r.viaClearance = viaClearance;
+    r.netVia = new LinkedHashMap<>(netVia);
+    r.holeClearance = holeClearance;
     r.holeToHole = holeToHole;
     r.margin = margin;
     r.minWidth = minWidth;
@@ -213,6 +227,88 @@ public final class Rules {
 
   /** {key, view} of {@link #view}. */
   private volatile Object[] viewCache;
+
+  /** The diameter of a via of {@code netId}: its class's ({@link #netVia}), else the default. */
+  public double viaDiameter(int netId) {
+    double[] v = netVia.get(netId);
+    return v == null ? viaDiameter : v[0];
+  }
+
+  /** The drill of a via of {@code netId}: its class's ({@link #netVia}), else the default. */
+  public double viaDrill(int netId) {
+    double[] v = netVia.get(netId);
+    return v == null ? viaDrill : v[1];
+  }
+
+  /**
+   * What a via of {@code netId} asks of foreign copper beyond the clearance ({@link #apart}): for the
+   * default via {@code viaClearance}; for a class's own, what the {@link #holeClearance} asks beyond
+   * its ring.
+   */
+  public double viaClearance(int netId) {
+    double[] v = netVia.get(netId);
+    if (v == null) {
+      return viaClearance;
+    }
+    return holeClearance > 0.0 ? Math.max(0.0, holeClearance - (v[0] - v[1]) / 2.0) : viaClearance;
+  }
+
+  /** The drill of the via {@code via}: its own if it is not of its net's size, else its net's. */
+  public double viaDrill(Pad via) {
+    return via.drill > 0.0 ? via.drill : viaDrill(via.netId);
+  }
+
+  /** What the via {@code via} asks beyond the clearance, as {@link #viaClearance(int)} for its size. */
+  public double viaClearance(Pad via) {
+    if (!(via.drill > 0.0) || via.radius == null) {
+      return viaClearance(via.netId);
+    }
+    return viaClearanceFor(2.0 * via.radius, via.drill);
+  }
+
+  /** What a via {@code diameter} across with a {@code drill} hole asks beyond the clearance. */
+  public double viaClearanceFor(double diameter, double drill) {
+    if (Math.abs(diameter - viaDiameter) < 1e-9 && Math.abs(drill - viaDrill) < 1e-9) {
+      return viaClearance;
+    }
+    return holeClearance > 0.0 ? Math.max(0.0, holeClearance - (diameter - drill) / 2.0) : viaClearance;
+  }
+
+  /** The most any via asks beyond the clearance ({@link #viaClearance(int)}). */
+  public double mostViaClearance() {
+    double m = viaClearance;
+    for (int n : netVia.keySet()) {
+      m = Math.max(m, viaClearance(n));
+    }
+    return m;
+  }
+
+  /**
+   * The vias, for the rules line: the default's diameter/drill, and each class's own with how many
+   * nets have it ("0.45/0.25 (0.6/0.3 for 7 nets, 0.8/0.4 for 4 nets)").
+   */
+  public String viasNote() {
+    Map<String, Integer> sizes = new java.util.TreeMap<>();
+    for (double[] v : netVia.values()) {
+      sizes.merge(to.etc.weaveengine.util.Num.g(v[0]) + "/" + to.etc.weaveengine.util.Num.g(v[1]), 1, Integer::sum);
+    }
+    StringBuilder b = new StringBuilder(to.etc.weaveengine.util.Num.g(viaDiameter) + "/" + to.etc.weaveengine.util.Num.g(viaDrill));
+    if (!sizes.isEmpty()) {
+      List<String> parts = new java.util.ArrayList<>();
+      sizes.forEach((k, n) -> parts.add(k + " for " + n + (n == 1 ? " net" : " nets")));
+      b.append(" (").append(String.join(", ", parts)).append(")");
+    }
+    return b.toString();
+  }
+
+  /** The largest via diameter of any net. */
+  public double largestVia() {
+    double m = viaDiameter;
+    for (double[] v : netVia.values()) {
+      m = Math.max(m, v[0]);
+    }
+    return m;
+  }
 
   public double width(int netId) {
     Double w = netWidth.get(netId);

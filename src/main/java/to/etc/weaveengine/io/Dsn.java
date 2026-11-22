@@ -479,7 +479,7 @@ public final class Dsn {
   private record RuleOf(Double width, Double clearance) {}
 
   /** A net class: the list, and its rule. */
-  private record NetClass(List<Object> cls, Double width, Double clearance) {}
+  private record NetClass(List<Object> cls, Double width, Double clearance, String via) {}
 
   private static boolean truthy(Double v) {
     return v != null && v != 0.0;
@@ -620,7 +620,15 @@ public final class Dsn {
     List<NetClass> classes = new ArrayList<>();
     for (List<Object> cls : children(network, "class")) {
       RuleOf r = ruleOf(cls, scale);
-      classes.add(new NetClass(cls, r.width(), r.clearance()));
+      String useVia = null; // (circuit (use_via NAME)): the class's own via
+      for (List<Object> circuit : children(cls, "circuit")) {
+        for (List<Object> u : children(circuit, "use_via")) {
+          if (u.size() > 1) {
+            useVia = str(u.get(1));
+          }
+        }
+      }
+      classes.add(new NetClass(cls, r.width(), r.clearance(), useVia));
     }
     // The class named kicad_default (or the first one) overrides the structure rule as the default.
     for (NetClass c : classes) {
@@ -769,6 +777,18 @@ public final class Dsn {
                 : board.rules.viaDiameter / 2.0;
       }
     }
+    // every via padstack the structure offers: a class may name one of them (use_via)
+    if (via != null) {
+      for (Object o : via.subList(1, via.size())) {
+        if (o instanceof String name && padstacks.containsKey(name)) {
+          List<List<Object>> shapes = new ArrayList<>();
+          for (Object d : padstacks.get(name)) {
+            shapes.add(asList(d));
+          }
+          design.viaPadstacks.put(name, shapes);
+        }
+      }
+    }
     if (circles.isEmpty()) {
       design.viaPadstack = ""; // the writer makes a round one of the default size
       design.viaShapes = new ArrayList<>();
@@ -801,6 +821,33 @@ public final class Dsn {
           if (name instanceof String s && design.netIds.containsKey(s)) {
             board.rules.netWidth.put(design.netIds.get(s), c.width());
           }
+        }
+      }
+    }
+    // A class's own via (use_via), where it is not the default: its nets' vias are of that size.
+    for (NetClass c : classes) {
+      if (c.via() == null || c.via().equals(design.viaPadstack) || !design.viaPadstacks.containsKey(c.via())) {
+        continue;
+      }
+      double diameter = 0.0;
+      for (List<Object> d : design.viaPadstacks.get(c.via())) {
+        if ("circle".equals(d.get(0)) && d.size() > 2) {
+          diameter = Math.max(diameter, Num.parse(d.get(2)) * scale);
+        }
+      }
+      Matcher m = VIA_NAME.matcher(c.via());
+      if (!(diameter > 0) || !m.find()) {
+        continue; // (not a round via whose drill the name gives)
+      }
+      double drill = Num.parse(m.group(2)) / 1000.0;
+      if (Math.abs(diameter - board.rules.viaDiameter) < 1e-9 && Math.abs(drill - board.rules.viaDrill) < 1e-9) {
+        continue;
+      }
+      for (Object name : c.cls().subList(Math.min(2, c.cls().size()), c.cls().size())) {
+        if (name instanceof String s && design.netIds.containsKey(s)) {
+          int n = design.netIds.get(s);
+          board.rules.netVia.put(n, new double[] {diameter, drill});
+          design.netViaPadstack.put(n, c.via());
         }
       }
     }

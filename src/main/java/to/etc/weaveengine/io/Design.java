@@ -26,6 +26,15 @@ public final class Design {
   /** Raw shape descriptors of the via padstack (s-expressions, see {@link Dsn}). */
   public List<List<Object>> viaShapes = new ArrayList<>();
 
+  /** Every via padstack the DSN's structure offers, by name: its raw shape descriptors. */
+  public Map<String, List<List<Object>>> viaPadstacks = new LinkedHashMap<>();
+
+  /**
+   * Net -> the padstack of its class's via, for the nets whose class names one other than {@link
+   * #viaPadstack} ({@code Rules.netVia} holds its size).
+   */
+  public Map<Integer, String> netViaPadstack = new LinkedHashMap<>();
+
   /** Rule the DSN did not give -> what is used instead. */
   public Map<String, String> defaulted = new LinkedHashMap<>();
 

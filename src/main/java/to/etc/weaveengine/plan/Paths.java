@@ -443,7 +443,7 @@ public final class Paths {
       double viaCost,
       double onward) {
     Rules rules = ctx.board.rules;
-    Legal legal = ctx.legal();
+    Legal legal = ctx.legal(net);
     PlanarMap pmap = ctx.layers.get(la).pmap;
     Kernel.ViaPoints v =
         Kernel.viaPoints(
@@ -469,7 +469,8 @@ public final class Paths {
             GRID,
             taken[0],
             taken[1],
-            rules.viaDiameter + rules.widestAny() + 0.02);
+            // (from the vias there, of any size: this one's radius and the largest's)
+            (rules.viaDiameter(net) + rules.largestVia()) / 2.0 + rules.widestAny() + 0.02);
     if (v.x().length == 0) {
       return null;
     }

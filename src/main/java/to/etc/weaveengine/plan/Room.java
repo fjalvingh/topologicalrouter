@@ -59,7 +59,7 @@ final class Room {
   private final Set<Geometry> through = new HashSet<>();
 
   /** The vias, the board's and the added ones: a new via's hole keeps {@code rules.holeToHole} from theirs. */
-  private final Set<Geometry> vias = Collections.newSetFromMap(new IdentityHashMap<>());
+  private final Map<Geometry, Double> vias = new IdentityHashMap<>(); // (-> its drill)
 
   /** mm: the most anything asks (what a test looks round a shape for). */
   double widest;
@@ -83,9 +83,9 @@ final class Room {
       Diagnosis.Blocker from = Diagnosis.of(board, p, byId);
       for (int i = 0; i < nlayers; i++) {
         if (p.on(i)) {
-          double own = p.isVia ? rules.viaClearance : p.clearance;
+          double own = p.isVia ? rules.viaClearance(p) : p.clearance;
           things.get(i).add(
-              new Thing(p.shape, p.netId, p.isVia ? keepOf(p.netId) : rules.apart(p.netId, p.clearance), own,
+              new Thing(p.shape, p.netId, p.isVia ? rules.apart(p.netId, rules.viaClearance(p)) : rules.apart(p.netId, p.clearance), own,
                   local ? Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, i, rules.maskOf(p.shape, i)) : null,
                   from));
         }
@@ -105,7 +105,7 @@ final class Room {
     }
     for (Pad p : board.pads) {
       if (p.isVia) {
-        vias.add(p.shape);
+        vias.put(p.shape, rules.viaDrill(p));
       } else if (p.layers == null || (p.layers.size() == nlayers && nlayers > 1)) {
         through.add(p.shape);
       }
@@ -124,7 +124,7 @@ final class Room {
 
   /** What a via of {@code net} keeps from foreign copper. */
   double keepOf(int net) {
-    return rules.apart(net, rules.viaClearance);
+    return rules.apart(net, rules.viaClearance(net));
   }
 
   /** The traces {@code lines} (wire -> points), at the width they are drawn at where they are. */
@@ -170,9 +170,9 @@ final class Room {
 
   /** The same, {@code from} saying what it is to a diagnosis. */
   void addVia(Pad via, Diagnosis.Blocker from) {
-    vias.add(via.shape);
+    vias.put(via.shape, rules.viaDrill(via));
     for (int i = 0; i < nlayers; i++) {
-      add(i, new Thing(via.shape, via.netId, keepOf(via.netId), rules.viaClearance,
+      add(i, new Thing(via.shape, via.netId, rules.apart(via.netId, rules.viaClearance(via)), rules.viaClearance(via),
           local ? Rules.side(via.netId, Locals.VIA, i, rules.maskOf(via.shape, i)) : null, from));
     }
   }
@@ -182,10 +182,19 @@ final class Room {
     stale[layer] = true;
   }
 
+  /** The largest drill of any via of the rules: how far a new hole looks for others. */
+  private double biggestDrill() {
+    double d = rules.viaDrill;
+    for (double[] v : rules.netVia.values()) {
+      d = Math.max(d, v[1]);
+    }
+    return d;
+  }
+
   /** {@link #widest} as the board's own things and the rules make it. */
   void measure() {
     double keepMost =
-        Math.max(rules.widestAny(), rules.viaClearance > 0 ? rules.viaClearance + rules.margin : 0.0);
+        Math.max(rules.widestAny(), rules.mostViaClearance() > 0 ? rules.mostViaClearance() + rules.margin : 0.0);
     double w = keepMost;
     for (List<Thing> ts : things) {
       for (Thing t : ts) {
@@ -246,15 +255,16 @@ final class Room {
       return null;
     }
     Coordinate at = drilled ? shape.getEnvelopeInternal().centre() : null;
-    double look = Math.max(widest + need, drilled ? rules.viaDrill + rules.holeToHole : 0.0);
+    double drill = drilled ? rules.viaDrill(net) : 0.0;
+    double look = Math.max(widest + need, drilled ? (drill + biggestDrill()) / 2.0 + rules.holeToHole : 0.0);
     for (int i : t.dwithin(shape, look)) {
       Thing th = things.get(layer).get(i);
       if (drilled
-          && vias.contains(th.shape())
+          && vias.containsKey(th.shape())
           && at.distance(th.shape().getEnvelopeInternal().centre())
-              < rules.viaDrill + rules.holeToHole - 1e-9) {
+              < (drill + vias.get(th.shape())) / 2.0 + rules.holeToHole - 1e-9) {
         if (all == null) {
-          return th; // (hole to hole: every via has the board's one drill)
+          return th; // (hole to hole)
         }
         all.add(th);
         continue;
@@ -277,7 +287,7 @@ final class Room {
           }
           all.add(th);
         }
-      } else if (shape.distance(th.shape()) < (local ? fromHere(mine, th, drilled) : Math.max(need, th.asks())) - 1e-9) {
+      } else if (shape.distance(th.shape()) < (local ? fromHere(mine, th, drilled, net) : Math.max(need, th.asks())) - 1e-9) {
         if (all == null) {
           return th;
         }
@@ -291,9 +301,10 @@ final class Room {
    * What new copper ({@code mine}: a via if {@code drilled}, else a trace) keeps from a thing where
    * local rules hold: the rules' clearance for the two, or what either asks of its own if more.
    */
-  private double fromHere(Locals.Side mine, Thing th, boolean drilled) {
+  private double fromHere(Locals.Side mine, Thing th, boolean drilled, int net) {
     double c = Drc.need(rules, mine, th.side(), th.own());
-    return drilled && rules.viaClearance > 0 ? Math.max(c, rules.viaClearance + rules.margin) : c;
+    double own = drilled ? rules.viaClearance(net) : 0.0;
+    return drilled && own > 0 ? Math.max(c, own + rules.margin) : c;
   }
 
   /**
@@ -309,7 +320,7 @@ final class Room {
       for (int i = 0; i < nlayers; i++) {
         Locals.Side a = Rules.side(net, Locals.VIA, i, rules.maskOf(mine, i));
         Locals.Side b = Rules.side(other, Locals.VIA, i, rules.maskOf(theirs, i));
-        apart = Math.max(apart, Drc.need(rules, a, b, rules.viaClearance));
+        apart = Math.max(apart, Drc.need(rules, a, b, Math.max(rules.viaClearance(net), rules.viaClearance(other))));
       }
       return apart;
     }

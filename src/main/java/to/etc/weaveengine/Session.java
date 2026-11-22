@@ -81,9 +81,7 @@ public final class Session {
               + " mm, clearance "
               + Num.g(applied.clearance())
               + " mm, via "
-              + Num.g(rules.viaDiameter)
-              + "/"
-              + Num.g(rules.viaDrill)
+              + rules.viasNote()
               + " mm; "
               + design.board.layers.size()
               + " layers, "

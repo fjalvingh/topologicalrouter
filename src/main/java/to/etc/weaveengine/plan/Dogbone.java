@@ -227,10 +227,14 @@ public final class Dogbone {
       nextId = Math.max(nextId, p.padId + 1);
     }
     Set<Integer> routed = board.nets().keySet();
+    // A ball's via is its net's class's; where that does not fit, the board's smallest (the default),
+    // as a trace may narrow inside the part where it ends there.
     double r = rules.viaDiameter / 2.0;
     boolean local = rules.local();
     double edge = rules.edgeClearanceOrDefault();
-    Geometry insideVia = Room.viaCentres(board, r, edge);
+    Map<Double, Geometry> insideVias = new HashMap<>();
+    java.util.function.DoubleFunction<Geometry> insideOf =
+        rad -> insideVias.computeIfAbsent(rad, k -> Room.viaCentres(board, k, edge));
     Geometry inEdge = Geo.buffer(board.outline, -edge);
     Geometry margin = null;
     if (!board.margin.isEmpty()) {
@@ -244,7 +248,7 @@ public final class Dogbone {
     Map<Integer, List<Pour>> inner = new TreeMap<>();
     for (Pour pour : board.pours) {
       inner.computeIfAbsent(pour.net(), k -> new ArrayList<>())
-          .add(new Pour(pour.net(), pour.layer(), Geo.buffer(pour.outline(), -r)));
+          .add(new Pour(pour.net(), pour.layer(), Geo.buffer(pour.outline(), -rules.viaDiameter(pour.net()) / 2.0)));
     }
     Room room = new Room(board);
     room.measure();
@@ -299,16 +303,19 @@ public final class Dogbone {
       }
 
       interface Fits {
-        /** The dog-bone of {@code w} into the gap at {@code at}, if it may stand there: stub, via. */
-        Geometry[] test(Want w, double[] at);
+        /**
+         * The dog-bone of {@code w} into the gap at {@code at} with a via of radius {@code rad}, if it
+         * may stand there: stub, via.
+         */
+        Geometry[] test(Want w, double[] at, double rad);
       }
       final Geometry marginF = margin;
       Fits fits =
-          (w, at) -> {
+          (w, at, rad) -> {
             Pad ball = w.ball();
             int net = ball.netId;
             Point pt = Geo.point(at[0], at[1]);
-            if (!insideVia.contains(pt)) {
+            if (!insideOf.apply(rad).contains(pt)) {
               return null;
             }
             if (w.plane()) {
@@ -323,12 +330,14 @@ public final class Dogbone {
                 return null;
               }
             }
-            Geometry disc = Pad.circlePolygon(at[0], at[1], r);
+            Geometry disc = Pad.circlePolygon(at[0], at[1], rad);
             if (marginF != null && disc.intersects(marginF)) {
               return null;
             }
+            // (what the via asks beyond the clearance: its class's, or the default's if it is that one)
+            double keep = rad == r ? rules.apart(net, rules.viaClearance) : room.keepOf(net);
             for (int i = 0; i < nlayers; i++) {
-              if (!room.clear(disc, net, i, room.keepOf(net), true)) {
+              if (!room.clear(disc, net, i, keep, true)) {
                 return null;
               }
             }
@@ -352,7 +361,9 @@ public final class Dogbone {
       for (Want w : wants) {
         List<int[]> mine = new ArrayList<>();
         for (int[] g : w.gaps()) {
-          if (fits.test(w, lat.point(g[0] / 2.0, g[1] / 2.0)) != null) {
+          double[] p = lat.point(g[0] / 2.0, g[1] / 2.0);
+          double own = rules.viaDiameter(w.ball().netId) / 2.0;
+          if (fits.test(w, p, own) != null || (own != r && fits.test(w, p, r) != null)) {
             Integer gi = gapIndex.get(key(g[0], g[1]));
             if (gi == null) {
               gi = gapIds.size();
@@ -367,6 +378,7 @@ public final class Dogbone {
       int[] match = assign(edges, gapIds.size());
 
       int made = 0;
+      int small = 0; // (of them with the board's smallest via, their class's not fitting)
       boolean[] used = new boolean[gapIds.size()];
       for (int w = 0; w < wants.size(); w++) {
         Want want = wants.get(w);
@@ -385,7 +397,12 @@ public final class Dogbone {
             continue;
           }
           double[] at = lat.point(gapIds.get(gi)[0] / 2.0, gapIds.get(gi)[1] / 2.0);
-          Geometry[] got = fits.test(want, at);
+          double rad = rules.viaDiameter(want.ball().netId) / 2.0;
+          Geometry[] got = fits.test(want, at, rad);
+          if (got == null && rad != r) {
+            rad = r; // (the class's via does not fit: the board's smallest)
+            got = fits.test(want, at, rad);
+          }
           if (got == null) {
             continue;
           }
@@ -397,8 +414,12 @@ public final class Dogbone {
           Pad ball = want.ball().copy();
           Pad stub = new Pad(nextId++, ball.netId, parts.get(0), ball.name + "~", Set.of(want.layer()));
           stub.boneOf = ball.padId;
-          Pad via = Pad.circle(nextId++, at[0], at[1], r, ball.netId, "via" + (nextId - 1), null, true);
+          Pad via = Pad.circle(nextId++, at[0], at[1], rad, ball.netId, "via" + (nextId - 1), null, true);
           via.boneOf = ball.padId;
+          if (rad != rules.viaDiameter(ball.netId) / 2.0) {
+            via.drill = rules.viaDrill; // (smaller than its class's)
+            small++;
+          }
           ball.boned = via.padId;
           pads.set(index.get(ball.padId), ball);
           pads.add(stub);
@@ -411,7 +432,8 @@ public final class Dogbone {
         }
       }
       if (made > 0) {
-        said.add(comp.reference + " " + made + " of " + wants.size());
+        said.add(comp.reference + " " + made + " of " + wants.size()
+            + (small > 0 ? " (" + small + " with the board's smallest via, their class's does not fit)" : ""));
       }
     }
     if (bones.isEmpty()) {

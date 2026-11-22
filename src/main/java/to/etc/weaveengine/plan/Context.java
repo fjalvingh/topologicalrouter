@@ -127,11 +127,24 @@ public final class Context {
   private static final class LegalHolder {
     private Legal legal;
 
+    /** (diameter, what it asks beyond the clearance) of a class's own via -> its region. */
+    private final Map<List<Double>, Legal> sized = new HashMap<>();
+
     synchronized Legal get(Context ctx) {
       if (legal == null) {
         legal = new Legal(ctx);
       }
       return legal;
+    }
+
+    synchronized Legal get(Context ctx, int net) {
+      Rules rules = ctx.board.rules;
+      if (!rules.netVia.containsKey(net)) {
+        return get(ctx);
+      }
+      return sized.computeIfAbsent(
+          List.of(rules.viaDiameter(net), rules.viaClearance(net)),
+          k -> new Legal(ctx, k.get(0), k.get(1)));
     }
   }
 
@@ -648,6 +661,11 @@ public final class Context {
     return legal.get(this);
   }
 
+  /** Where a via of {@code net} may be: by the size of its class's via ({@link Rules#viaDiameter(int)}). */
+  public Legal legal(int net) {
+    return legal.get(this, net);
+  }
+
   public double[] padCentre(int pad) {
     for (Layer layer : layers) {
       double[] c = layer.pmap.padCentre.get(pad);
@@ -695,23 +713,30 @@ public final class Context {
   private boolean moveViaTo(int pad, double[] point, boolean sure) {
     Rules rules = board.rules;
     if (!sure) {
-      if (!legal().exactly(point[0], point[1])) {
+      Site moved = layers.get(0).pmap.sites.get(pad);
+      int net = moved == null ? -1 : moved.net;
+      if (!legal(net).exactly(point[0], point[1])) {
         return false;
       }
-      double spacing = rules.viaDiameter + rules.widestAny() + 0.02;
+      // (centre to centre: the two radii, the widest clearance and a little)
+      double mine = rules.viaDiameter(net) / 2.0;
       List<double[]> others = new ArrayList<>();
+      List<Double> radii = new ArrayList<>();
       for (Site s : layers.get(0).pmap.sites.values()) {
         if (s.active() && s.pad != pad) {
           others.add(s.centre);
+          radii.add(rules.viaDiameter(s.net) / 2.0);
         }
       }
       for (Pad p : board.pads) {
         if (p.isVia) {
           others.add(p.centre());
+          radii.add(p.radius != null ? p.radius : rules.viaDiameter(p.netId) / 2.0);
         }
       }
-      for (double[] c : others) {
-        if (Geo.hypot(point[0] - c[0], point[1] - c[1]) < spacing) {
+      for (int k = 0; k < others.size(); k++) {
+        double[] c = others.get(k);
+        if (Geo.hypot(point[0] - c[0], point[1] - c[1]) < mine + radii.get(k) + rules.widestAny() + 0.02) {
           return false;
         }
       }
@@ -966,7 +991,7 @@ public final class Context {
             where[i] = Paths.locate(layers.get(i).pmap, point[0], point[1]);
             least = Math.min(least, where[i]);
           }
-          if (least < 0 || !legal().exactly(point[0], point[1])) {
+          if (least < 0 || !legal(conn.netId).exactly(point[0], point[1])) {
             throw new Refused("no via there", new Refusal("no via may stand there", point, -1, -1, new int[0]));
           }
           before.put(n, mark());

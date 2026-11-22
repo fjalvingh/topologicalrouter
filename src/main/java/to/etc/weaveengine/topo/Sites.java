@@ -141,8 +141,8 @@ public final class Sites {
    * more: {@link Rules#viaClearance}. A trace of a class that asks more carries that itself.)
    */
   public static double keepOff(Rules rules, int net) {
-    return rules.viaDiameter / 2.0 / Math.cos(Math.PI / 16.0)
-        + rules.apart(net, rules.viaClearance)
+    return rules.viaDiameter(net) / 2.0 / Math.cos(Math.PI / 16.0)
+        + rules.apart(net, rules.viaClearance(net))
         + rules.baseWidth() / 2.0
         + SITE_RADIUS;
   }
@@ -2083,8 +2083,8 @@ public final class Sites {
     List<Pad> pads = new ArrayList<>();
     for (Site site : pmap.sites.values()) {
       if (site.active()) {
-        Pad p = Pad.circle(site.pad, site.centre[0], site.centre[1], rules.viaDiameter / 2.0, site.net, "via" + site.pad, null, true);
-        p.clearance = rules.viaClearance;
+        Pad p = Pad.circle(site.pad, site.centre[0], site.centre[1], rules.viaDiameter(site.net) / 2.0, site.net, "via" + site.pad, null, true);
+        p.clearance = rules.viaClearance(site.net);
         pads.add(p);
       }
     }

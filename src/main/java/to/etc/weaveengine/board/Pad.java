@@ -22,6 +22,12 @@ public final class Pad {
 
   public boolean isVia;
 
+  /**
+   * A via of another size than its net's class's ({@code Rules.viaDiameter(net)}): its drill; 0 for
+   * one of its net's size. (A dog-bone's under an area array, where the class's via does not fit.)
+   */
+  public double drill = 0.0;
+
   /** What it asks of foreign copper beyond the rule ({@link Rules#apart}). */
   public double clearance = 0.0;
 
@@ -66,6 +72,7 @@ public final class Pad {
     Pad p = new Pad(padId, netId, shape, name, layers);
     p.radius = radius;
     p.isVia = isVia;
+    p.drill = drill;
     p.clearance = clearance;
     p.fanout = fanout;
     p.anchor = anchor == null ? null : anchor.clone();

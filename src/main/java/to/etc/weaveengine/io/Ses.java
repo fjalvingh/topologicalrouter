@@ -206,6 +206,10 @@ public final class Ses {
     return Geo.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy);
   }
 
+  /** (diameter, drill) in um in a via padstack's name, as KiCad writes it: {@code Via[0-3]_600:300_um}. */
+  private static final java.util.regex.Pattern CLASS_VIA =
+      java.util.regex.Pattern.compile("_(\\d+(?:\\.\\d+)?):(\\d+(?:\\.\\d+)?)_um");
+
   /** {@link #writeSes(Design, Routed, String, boolean)} with teardrops. */
   public static void writeSes(Design design, Routed result, String path) throws IOException {
     writeSes(design, result, path, true);
@@ -250,6 +254,38 @@ public final class Ses {
       for (List<Object> desc : shapes) {
         long size = Num.roundToLong(Num.parse(desc.get(2)) * design.resolution);
         out.add("        (shape (circle " + Dsn.str(desc.get(1)) + " " + size + " 0 0))");
+      }
+      out.add("        (attach off)");
+      out.add("      )");
+    }
+    // the classes' own vias that are used, each a padstack of its size (Rules.netVia)
+    Map<Pad, String> viaOf = new java.util.IdentityHashMap<>();
+    Map<String, Double> classVias = new java.util.TreeMap<>();
+    for (Pad via : result.vias()) {
+      String own = design.netViaPadstack.get(via.netId);
+      double d = board.rules.viaDiameter(via.netId);
+      if (own == null || via.drill > 0.0 || (via.radius != null && Math.abs(2.0 * via.radius - d) > 1e-9)) {
+        continue; // (the default via)
+      }
+      double drill = board.rules.viaDrill(via.netId);
+      java.util.regex.Matcher m = CLASS_VIA.matcher(own);
+      String name =
+          m.find()
+                  && Math.abs(Num.parse(m.group(1)) / 1000.0 - d) < 1e-9
+                  && Math.abs(Num.parse(m.group(2)) / 1000.0 - drill) < 1e-9
+              ? own
+              : "Via[0-" + (board.layers.size() - 1) + "]_" + Num.roundToLong(d * 1000) + ":" + Num.roundToLong(drill * 1000) + "_um";
+      if (name.equals(viaName)) {
+        continue;
+      }
+      viaOf.put(via, name);
+      classVias.put(name, d);
+    }
+    for (var e : classVias.entrySet()) {
+      out.add("      (padstack " + q(e.getKey()));
+      for (String layer : board.layers) {
+        long size = Num.roundToLong(e.getValue() / unitMm * design.resolution);
+        out.add("        (shape (circle " + layer + " " + size + " 0 0))");
       }
       out.add("        (attach off)");
       out.add("      )");
@@ -354,7 +390,7 @@ public final class Ses {
       for (Pad via : viasByNet.getOrDefault(net, List.of())) {
         double[] c = via.centre();
         out.add(
-            "        (via " + q(viaName) + " " + n(c[0], factor) + " " + n(c[1], factor) + ")");
+            "        (via " + q(viaOf.getOrDefault(via, viaName)) + " " + n(c[0], factor) + " " + n(c[1], factor) + ")");
       }
       out.add("      )");
     }

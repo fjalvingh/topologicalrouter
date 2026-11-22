@@ -1325,10 +1325,21 @@ public final class Kicad {
               + Num.g(drill)
               + " mm, the board's minimum ring and drill");
     }
+    // the classes' own vias, raised to the same minimum ring and drill
+    for (var e : rules.netVia.entrySet()) {
+      double[] v = e.getValue();
+      double d = Math.max(v[1], r.getOrDefault("min_drill", 0.0));
+      double dia =
+          Math.max(
+              v[0] + d - v[1],
+              Math.max(d + 2.0 * r.getOrDefault("via_annulus", 0.0), r.getOrDefault("via_diameter", 0.0)));
+      e.setValue(new double[] {dia, d});
+    }
     if (r.getOrDefault("hole_to_hole", 0.0) > 0.0) {
       rules.holeToHole = r.get("hole_to_hole");
     }
     double hole = r.getOrDefault("hole_clearance", 0.0);
+    rules.holeClearance = hole;
     if (hole > (rules.viaDiameter - rules.viaDrill) / 2.0 + 1e-9) {
       rules.viaClearance = hole - (rules.viaDiameter - rules.viaDrill) / 2.0;
     }

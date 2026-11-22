@@ -35,13 +35,21 @@ public final class Legal {
   public final int ny;
 
   public Legal(Context ctx) {
+    this(ctx, ctx.board.rules.viaDiameter, ctx.board.rules.viaClearance);
+  }
+
+  /**
+   * For a via {@code diameter} across that asks {@code own} beyond the clearance ({@code
+   * Rules.viaClearance(net)}): a class's own via has a region of its own.
+   */
+  public Legal(Context ctx, double diameter, double own) {
     Rules rules = ctx.board.rules;
     // (A via that asks more than the base clearance of fixed copper keeps that much more off it.
-    // The region is one for every net, so it is drawn for the via that asks the most: a via of the
-    // strictest class, beside copper that asks no more than the base.)
-    double strictest = rules.viaClearance > 0 ? rules.viaClearance + rules.margin : 0.0;
+    // The region is one for every net of a via size, so it is drawn for the via that asks the
+    // most: a via of the strictest class, beside copper that asks no more than the base.)
+    double strictest = own > 0 ? own + rules.margin : 0.0;
     double margin =
-        rules.viaDiameter / 2.0 / Math.cos(Math.PI / 16.0)
+        diameter / 2.0 / Math.cos(Math.PI / 16.0)
             - rules.baseWidth() / 2.0
             + 0.01
             + Math.max(rules.widestClearance(), strictest)
@@ -52,7 +60,7 @@ public final class Legal {
       locators.add(new IndexedPointInAreaLocator(region));
     }
     // (and out of the areas that forbid vias)
-    Geometry none = ctx.board.noVias(rules.viaDiameter / 2.0 / Math.cos(Math.PI / 16.0));
+    Geometry none = ctx.board.noVias(diameter / 2.0 / Math.cos(Math.PI / 16.0));
     if (none != null) {
       Geometry region = Geo.difference(ctx.board.outline, none);
       regions.add(region);

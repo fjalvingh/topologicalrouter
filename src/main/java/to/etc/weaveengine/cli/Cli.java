@@ -624,9 +624,7 @@ public final class Cli {
             + " mm, clearance "
             + clearances(design)
             + " mm, via "
-            + Num.g(rules.viaDiameter)
-            + "/"
-            + Num.g(rules.viaDrill)
+            + rules.viasNote()
             + " mm; "
             + design.board.layers.size()
             + " layers, "

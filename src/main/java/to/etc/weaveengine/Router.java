@@ -958,7 +958,7 @@ public final class Router {
       org.locationtech.jts.geom.Envelope box = pad.shape.getEnvelopeInternal();
       zones.computeIfAbsent(pad.netId, k -> new ArrayList<>()).add(endZone(board, pad, width));
       zones.get(pad.netId).add(best.isVia ? Geo.buffer(best.shape, width) : endZone(board, best, width));
-      least.merge(pad.netId, endWidth(board, pad, Math.min(Math.min(box.getWidth(), box.getHeight()), rules.viaDiameter)), Math::min);
+      least.merge(pad.netId, endWidth(board, pad, Math.min(Math.min(box.getWidth(), box.getHeight()), rules.viaDiameter(pad.netId))), Math::min);
       if (!best.isVia) {
         org.locationtech.jts.geom.Envelope other = best.shape.getEnvelopeInternal();
         least.merge(pad.netId, endWidth(board, best, Math.min(other.getWidth(), other.getHeight())), Math::min);
