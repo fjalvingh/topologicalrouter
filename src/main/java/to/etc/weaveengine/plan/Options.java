@@ -41,6 +41,12 @@ public final class Options {
   public boolean narrow = true;
 
   /**
+   * A trace wider than a pad of its net is no wider than that pad near it ({@code Router.ends});
+   * with {@link #narrow}.
+   */
+  public boolean ends = true;
+
+  /**
    * No traces on the layers the design declares as power planes ({@code Board.powerLayers}); false
    * routes on them as on a signal layer.
    */
@@ -124,6 +130,7 @@ public final class Options {
     o.untangle = untangle;
     o.rescue = rescue;
     o.narrow = narrow;
+    o.ends = ends;
     o.planes = planes;
     o.fanout = fanout;
     o.fanoutFirst = fanoutFirst;

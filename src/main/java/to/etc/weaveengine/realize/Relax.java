@@ -1077,7 +1077,11 @@ public final class Relax {
             new TreeMap<>(rules.netClearance),
             rules.locals == null
                 ? null
-                : List.of(new TreeMap<>(rules.locals.necks), List.copyOf(rules.locals.rules), rules.locals.clearances));
+                : List.of(
+                    new TreeMap<>(rules.locals.necks),
+                    new TreeMap<>(rules.locals.ends),
+                    List.copyOf(rules.locals.rules),
+                    rules.locals.clearances));
     Object got = state.attached.get("_relaxed");
     KeptStore store = got instanceof KeptStore ks ? ks : null;
     if (store == null || !store.key().equals(key)) {

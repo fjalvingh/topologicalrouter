@@ -130,6 +130,16 @@ public final class Locals {
   /** Area -> the width any trace narrows to inside it ({@code Router.neck}). */
   public final Map<Integer, Double> necks = new LinkedHashMap<>();
 
+  /** The nets whose trace is no wider than {@code width} in an area ({@link #ends}). */
+  public record End(Set<Integer> nets, double width) {}
+
+  /**
+   * Area -> the nets a trace of which narrows to a width inside it, and that width: round the pads
+   * of a net that are narrower than its trace ({@code Router.ends}). Other nets keep their width
+   * there.
+   */
+  public final Map<Integer, End> ends = new LinkedHashMap<>();
+
   /** Each part's courtyard, front and back (either may be null), for the rules and the necks. */
   public final Map<String, Geometry[]> courtyards = new LinkedHashMap<>();
 
@@ -165,6 +175,7 @@ public final class Locals {
     c.areas.addAll(areas);
     c.rules.addAll(rules);
     c.necks.putAll(necks);
+    c.ends.putAll(ends);
     c.courtyards.putAll(courtyards);
     c.netClass.putAll(netClass);
     c.netNames = netNames;
@@ -179,7 +190,7 @@ public final class Locals {
 
   /** Whether anything here changes a clearance or width anywhere. */
   public boolean active() {
-    if (!necks.isEmpty()) {
+    if (!necks.isEmpty() || !ends.isEmpty()) {
       return true;
     }
     for (Rule r : rules) {
@@ -479,11 +490,19 @@ public final class Locals {
     return netNames.getOrDefault(net, "");
   }
 
-  /** What tells a net apart for the rules: its class, its class clearance, and the names it matches. */
+  /**
+   * What tells a net apart for the rules: its class, its class clearance, the names it matches,
+   * and the areas it narrows in at its ends ({@link #ends}).
+   */
   String signature(Rules r, int net) {
     StringBuilder s = new StringBuilder(classOf(net)).append('|').append(r.clearance(net)).append('|');
     for (String p : names) {
       s.append(to.etc.weaveengine.io.Dru.matches(p, nameOf(net)) ? '1' : '0');
+    }
+    for (var e : ends.entrySet()) {
+      if (e.getValue().nets().contains(net)) {
+        s.append("|e").append(e.getKey());
+      }
     }
     return s.toString();
   }
@@ -555,6 +574,11 @@ public final class Locals {
     for (var e : necks.entrySet()) {
       if ((mask & (1L << e.getKey())) != 0) {
         w = Math.min(w, e.getValue());
+      }
+    }
+    for (var e : ends.entrySet()) {
+      if ((mask & (1L << e.getKey())) != 0 && e.getValue().nets().contains(net)) {
+        w = Math.min(w, e.getValue().width());
       }
     }
     Side a = Side.exact(net, TRACK, layer, mask, mask);

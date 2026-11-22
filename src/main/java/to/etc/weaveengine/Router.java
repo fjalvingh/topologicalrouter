@@ -277,6 +277,11 @@ public final class Router {
       Necked n = neck(board);
       board = n.board();
       necked = n.said();
+      if (options.ends) {
+        Necked e = ends(board);
+        board = e.board();
+        necked = necked.isEmpty() ? e.said() : e.said().isEmpty() ? necked : necked + "; " + e.said();
+      }
     }
     // the ways out of the area arrays for the balls shut in on their own layer (plan.Breakout)
     Dogbone.Result broken = new Dogbone.Result(board, List.of(), "");
@@ -826,6 +831,87 @@ public final class Router {
     out.rules = rules.copy();
     out.rules.locals = l;
     return new Necked(out, "traces necked down inside " + String.join(", ", parts));
+  }
+
+  /**
+   * Narrower ends for wide traces: a net whose trace is wider than some of its pads is routed, near
+   * each such pad, no wider than the narrowest of them (never under the board's own trace width,
+   * nor under a minimum the rules give it there); everywhere else it keeps its width. A trace
+   * that stands out of the pad it ends on takes room beside the pad that no gap counts, and what
+   * is routed past the pad is drawn through its copper; a designer necks the last stretch down.
+   * "Near": within the trace's own width of the pad, so that where the full width begins its
+   * round end does not reach back to the pad. One area a net and layer set, while the rules have
+   * areas left (the widest nets first). Needs the local rules (a KiCad board beside the DSN) and
+   * the board's minimum width, as {@link #neck}; returns the board as it was without them, or
+   * where no net needs it.
+   */
+  public static Necked ends(Board board) {
+    Rules rules = board.rules;
+    if (rules.minWidth == 0.0 || rules.locals == null) {
+      return new Necked(board, "");
+    }
+    Map<Integer, List<Integer>> nets = board.nets();
+    Map<Integer, Pad> byId = new HashMap<>();
+    for (Pad p : board.pads) {
+      byId.put(p.padId, p);
+    }
+    List<Integer> wide = new ArrayList<>();
+    for (int n : nets.keySet()) {
+      if (rules.width(n) > rules.traceWidth + 1e-9) {
+        wide.add(n);
+      }
+    }
+    wide.sort((x, y) -> {
+      int c = Double.compare(rules.width(y), rules.width(x));
+      return c != 0 ? c : Integer.compare(x, y);
+    });
+    Locals l = rules.locals.copy();
+    int done = 0;
+    for (int n : wide) {
+      double width = rules.width(n);
+      // per set of layers: the pads of the net narrower than its trace, and the narrowest
+      Map<Set<Integer>, List<Geometry>> zones = new LinkedHashMap<>();
+      Map<Set<Integer>, Double> least = new LinkedHashMap<>();
+      for (int id : nets.get(n)) {
+        Pad p = byId.get(id);
+        if (p == null || p.isVia || p.boneOf >= 0) {
+          continue;
+        }
+        org.locationtech.jts.geom.Envelope box = p.shape.getEnvelopeInternal();
+        double side = Math.min(box.getWidth(), box.getHeight());
+        if (side >= width - 1e-9) {
+          continue;
+        }
+        Set<Integer> on = p.layers == null ? Set.of() : Set.copyOf(p.layers);
+        zones.computeIfAbsent(on, k -> new ArrayList<>()).add(Geo.buffer(p.shape, width));
+        least.merge(on, side, Math::min);
+      }
+      for (var e : zones.entrySet()) {
+        if (l.areas.size() >= 62) {
+          break; // (the rules' areas are bits of a long; what is left keeps its width)
+        }
+        double to = Math.max(Math.max(rules.traceWidth, rules.minWidth), Math.floor(least.get(e.getKey()) / 0.005 + 1e-9) * 0.005);
+        if (to >= width - 1e-9) {
+          continue;
+        }
+        Geometry shape = e.getValue().size() == 1 ? e.getValue().get(0) : org.locationtech.jts.operation.union.UnaryUnionOp.union(e.getValue());
+        int bit = l.area("ends of " + board.netNames.getOrDefault(n, "net " + n), shape, e.getKey().isEmpty() ? null : e.getKey());
+        l.ends.put(bit, new Locals.End(Set.of(n), to));
+        done++;
+      }
+    }
+    if (done == 0) {
+      return new Necked(board, "");
+    }
+    l.prepare(Kicad.reach(rules, l));
+    Board out = board.shallowCopy();
+    out.rules = rules.copy();
+    out.rules.locals = l;
+    Set<Integer> named = new java.util.TreeSet<>();
+    for (Locals.End e : l.ends.values()) {
+      named.addAll(e.nets());
+    }
+    return new Necked(out, named.size() + (named.size() == 1 ? " net ends" : " nets end") + " no wider than the pads they end on");
   }
 
   /**
