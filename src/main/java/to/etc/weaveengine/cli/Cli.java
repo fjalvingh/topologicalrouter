@@ -196,6 +196,7 @@ public final class Cli {
     public boolean noEscape;
     public boolean noBreakout;
     public boolean breakoutBack;
+    public boolean poursAsPlanes;
     public boolean noEnds;
     public boolean noBranches;
     public boolean routePowerLayers;
@@ -233,7 +234,7 @@ public final class Cli {
       "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
           + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--fanout-last]\n"
           + "                   [--no-dogbone] [--no-escape] [--no-breakout]\n"
-          + "                   [--breakout-back] [--no-ends] [--no-branches]\n"
+          + "                   [--breakout-back] [--no-ends] [--no-branches] [--pours-as-planes]\n"
           + "                   [--dogbone-depth N] [--route-power-layers] [--no-narrowing]\n"
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
@@ -266,6 +267,9 @@ public final class Cli {
           + "                        in on its own layer (default: a stub between the balls\n"
           + "                        outside it, to past the outer row; routing starts there)\n"
           + "  --breakout-back       also a way out on the far layer from the via of a dog-bone\n"
+          + "  --pours-as-planes     take every zone for a plane that joins what it reaches (default:\n"
+          + "                        on a layer that carries traces only an island of its net's\n"
+          + "                        own pads is; a flood round other nets' pads joins nothing)\n"
           + "                        (off by default: it routed worse on the board it was tried on)\n"
           + "  --no-ends             a trace wider than a pad it ends on keeps its width up to the\n"
           + "                        pad (default: near the pad it is no wider than the pad)\n"
@@ -321,6 +325,7 @@ public final class Cli {
           "--no-escape",
           "--no-breakout",
           "--breakout-back",
+          "--pours-as-planes",
           "--no-ends",
           "--no-branches",
           "--route-power-layers",
@@ -467,6 +472,7 @@ public final class Cli {
         case "--no-escape" -> a.noEscape = true;
         case "--no-breakout" -> a.noBreakout = true;
         case "--breakout-back" -> a.breakoutBack = true;
+        case "--pours-as-planes" -> a.poursAsPlanes = true;
         case "--no-ends" -> a.noEnds = true;
         case "--no-branches" -> a.noBranches = true;
         case "--route-power-layers" -> a.routePowerLayers = true;
@@ -664,15 +670,18 @@ public final class Cli {
               + Num.g(rules.widestClearance())
               + " mm (the DSN does not carry one; set it with --edge-clearance or --kicad-pro)");
     }
-    if (!design.board.planeNets.isEmpty()) {
+    // (as the router will take them: the pours on layers that carry traces sorted, plan.Pours)
+    java.util.Set<Integer> planeNets =
+        args.poursAsPlanes ? design.board.planeNets : to.etc.weaveengine.plan.Pours.sort(design.board).board().planeNets;
+    if (!planeNets.isEmpty()) {
       Map<Integer, String> names = design.netNames();
       List<String> planes = new ArrayList<>();
-      for (int n : design.board.planeNets) {
+      for (int n : planeNets) {
         planes.add(names.get(n));
       }
       planes.sort(null);
       out.println(
-          design.board.planeNets.size()
+          planeNets.size()
               + " nets have a copper plane and are not routed as traces: "
               + String.join(", ", planes));
     }
@@ -714,6 +723,7 @@ public final class Cli {
     options.escape = !args.noEscape;
     options.breakout = !args.noBreakout;
     options.breakoutBack = args.breakoutBack;
+    options.sortPours = !args.poursAsPlanes;
     options.ends = !args.noEnds;
     options.branches = !args.noBranches;
     options.planes = !args.routePowerLayers;
@@ -1208,6 +1218,9 @@ public final class Cli {
       for (String line : whys) {
         out.println("    " + line);
       }
+    }
+    if (!stats.poured.isEmpty()) {
+      out.println("  " + stats.poured);
     }
     if (!stats.necked.isEmpty()) {
       out.println("  " + stats.necked);

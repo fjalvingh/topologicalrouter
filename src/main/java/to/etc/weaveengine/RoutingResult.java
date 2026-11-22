@@ -95,6 +95,9 @@ public final class RoutingResult implements Ses.Routed {
     /** The plane pads joined to their plane by a trace, and those meant to be ({@link Router#branches}; "": none). */
     public String branched = "";
 
+    /** What the pours on layers that carry traces were taken for ({@code plan.Pours}; "": none). */
+    public String poured = "";
+
     /** Dog-bone vias put under area arrays before routing and kept ({@code plan.Dogbone}). */
     public int dogbones;
 

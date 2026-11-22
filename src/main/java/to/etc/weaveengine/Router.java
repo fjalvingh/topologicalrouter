@@ -273,6 +273,12 @@ public final class Router {
       board = board.shallowCopy();
       board.powerLayers = new java.util.LinkedHashSet<>();
     }
+    String poured = "";
+    if (options.sortPours && !board.pours.isEmpty()) {
+      to.etc.weaveengine.plan.Pours.Sorted sorted = to.etc.weaveengine.plan.Pours.sort(board);
+      board = sorted.board();
+      poured = sorted.said();
+    }
     String necked = "";
     String branched = "";
     if (options.narrow) {
@@ -702,9 +708,20 @@ public final class Router {
     stats.cornersRounded = smoothed[0];
     stats.cornersLeftSharp = smoothed[1];
     stats.viaSites = ctx.layers.get(0).pmap.sites.size();
-    stats.buriedPads = List.copyOf(buried);
+    // (a way out's end or a dog-bone's via stands for its ball, and may be gone from the board the
+    // result has when it came to nothing: the ball is named)
+    List<Integer> named = new ArrayList<>();
+    for (int bp : buried) {
+      Pad q = board.pad(bp);
+      int id = q != null && q.boneOf >= 0 ? q.boneOf : bp;
+      if (!named.contains(id)) {
+        named.add(id);
+      }
+    }
+    stats.buriedPads = List.copyOf(named);
     stats.narrowed = narrowed;
     stats.necked = necked;
+    stats.poured = poured;
     stats.branched = branched;
     Set<Integer> dogboned = new HashSet<>(); // (the balls with a dog-bone: not a way out, not a plane via)
     for (Dogbone.Bone b : boned.bones()) {

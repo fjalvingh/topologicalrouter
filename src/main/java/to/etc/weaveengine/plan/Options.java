@@ -98,6 +98,13 @@ public final class Options {
   public boolean breakoutBack = false;
 
   /**
+   * The pours on layers that carry traces sorted into islands and floods ({@code plan.Pours}): an
+   * island is its net's copper that other nets keep out of, a flood joins nothing for certain. Off
+   * ({@code --pours-as-planes}): every zone is a plane that joins what it reaches, as before.
+   */
+  public boolean sortPours = true;
+
+  /**
    * A gate narrowed after a rule was broken beside it ({@code Router.penalise}) has its room back
    * before the last fill, which keeps only what is drawn clean.
    */
@@ -166,6 +173,7 @@ public final class Options {
     o.dogbone = dogbone;
     o.escape = escape;
     o.breakoutBack = breakoutBack;
+    o.sortPours = sortPours;
     o.giveBack = giveBack;
     o.breakout = breakout;
     o.dogboneDepth = dogboneDepth;

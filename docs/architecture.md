@@ -16,6 +16,8 @@ explain why the code is as it is.
     ▼
  io.Design { board.Board: outline, layers, Rules, Pads, Obstacles, Pours, nets }
     │  Router.routeBoard
+    │     plan.Pours.sort: zones on layers that carry traces taken for islands (their net's copper,
+    │                      a pad of it) or floods (joining nothing for certain); off: --pours-as-planes
     │     Router.neck: traces necked down inside fine-pitch parts
     │     Router.ends: wide traces no wider than the pads they end on, near those pads
     │     plan.Breakout.place: the ways out of BGAs for the balls of the outer rings

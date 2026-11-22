@@ -205,6 +205,7 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--no-fanout`, `--fanout-last` | no vias joining pads to their net's plane, or those vias placed only when the board is routed (default: before the routing, and after it for the pads that had no place) |
 | `--no-breakout` | no way out laid before routing for a BGA ball that is shut in on its own layer (default: a trace between the balls outside it to past the outer row, from which it is routed) |
 | `--breakout-back` | also a way out on the far layer from the via of a dog-bone, laid before routing (default: off) |
+| `--pours-as-planes` | every zone is a plane that joins what it reaches (default: on a layer that carries traces, a zone round other nets' pads is a flood that joins nothing for certain, and one round two or more of its own pads and nothing else is an island of its net that other nets keep out of; a net with islands only is routed as traces, its islands pads of it) |
 | `--no-ends` | a trace wider than a pad it ends on keeps its width up to the pad (default: near the pad it is no wider than the pad) |
 | `--no-branches` | a pad of a plane net that no via can join to its plane is left open (default: a trace joins it to a via or pad in the plane) |
 | `--no-escape` | a BGA ball whose connection stays open gets no trace out of the array to a via (default: it gets one where there is room) |
