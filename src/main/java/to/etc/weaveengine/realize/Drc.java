@@ -36,8 +36,11 @@ public final class Drc {
    * a rule; the realised geometry falls short of its aim by a few micrometres here and there (the
    * relaxation's tolerance), and on km11g-big 22 of a variant's 37 violations were such, every one
    * still clear of the board's own rule, and design-rule repair tore connections up for them.
+   * What is left of the margin (a fifth: 2 um of 10) is four times what a trace is simplified
+   * by. At a half, a trace leaving a fine-pitch pad beside one that passes (0.353 mm apart where
+   * the board asks 0.35 and the routing aims at 0.36) cost its connection.
    */
-  public static final double MARGIN_SLACK = 0.5;
+  public static final double MARGIN_SLACK = 0.8;
 
   private Drc() {}
 
