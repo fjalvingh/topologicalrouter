@@ -91,7 +91,6 @@ public final class Breakout {
             || ball.boned >= 0
             || board.planeNets.contains(ball.netId)
             || !nets.containsKey(ball.netId)
-            || ring < 2
             || ring >= depth) {
           continue;
         }
@@ -251,7 +250,8 @@ public final class Breakout {
       // the side's outward step (di, dj) and the lattice coordinate where the stub ends
       int di = side == 0 ? -1 : side == 1 ? 1 : 0;
       int dj = side == 2 ? -1 : side == 3 ? 1 : 0;
-      for (int s = -1; s <= 1; s += 2) {
+      // (a ball of the outer row goes straight out; a deeper one into the channel either side)
+      for (int s = ring == 1 ? 0 : -1; s <= (ring == 1 ? 0 : 1); s += 2) {
         double ci = di != 0 ? i + 0.5 * di : i + 0.5 * s; // the channel's first point
         double cj = dj != 0 ? j + 0.5 * dj : j + 0.5 * s;
         double ei = di < 0 ? f.imin() - BEYOND : di > 0 ? f.imax() + BEYOND : ci;
@@ -262,10 +262,12 @@ public final class Breakout {
         double vx = goal[0] - from[0];
         double vy = goal[1] - from[1];
         double len = Math.hypot(ux, uy) * Math.hypot(vx, vy);
-        int cost = 1000 * (ring - 2) + (len > 1e-12 ? (int) Math.round(100.0 * (1.0 - (ux * vx + uy * vy) / len)) : 100);
-        // (the channel: its side, and twice its place along the side)
+        int cost =
+            1000 * Math.max(0, ring - 2)
+                + (len > 1e-12 ? (int) Math.round(100.0 * (1.0 - (ux * vx + uy * vy) / len)) : 100);
+        // (the channel: its side, and twice its place along the side; a ball's own line out is one too)
         long channel = ((long) side << 32) ^ ((int) Math.round(2 * (di != 0 ? cj : ci)) & 0xffffffffL);
-        out.add(new Way(channel, List.of(from, lat.point(ci, cj), end), cost));
+        out.add(new Way(channel, ring == 1 ? List.of(from, end) : List.of(from, lat.point(ci, cj), end), cost));
       }
     }
     return out;

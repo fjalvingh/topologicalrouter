@@ -31,9 +31,9 @@ public class BreakoutTest {
   /**
    * In a 6 x 6 array at depth 3 each ball of the second ring gets a stub half a step diagonally
    * into a channel between two balls of the outer row and straight out along it to a pitch past
-   * that row, one stub to a channel; the round at its end stands for the ball in its net's
-   * connections. The outer row and the balls that get a dog-bone get none, and the input board is
-   * not changed.
+   * that row, one stub to a channel, and each ball of the outer row a stub straight out to the
+   * same line; the round at its end stands for the ball in its net's connections. The balls that
+   * get a dog-bone get none, and the input board is not changed.
    */
   @Test
   void theBallsOfTheSecondRingGetAWayOutBetweenTheOuterBalls() {
@@ -44,9 +44,10 @@ public class BreakoutTest {
     for (Pad p : board.pads) {
       assertEquals(-1, p.boned);
     }
-    assertEquals("ways out laid before routing at U1 12 of 12", r.said());
+    assertEquals("ways out laid before routing at U1 32 of 32", r.said());
     Map<Integer, Pad> pads = DogboneTest.byId(r.board());
     Set<Integer> got = new HashSet<>();
+    Set<Integer> outer = new HashSet<>();
     Set<String> ends = new HashSet<>();
     for (Dogbone.Bone b : r.bones()) {
       assertTrue(got.add(b.ball()));
@@ -62,14 +63,21 @@ public class BreakoutTest {
       assertFalse(stub.terminal());
       assertEquals(ball.netId, end.netId);
       assertEquals(ball.netId, stub.netId);
-      // three points: the ball, the middle of the four balls it leaves between, the end
-      assertEquals(3, b.line().size());
+      // the second ring, three points: the ball, the middle of the four balls it leaves between,
+      // the end; the outer row, two: the ball and the end
+      boolean second = ringTwo().contains(b.ball());
+      assertEquals(second ? 3 : 2, b.line().size());
       double[] from = b.line().get(0);
-      double[] mid = b.line().get(1);
-      double[] to = b.line().get(2);
+      double[] mid = b.line().get(second ? 1 : 0);
+      double[] to = b.line().get(b.line().size() - 1);
       assertEquals(0.0, Math.hypot(from[0] - ball.centre()[0], from[1] - ball.centre()[1]), 1e-9);
-      assertEquals(0.5, Math.abs(mid[0] - from[0]), 1e-9);
-      assertEquals(0.5, Math.abs(mid[1] - from[1]), 1e-9);
+      if (second) {
+        assertEquals(0.5, Math.abs(mid[0] - from[0]), 1e-9);
+        assertEquals(0.5, Math.abs(mid[1] - from[1]), 1e-9);
+      } else {
+        outer.add(b.ball());
+        assertEquals(1.0, Math.hypot(to[0] - from[0], to[1] - from[1]), 1e-9);
+      }
       // the balls span 17.5 to 22.5: the end is a pitch past the outer row, straight on from mid
       boolean alongX = Math.abs(to[1] - mid[1]) < 1e-9;
       double out = alongX ? to[0] : to[1];
@@ -86,9 +94,13 @@ public class BreakoutTest {
         }
       }
     }
+    assertEquals(20, outer.size());
+    got.removeAll(outer);
     assertEquals(ringTwo(), got);
-    // at depth 2 the second ring gets dog-bones, and no way out here
-    assertSame(board, Breakout.place(board, 2).board());
+    // at depth 2 the second ring gets dog-bones, and only the outer row a way out here
+    assertEquals("ways out laid before routing at U1 20 of 20", Breakout.place(board, 2).said());
+    // at depth 1 every ball gets a dog-bone
+    assertSame(board, Breakout.place(board, 1).board());
   }
 
   /**
@@ -102,7 +114,7 @@ public class BreakoutTest {
     board.pads.add(Pad.rect(900, 16.9, 19.0, 0.3, 0.3, -1, 0, "X1", Set.of(0)));
     board.pads.add(Pad.rect(901, 16.9, 20.0, 0.3, 0.3, -1, 0, "X2", Set.of(0)));
     Dogbone.Result r = Breakout.place(board, 3);
-    assertEquals("ways out laid before routing at U1 11 of 12", r.said());
+    assertEquals("ways out laid before routing at U1 31 of 32", r.said());
     Map<Integer, Pad> pads = DogboneTest.byId(r.board());
     assertEquals(-1, pads.get(8).boned);
     assertTrue(pads.get(8).terminal());

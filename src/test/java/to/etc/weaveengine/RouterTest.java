@@ -1908,19 +1908,26 @@ class RouterTest {
   }
 
   /**
-   * The balls of the second ring of an array are routed from the end of the way out laid for them
-   * before routing: the stub is drawn as a trace of the ball's net from the ball to past the outer
-   * row, the connection's trace starts where it ends, and the board is routed in full and clean.
-   * Switched off, nothing of it is there.
+   * The balls of the outer two rings of an array are routed from the end of the way out laid for
+   * them before routing: the stub is drawn as a trace of the ball's net from the ball to past the
+   * outer row, the connection's trace starts where it ends (or, for a ball of the outer row, on
+   * the ball itself), and the board is routed in full and clean. Switched off, nothing of it is
+   * there.
    */
   @Test
   void aBallOfTheSecondRingIsRoutedFromItsWayOut() {
     Board board = to.etc.weaveengine.plan.DogboneTest.bga(6, Set.of());
     RoutingResult result = route(board, new Options());
-    assertEquals("ways out laid before routing at U1 12 of 12", result.stats.brokenOut);
+    assertEquals("ways out laid before routing at U1 32 of 32", result.stats.brokenOut);
     assertEquals(List.of(), result.unrouted);
     assertClean(board, result);
     Map<Integer, Pad> pads = pads(result.board);
+    Set<Integer> outer = new HashSet<>(); // the balls of the outer row (ball i * 6 + j)
+    for (int k = 0; k < 36; k++) {
+      if (k / 6 == 0 || k / 6 == 5 || k % 6 == 0 || k % 6 == 5) {
+        outer.add(k);
+      }
+    }
     int ends = 0;
     for (Pad end : pads.values()) {
       if (!end.stubEnd) {
@@ -1934,7 +1941,9 @@ class RouterTest {
       for (Connection c : result.connections.values()) {
         if (c.layer != null) {
           from |= c.src == end.padId || c.dst == end.padId;
-          assertTrue(c.src != ball.padId && c.dst != ball.padId);
+          // (a trace may end on a ball of the outer row itself: it is joined to its way out)
+          from |= outer.contains(ball.padId) && (c.src == ball.padId || c.dst == ball.padId);
+          assertTrue(outer.contains(ball.padId) || (c.src != ball.padId && c.dst != ball.padId));
         }
       }
       assertTrue(from, () -> "no trace from the way out of " + ball.name);
@@ -1950,7 +1959,7 @@ class RouterTest {
       assertTrue(drawn, () -> "the way out of " + ball.name + " is not drawn");
       assertFalse(result.vias.contains(end));
     }
-    assertEquals(12, ends);
+    assertEquals(32, ends);
     Options off = new Options();
     off.breakout = false;
     RoutingResult without = route(board, off);
