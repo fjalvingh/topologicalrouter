@@ -511,6 +511,8 @@ public final class Search {
     q.hardCap = o.hardCap;
     q.weight = o.weight;
     q.share = pmap.shares(o.net);
+    q.net = o.net;
+    q.vertexNet = o.net >= 0 ? pmap.vertexNets() : null;
     q.ownPtr = ownPtr;
     q.ownEdge = ownEdge;
     q.ownCost = ownCost;

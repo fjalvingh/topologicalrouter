@@ -99,7 +99,8 @@ public final class Commit {
     TopoState state = ctx.layers.get(c.layer).state;
     int over = 0;
     for (int g : c.path.gates) {
-      if (state.load[g] + state.on(g, c.routeWeight, net) - state.cap[g] > 1e-9) {
+      if (state.load[g] + state.on(g, c.routeWeight, net) - state.cap[g] > 1e-9
+          && !(state.usage(g) == 0 && ctx.layers.get(c.layer).pmap.gapNet(g) == net)) {
         over++;
       }
     }

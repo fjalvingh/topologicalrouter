@@ -1387,6 +1387,27 @@ class RouterTest {
     assertTrue(m.ok(), m.trackToPad + " " + m.trackToTrack);
   }
 
+  /**
+   * A wide trace between two pads of its net that stand close together goes straight across: the
+   * gap between them has no room for it by the count (it would keep its clearance from both), but
+   * it keeps none from pads of its own net. It used to go the long way round, or stay open.
+   */
+  @Test
+  void aWideTraceGoesStraightAcrossTheGapBetweenTwoPadsOfItsNet() {
+    Board board = Board.rectangle(20, 14, new Rules(0.2, 0.2), null);
+    board.rules.netWidth.put(0, 1.0);
+    board.pads.add(Pad.rect(0, 9.0, 7, 0.8, 0.8, 0));
+    board.pads.add(Pad.rect(1, 10.5, 7, 0.8, 0.8, 0));
+    RoutingResult result = route(board, new Options());
+    assertEquals(List.of(), result.unrouted);
+    assertClean(board, result);
+    double length = 0.0;
+    for (List<double[]> line : result.polylines.values()) {
+      length += Relax.polylineLength(line);
+    }
+    assertTrue(length < 1.6, "the trace is " + length + " long");
+  }
+
   static int sharpCorners(RoutingResult result) {
     int count = 0;
     for (List<double[]> line : result.polylines.values()) {

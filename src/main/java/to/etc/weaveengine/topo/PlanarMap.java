@@ -846,6 +846,47 @@ public final class PlanarMap {
     return k < 0 ? null : kindShare[k];
   }
 
+  private record VertexNets(int changes, int[] net) {}
+
+  /**
+   * Per vertex, the net of the pad or via whose outline it is a corner of; -1: none, or copper of
+   * no net. Worked out again when the map has changed.
+   */
+  public int[] vertexNets() {
+    VertexNets kept = (VertexNets) attached.get("_vertex_nets");
+    if (kept == null || kept.changes() != changes || kept.net().length < numVertices) {
+      int[] net = new int[numVertices];
+      Arrays.fill(net, -1);
+      for (var e : padEdges.entrySet()) {
+        int n = padNet.getOrDefault(e.getKey(), -1);
+        if (n < 0) {
+          continue;
+        }
+        for (int edge : e.getValue()) {
+          net[edgeV[2 * edge]] = n;
+          net[edgeV[2 * edge + 1]] = n;
+        }
+      }
+      kept = new VertexNets(changes, net);
+      attached.put("_vertex_nets", kept);
+    }
+    return kept.net();
+  }
+
+  /**
+   * The net whose copper gate e lies between: both its ends are corners of pads or vias of that
+   * net. -1: it is no such gate. A trace of the net needs no room there: it keeps no clearance
+   * from either side ({@code TopoState.fits}, {@code TopoState.overflowedGates}, the search).
+   */
+  public int gapNet(int e) {
+    if (edgeKind[e] != GATE) {
+      return -1;
+    }
+    int[] net = vertexNets();
+    int a = net[edgeV[2 * e]];
+    return a >= 0 && a == net[edgeV[2 * e + 1]] ? a : -1;
+  }
+
   /** What a wire of weight {@code w} and of {@code net} puts on gate e. */
   public double on(int e, double w, int net) {
     double[] s = shares(net);

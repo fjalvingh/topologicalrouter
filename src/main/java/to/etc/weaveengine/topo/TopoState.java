@@ -237,10 +237,37 @@ public final class TopoState {
     return places;
   }
 
+  /** Whether every wire on the gate is of {@code net} (so too if there is none). */
+  private boolean only(int edgeId, int net) {
+    IntList row = gateOrder.get(edgeId);
+    for (int i = 0; i < row.size(); i++) {
+      if (netOf(row.get(i)) != net) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Whether the gate lies between two pads of one net and holds wires of that net only ({@code
+   * PlanarMap.gapNet}): they keep no clearance from either side, so they have room however wide
+   * they are.
+   */
+  private boolean ownGap(int edgeId) {
+    if (load[edgeId] <= cap[edgeId] + 1e-9) {
+      return false; // (not asked: it is not over)
+    }
+    int net = map.gapNet(edgeId);
+    return net >= 0 && only(edgeId, net);
+  }
+
   /** Whole base-width wires by which the gate is over capacity. */
   public int overflow(int edgeId) {
     if (gateOrder.get(edgeId).size() <= 1 && map.edgeKind[edgeId] == PlanarMap.TERMINAL) {
       return 0; // a pad edge always lets one trace leave its own pad, however wide
+    }
+    if (ownGap(edgeId)) {
+      return 0;
     }
     return Math.max(0, (int) Math.ceil(load[edgeId] - cap[edgeId] - 1e-9));
   }
@@ -249,7 +276,8 @@ public final class TopoState {
     List<Integer> out = new ArrayList<>();
     for (int e = 0; e < load.length; e++) {
       if (load[e] > cap[e] + 1e-9
-          && !(gateOrder.get(e).size() <= 1 && map.edgeKind[e] == PlanarMap.TERMINAL)) {
+          && !(gateOrder.get(e).size() <= 1 && map.edgeKind[e] == PlanarMap.TERMINAL)
+          && !ownGap(e)) {
         out.add(e);
       }
     }
@@ -265,6 +293,9 @@ public final class TopoState {
   public boolean fits(int edgeId, double w, int net) {
     if (gateOrder.get(edgeId).isEmpty() && map.edgeKind[edgeId] == PlanarMap.TERMINAL) {
       return true;
+    }
+    if (net >= 0 && map.gapNet(edgeId) == net && only(edgeId, net)) {
+      return true; // between two pads of its net, with nothing there but wires of the net
     }
     return load[edgeId] + map.on(edgeId, w, net) <= cap[edgeId] + 1e-9;
   }

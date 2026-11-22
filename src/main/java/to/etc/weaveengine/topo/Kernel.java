@@ -198,6 +198,11 @@ public final class Kernel {
     public boolean hardCap;
     public double weight = 1.0;
 
+    /** The wire's net, and per vertex the net of the copper it is a corner of ({@code PlanarMap.vertexNets}); null: not asked. */
+    public int net = -1;
+
+    public int[] vertexNet;
+
     /**
      * By the mix of a gate ({@code PlanarMap.edgeMix}), how much of {@code weight} the wire puts on
      * it; null: all of it on every gate.
@@ -335,6 +340,8 @@ public final class Kernel {
     final boolean hardCap = q.hardCap;
     final double weight = q.weight;
     final double[] share = q.share;
+    final int net = q.net;
+    final int[] vertexNet = net >= 0 ? q.vertexNet : null;
     final int[] mix = m.edgeMix;
     final long[] ride = w.ride;
     final int[] own = w.own;
@@ -502,7 +509,14 @@ public final class Kernel {
         } else {
           c += tlen[2 * he + j];
           double over = load[b] + (share == null ? weight : weight * share[mix[b]]) - cap[b];
-          if (over > 1e-9 && (nb > 0 || nxt >= 0)) {
+          if (over > 1e-9
+              && (nb > 0 || nxt >= 0)
+              // (alone between two pads of its net it keeps no clearance, and needs no room)
+              && !(vertexNet != null
+                  && nb == 0
+                  && kind[b] == 0
+                  && vertexNet[edgeV[2 * b]] == net
+                  && vertexNet[edgeV[2 * b + 1]] == net)) {
             if (hardCap) {
               continue;
             }

@@ -395,7 +395,9 @@ public final class Relax {
         double via = vk == null ? 0.0 : vk.keep();
         int net = vk == null ? -1 : vk.net();
         Locals.Place p = view == null ? null : place(vertex);
-        double[] out = keep(row, vertex, via, net, p);
+        // (between two pads of its net a wire keeps nothing from either: PlanarMap.gapNet)
+        boolean free = n > 0 && pmap.gapNet(e) >= 0 && pmap.gapNet(e) == wireNet.get(row[0]);
+        double[] out = keep(row, vertex, via, net, p, free);
         if (view != null) {
           // A wire that keeps r from the vertex runs up to r away from it, and other rules may hold
           // there than at the vertex (a via at the edge of a part's courtyard, the wires round its
@@ -411,7 +413,7 @@ public final class Relax {
               break;
             }
             p = q;
-            out = keep(row, vertex, via, net, p);
+            out = keep(row, vertex, via, net, p, free);
           }
         }
         if (!forward) {
@@ -428,8 +430,8 @@ public final class Relax {
     }
 
     /** {@link #keep(int, int)} for the wires of a gate, listed from the vertex on, at a place. */
-    private double[] keep(int[] row, int vertex, double via, int net, Locals.Place p) {
-      double total = own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0], p);
+    private double[] keep(int[] row, int vertex, double via, int net, Locals.Place p, boolean free) {
+      double total = free || own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0], p);
       double[] out = new double[row.length];
       for (int i = 0; i < row.length; i++) {
         int w = row[i];
