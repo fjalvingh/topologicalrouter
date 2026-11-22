@@ -749,4 +749,46 @@ class ContextTest {
       }
     }
   }
+
+  /**
+   * Three balls of one array 1 mm apart and a pad of their net 10 mm off: without the array they
+   * are joined ball to ball and once to the pad; as a power net's balls each is joined to the pad
+   * (its own way out of the array). Two balls with nothing outside are joined to each other.
+   */
+  @Test
+  void aPowerNetsBallsAreEachJoinedFromOutsideTheirArray() {
+    List<Integer> pads = List.of(0, 1, 2, 3);
+    Map<Integer, double[]> at =
+        Map.of(0, new double[] {0, 0}, 1, new double[] {1, 0}, 2, new double[] {2, 0}, 3, new double[] {1, 10});
+    List<Context.PadPair> plain = Context.spanningPairs(pads, at, List.of(), Set.of(), null);
+    assertEquals(3, plain.size());
+    assertEquals(1, plain.stream().filter(pp -> pp.a() == 3 || pp.b() == 3).count());
+    List<Context.PadPair> fed = Context.spanningPairs(pads, at, List.of(), Set.of(), new int[] {0, 0, 0, -1});
+    assertEquals(3, fed.size());
+    for (Context.PadPair pp : fed) {
+      assertTrue(pp.a() == 3 || pp.b() == 3, "a ball joined to a ball");
+      assertTrue(pp.dist() < 11.0, "the real length is given");
+    }
+    List<Context.PadPair> alone =
+        Context.spanningPairs(List.of(0, 1), at, List.of(), Set.of(), new int[] {0, 0});
+    assertEquals(1, alone.size());
+    assertEquals(1.0, alone.get(0).dist(), 1e-9);
+  }
+
+  /** Of a BGA's nets, a wide one with balls in the array and a pad outside it is fed so. */
+  @Test
+  void theWideNetsWithBallsInAnArrayAreTheOnesFedFromOutside() {
+    Board board = DogboneTest.bga(8, Set.of());
+    // ball 10 and ball 11 onto net 10, which has its pad on the ring round the array too
+    for (Pad p : board.pads) {
+      if (p.padId == 11) {
+        p.netId = 10;
+      }
+    }
+    board.rules.netWidth.put(10, 0.5);
+    Map<Integer, Integer> fed = Context.powerBalls(board);
+    assertEquals(Map.of(10, 2), fed);
+    board.rules.netWidth.remove(10);
+    assertTrue(Context.powerBalls(board).isEmpty(), "a net of the default width is not");
+  }
 }

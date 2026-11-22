@@ -98,6 +98,9 @@ public final class RoutingResult implements Ses.Routed {
     /** What the pours on layers that carry traces were taken for ({@code plan.Pours}; "": none). */
     public String poured = "";
 
+    /** The power nets whose balls in an area array are each joined from outside it ("": none). */
+    public String powered = "";
+
     /** Dog-bone vias put under area arrays before routing and kept ({@code plan.Dogbone}). */
     public int dogbones;
 

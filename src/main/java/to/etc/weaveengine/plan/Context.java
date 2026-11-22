@@ -280,13 +280,33 @@ public final class Context {
    */
   public static List<PadPair> spanningPairs(
       List<Integer> pads, Map<Integer, double[]> centre, Collection<int[]> touching, Set<Integer> hidden) {
+    return spanningPairs(pads, centre, touching, hidden, null);
+  }
+
+  /**
+   * The same, with {@code apart} (per pad, the area array whose ball it stands for, -1 none; null
+   * for none at all): two pads of one array are joined only where nothing else joins them (a power
+   * net's balls each get their own way out of the array, {@link #powerBalls}).
+   */
+  public static List<PadPair> spanningPairs(
+      List<Integer> pads, Map<Integer, double[]> centre, Collection<int[]> touching, Set<Integer> hidden, int[] apart) {
     int n = pads.size();
     double[][] dist = new double[n][n];
+    double[][] real = dist;
+    if (apart != null) {
+      real = new double[n][n];
+    }
     for (int i = 0; i < n; i++) {
       double[] p = centre.get(pads.get(i));
       for (int j = 0; j < n; j++) {
         double[] q = centre.get(pads.get(j));
         dist[i][j] = Geo.hypot(p[0] - q[0], p[1] - q[1]);
+        if (apart != null) {
+          real[i][j] = dist[i][j];
+          if (i != j && apart[i] >= 0 && apart[i] == apart[j]) {
+            dist[i][j] += APART;
+          }
+        }
       }
     }
     int[] group = new int[n];
@@ -367,7 +387,7 @@ public final class Context {
       }
       int i = Math.min(ia.get(bx), ib.get(by));
       int j = Math.max(ia.get(bx), ib.get(by));
-      out.add(new PadPair(pads.get(i), pads.get(j), dist[i][j]));
+      out.add(new PadPair(pads.get(i), pads.get(j), real[i][j]));
     }
     out.sort(
         (x, y) ->
@@ -554,6 +574,72 @@ public final class Context {
     return false;
   }
 
+  /** mm added to the length of a connection between two balls of one array of a power net. */
+  static final double APART = 1e4;
+
+  /**
+   * Whether a net is a power net to the decomposition: its class's trace is wider than the board's
+   * default.
+   */
+  public static boolean power(Board board, int net) {
+    return board.rules.width(net) > board.rules.traceWidth + 1e-9;
+  }
+
+  /**
+   * The balls of area arrays ({@code Dogbone.fields}): pad id -> the array's index. A power net's
+   * balls in one array are not joined to each other where its pads outside the array can join them:
+   * each ball's connection leaves the array, by its own short branch at the width the part allows,
+   * to copper of the net at its class's width outside (the user's rule, 2026-11-22: power is not
+   * fed to a row of balls through one thin trace from ball to ball).
+   */
+  public static Map<Integer, Integer> arrayBalls(Board board) {
+    Map<Integer, Integer> out = new HashMap<>();
+    List<Dogbone.Field> fields = Dogbone.fields(board);
+    for (int f = 0; f < fields.size(); f++) {
+      for (Pad b : fields.get(f).balls()) {
+        out.put(b.padId, f);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The power nets with two or more balls in one array and pads outside it, and how many balls:
+   * the nets whose balls are each joined from outside the array ({@link #decompose}).
+   */
+  public static Map<Integer, Integer> powerBalls(Board board) {
+    Map<Integer, Integer> balls = arrayBalls(board);
+    Map<Integer, Integer> out = new java.util.TreeMap<>();
+    for (var e : board.nets().entrySet()) {
+      if (!power(board, e.getKey())) {
+        continue;
+      }
+      Map<Integer, Integer> per = new HashMap<>();
+      int outside = 0;
+      for (int id : e.getValue()) {
+        Integer a = balls.get(id);
+        if (a == null) {
+          Pad p = board.pad(id);
+          if (p != null && p.terminal() && p.boneOf < 0) {
+            outside++;
+          }
+        } else {
+          per.merge(a, 1, Integer::sum);
+        }
+      }
+      int most = 0;
+      for (int c : per.values()) {
+        if (c >= 2) {
+          most += c;
+        }
+      }
+      if (most > 0 && outside > 0) {
+        out.put(e.getKey(), most);
+      }
+    }
+    return out;
+  }
+
   /**
    * Multi-pin nets -> 2-pin connections (net, pad, pad). Also returns pads that cannot be reached
    * on any layer, other than through copper of their own net that they touch.
@@ -574,6 +660,7 @@ public final class Context {
     List<NetPair> pairs = new ArrayList<>();
     List<Integer> buried = new ArrayList<>();
     Set<Integer> direct = Set.copyOf(reachable); // (the pads a trace reaches by itself)
+    Map<Integer, Integer> balls = null; // (made when a power net needs it)
     for (var e : new TreeMap<>(board.nets()).entrySet()) {
       int netId = e.getKey();
       // (a ball's dog-bone via stands for it, and the stub between them is neither)
@@ -642,7 +729,24 @@ public final class Context {
             }
           }
         }
-        for (PadPair pp : spanningPairs(kept, centre, near, hidden)) {
+        int[] apart = null; // (a power net's balls of one array: each joined from outside it)
+        if (power(board, netId)) {
+          if (balls == null) {
+            balls = arrayBalls(board);
+          }
+          apart = new int[kept.size()];
+          int within = 0;
+          for (int k = 0; k < kept.size(); k++) {
+            Pad p = byId.get(kept.get(k));
+            Integer a = balls.get(p.boneOf >= 0 ? p.boneOf : p.padId);
+            apart[k] = a == null ? -1 : a;
+            within += a == null ? 0 : 1;
+          }
+          if (within < 2) {
+            apart = null;
+          }
+        }
+        for (PadPair pp : spanningPairs(kept, centre, near, hidden, apart)) {
           pairs.add(new NetPair(netId, pp.a(), pp.b()));
         }
       }

@@ -326,6 +326,15 @@ public final class Router {
     }
     List<Layer> layers = layers(board, workers, a.maps);
     Context.Decomposed d = Context.decompose(board, layers);
+    String powered = "";
+    Map<Integer, Integer> fed = Context.powerBalls(board);
+    if (!fed.isEmpty()) {
+      List<String> parts = new ArrayList<>();
+      for (var e : fed.entrySet()) {
+        parts.add(board.netNames.getOrDefault(e.getKey(), "net " + e.getKey()) + " (" + e.getValue() + ")");
+      }
+      powered = "power balls each joined from outside their array, not ball to ball: " + String.join(", ", parts);
+    }
     Map<Integer, Double> narrowed = new LinkedHashMap<>();
     if (options.narrow && options.narrowNets && !d.buried().isEmpty()) {
       Reached r = reach(board, layers, d.buried(), workers, a.maps);
@@ -747,6 +756,7 @@ public final class Router {
     stats.narrowed = narrowed;
     stats.necked = necked;
     stats.poured = poured;
+    stats.powered = powered;
     stats.branched = branched;
     Set<Integer> dogboned = new HashSet<>(); // (the balls with a dog-bone: not a way out, not a plane via)
     for (Dogbone.Bone b : boned.bones()) {

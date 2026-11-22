@@ -1222,6 +1222,9 @@ public final class Cli {
     if (!stats.poured.isEmpty()) {
       out.println("  " + stats.poured);
     }
+    if (!stats.powered.isEmpty()) {
+      out.println("  " + stats.powered);
+    }
     if (!stats.necked.isEmpty()) {
       out.println("  " + stats.necked);
     }
