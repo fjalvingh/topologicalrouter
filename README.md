@@ -202,6 +202,7 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--svg FILE` | also write an SVG picture of the result |
 | `--no-vias` | every connection stays on one layer |
 | `--no-teardrops`, `--no-ses-teardrops` | no teardrops at all, or teardrops drawn but kept out of the SES |
+| `--one-via` | one via where a trace wider than its via changes layer (default: one more for each via's width the trace has, at most four in all, beside it in the copper of both traces where they fit) |
 | `--no-fanout`, `--fanout-last` | no vias joining pads to their net's plane, or those vias placed only when the board is routed (default: before the routing, and after it for the pads that had no place) |
 | `--no-breakout` | no way out laid before routing for a BGA ball that is shut in on its own layer (default: a trace between the balls outside it to past the outer row, from which it is routed) |
 | `--breakout-back` | also a way out on the far layer from the via of a dog-bone, laid before routing (default: off) |

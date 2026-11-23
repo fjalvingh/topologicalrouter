@@ -44,6 +44,7 @@ import to.etc.weaveengine.plan.Progress;
 import to.etc.weaveengine.plan.Ripup;
 import to.etc.weaveengine.plan.Select;
 import to.etc.weaveengine.plan.Slide;
+import to.etc.weaveengine.plan.Stitch;
 import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.realize.Relax;
 import to.etc.weaveengine.realize.Relax.Realized;
@@ -614,6 +615,34 @@ public final class Router {
         w++;
       }
     }
+    // more vias where a trace wider than its via changes layer (plan.Stitch): drawn among
+    // everything routed, before the plane vias, which keep clear of them
+    String stitched = "";
+    if (options.stitch && options.vias) {
+      List<Fanout.Shape> shapes = new ArrayList<>();
+      for (var e : drops.entrySet()) {
+        int w = e.getKey();
+        if (!wireLayer.containsKey(w)) {
+          continue;
+        }
+        for (List<double[]> poly : e.getValue()) {
+          shapes.add(new Fanout.Shape(Geo.buffer(Geo.polygon(poly.subList(0, 5)), 0.0), wireNet.get(w), wireLayer.get(w)));
+        }
+      }
+      int next = 0;
+      for (Pad p : work.pads) {
+        next = Math.max(next, p.padId + 1);
+      }
+      Stitch.Result st = Stitch.stitch(work, lines, wireNet, wireLayer, shapes, vias, next);
+      if (!st.vias().isEmpty()) {
+        List<Pad> pads = new ArrayList<>(work.pads);
+        pads.addAll(st.vias());
+        work.pads = pads;
+        vias = new ArrayList<>(vias);
+        vias.addAll(st.vias());
+      }
+      stitched = st.said();
+    }
     List<Pad> planed = List.of();
     List<Pad> unplaned = List.of();
     List<Diagnosis.Open> whyPlane = List.of();
@@ -800,6 +829,7 @@ public final class Router {
       }
     }
     stats.powered = powered;
+    stats.stitched = stitched;
     stats.branched = branched;
     Set<Integer> dogboned = new HashSet<>(); // (the balls with a dog-bone: not a way out, not a plane via)
     for (Dogbone.Bone b : boned.bones()) {

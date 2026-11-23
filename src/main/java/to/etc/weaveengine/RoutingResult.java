@@ -101,6 +101,9 @@ public final class RoutingResult implements Ses.Routed {
     /** The power nets whose balls in an area array are each joined from outside it ("": none). */
     public String powered = "";
 
+    /** More vias where a wide trace changes layer ({@code plan.Stitch}), "" for none. */
+    public String stitched = "";
+
     /** Dog-bone vias put under area arrays before routing and kept ({@code plan.Dogbone}). */
     public int dogbones;
 

@@ -122,6 +122,9 @@ public final class Options {
   /** Teardrops where traces meet pads and vias. */
   public boolean teardrops = true;
 
+  /** More vias where a trace wider than its via changes layer ({@code plan.Stitch}). */
+  public boolean stitch = true;
+
   /** mm beyond the pad. */
   public double teardropMaxLength = 1.0;
 
@@ -178,6 +181,7 @@ public final class Options {
     o.breakout = breakout;
     o.dogboneDepth = dogboneDepth;
     o.teardrops = teardrops;
+    o.stitch = stitch;
     o.teardropMaxLength = teardropMaxLength;
     o.teardropMaxWidth = teardropMaxWidth;
     o.teardropBreathing = teardropBreathing;

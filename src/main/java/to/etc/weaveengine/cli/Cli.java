@@ -190,6 +190,7 @@ public final class Cli {
     public String svg;
     public boolean noVias;
     public boolean noTeardrops;
+    public boolean oneVia;
     public boolean noFanout;
     public boolean fanoutLast;
     public boolean noDogbone;
@@ -232,7 +233,7 @@ public final class Cli {
 
   static final String USAGE =
       "usage: weaveengine [-h] [--version] [-o OUTPUT] [--layers LAYER [LAYER ...]] [--svg SVG]\n"
-          + "                   [--no-vias] [--no-teardrops] [--no-fanout] [--fanout-last]\n"
+          + "                   [--no-vias] [--no-teardrops] [--one-via] [--no-fanout] [--fanout-last]\n"
           + "                   [--no-dogbone] [--no-escape] [--no-breakout]\n"
           + "                   [--breakout-back] [--no-ends] [--no-branches] [--pours-as-planes]\n"
           + "                   [--dogbone-depth N] [--route-power-layers] [--no-narrowing]\n"
@@ -256,6 +257,8 @@ public final class Cli {
           + "  --svg SVG             also write an SVG picture of the result\n"
           + "  --no-vias             never use vias: every connection stays on one layer\n"
           + "  --no-teardrops        no teardrops at all\n"
+          + "  --one-via             one via where a trace wider than its via changes layer (by\n"
+          + "                        default it gets one more for each via's width, where they fit)\n"
           + "  --no-fanout           no vias joining pads to their net's plane: those pads are\n"
           + "                        left for the pour, or for you, to reach\n"
           + "  --fanout-last         place those vias only when the board is routed, where the\n"
@@ -319,6 +322,7 @@ public final class Cli {
           "--svg",
           "--no-vias",
           "--no-teardrops",
+          "--one-via",
           "--no-fanout",
           "--fanout-last",
           "--no-dogbone",
@@ -466,6 +470,7 @@ public final class Cli {
         }
         case "--no-vias" -> a.noVias = true;
         case "--no-teardrops" -> a.noTeardrops = true;
+        case "--one-via" -> a.oneVia = true;
         case "--no-fanout" -> a.noFanout = true;
         case "--fanout-last" -> a.fanoutLast = true;
         case "--no-dogbone" -> a.noDogbone = true;
@@ -713,6 +718,7 @@ public final class Cli {
     Options options = new Options();
     options.vias = !args.noVias;
     options.teardrops = !args.noTeardrops;
+    options.stitch = !args.oneVia;
     options.portfolio = args.portfolio;
     options.heat = args.heat;
     options.narrow = !args.noNarrowing;
@@ -1224,6 +1230,9 @@ public final class Cli {
     }
     if (!stats.powered.isEmpty()) {
       out.println("  " + stats.powered);
+    }
+    if (!stats.stitched.isEmpty()) {
+      out.println("  " + stats.stitched);
     }
     if (!stats.necked.isEmpty()) {
       out.println("  " + stats.necked);
