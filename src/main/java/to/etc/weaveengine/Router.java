@@ -1253,6 +1253,18 @@ public final class Router {
   }
 
   /**
+   * Whether a trace {@code width} wide that ends on a pad {@code side} across needs an end area
+   * whatever its width against the pad's ({@link #ENDS}): the pad is {@link #pinched}, or the trace
+   * stands out of it by more than the routing margin on either side. That copper takes room beside
+   * the pad that no gap counts, and the margin is all the slack a trace routed past the pad has.
+   * (A 0.6 mm trace on a 0.561 mm pad stands out by 0.0195; on a 0.59 mm pad by 0.005, within a
+   * margin of 0.01.)
+   */
+  static boolean squeezed(Board board, Pad pad, double side, double width) {
+    return pinched(board, pad) > 1e-9 || (width - side) / 2.0 > board.rules.margin + 1e-9;
+  }
+
+  /**
    * The area round a pad in which a trace {@code width} wide that ends on it stays narrow: within
    * the trace's width of the pad (where the full width begins, its round end then does not reach
    * back to the pad), and as far from the foreign copper beside the pad as the trace at its full
@@ -1355,7 +1367,8 @@ public final class Router {
    * nor under a minimum the rules give it there); everywhere else it keeps its width. A trace
    * that stands out of the pad it ends on takes room beside the pad that no gap counts, and what
    * is routed past the pad is drawn through its copper; a designer necks the last stretch down.
-   * (Only where the trace is a quarter wider than that at least: {@link #ENDS}.)
+   * (Only where the trace is a quarter wider than that at least, {@link #ENDS}, or where it would
+   * stand out of the pad by more than the margin, {@link #squeezed}.)
    * "Near": within the trace's own width of the pad, so that where the full width begins its
    * round end does not reach back to the pad. One area a net and layer set, while the rules have
    * areas left (the widest nets first). Needs the local rules (a KiCad board beside the DSN) and
@@ -1410,7 +1423,7 @@ public final class Router {
         Set<Integer> on = p.layers == null ? Set.of() : Set.copyOf(p.layers);
         zones.computeIfAbsent(on, k -> new ArrayList<>()).add(endZone(board, p, width));
         ends.computeIfAbsent(on, k -> new ArrayList<>()).add(end);
-        squeezed.computeIfAbsent(on, k -> new ArrayList<>()).add(end < Math.min(side, width) - 1e-9);
+        squeezed.computeIfAbsent(on, k -> new ArrayList<>()).add(squeezed(board, p, side, width));
       }
       for (var e : zones.entrySet()) {
         // the areas that touch or nearly do (closer than the trace is wide) are one, at the

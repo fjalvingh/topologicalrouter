@@ -332,6 +332,31 @@ class LocalRulesTest {
   }
 
   /**
+   * An end area is made whatever the trace's width against the pad's where the trace would stand
+   * out of the pad by more than the routing margin (or the pad is pinched): the 0.4 mm pad with a
+   * margin of 0.01 needs one for a 0.43 mm trace, not for a 0.42 mm one. (Before, this went by
+   * the 5 um rounding of the end's width: a 0.561 mm pad got one, a 0.56 mm pad not.)
+   */
+  @Test
+  void anEndAreaWhereTheTraceStandsOutOfThePadByMoreThanTheMargin() throws Exception {
+    Design design = endsBoard();
+    to.etc.weaveengine.board.Pad first = null;
+    for (to.etc.weaveengine.board.Pad p : design.board.pads) {
+      double[] c = p.centre();
+      if (Math.abs(c[0] - 4.0) < 1e-6 && Math.abs(c[1] + 5.0) < 1e-6) {
+        first = p;
+      }
+    }
+    assertTrue(first != null);
+    design.board.rules.margin = 0.01;
+    assertFalse(Router.squeezed(design.board, first, 0.4, 0.42));
+    assertTrue(Router.squeezed(design.board, first, 0.4, 0.43));
+    assertFalse(Router.squeezed(design.board, first, 0.4, 0.4));
+    design.board.rules.addMargin(0.21); // pinched now (0.41 is asked beside it)
+    assertTrue(Router.squeezed(design.board, first, 0.4, 0.4));
+  }
+
+  /**
    * The area in which a wide trace stays as narrow as the pad it ends on reaches over the foreign
    * pads beside that pad, as far as the trace at its full width keeps from them: where the full
    * width begins it is clear of them.
