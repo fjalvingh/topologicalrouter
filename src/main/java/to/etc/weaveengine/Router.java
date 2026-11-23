@@ -1094,6 +1094,100 @@ public final class Router {
   static final double ENDS = 1.25;
 
   /**
+   * The rows of a net's pins: pads of one part, of the net, on the same layers, each nearer to the
+   * next than the net's trace is wide, with no other net's pad in the hull of the two (a power
+   * transistor's drain pins 5 to 8). A trace ending there lies across the row as across one pad,
+   * so it is as narrow as the row, not as one pin of it (the user, 2026-11-22: Q2's pins at 0.6
+   * made the 2 mm trace to F1 0.6 all along). Pad id -> the row's width (the narrower side of its
+   * box), for the pads of rows of two or more.
+   */
+  static Map<Integer, Double> rows(Board board, List<Integer> pads, Map<Integer, Pad> byId, double width) {
+    Map<Integer, Integer> partOf = new HashMap<>();
+    for (int c = 0; c < board.components.size(); c++) {
+      for (int id : board.components.get(c).pads) {
+        partOf.put(id, c);
+      }
+    }
+    List<Pad> own = new ArrayList<>();
+    for (int id : pads) {
+      Pad p = byId.get(id);
+      if (p != null && !p.isVia && p.boneOf < 0 && partOf.containsKey(id)) {
+        own.add(p);
+      }
+    }
+    int k = own.size();
+    int[] root = new int[k];
+    for (int i = 0; i < k; i++) {
+      root[i] = i;
+    }
+    for (int i = 0; i < k; i++) {
+      Pad a = own.get(i);
+      for (int j = i + 1; j < k; j++) {
+        Pad b = own.get(j);
+        if (!partOf.get(a.padId).equals(partOf.get(b.padId))
+            || !java.util.Objects.equals(a.layers, b.layers)
+            || a.shape.distance(b.shape) >= width - 1e-9
+            || foreignIn(board, a, a.shape.union(b.shape).convexHull())) {
+          continue;
+        }
+        int ra = find(root, i);
+        int rb = find(root, j);
+        if (ra != rb) {
+          root[Math.max(ra, rb)] = Math.min(ra, rb);
+        }
+      }
+    }
+    Map<Integer, List<Pad>> groups = new LinkedHashMap<>();
+    for (int i = 0; i < k; i++) {
+      groups.computeIfAbsent(find(root, i), x -> new ArrayList<>()).add(own.get(i));
+    }
+    Map<Integer, Double> out = new HashMap<>();
+    for (List<Pad> g : groups.values()) {
+      if (g.size() < 2) {
+        continue;
+      }
+      org.locationtech.jts.geom.Envelope box = new org.locationtech.jts.geom.Envelope();
+      for (Pad p : g) {
+        box.expandToInclude(p.shape.getEnvelopeInternal());
+      }
+      double side = Math.min(box.getWidth(), box.getHeight());
+      for (Pad p : g) {
+        out.put(p.padId, side);
+      }
+    }
+    return out;
+  }
+
+  private static int find(int[] root, int i) {
+    while (root[i] != i) {
+      root[i] = root[root[i]];
+      i = root[i];
+    }
+    return i;
+  }
+
+  /** Whether another net's pad on a layer of {@code pad}'s, or an obstacle, lies in {@code area}. */
+  private static boolean foreignIn(Board board, Pad pad, Geometry area) {
+    org.locationtech.jts.geom.Envelope box = area.getEnvelopeInternal();
+    for (int layer = 0; layer < board.layers.size(); layer++) {
+      if (!pad.on(layer)) {
+        continue;
+      }
+      for (Pad q : board.padsOn(layer)) {
+        if (q.netId != pad.netId && box.intersects(q.shape.getEnvelopeInternal()) && area.intersects(q.shape)) {
+          return true;
+        }
+      }
+      for (to.etc.weaveengine.board.Obstacle o : board.obstaclesOn(layer)) {
+        if (o.netId != pad.netId && box.intersects(o.shape.getEnvelopeInternal()) && area.intersects(o.shape)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * By how much the copper beside a pad stands nearer to it than a trace of the pad's net may come
    * to that copper there (0: none does). A pin at exactly its class's clearance from the pins
    * beside it leaves a trace as wide as itself nothing for the routing margin: the trace that
@@ -1259,9 +1353,10 @@ public final class Router {
       double width = rules.width(n);
       // per set of layers: the pads of the net narrower than its trace, and the narrowest
       Map<Set<Integer>, List<Geometry>> zones = new LinkedHashMap<>();
-      Map<Set<Integer>, Double> least = new LinkedHashMap<>();
-      Set<Set<Integer>> pinched = new HashSet<>(); // layer sets with a pad the trace cannot leave at its width
+      Map<Set<Integer>, List<Double>> ends = new LinkedHashMap<>(); // (per zone: the width of an end there)
+      Map<Set<Integer>, List<Boolean>> squeezed = new LinkedHashMap<>(); // (per zone: its pad pinched)
       double near = width + 2.0 * (rules.widestAny() + rules.margin);
+      Map<Integer, Double> rowSide = rows(board, nets.get(n), byId, width);
       for (int id : nets.get(n)) {
         Pad p = byId.get(id);
         if (p == null || p.isVia || p.boneOf >= 0) {
@@ -1278,25 +1373,63 @@ public final class Router {
         if (!narrower && end >= width - 1e-9) {
           continue;
         }
+        Double row = rowSide.get(id);
+        if (row != null && width < ENDS * row && !(pinched(board, p) > 1e-9)) {
+          continue; // (a pin of a row of its net's pins, which the trace may lie across as on one pad)
+        }
         Set<Integer> on = p.layers == null ? Set.of() : Set.copyOf(p.layers);
         zones.computeIfAbsent(on, k -> new ArrayList<>()).add(endZone(board, p, width));
-        least.merge(on, end, Math::min);
-        if (end < Math.min(side, width) - 1e-9) {
-          pinched.add(on);
-        }
+        ends.computeIfAbsent(on, k -> new ArrayList<>()).add(end);
+        squeezed.computeIfAbsent(on, k -> new ArrayList<>()).add(end < Math.min(side, width) - 1e-9);
       }
       for (var e : zones.entrySet()) {
-        if (l.areas.size() >= 62) {
-          break; // (the rules' areas are bits of a long; what is left keeps its width)
+        // the areas that touch or nearly do (closer than the trace is wide) are one, at the
+        // narrowest of their ends; one apart from the others has its own width (C54-1 of EXT_5V is
+        // not as narrow as U10-6, 10 mm away)
+        List<Geometry> zs = e.getValue();
+        List<Double> es = ends.get(e.getKey());
+        List<Boolean> ps = squeezed.get(e.getKey());
+        int k = zs.size();
+        int[] root = new int[k];
+        for (int i = 0; i < k; i++) {
+          root[i] = i;
         }
-        double to = least.get(e.getKey());
-        if (width < ENDS * to && !pinched.contains(e.getKey())) {
-          continue; // (not worth an area: the trace is hardly wider than the pad, and can leave it)
+        for (int i = 0; i < k; i++) {
+          for (int j = i + 1; j < k; j++) {
+            if (zs.get(i).getEnvelopeInternal().distance(zs.get(j).getEnvelopeInternal()) < width
+                && zs.get(i).distance(zs.get(j)) < width) {
+              int ri = find(root, i);
+              int rj = find(root, j);
+              if (ri != rj) {
+                root[Math.max(ri, rj)] = Math.min(ri, rj);
+              }
+            }
+          }
         }
-        Geometry shape = e.getValue().size() == 1 ? e.getValue().get(0) : org.locationtech.jts.operation.union.UnaryUnionOp.union(e.getValue());
-        int bit = l.area("ends of " + board.netNames.getOrDefault(n, "net " + n), shape, e.getKey().isEmpty() ? null : e.getKey());
-        l.ends.put(bit, new Locals.End(Set.of(n), to));
-        done++;
+        Map<Integer, List<Integer>> groups = new LinkedHashMap<>();
+        for (int i = 0; i < k; i++) {
+          groups.computeIfAbsent(find(root, i), x -> new ArrayList<>()).add(i);
+        }
+        for (List<Integer> g : groups.values()) {
+          if (l.areas.size() >= 62) {
+            break; // (the rules' areas are bits of a long; what is left keeps its width)
+          }
+          double to = Double.POSITIVE_INFINITY;
+          boolean pinch = false;
+          List<Geometry> parts = new ArrayList<>();
+          for (int i : g) {
+            to = Math.min(to, es.get(i));
+            pinch |= ps.get(i);
+            parts.add(zs.get(i));
+          }
+          if (width < ENDS * to && !pinch) {
+            continue; // (not worth an area: the trace is hardly wider than the pads, and can leave them)
+          }
+          Geometry shape = parts.size() == 1 ? parts.get(0) : org.locationtech.jts.operation.union.UnaryUnionOp.union(parts);
+          int bit = l.area("ends of " + board.netNames.getOrDefault(n, "net " + n), shape, e.getKey().isEmpty() ? null : e.getKey());
+          l.ends.put(bit, new Locals.End(Set.of(n), to));
+          done++;
+        }
       }
     }
     if (done == 0) {

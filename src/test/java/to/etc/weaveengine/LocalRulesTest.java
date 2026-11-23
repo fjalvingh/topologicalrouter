@@ -358,7 +358,101 @@ class LocalRulesTest {
     assertFalse(zone.contains(to.etc.weaveengine.geom.Geo.point(5.3, -5.0)));
   }
 
+  /**
+   * Net W (1.0 mm) ends on a 0.4 mm pad between two pads of B, on a 0.6 mm pad with nothing beside
+   * it, and on a row of four 0.4 mm pins of one part: an end area at 0.4 round the first, one of
+   * its own at 0.6 round the second (6 mm away: not as narrow as the first), and none over the
+   * row, which the trace lies across as on one pad 1.2 mm wide (the user, 2026-11-22, of BUS_5V_F
+   * on Q2's pins 5 to 8). Routed with no violation.
+   */
+  @Test
+  void eachEndAreaHasItsOwnWidthAndARowOfPinsIsOnePad() throws Exception {
+    Design design = rowsBoard();
+    Router.Necked n = Router.ends(design.board);
+    to.etc.weaveengine.board.Locals l = n.board().rules.locals;
+    java.util.Map<String, to.etc.weaveengine.board.Pad> pads = new java.util.HashMap<>();
+    for (to.etc.weaveengine.board.Pad p : design.board.pads) {
+      pads.put(p.name, p);
+    }
+    List<Double> widths = new java.util.ArrayList<>();
+    for (var e : l.ends.entrySet()) {
+      to.etc.weaveengine.board.Locals.Area area = l.areas.get(e.getKey());
+      if (!area.name.equals("ends of W")) {
+        continue;
+      }
+      widths.add(e.getValue().width());
+      for (int k = 1; k <= 4; k++) {
+        assertFalse(area.shape.intersects(pads.get("Q1-" + k).shape), "the row is not narrowed: Q1-" + k);
+      }
+      if (area.shape.intersects(pads.get("P1-1").shape)) {
+        assertEquals(0.4, e.getValue().width(), 1e-9);
+        assertFalse(area.shape.intersects(pads.get("P3-1").shape));
+      } else {
+        assertTrue(area.shape.intersects(pads.get("P3-1").shape));
+        assertEquals(0.6, e.getValue().width(), 1e-9);
+      }
+    }
+    assertEquals(2, widths.size(), widths::toString);
+    RoutingResult result = Router.routeBoard(design.board);
+    assertEquals(0, result.unrouted.size(), result.stats.necked);
+    assertTrue(result.violations.isEmpty(), result.violations::toString);
+  }
+
   // -- boards ------------------------------------------------------------------------------
+
+  /**
+   * As {@link #endsBoard}, with W's far pad replaced: a 0.6 mm pad P3 at (10, -2) and a part Q1 of
+   * four 1.2 x 0.4 mm pins of W at x 16, y -8 to -6.2 (0.6 mm apart).
+   */
+  private Design rowsBoard() throws Exception {
+    Path dir = Files.createDirectories(tmp.resolve("rows"));
+    String dsn =
+        """
+        (pcb rows
+          (parser (host_cad weaveengine))
+          (resolution um 10)
+          (unit um)
+          (structure
+            (layer F.Cu (type signal))
+            (boundary (path pcb 0 0 0 20000 0 20000 -10000 0 -10000 0 0))
+            (rule (width 200) (clearance 200))
+          )
+          (placement
+            (component IMG (place P1 4000 -5000 front 0) (place X1 4000 -4200 front 0) (place X2 4000 -5800 front 0))
+            (component IMG6 (place P3 10000 -2000 front 0))
+            (component ROW (place Q1 16000 -8000 front 0))
+          )
+          (library
+            (image IMG (pin SQ 1 0 0))
+            (image IMG6 (pin SQ6 1 0 0))
+            (image ROW (pin BAR 1 0 0) (pin BAR 2 0 600) (pin BAR 3 0 1200) (pin BAR 4 0 1800))
+            (padstack SQ (shape (polygon F.Cu 0 -200 -200 200 -200 200 200 -200 200 -200 -200)) (attach off))
+            (padstack SQ6 (shape (polygon F.Cu 0 -300 -300 300 -300 300 300 -300 300 -300 -300)) (attach off))
+            (padstack BAR (shape (polygon F.Cu 0 -600 -200 600 -200 600 200 -600 200 -600 -200)) (attach off))
+          )
+          (network
+            (net W (pins P1-1 P3-1 Q1-1 Q1-2 Q1-3 Q1-4))
+            (net B (pins X1-1 X2-1))
+            (class kicad_default B (rule (width 200) (clearance 200)))
+            (class wide W (rule (width 1000) (clearance 200)))
+          )
+          (wiring)
+        )
+        """;
+    Files.writeString(dir.resolve("rows.dsn"), dsn, StandardCharsets.UTF_8);
+    Files.writeString(
+        dir.resolve("rows.kicad_pcb"),
+        """
+        (kicad_pcb (version 20240108) (generator "test")
+          (layers (0 "F.Cu" signal))
+          (footprint "IMG6" (layer "F.Cu") (at 10 2)
+            (property "Reference" "P3" (at 0 0) (layer "F.SilkS"))
+            (fp_rect (start -0.5 -0.5) (end 0.5 0.5) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd")))
+        )
+        """,
+        StandardCharsets.UTF_8);
+    return Dsn.readDsn(dir.resolve("rows.dsn").toString());
+  }
 
   /**
    * 20 x 10 mm, one layer; a net W of a class 1.0 mm wide between 0.4 mm pads at (4, -5) and (16,
