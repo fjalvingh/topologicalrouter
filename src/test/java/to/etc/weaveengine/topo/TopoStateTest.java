@@ -144,4 +144,29 @@ class TopoStateTest {
     assertEquals(1.0, state.load[e]);
     assertEquals(1.0, state.tally(e));
   }
+
+  /**
+   * A pad's own edge with nothing on it but wires of its net is never over-full, however many and
+   * however wide: they all end in the pad's copper (T1: MPU_3V3's pads joined by several of its
+   * connections stayed over-full in every round when a second wire came onto the edge).
+   */
+  @Test
+  void aPadEdgeTakesEveryWireOfItsNet() {
+    Board board = Board.rectangle(10, 10);
+    board.pads.add(Pad.circle(0, 2, 5, 0.3, 7));
+    board.pads.add(Pad.circle(1, 8, 5, 0.3, -1));
+    PlanarMap pmap = PlanarMap.build(board, 0);
+    TopoState state = new TopoState(pmap);
+    int e = pmap.padEdges.get(0).get(0);
+    assertEquals(PlanarMap.TERMINAL, pmap.edgeKind[e]);
+    double wide = state.cap[e] + 2.0;
+    state.insert(1, List.of(new Step(e, -1, -1, 0)), wide, 7);
+    assertTrue(state.fits(e, wide, 7));
+    state.insert(2, List.of(new Step(e, -1, -1, 1)), wide, 7);
+    assertTrue(state.load[e] > state.cap[e]);
+    assertEquals(0, state.overflow(e));
+    assertTrue(state.overflowedGates().isEmpty());
+    assertTrue(state.fits(e, wide, 7));
+    assertFalse(state.fits(e, wide, 8));
+  }
 }

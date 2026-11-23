@@ -261,10 +261,25 @@ public final class TopoState {
     return net >= 0 && only(edgeId, net);
   }
 
+  /**
+   * Whether the edge is a pad's own edge with nothing on it but wires of one net: they all end in
+   * (or go on through) the pad's copper, and the load counts the wires of a net there as one, so a
+   * pad edge lets its net's traces leave the pad however wide they are, and however many (a power
+   * net's pad joined by several of its connections; the user's T1: MPU_3V3 at C1602-2 and J1603
+   * stayed over-full in every round of every variant while one wire alone was let through).
+   */
+  private boolean ownPadEdge(int edgeId) {
+    if (map.edgeKind[edgeId] != PlanarMap.TERMINAL) {
+      return false;
+    }
+    IntList row = gateOrder.get(edgeId);
+    return row.size() <= 1 || only(edgeId, netOf(row.get(0)));
+  }
+
   /** Whole base-width wires by which the gate is over capacity. */
   public int overflow(int edgeId) {
-    if (gateOrder.get(edgeId).size() <= 1 && map.edgeKind[edgeId] == PlanarMap.TERMINAL) {
-      return 0; // a pad edge always lets one trace leave its own pad, however wide
+    if (ownPadEdge(edgeId)) {
+      return 0; // a pad edge always lets its net's traces leave its own pad, however wide
     }
     if (ownGap(edgeId)) {
       return 0;
@@ -276,7 +291,7 @@ public final class TopoState {
     List<Integer> out = new ArrayList<>();
     for (int e = 0; e < load.length; e++) {
       if (load[e] > cap[e] + 1e-9
-          && !(gateOrder.get(e).size() <= 1 && map.edgeKind[e] == PlanarMap.TERMINAL)
+          && !ownPadEdge(e)
           && !ownGap(e)) {
         out.add(e);
       }
@@ -291,8 +306,9 @@ public final class TopoState {
 
   /** Whether one more wire of this weight and net fits on the edge. */
   public boolean fits(int edgeId, double w, int net) {
-    if (gateOrder.get(edgeId).isEmpty() && map.edgeKind[edgeId] == PlanarMap.TERMINAL) {
-      return true;
+    if (map.edgeKind[edgeId] == PlanarMap.TERMINAL
+        && (gateOrder.get(edgeId).isEmpty() || (net >= 0 && only(edgeId, net)))) {
+      return true; // its pad's edge, with nothing there but wires of the net (ownPadEdge)
     }
     if (net >= 0 && map.gapNet(edgeId) == net && only(edgeId, net)) {
       return true; // between two pads of its net, with nothing there but wires of the net
