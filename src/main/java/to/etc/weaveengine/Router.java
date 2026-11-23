@@ -756,6 +756,49 @@ public final class Router {
     stats.narrowed = narrowed;
     stats.necked = necked;
     stats.poured = poured;
+    // (and how much of each such net is drawn narrower than its class: inside the part, where no
+    // trace of its width fits; copper there, a pour or a plane area, is the board's to give)
+    if (!fed.isEmpty()) {
+      List<String> thin = new ArrayList<>();
+      for (int n : fed.keySet()) {
+        double w = board.rules.width(n);
+        double least = Double.POSITIVE_INFINITY;
+        double len = 0.0;
+        for (var e : lines.entrySet()) {
+          Integer net = wireNet.get(e.getKey());
+          Integer layer = wireLayer.get(e.getKey());
+          if (net == null || net != n || layer == null) {
+            continue;
+          }
+          List<double[]> pts = e.getValue();
+          for (int k = 0; k + 1 < pts.size(); k++) {
+            double[] p = pts.get(k);
+            double[] q = pts.get(k + 1);
+            double here = board.rules.widthAt(n, layer, (p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0);
+            if (here < w - 1e-9) {
+              len += Geo.hypot(q[0] - p[0], q[1] - p[1]);
+              least = Math.min(least, here);
+            }
+          }
+        }
+        if (len > 0.0) {
+          thin.add(
+              board.netNames.getOrDefault(n, "net " + n)
+                  + " "
+                  + String.format(Locale.ROOT, "%.1f", len)
+                  + " mm at "
+                  + Num.g(least)
+                  + " where its class asks "
+                  + Num.g(w));
+        }
+      }
+      if (!thin.isEmpty()) {
+        powered +=
+            "; drawn narrower than their class (inside the part to reach those balls, and at narrowed"
+                + " ends; give them copper there, a pour or a plane area, if they carry much): "
+                + String.join(", ", thin);
+      }
+    }
     stats.powered = powered;
     stats.branched = branched;
     Set<Integer> dogboned = new HashSet<>(); // (the balls with a dog-bone: not a way out, not a plane via)
