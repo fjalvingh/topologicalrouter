@@ -204,7 +204,7 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--no-teardrops`, `--no-ses-teardrops` | no teardrops at all, or teardrops drawn but kept out of the SES |
 | `--one-via` | one via where a trace wider than its via changes layer (default: one more for each via's width the trace has, at most four in all, beside it in the copper of both traces where they fit) |
 | `--no-fanout`, `--fanout-last` | no vias joining pads to their net's plane, or those vias placed only when the board is routed (default: before the routing, and after it for the pads that had no place) |
-| `--no-breakout` | no way out laid before routing for a BGA ball that is shut in on its own layer (default: a trace between the balls outside it to past the outer row, from which it is routed) |
+| `--no-breakout` | no ways out laid before routing at a BGA (default: a stub from each ball of the outer rows, between the balls outside it, to past the outer row, from which it is routed). They leave what stays open easy to finish by hand; where the router gets the balls out by itself, fewer may stay open without them (PocketBeagle: about 7 open instead of 30) |
 | `--breakout-back` | also a way out on the far layer from the via of a dog-bone, laid before routing (default: off) |
 | `--pours-as-planes` | every zone is a plane that joins what it reaches (default: on a layer that carries traces, a zone round other nets' pads is a flood that joins nothing for certain, and one round two or more of its own pads and nothing else is an island of its net that other nets keep out of; a net with islands only is routed as traces, its islands pads of it) |
 | `--no-ends` | a trace wider than a pad it ends on keeps its width up to the pad (default: near the pad it is no wider than the pad) |
