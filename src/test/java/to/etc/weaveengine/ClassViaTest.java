@@ -91,12 +91,13 @@ class ClassViaTest {
   }
 
   /**
-   * Under a ball array at 1.0 mm a class's via of 1.0 mm does not fit between four balls: that ball
-   * gets the board's smallest (0.45), said so, with its drill on the via; a class's via of 0.5 fits
-   * and is used.
+   * Under a ball array at 1.0 mm a dog-bone's via is the board's smallest (0.45), whatever the
+   * ball's class asks (1.0, which would not fit between four balls, or 0.5, which would): it
+   * carries what the ball does, and a larger one takes the channels the traces leave the array by.
+   * Said so, with its drill on the via.
    */
   @Test
-  void aDogBoneWhoseClassViaDoesNotFitGetsTheBoardsSmallest() {
+  void aDogBonesViaIsTheBoardsSmallest() {
     int n = 8;
     Board board = DogboneTest.bga(n, Set.of());
     int big = 2 * n + 3; // ring 3
@@ -117,9 +118,9 @@ class ClassViaTest {
     assertEquals(0.225, viaBig.radius, 1e-9);
     assertEquals(0.2, viaBig.drill, 1e-9);
     assertEquals(0.2, board.rules.viaDrill(viaBig), 1e-9);
-    assertEquals(0.25, viaFits.radius, 1e-9);
-    assertEquals(0.0, viaFits.drill, 1e-9);
-    assertTrue(r.said().contains("1 with the board's smallest via"), r.said());
+    assertEquals(0.225, viaFits.radius, 1e-9);
+    assertEquals(0.2, viaFits.drill, 1e-9);
+    assertTrue(r.said().contains("2 of nets whose class has a larger via"), r.said());
   }
 
   /** Nets A (default) and B (class Power, its own via of 1.0/0.5): a pad of each on each side. */
