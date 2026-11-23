@@ -26,6 +26,7 @@ import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Polygon;
 import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Locals;
+import to.etc.weaveengine.board.Obstacle;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Pair;
 import to.etc.weaveengine.board.Pour;
@@ -1490,7 +1491,8 @@ public final class Kicad {
       said.add(holes + " holes kept clear");
     }
     // Copper that is not a pad: its net is that of the pads it touches. One that joins two nets is
-    // a net tie, of no net to KiCad: every trace keeps clear of the part of it outside those pads.
+    // a net tie, of no net to KiCad: every trace keeps clear of the part of it outside those pads
+    // (the check lets the tied nets touch it, as KiCad does).
     List<Pad> pads = new ArrayList<>(board.pads);
     List<Polygon> padShapes = new ArrayList<>();
     for (Pad p : pads) {
@@ -1527,7 +1529,13 @@ public final class Kicad {
         }
       }
       int net = nets.size() == 1 ? nets.iterator().next() : -1;
+      int at = board.obstacles.size();
       Dsn.addObstacle(board, shape, net, Set.of(i), 0.0, true);
+      if (nets.size() > 1) {
+        for (Obstacle o : board.obstacles.subList(at, board.obstacles.size())) {
+          o.tied = Set.copyOf(nets);
+        }
+      }
       drawn++;
     }
     if (drawn > 0) {

@@ -178,7 +178,8 @@ public final class Check {
     return measure(design, sesPath, null, null);
   }
 
-  private record Layered(Geometry shape, Set<Integer> layers, boolean everywhere) {
+  /** {@code tied}: the nets of a net tie whose copper this is, which may touch it. */
+  private record Layered(Geometry shape, Set<Integer> layers, boolean everywhere, Set<String> tied) {
     boolean on(int layer) {
       return everywhere || layers == null || layers.contains(layer);
     }
@@ -221,14 +222,18 @@ public final class Check {
           p.radius != null && p.radius != 0.0
               ? Geo.buffer(Geo.point(p.centre()[0], p.centre()[1]), p.radius, 32)
               : p.shape;
-      pads.add(new Layered(g, p.layers, false));
+      pads.add(new Layered(g, p.layers, false, Set.of()));
       padNet.add(p.netId >= 0 ? netNames.getOrDefault(p.netId, "") : null);
       beyond.add(Math.max(0.0, Math.max(p.clearance, classWant.applyAsDouble(p.netId)) - cl));
     }
     List<Obstacle> keepouts = new ArrayList<>();
     for (Obstacle o : board.obstacles) {
       if (o.netId >= 0 || o.copper) {
-        pads.add(new Layered(o.shape, o.layers, false));
+        Set<String> tied = new LinkedHashSet<>();
+        for (int n : o.tied) {
+          tied.add(netNames.getOrDefault(n, ""));
+        }
+        pads.add(new Layered(o.shape, o.layers, false, tied));
         padNet.add(o.netId >= 0 ? netNames.getOrDefault(o.netId, "") : null);
         beyond.add(Math.max(0.0, Math.max(o.clearance, classWant.applyAsDouble(o.netId)) - cl));
       } else {
@@ -237,7 +242,7 @@ public final class Check {
     }
     for (Via v : session.vias()) {
       Geometry circle = Geo.buffer(Geo.point(v.x(), v.y()), v.diameterOr(rules) / 2.0, 32);
-      pads.add(new Layered(circle, null, true));
+      pads.add(new Layered(circle, null, true, Set.of()));
       padNet.add(v.net());
       beyond.add(
           Math.max(
@@ -295,7 +300,7 @@ public final class Check {
         }
       }
       for (int i : tree.dwithin(line, rules.widestClearance() + width / 2.0 + 1.0)) {
-        if (!Objects.equals(padNet.get(i), net) && pads.get(i).on(layer)) {
+        if (!Objects.equals(padNet.get(i), net) && pads.get(i).on(layer) && !pads.get(i).tied().contains(net)) {
           out.trackToPad =
               Math.min(
                   out.trackToPad,
@@ -407,7 +412,7 @@ public final class Check {
           }
         }
         for (int i : tree.dwithin(seg, rules.widestAny() + width / 2.0 + 1.0)) {
-          if (!Objects.equals(padNet.get(i), name) && pads.get(i).on(layer)) {
+          if (!Objects.equals(padNet.get(i), name) && pads.get(i).on(layer) && !pads.get(i).tied().contains(name)) {
             double pair = rules.pair(side, sideOf.apply(i, layer)) - rules.margin;
             double asks = own.get(i) > 0 ? Math.max(pair, own.get(i)) : pair;
             out.trackToPad =

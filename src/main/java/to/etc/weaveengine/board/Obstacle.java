@@ -15,6 +15,12 @@ public final class Obstacle {
   /** Copper of no net (text, a logo): kept at the clearance, not only out of. */
   public boolean copper;
 
+  /**
+   * Copper of a net tie: the nets of the pads it joins. KiCad lets their copper touch it; the
+   * router keeps clear of it all the same, the check does not hold them to it.
+   */
+  public Set<Integer> tied = Set.of();
+
   public Obstacle(Polygon shape) {
     this.shape = shape;
   }
@@ -29,6 +35,7 @@ public final class Obstacle {
     Obstacle o = new Obstacle(shape, netId, layers);
     o.clearance = clearance;
     o.copper = copper;
+    o.tied = tied;
     return o;
   }
 

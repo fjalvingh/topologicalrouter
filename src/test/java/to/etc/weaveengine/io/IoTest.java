@@ -921,6 +921,27 @@ class IoTest {
     assertEquals("from tie.kicad_pcb/.kicad_pro: 1 texts and drawings on copper", design.kicad);
     assertEquals(
         List.of("-1 [0] 0.0 false 4.0 5", "-1 [0] 0.0 true 0.16 5"), obstacles(design.board));
+    // it ties the nets of its two pads; their copper may touch it (as KiCad lets it: Glasgow's
+    // NT1, a teardrop inside its pad 0.07 mm from where the tie leaves it), the check holds no
+    // trace of them to it
+    Set<Integer> nets = new TreeSet<>();
+    for (Pad p : design.board.pads) {
+      if (p.name.startsWith("R1-")) {
+        nets.add(p.netId);
+      }
+    }
+    assertEquals(2, nets.size());
+    assertEquals(nets, new TreeSet<>(ties.get(0).tied));
+    String ses = tmp.resolve("tie.ses").toString();
+    Files.writeString(
+        Path.of(ses),
+        """
+        (session tie.ses (routes (resolution um 10) (parser) (network_out
+          (net GND (wire (path F.Cu 2500 41000 -50000 45500 -52000))))))
+        """,
+        StandardCharsets.UTF_8);
+    Check.Measured m = Check.measure(design, ses);
+    assertTrue(m.ok(), m::toString);
   }
 
   /**
