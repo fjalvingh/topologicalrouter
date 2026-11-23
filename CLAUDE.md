@@ -19,26 +19,42 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   layers that carry traces sorted** (`plan.Pours`: island = its net's copper, a pad of it; flood = joins nothing;
   a net with islands only is routed as traces; `--pours-as-planes` for the old way). 250 tests.
   Patches and jars of each step: `build/eval-2026-11-17/vias/` (`we-vias.jar`, `we-stroke.jar`, `we-pours.jar`).
-- **The width rule on the mainboard** (`mainboard-w2`, HEAD a38839e, `--heat 8`, 1:37): KiCad 27 open (26 signals,
-  1 plane) against R5's 33; per variant 340 against 328 (fewer in 4, more in 4). It had one clearance violation
-  (+5V stub end at C1605, 0.1908 where 0.2): the round-end fault, fixed since. No mainboard run of the vias, the
-  stroke fix or the pours yet: **ask first** (the user, 2026-11-22: "Wait with the mainboard run").
-- **PocketBeagle is the cheap test board** (4:50 a run, `-Xmx4g`): KiCad 52 open at a38839e, 32 with the pours sorted
-  (zone nets 26 -> 1), no DRC error (`pb-head`, `pb-pours4`). Check with `tools/kicad_check.sh DIR SES pocketbeagle`.
-  It has one class and one via size: it does not show the mainboard's width and via issues.
-- **The user's mainboard issues of 2026-11-22 (on R6), causes found:** (1a) ends narrowed where the pad is narrower
-  than the trace though the neighbours are its own net's (Q2/Q3 pins 5-8, F1-2 -> Q2 at 0.6): narrow only where
-  foreign copper forces it, a row of same-net pins as one pad; (1b) vias: done; (1c) +5V R1401 -> C1719 branch
-  through two vias where one F.Cu trace would do: not looked into; (2) BUS_5V_PRESENT's via placed on the far side
-  of C22 (the trace comes back under it); +1V8 at R52 a 37 mm wire for 10 mm (kind C, the rescue); (3) the five
-  +1V8 (VCCAUX) balls chained ball to ball at 0.14 mm, 40 mm on B.Cu: power needs its own rule (each ball its own
-  branch to a trunk at class width at the array's edge). Agreed order: vias (done), 1a, 3, then 2 and 1c.
-- **Next candidates (older):** a branch necked along its way (waits on 1a and 3: the user asked "What would set
-  those widths per wire?"; per wire width is a large change); J1603-78 -> J1603-84 drawn through a pad; bus nets;
-  pairs (postponed).
-- The rule on long runs holds again: ask before anything over 30 minutes. Beside a mainboard run (18 GB) at most
-  two perturb jobs or one subset; two mainboard runs at once fit only with nothing else.
-
+- **Later on 2026-11-22, committed:** 3e9dab6 (a pour round other nets' through-hole pads only is a plane: the
+  first pour rule broke ulx3s's inner planes), 220eda2 (an end narrowed only where another net's copper is near:
+  BUS_5V_F, SD_3V3, MGTAVCC lose their end areas), c7bcdcb (a dog-bone whose via touches a used pad of its net is
+  kept: U1-H12's via on C1516-1 was dropped, the ball left bare and unreported), 93a753b (a power net's balls of
+  an array each joined from outside it, the user's option (a); the 0.14 mm copper inside U1 stays ~58 mm: a
+  0.6 mm trace fits neither between balls nor between dog-bone vias). 255 tests at 93a753b.
+  **In the tree, not committed:** the report of how much of each such power net is drawn narrower than its class
+  (`Router`, after `stats.powered`), and **220eda2 reverted** (254 tests).
+- **All of it on the mainboard (`mainboard-n43`, 93a753b + report, 1:55): worse.** KiCad 46 open (44 / 2) against
+  w2's 27; per variant 421 against 340 (more in 7 of 8); 4 pads unreachable (w2: 1); no clearance violation.
+  220eda2 is the cause of the power-end failures (subset `ends43/`: 3e9dab6 routes all, 220eda2 leaves BUS_5V_F
+  R26-1 -> Q2-5 open): a 2 mm trace leaving a small pad at an angle cuts the corner of the pad beside it (F1-2 ->
+  R27 past F1-1), which `overhangs` does not see. The right rule: the trunk keeps its width, a branch to a single
+  component necks along its own way (a width per end area, not per net). About 25 of the new opens are U1
+  signals: runs `mainboard-n44a` (220eda2 reverted) and `mainboard-n44b` (also `Context.power` false, the
+  power-ball rule off) started 18:35 to tell 93a753b from the class vias.
+- **The night of 2026-11-22 to 23 (`notes/07-night-2026-11-22.md`, patches and jars in `build/eval-2026-11-17/night/`):**
+  **One mainboard run moves by about 50 per variant between seeds** (E with seed 0 and 1: 395 and 345, KiCad 42
+  and 39 open): every single-run comparison of the day (w2 340, A 382, B 370, C 353 all-default vias, D 398) is
+  within that spread; compare versions over several `--seed`s. D (e3b6e4f reverted) brought its violation back:
+  e3b6e4f stays. In the tree, not committed (256 tests; bench byte-identical with every step): **220eda2 reverted**;
+  **a row of a net's pins is one pad to the ends, and each group of end areas has its own width** (`Router.rows`,
+  `Router.ends`: BUS_5V_F 2 mm up to and along Q2's pins, 0.8 near F1/R26/R27; MPU_3V3 0.175 only near U1304);
+  **more vias where a trace wider than its via changes layer** (`plan.Stitch`, `--one-via`; on the mainboard BUS_5V
+  and +5V get theirs, measured clean); **a dog-bone's via is the board's smallest** (it carries what its ball does;
+  the classes' 0.6 mm vias took U1's channels; the evidence, C against A, is within the noise).
+  Tried and out: ways out drawn back where they fence the room in front of the next parts (PocketBeagle walled
+  13 -> 1 but every variant worse over three seeds: `night/bo-only.patch`).
+  Of the user's issues of 2026-11-22: 1c (R1401 -> C1719) one F.Cu trace now, BUS_5V_PRESENT has no via by C22 any
+  more, R52 is joined by a via 1.3 mm away; 1a and the vias are done by the tree's changes.
+  **Over seeds: w2 (a38839e) 348 per variant (340 / 381 / 324), KiCad 33.7; E (the tree) 374 (395 / 345 / 370 /
+  385), KiCad 38.0.** E leans 25 behind (not significant, t ~1.3; no gain either). The opens are scattered (of five
+  runs one connection is open in four, six in three).
+  Glasgow routed once (`night/glasgow-E`): 1282 / 1336, KiCad 54 open, no DRC clearance error; 22 of its opens
+  are "the via it needs does not fit". Our check's one "violation" there was a net tie: **`Obstacle.tied`, the
+  check lets a net tie's nets touch its copper** (as KiCad does; the router unchanged). 256 tests.
 
 ## Working rules
 
@@ -189,21 +205,55 @@ The goal is a router that can route boards like the mainboard, not the mainboard
 general fix from geometry or capacity, never a default tuned to one board. The router itself recognises what is open
 (`plan.Diagnosis`) and acts on it.
 
-- **Every signal ball of a ball-grid part leaves its footprint** (the user, 2026-11-21). The escape of an open
+Each item has a fixed number (the user, 2026-11-23: "we should start to number todo/postponed items so we can more
+easily refer to them"). A new item takes the next free number; a done or dropped item keeps its number, marked so,
+and no number is used twice. Next free: **T18**.
+
+- **T1. First: results that do not jump between runs** (the user, 2026-11-23: "Lottery wise it would be ok if the run
+  time would vary with the seed, but one would hope the results would be more similar."). The mainboard's kept
+  result moves 27 to 42 open (KiCad) and the variant sum by about 25 (sd) on a new seed or an unrelated change.
+  Run time may vary with the board and seed; a stop decided by the routing itself (settled, not a clock) is
+  deterministic. Start by finding at which stage the variants part (after selection, the negotiation's best, the
+  drawing and repair): the stage log (`Context.stages`, `race[i].stages` in the JSON), run `mainboard-stages`.
+  The negotiation already has history costs, a stall limit and a price cap (`Ripup.negotiate`, `CostParams`); on
+  the mainboard it stops after 60 rounds of at most 100 (a stall limit: no better key for a while) with 400 to 600
+  gates over-full.
+- **T2. A cleanup pass** (the user, 2026-11-23, looking at `mainboard-n45s3`): traces that meander where a straight
+  line would do, and vias a trace no longer needs, straightened and taken out at the end ("some simple cleanup pass
+  which checks whether it can straighten tracks or remove vias"). See what `Slide` and `redundant` already do first.
+- **T3. Later: `Stitch`'s count by equal copper cross-section** (the user, 2026-11-23): trace width x copper
+  thickness against pi x drill x plating, from the stackup; `width / diameter` where none is given.
+- **T4. Later: a separate stitching pass for planes** (the user, 2026-11-23): a pad of a wide class joined to its
+  plane by as many vias as its width asks (today one each).
+- **T5. C54 / the power switching FETs (EXT_5V):** a copper plane there looks out of place, and the high-current line
+  round the FETs is still narrow in places (the user, 2026-11-23). Not looked at yet.
+- **T6. Every signal ball of a ball-grid part leaves its footprint** (the user, 2026-11-21). The escape of an open
   connection (3b6cbcf) and the ways out laid before routing (0d8b3b0) are done; R2 to R5 leave no signal ball of
-  rings 1 to 3 of U1 without copper out of the array.
-- **Width gives way on branches, not on the trunk** (the user's rule, 2026-11-22, see "Start here"). Narrow ends
-  are done (`Router.ends`, `pinched`, `endZone`, the branches to plane pads); the width rule is in the working tree.
+  rings 1 to 3 of U1 without copper out of the array. The ways out are for finishing the open connections by
+  hand, not for the count (the user, 2026-11-23): on by default, `--no-breakout` per board (PocketBeagle routes
+  about 7 open without them against 30 with them; not adaptive, by the user's choice).
+- **T7. Width gives way on branches, not on the trunk** (the user's rule, 2026-11-22, see "Start here"). Narrow ends
+  are done (`Router.ends`, `pinched`, `squeezed`, `endZone`, rows and end groups, the branches to plane pads).
   Not built: a connection to a single component necked down along its way where its class's width does not fit,
   reported (/mpu/MPU_3V3 loses two or three connections without it).
-- **Differential pairs:** recognised and reported (0946b42); routed as pairs is postponed by the user.
-- **The drawing:** a wire is not told what its neighbour in the row bends round when that is no end of its own gates
-  (the "missing discs"; `notes/02-plans.md`, the reviewer's reading and the experiment after it). The realizer's own
-  repair is no foundation. Also open: a route winding round its own end via (kind C); J1603-78 -> J1603-84 drawn
-  through the pad between them.
-- **The router's own vias give way** (plane vias, dog-bones): not built; prove first that a via with a stub can be
-  carried as routed vias are (`topo.Sites`).
-- **Bus nets** with 10 to 30 traces across their only way (SB*, DBG*).
-- Later: a trace takes the long way round a pad beside its line (the search costs gate middles); a real second BGA
-  board; `RouteSome` and the KiCad count as bench tools; junction replan (improvement plan 2.4).
-- Not known: why the negotiation stalls with 400 to 600 gates over-full.
+- **T8. Differential pairs routed as pairs:** recognised and reported (0946b42); routed as pairs postponed by the user.
+- **T9. The drawing:** a wire is not told what its neighbour in the row bends round when that is no end of its own
+  gates (the "missing discs"; `notes/02-plans.md`, the reviewer's reading and the experiment after it). The
+  realizer's own repair is no foundation. Also open: a route winding round its own end via (kind C); J1603-78 ->
+  J1603-84 drawn through the pad between them.
+- **T10. The router's own vias give way** (plane vias, dog-bones): not built; prove first that a via with a stub can
+  be carried as routed vias are (`topo.Sites`).
+- **T11. Bus nets** with 10 to 30 traces across their only way (SB*, DBG*).
+- **T12. Later: a trace takes the long way round a pad beside its line** (the search costs gate middles).
+- **T13. A real second BGA board:** Glasgow (and PocketBeagle) in `boards-large/`; Glasgow routed once
+  (`night/glasgow-E`, 3 h). To be measured with the mainboard (the user agreed, 2026-11-23); for the day's work a
+  subset round U8. Not a bench board.
+- **T14. Later: `RouteSome` and the KiCad count as bench tools.**
+- **T15. Later: junction replan** (improvement plan 2.4).
+- **T16. Only if needed: an end not narrowed where nothing is near** (220eda2 done right, decided 2026-11-23): test
+  the trace's real shape leaving the pad (round end, direction, as `Geo.stroke`) against the pads beside it, not
+  `overhangs`; only if a needless narrowing shows that the rows / end groups do not cover.
+- **T17. The via-site cases on Glasgow** (agreed 2026-11-23): 22 of its 54 open are "the via it needs does not fit"
+  (8 of 40 on the mainboard); 7 of them "no room for a via site at this point of the triangle", which comes from
+  the map's via sites (`topo.Sites`), not from the board: find whether the router misses room that is there. The
+  rest stand beside the router's own plane vias and dog-bones (T10).

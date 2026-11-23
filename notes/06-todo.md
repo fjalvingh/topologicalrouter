@@ -1,11 +1,13 @@
 # Todo in full (agreed with the user)
 
+The numbers (T1, T2, ...) are those of the Todo in `CLAUDE.md`, fixed from 2026-11-23; the list there has every item.
+
 Moved word for word from `CLAUDE.md` on 2026-11-22 (the whole file as it was is commit baa0a7c).
 Where the text says "above", "below", "under State" or "under Next", it may mean another file of `notes/` (see `notes/README.md`).
 
 ## Todo (agreed with the user; pick each up when it is the best time for it)
 
-- **Every signal ball of a ball-grid part leaves its footprint (asked 2026-11-21).** The user's words: "The most difficult thing
+- **T6. Every signal ball of a ball-grid part leaves its footprint (asked 2026-11-21).** The user's words: "The most difficult thing
   to fix after routing on the mainboard is routing manually from the bga footprint. At the very least fanout should make all
   signals escape that footprint." State on 9dd2507 (`mainboard-drawing`, `tools/exits.py SES ring ...`): 155 of U1's 163 signal
   balls leave (ring 1: 53 of 53 by a trace; ring 2: 32 of 40; ring 3: 24 of 24 and deeper 46 of 46 by their dog-bone via or a
@@ -167,7 +169,7 @@ Where the text says "above", "below", "under State" or "under Next", it may mean
   Best time: after the drawing work in hand is settled (the last fill's verdict; the repair of the drawing), since four of
   the eight are the gap issue; and before the next full mainboard run, so that one run measures it.
 
-- **Width gives way on branches, not on the trunk (the user's idea, 2026-11-21; the form step 5 of the plan above should take).**
+- **T7. Width gives way on branches, not on the trunk (the user's idea, 2026-11-21; the form step 5 of the plan above should take).**
   **State 2026-11-22:** form (a) is built and committed (`Router.ends`, `pinched`, `endZone`; the branches to plane
   pads); the user's rule of that day (see "Start here") is in the working tree: the neck only for nets that end in
   the courtyard, no net narrowed all along unless `--narrow-nets`. Form (b), a connection narrowed along its way
@@ -242,7 +244,7 @@ Where the text says "above", "below", "under State" or "under Next", it may mean
   wide-class nets: the map is built for 0.16, the view takes 0.21).
   *Next stage would need:* both traces slanted and the shorter lengthened (skew), via pairs, the neck gap inside rule
   areas, a mainboard run and a perturbed judgement.
-- **Differential pairs routed as pairs (asked 2026-11-21).** Today the two nets of a pair are two unrelated signals: each
+- **T8. Differential pairs routed as pairs (asked 2026-11-21).** Today the two nets of a pair are two unrelated signals: each
   finds its own way (other routes, layers, lengths), the pair gap is not read, and skew is left to KiCad (the 9
   `skew_out_of_range` of every mainboard check).
   *What the input gives:* the DSN only a class (`DiffPair-100`: 18 nets, width 0.205, clearance 0.2); the pairs are found by
@@ -260,7 +262,7 @@ Where the text says "above", "below", "under State" or "under Next", it may mean
   the pins is the same mechanism); it is a feature of its own, to be judged on the mainboard.
 
 Later:
-- **A trace takes the long way round a pad beside its straight line** (found 2026-11-19, `step5/src/.../Detour.java`):
+- **T12. A trace takes the long way round a pad beside its straight line** (found 2026-11-19, `step5/src/.../Detour.java`):
   two pads at (6.2, 2) and (6.2, 18) on an empty 30 x 20 board and a third pad 1.0 x 1.4 at (5, 10): the trace passes the third pad
   on its far side (16.6 mm, not 16.0), with or without smoothing, plane or no plane.
   **Cause:** the search measures a route from the middle of one gate to the middle of the next (`PlanarMap.edgeMid`, `Kernel.astar`).
@@ -278,6 +280,6 @@ Later:
   That puts plane nets among the routed ones (`Board.nets()` leaves them out; `Rules.view`, `Context.decompose` and
   `Router.unreachable` go by it), with their class widths (2.0 mm for +5V, BUS_5V, EXT_IN), which is plan step 6's ground.
 - **Negotiation:** the 27-net case is the quick test for any change, including the reservation of plan item 2.6.
-- **A real second BGA board:** export ulx3s again, or use synthetic arrays in tests.
-- **Net-subset runs and the KiCad count as bench tools** (`RouteSome` is a scratch tool now).
-- **From the improvement plan:** 2.4, junction replan. It tidies vias and touches none of the above.
+- **T13. A real second BGA board:** export ulx3s again, or use synthetic arrays in tests.
+- **T14. Net-subset runs and the KiCad count as bench tools** (`RouteSome` is a scratch tool now).
+- **T15. From the improvement plan:** 2.4, junction replan. It tidies vias and touches none of the above.

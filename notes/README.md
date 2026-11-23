@@ -13,3 +13,4 @@ The scratch results they name are in `build/eval-2026-11-17/` (ignored by git, g
 - `05-night-2026-11-21.md`: the night's 26 changes, runs R1 to R6, what was kept and taken out, the morning of
   2026-11-22 (the user's rule on widths).
 - `06-todo.md`: the todo items in full (the BGA escape, width on branches, differential pairs, and later items).
+- `07-night-2026-11-22.md`: the day's commits judged on the mainboard (runs n43, n44a to d), 220eda2 out, the night's changes.
