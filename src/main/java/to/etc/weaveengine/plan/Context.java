@@ -100,6 +100,12 @@ public final class Context {
 
   public int rounds;
 
+  /**
+   * What stood after each stage of the routing and each round of the negotiation: open
+   * connections, over-full gates (written out per raced variant; it changes nothing).
+   */
+  public List<String> stages = new ArrayList<>();
+
   /** Ids of the pieces of connections through vias; never reused. */
   public int nextWire;
 
@@ -243,6 +249,7 @@ public final class Context {
     c.params = params.copy();
     c.options = options;
     c.seed = seed;
+    c.stages = new ArrayList<>(stages);
     c.conns = new LinkedHashMap<>();
     for (var e : conns.entrySet()) {
       c.conns.put(e.getKey(), e.getValue().copy());

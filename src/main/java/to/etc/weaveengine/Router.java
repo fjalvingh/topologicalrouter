@@ -1858,9 +1858,10 @@ public final class Router {
   /**
    * One raced variant as it finished ({@link #routePortfolio}): its index into {@link #VARIANTS},
    * its key (its vias counted before {@link #redundant} takes out the wires nothing needs, and
-   * without the vias to planes), and the seconds it took.
+   * without the vias to planes), the seconds it took, and what stood after each stage of its
+   * routing ({@link Context#stages}).
    */
-  public record Raced(int variant, Key key, double seconds) {}
+  public record Raced(int variant, Key key, double seconds, List<String> stages) {}
 
   /** What {@link #routePortfolio} gives: the routing kept, and every variant raced for it. */
   record Portfolio(Realized realized, List<Raced> race) {}
@@ -2002,8 +2003,15 @@ public final class Router {
       return null; // an earlier variant already connected everything
     }
     Kept kept = keep(ctx, r.polylines(), r.violations(), r.wireNet(), null);
-    Raced raced = new Raced(index, kept.key, (System.nanoTime() - t0) / 1e9);
+    Raced raced = new Raced(index, kept.key, (System.nanoTime() - t0) / 1e9, List.copyOf(ctx.stages));
     return new Outcome(raced, kept);
+  }
+
+  /** Notes in {@link Context#stages} what stands now (it changes nothing). */
+  private static void stage(Context ctx, String what, Realized now) {
+    ctx.stages.add(
+        what + " open " + ctx.unrouted.size() + " over " + Ripup.overCount(ctx)
+            + (now == null ? "" : " violations " + now.violations().size()));
   }
 
   /** {@link #routeOnce(Context, int, boolean, boolean)} from nothing. */
@@ -2032,6 +2040,7 @@ public final class Router {
       }
       // Phase 2: commit in regret order.
       Commit.commitAll(ctx, cands, selection);
+      stage(ctx, "committed", null);
     } else {
       // what could not be done then may be possible now: try everything again
       for (Connection conn : ctx.conns.values()) {
@@ -2044,12 +2053,15 @@ public final class Router {
     if (opts.ripup) {
       Ripup.negotiate(ctx, resumed ? ctx.rounds + ctx.params.maxRounds : null);
     }
+    stage(ctx, "negotiated", null);
     // Phase 4: topology refinement, what still fits, and vias where a trace would do.
     Ripup.settle(ctx, Set.of(), true);
+    stage(ctx, "settled", null);
 
     // Realisation, with DRC feedback into Phase 3 (13.2).
     ctx.report("geometry");
     Realized now = realize(ctx);
+    stage(ctx, "drawn", now);
     ctx.emitSnapshot(true, now.polylines());
     boolean disturbed = false; // whether anything has moved since the routing was settled
     for (int fix = 0; fix < drcRounds; fix++) {
@@ -2066,11 +2078,13 @@ public final class Router {
       }
       Ripup.legalise(ctx);
       now = realize(ctx);
+      stage(ctx, "repaired " + (fix + 1), now);
     }
     // Whatever still violates is not a routed connection: drop it.
     if (dropViolators && !now.violations().isEmpty()) {
       now = drop(ctx, now);
       disturbed = true;
+      stage(ctx, "dropped", now);
     }
     if (opts.refine && disturbed) {
       // Repair has moved things since the routing was settled: it may have
@@ -2155,6 +2169,7 @@ public final class Router {
       }
       now = fillLast(ctx, now);
     }
+    stage(ctx, "refined", now);
     if (opts.vias && opts.slide) {
       ctx.report("straightening vias");
       now = Slide.slide(ctx, now, Router::realize);
@@ -2163,6 +2178,7 @@ public final class Router {
         now = fillLast(ctx, now);
       }
     }
+    stage(ctx, "finished", now);
     ctx.emitSnapshot(true, now.polylines());
     ctx.report(
         "finished",

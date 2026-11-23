@@ -69,6 +69,15 @@ public final class Ripup {
     negotiate(ctx, null);
   }
 
+  /** The gates over-full now, on every layer. */
+  public static int overCount(Context ctx) {
+    int n = 0;
+    for (Layer layer : ctx.layers) {
+      n += layer.state.overflowedGates().size();
+    }
+    return n;
+  }
+
   /**
    * Loop until zero overflow and zero unrouted, or the iteration limit. The best solution seen
    * (fewest violations, then shortest) is kept.
@@ -100,7 +109,13 @@ public final class Ripup {
       // Once nothing is over-full, a round only changes which connections are the open ones: if
       // that has stopped helping, it will not start again.
       int limit = over.isEmpty() ? QUIET_STALL_LIMIT : STALL_LIMIT;
-      if ((over.isEmpty() && openConns.isEmpty()) || stall >= limit || ctx.rounds >= most0) {
+      boolean done = over.isEmpty() && openConns.isEmpty();
+      boolean stop = done || stall >= limit || ctx.rounds >= most0;
+      ctx.stages.add(
+          "round " + ctx.rounds + " open " + openConns.size() + " over " + over.size() + " stall "
+              + stall + " key " + k.violations() + " best " + bestKey.violations()
+              + (!stop ? "" : done ? " (stop: all done)" : stall >= limit ? " (stop: stalled)" : " (stop: rounds)"));
+      if (stop) {
         break;
       }
       ctx.rounds++;

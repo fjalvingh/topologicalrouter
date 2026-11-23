@@ -135,6 +135,7 @@ public final class DumpRoute {
       m.put("copper", r.key().copper());
       m.put("vias", r.key().vias());
       m.put("seconds", r.seconds());
+      m.put("stages", r.stages());
       race.add(m);
     }
     stats.put("race", race);
