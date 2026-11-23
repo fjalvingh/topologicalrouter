@@ -8,7 +8,7 @@ This file holds the working rules and where things stand; the journal of how it 
 measurement, is in `notes/` (index: `notes/README.md`). Read the part you need, not all of it.
 When something is learnt, put the conclusion here (a line) and the evidence in the journal.
 
-## Start here (state on 2026-11-22, afternoon)
+## Start here (state on 2026-11-23, evening)
 
 - **Committed on 2026-11-22:** the width rule (a38839e; the user's words: "Trace widths cannot be reduced except as
   defined earlier, as a single trace to a single component, or as part of a rule." and "Narrowing inside a
@@ -218,6 +218,13 @@ and no number is used twice. Next free: **T18**.
   The negotiation already has history costs, a stall limit and a price cap (`Ripup.negotiate`, `CostParams`); on
   the mainboard it stops after 60 rounds of at most 100 (a stall limit: no better key for a while) with 400 to 600
   gates over-full.
+  **First cause found and fixed (2026-11-23, `TopoState.ownPadEdge`):** a pad's own edge carrying several wires of
+  its net (a power net's pad joined by several connections) counted as over-full in every round, so the
+  negotiation ripped them for ever; the stall and price-cap knobs made it worse. Mainboard seeds 0 / 1: 320 / 329
+  per variant (E 395 / 345), KiCad 30 / 32 open (E 42 / 39), a third faster; the perturbed sets fewer open on
+  every board that leaves any (km11g-big 329 -> 225 summed). Still open: on the `level` subset one net's wire
+  alone on gates of capacity under 1 between the rows of RN203 / RN1003 / RN902 (ends perhaps vias).
+  Evidence: `notes/07-night-2026-11-22.md`, "T1 on subsets"; patches in `build/eval-2026-11-17/t1/`.
 - **T2. A cleanup pass** (the user, 2026-11-23, looking at `mainboard-n45s3`): traces that meander where a straight
   line would do, and vias a trace no longer needs, straightened and taken out at the end ("some simple cleanup pass
   which checks whether it can straighten tracks or remove vias"). See what `Slide` and `redundant` already do first.
