@@ -8,7 +8,7 @@ This file holds the working rules and where things stand; the journal of how it 
 measurement, is in `notes/` (index: `notes/README.md`). Read the part you need, not all of it.
 When something is learnt, put the conclusion here (a line) and the evidence in the journal.
 
-## Start here (state on 2026-11-23, evening)
+## Start here (state on 2026-11-24, morning)
 
 - **Committed on 2026-11-22:** the width rule (a38839e; the user's words: "Trace widths cannot be reduced except as
   defined earlier, as a single trace to a single component, or as part of a rule." and "Narrowing inside a
@@ -55,6 +55,15 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   Glasgow routed once (`night/glasgow-E`): 1282 / 1336, KiCad 54 open, no DRC clearance error; 22 of its opens
   are "the via it needs does not fit". Our check's one "violation" there was a net tie: **`Obstacle.tied`, the
   check lets a net tie's nets touch its copper** (as KiCad does; the router unchanged). 256 tests.
+- **2026-11-23, committed:** 6167085 (a pad edge takes every wire of its own net, `TopoState.ownPadEdge`: T1's first
+  cause) and 2c2d4d7 (its notes). 258 tests.
+- **The night of 2026-11-23 to 24 (T1, convergence; `notes/07-night-2026-11-22.md`, from "The night of 2026-11-23
+  to 24" to the "Morning report"):** six changes to the negotiation and the repair, none kept (see T1 and "Measured
+  and taken out"). **Committed on 2026-11-24, as experiment switches:** all off by default (`-Dwe.t1.judge`, `ripExcess`,
+  `blockers`, `squeeze`, `cap`, `hist`, `dump` in `Ripup`; `we.t1.viaRoom` in `Kernel`; `we.t1.bestRepair`,
+  `we.t1.kinds` in `Router`); 258 tests pass; with them off the SES is byte-identical to 6167085's on ALU, Micromouse2026PCB, Word of RAM,
+  blinkSP1, km11g-small and omnibone-bareboard (the three long boards not re-run). All of them as
+  one patch: `build/eval-2026-11-17/t1/night-t1-all.patch`; jars and the subset scripts in `t1/`.
 
 ## Working rules
 
@@ -119,7 +128,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (250 on 2026-11-22 afternoon, all passing) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (258 on 2026-11-24, all passing) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -158,7 +167,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   `RouteSome out.ses nets.txt board.dsn [options]` (a few nets on the real board; nets files such as `rep/rule.nets`,
   `step4/ring12-plus2.nets`, `level.nets`, `rep/three.nets`, `rep/five.nets`), `step4/classes` (`Phases`).
 
-## Mainboard results (KiCad's count of 2358 connections, zones filled; one run each)
+## Mainboard results (KiCad's count of 2358 connections, zones filled; one run each unless seeds are given)
 
 Per variant is the sum of open connections over the eight variants of the portfolio: the fairer comparison, since
 the kept result is the best variant and moves by up to 18 between runs. The full tables: `notes/01-state-and-findings.md`
@@ -176,6 +185,8 @@ and `notes/05-night-2026-11-21.md`.
 | `mainboard-n33-noback` (R5) | nearest to HEAD (had change 25 too, which is out) | 1219 / 1251 | 33 (33 / 0) | 328 |
 | `mainboard-n36` (R6) | R5's with 26 (out) and without 25 | | 31 (31 / 0) | 362 |
 | `mainboard-w2` | a38839e, the width rule (`--heat 8`); one clearance error (fixed by e3b6e4f) | 1225 / 1251 | 27 (26 / 1) | 340 |
+| `mainboard-pe0`, `-pe1`, `-pe2` | 6167085, the pad-edge fix, seeds 0 / 1 / 2 (`--heat 8`) | 1220 / 1219 / 1222 of 1252 | 30 / 32 / 29 (signals 30 / 29 / 29) | 320 / 329 / 302 |
+| `mainboard-sq0`, `-sq1`, `-sq2` | 6167085 + `squeeze` 3 (out), seeds 0 / 1 / 2 | 1224 / 1219 / 1224 of 1252 | 27 / 33 / 27 (signals 27 / 32 / 27) | 288 / 359 / 316 |
 
 From R2 on the routed count holds the 20 branch connections to plane pads. KiCad's DRC from the routing in the
 late runs: only `skew_out_of_range` (skew is left to KiCad), `track_dangling` (ways out of open connections, by
@@ -198,6 +209,14 @@ open on signals alone, 664 on the whole board.
 - The ways out on the far layer: in the tree, off by default (`--breakout-back`); lose on the mainboard (R4 against R5).
 - Pairs routed coupled (a sub-agent's first stage): `pairs2/pairs2.patch`; postponed by the user.
 - Trace code for the drawing: `rep/broke/trace.patch` (`-Dwe.trace.pass=true`, `-Dwe.trace.wire=N`).
+- T1, the night of 2026-11-23 to 24 (`t1/night-t1-all.patch`, switches off in the tree): each negotiation round
+  judged by its settle (`judge`: worse on three subsets, slower); a gate's excess ripped only, blockers only when
+  nothing is over-full (`ripExcess`, `blockers`: worse on the union); a via kept a wire's room from every corner
+  (`viaRoom`: level 29 -> 13, but the perturbed bench loses, km11g-big 225 -> 284); the repair going back to its
+  best round (`bestRepair`: the bench loses on km11g-big); a via ripped that squeezes a wire alone on a gate under
+  one trace wide for 3 rounds (`squeeze`: the bench a little better, level 32.7 -> 24.7, but the mainboard over
+  three seeds 321 against 317, a quarter slower); the price cap at 100 and history 3x (`cap`, `hist`: the
+  negotiation ends with fewer open, the end result does not follow).
 
 ## Todo (agreed with the user; details in `notes/06-todo.md` and `notes/02-plans.md`)
 
@@ -225,6 +244,12 @@ and no number is used twice. Next free: **T18**.
   every board that leaves any (km11g-big 329 -> 225 summed). Still open: on the `level` subset one net's wire
   alone on gates of capacity under 1 between the rows of RN203 / RN1003 / RN902 (ends perhaps vias).
   Evidence: `notes/07-night-2026-11-22.md`, "T1 on subsets"; patches in `build/eval-2026-11-17/t1/`.
+  **The night of 2026-11-23 to 24 (same journal, "Morning report"):** six changes to the negotiation and repair
+  (judge rounds by their settle, rip only the excess, via room, the repair's best round, ripping squeezing vias,
+  price cap / history) all out or neutral on the mainboard over seeds (base 302 / 320 / 329, KiCad 29 to 32).
+  Better negotiation ends and settled states are taken back by the drawing and its repair, which add a quarter of
+  the final open (70 to 136 a variant sum) and as much spread: **T1 now goes through T9.** The switches are in the
+  tree, off by default (`we.t1.*`; `t1/night-t1-all.patch`).
 - **T2. A cleanup pass** (the user, 2026-11-23, looking at `mainboard-n45s3`): traces that meander where a straight
   line would do, and vias a trace no longer needs, straightened and taken out at the end ("some simple cleanup pass
   which checks whether it can straighten tracks or remove vias"). See what `Slide` and `redundant` already do first.
@@ -248,6 +273,13 @@ and no number is used twice. Next free: **T18**.
   gates (the "missing discs"; `notes/02-plans.md`, the reviewer's reading and the experiment after it). The
   realizer's own repair is no foundation. Also open: a route winding round its own end via (kind C); J1603-78 ->
   J1603-84 drawn through the pad between them.
+  **Now the way to T1 (2026-11-24):** on the mainboard the drawing turns a settled state with no gate over-full
+  into 80 to 140 violations a variant (spacing, clearance and crossings, at every shortfall, none from rounding;
+  `-Dwe.t1.kinds`), and the repair turns them into 70 to 136 more open a variant sum (a quarter of the final
+  count, and as much spread between seeds as the whole result). Next: on the union subset (`t1/union.nets`, 40
+  min, 8 GB) list each drawn violation of one variant with its gate and wire, to see whether most are the
+  missing discs. Until the drawing keeps what the settle gives, judge negotiation changes by the settled count
+  (`stats.race[i].stages`, "settled open N").
 - **T10. The router's own vias give way** (plane vias, dog-bones): not built; prove first that a via with a stub can
   be carried as routed vias are (`topo.Sites`).
 - **T11. Bus nets** with 10 to 30 traces across their only way (SB*, DBG*).

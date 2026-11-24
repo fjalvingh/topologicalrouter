@@ -17,7 +17,7 @@ completes km11g-big for the first time (section 5).
 BGA and plane layers, measured on omnibone-mainboard: from 402 of its 2358
 connections open by KiCad's count to 33. Section 5 is the record of it,
 section 6 says where it stood on 2026-11-21 and section 7 what was done to
-it since. 2.4 to 2.6 and section
+it since; section 8 (2026-11-24) is the work on results that converge. 2.4 to 2.6 and section
 3.2 are as they were.
 
 The Java is a faithful port, so it inherits the Python's quality ceiling. Every
@@ -830,3 +830,29 @@ at its width, not only for the wide classes. Rings 1 and 2 of the BGA route
 251 of 252 with it (250 before), one run. What it leaves open is the case
 of section 6, item 3's second form: a wide trunk that does not fit along
 its way stays at its width and its connection stays open.
+
+## 8. Results that converge (2026-11-23 and 24)
+
+The mainboard's result moved by 27 to 42 open (KiCad) between seeds of the
+same code. The first cause was a bug: a pad's own edge carrying several
+wires of its net (a power net's pad joined by several connections) counted
+as over-full in every round, so the negotiation ripped those wires for
+ever (fixed in 6167085, `TopoState.ownPadEdge`). With it the mainboard
+leaves 30 / 32 / 29 open over seeds 0 to 2 (320 / 329 / 302 summed over the
+eight variants; 395 / 345 before), a third faster, and the perturbed bench
+leaves fewer open on every board that leaves any.
+
+Six further changes to the negotiation and the repair were measured on
+subsets, the perturbed bench and the mainboard over seeds, and none was kept
+(`notes/07-night-2026-11-22.md`, the morning report of 2026-11-24): each
+round judged by what its settle leaves open; fewer wires ripped a round; a
+via keeping a wire's room from every corner; the repair going back to its
+best round; a via ripped when it squeezes another net's wire for several
+rounds; and the negotiation's price cap and history raised. Better ends of
+the negotiation and better settled states did come of some of them, but the
+end result did not follow: the drawing turns a settled state with no gate
+over-full into 80 to 140 rule violations a variant, and the repair turns
+those into 70 to 136 more open connections over the eight variants, a
+quarter of the final count and as much spread between seeds as the whole
+result. So the next step for convergence is the drawing (the "missing
+discs": a wire is not told what its neighbour in the row bends round; `notes/02-plans.md`), not the negotiation.

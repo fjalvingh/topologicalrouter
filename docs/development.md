@@ -36,12 +36,21 @@ So:
 - Record the measurement where the change is described (the design document
   for a change made in both; for one made in the Java alone, `PORTING.md`
   lists the change and `improvement-plan-1.md`, section 5, holds its numbers).
-- A board no perturbed set can hold (omnibone-mainboard, below) is judged on
-  one run against a control run of the code before, variant by variant: the
-  eight raced variants are eight routings of the board, and `stats.race` in
-  `DumpRoute`'s JSON gives what each left open, its vias, copper and time.
-  The kept result alone says little: one variant moves by up to 18
-  connections between two runs of nearly the same code.
+- A board no perturbed set can hold (omnibone-mainboard, below) is judged
+  over several seeds (`--seed N`) against control runs of the code before
+  with the same seeds, variant by variant: the eight raced variants are eight
+  routings of the board, and `stats.race` in `DumpRoute`'s JSON gives what
+  each left open, its vias, copper and time. The kept result alone says
+  little, and neither does one run: the sum of the variants' open
+  connections moves by 30 to 70 between seeds of the same code (302 / 320 /
+  329 and 288 / 359 / 316, 2026-11-24), so a difference under about 40 needs
+  three seeds or more. Two runs fit at once under `-Xmx16g` each.
+- Each variant's stage log (`stats.race[i].stages`: committed, every
+  negotiation round, negotiated, settled, drawn, each repair, finished) shows
+  where a change acts. A change of the negotiation can improve the settled
+  count and still lose at the end, when the drawing and its repair add more;
+  say which stage moved. Subsets of the mainboard (a few hundred nets,
+  `RouteSome`) take 15 to 45 minutes and show the same stages.
 
 Keep, as the Python's author did, what was tried and not kept, with its
 numbers. The design document's sections 11 to 13 are mostly such records,
@@ -129,7 +138,7 @@ boards of `boards/` have none.
 
 | Board | Layers | Connections | What it tests |
 |---|---|---|---|
-| omnibone-mainboard | 4 (2 planes) | 1231 (2358 with the plane pads, as KiCad counts) | 3400 pads, a 484-ball BGA at 1.0 mm, part and board keepouts, net classes, custom rules and neck-downs, nine differential pairs, about 930 plane pads; no variant connects everything, so every heat of the race runs: about 3.5 hours with the default heats of four under `-Xmx8g`, 1 h 45 min with `--heat 8 --workers 24` under `-Xmx16g` (18 GB resident), the same result |
+| omnibone-mainboard | 4 (2 planes) | 1231 (2358 with the plane pads, as KiCad counts) | 3400 pads, a 484-ball BGA at 1.0 mm, part and board keepouts, net classes, custom rules and neck-downs, nine differential pairs, about 930 plane pads; no variant connects everything, so every heat of the race runs: about 3.5 hours with the default heats of four under `-Xmx8g`, 1 h 25 min to 2 h 10 min with `--heat 8 --workers 24` under `-Xmx16g` (18 GB resident; 2026-11-24, two runs at once), the same result |
 
 One run of it, with what the last lines of the log then give (routed and
 open, each open connection's cause, the dog-bones, the plane pads not reached,
