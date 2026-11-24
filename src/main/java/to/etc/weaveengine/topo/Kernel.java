@@ -564,6 +564,9 @@ public final class Kernel {
 
   // ---- locating points (plan/path.py uses these) ----
 
+  /** T1 experiment: a via keeps room for at least this many wires from each corner (0: none). */
+  static final int T1_VIA_ROOM = Integer.getInteger("we.t1.viaRoom", 0);
+
   /**
    * Whether the point x y really lies in the middle cell of triangle t: {@code least} clear of the
    * triangle's edges, and far enough from each corner for the via's keep-off and the wires that cut
@@ -575,7 +578,7 @@ public final class Kernel {
     for (int k = 0; k < 3; k++) {
       int a = triV[3 * t + k];
       int b = triV[3 * t + (k + 1) % 3];
-      if (Geo.hypot(vx[a] - x, vy[a] - y) - keep < (corner[3 * t + k] - 1) * pitch) {
+      if (Geo.hypot(vx[a] - x, vy[a] - y) - keep < (Math.max(corner[3 * t + k], T1_VIA_ROOM) - 1) * pitch) {
         return false;
       }
       double ex = vx[b] - vx[a];

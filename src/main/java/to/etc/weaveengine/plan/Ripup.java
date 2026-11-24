@@ -1,6 +1,7 @@
 package to.etc.weaveengine.plan;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -89,15 +90,48 @@ public final class Ripup {
     Context.Snapshot bestSnap = null;
     int stall = 0;
     int firstViolations = Math.max(1, ctx.violations());
+    // T1 experiment: judge a round by what legalising and filling it leaves open.
+    boolean judge = maxRounds == null && JUDGE != 0;
+    int bestJudged = Integer.MAX_VALUE;
+    Key bestJudgedKey = null;
+    Context.Snapshot bestJudgedSnap = null;
+    int judgedStall = 0;
+    String judgedNote = "";
+    Map<Integer, Integer> squeezing = new HashMap<>(); // via pad -> rounds it has squeezed a wire
+    int squeezedRips = 0;
 
     for (int iteration = 0; iteration < most0 + 1; iteration++) {
       Key k = key(ctx);
-      if (bestKey == null || k.compareTo(bestKey) < 0) {
+      boolean better = bestKey == null || k.compareTo(bestKey) < 0;
+      Context.Snapshot here = null;
+      if (better) {
         bestKey = k;
-        bestSnap = ctx.snapshot();
+        bestSnap = here = ctx.snapshot();
         stall = 0;
       } else {
         stall++;
+      }
+      if (judge && (ctx.rounds % JUDGE == 0 || better)) {
+        if (here == null) {
+          here = ctx.snapshot();
+        }
+        legalise(ctx);
+        int open = ctx.unrouted.size();
+        ctx.restore(here);
+        judgedNote = " judged " + open;
+        if (open < bestJudged || (open == bestJudged && k.compareTo(bestJudgedKey) < 0)) {
+          bestJudged = open;
+          bestJudgedKey = k;
+          bestJudgedSnap = here;
+          judgedStall = 0;
+        } else {
+          judgedStall++;
+        }
+        if (JUDGE_STALL) {
+          stall = judgedStall;
+        }
+      } else {
+        judgedNote = "";
       }
       List<Over> over = overflowed(ctx);
       List<Integer> openConns = new ArrayList<>();
@@ -113,7 +147,7 @@ public final class Ripup {
       boolean stop = done || stall >= limit || ctx.rounds >= most0;
       ctx.stages.add(
           "round " + ctx.rounds + " open " + openConns.size() + " over " + over.size() + " stall "
-              + stall + " key " + k.violations() + " best " + bestKey.violations()
+              + stall + " key " + k.violations() + " best " + bestKey.violations() + judgedNote
               + (!stop ? "" : done ? " (stop: all done)" : stall >= limit ? " (stop: stalled)" : " (stop: rounds)"));
       if (stop) {
         break;
@@ -133,25 +167,107 @@ public final class Ripup {
           more);
 
       // 1. Raise prices, up to the cap.
-      params.presFac = Math.min(params.presCap(), params.presFac * params.presGrowth);
+      double capT1 = T1_CAP > 0 && maxRounds == null ? T1_CAP * params.crossPenalty : params.presCap();
+      params.presFac = Math.min(capT1, params.presFac * params.presGrowth);
+      double histT1 = T1_HIST > 0 && maxRounds == null ? T1_HIST : params.histInc;
       for (Over o : over) {
-        o.layer().state.hist[o.e()] += params.histInc * o.layer().state.overflow(o.e());
+        o.layer().state.hist[o.e()] += histT1 * o.layer().state.overflow(o.e());
       }
 
       // 2. Rip-up set: wires on over-capacity gates, plus the blocking set of the cheapest relaxed
       //    path of each unrouted connection (8.5).
       Set<Integer> rip = new HashSet<>();
-      for (Over o : over) {
-        for (int w : o.layer().state.gateOrder.get(o.e()).toArray()) {
-          rip.add(w);
+      if (RIP_EXCESS) {
+        // T1 experiment: from each over-full gate only as many wires as it is over by, those on
+        // the most over-full gates first.
+        Map<Integer, Integer> hits = new HashMap<>();
+        for (Over o : over) {
+          for (int w : o.layer().state.gateOrder.get(o.e()).toArray()) {
+            hits.merge(ctx.conns.get(w).whole(), 1, Integer::sum);
+          }
+        }
+        for (Over o : over) {
+          int need = Math.max(1, o.layer().state.overflow(o.e()));
+          int[] on = o.layer().state.gateOrder.get(o.e()).toArray();
+          int have = 0;
+          for (int w : on) {
+            if (rip.contains(ctx.conns.get(w).whole())) {
+              have++;
+            }
+          }
+          Integer[] by = new Integer[on.length];
+          for (int i = 0; i < on.length; i++) {
+            by[i] = on[i];
+          }
+          Arrays.sort(
+              by,
+              (a, b) -> {
+                int c =
+                    Integer.compare(
+                        hits.get(ctx.conns.get(b).whole()), hits.get(ctx.conns.get(a).whole()));
+                return c != 0 ? c : Integer.compare(a, b);
+              });
+          for (int i = 0; i < by.length && have < need; i++) {
+            if (rip.add(ctx.conns.get(by[i]).whole())) {
+              have++;
+            }
+          }
+        }
+      } else {
+        for (Over o : over) {
+          for (int w : o.layer().state.gateOrder.get(o.e()).toArray()) {
+            rip.add(w);
+          }
         }
       }
+      if (SQUEEZE > 0) {
+        // T1 experiment: a via of another net that squeezes a wire alone on a gate narrower than
+        // one trace round after round has its connection ripped too, so that the via may move.
+        Set<Integer> now = new HashSet<>();
+        for (Over o : over) {
+          TopoState st = o.layer().state;
+          to.etc.weaveengine.topo.PlanarMap pm = o.layer().pmap;
+          int[] row = st.gateOrder.get(o.e()).toArray();
+          if (row.length != 1 || st.cap[o.e()] >= 1.0) {
+            continue;
+          }
+          int net = ctx.conns.get(row[0]).netId;
+          for (int end = 0; end < 2; end++) {
+            Site site = pm.siteOfVertex.get(pm.edgeV[2 * o.e() + end]);
+            if (site != null && site.net >= 0 && site.net != net) {
+              now.add(site.pad);
+            }
+          }
+        }
+        squeezing.keySet().retainAll(now);
+        Map<Integer, Integer> owner = null;
+        for (int pad : new TreeSet<>(now)) {
+          if (squeezing.merge(pad, 1, Integer::sum) >= SQUEEZE) {
+            if (owner == null) {
+              owner = new HashMap<>();
+              for (Connection c : ctx.conns.values()) {
+                for (int sp : c.sites) {
+                  owner.put(sp, c.whole());
+                }
+              }
+            }
+            Integer x = owner.get(pad);
+            if (x != null) {
+              rip.add(x);
+              squeezedRips++;
+            }
+            squeezing.remove(pad);
+          }
+        }
+      }
+      boolean blockers =
+          BLOCKERS == 0 || (BLOCKERS == 1 && maxRounds == null) || (BLOCKERS == 2 && over.isEmpty());
       for (int w : openConns) {
         Connection conn = ctx.conns.get(w);
         Plan r = Paths.find(ctx, conn, Paths.how().mode("relaxed"));
         if (r == null) {
           conn.dead = true;
-        } else {
+        } else if (blockers) {
           rip.addAll(r.blocking());
         }
       }
@@ -198,10 +314,88 @@ public final class Ripup {
             }
           });
     }
-    if (bestSnap != null && key(ctx).compareTo(bestKey) > 0) {
+    if (SQUEEZE > 0) {
+      ctx.stages.add("squeezing vias ripped " + squeezedRips);
+    }
+    if (judge && bestJudgedSnap != null) {
+      ctx.restore(bestJudgedSnap);
+      ctx.stages.add("judged best " + bestJudged + " key " + bestJudgedKey.violations());
+    } else if (bestSnap != null && key(ctx).compareTo(bestKey) > 0) {
       ctx.restore(bestSnap);
     }
+    if (maxRounds == null && Boolean.getBoolean("we.t1.dump")) { // T1 experiment only
+      for (Over o : overflowed(ctx)) {
+        var st = o.layer().state;
+        var pm = o.layer().pmap;
+        StringBuilder nets = new StringBuilder();
+        for (int w : st.gateOrder.get(o.e()).toArray()) {
+          nets.append(ctx.conns.get(w).netId).append(',');
+        }
+        int e0 = o.e();
+        int a = pm.edgeV[2 * e0];
+        int b = pm.edgeV[2 * e0 + 1];
+        ctx.stages.add(
+            String.format(
+                java.util.Locale.ROOT,
+                "gate %s %.2f %.2f load %.2f cap %.2f nets %s ends %.3f,%.3f %s %.3f,%.3f %s kind %d",
+                o.layer().name, pm.edgeMid[2 * e0], pm.edgeMid[2 * e0 + 1], st.load[e0], st.cap[e0],
+                nets, pm.vx[a], pm.vy[a], vertexWhat(ctx, pm, a), pm.vx[b], pm.vy[b],
+                vertexWhat(ctx, pm, b), pm.edgeKind[e0]));
+      }
+    }
   }
+
+  /** T1 experiment: what a vertex of the map belongs to. */
+  private static String vertexWhat(Context ctx, to.etc.weaveengine.topo.PlanarMap pm, int v) {
+    int obs = pm.vObs[v];
+    if (obs < 0) {
+      return "free";
+    }
+    if (obs == 0) {
+      return "outline";
+    }
+    for (Site s : pm.sites.values()) {
+      if (s.obstacle == obs) {
+        return (s.active() ? "via" : "site") + ":" + s.net;
+      }
+    }
+    for (var e : pm.padObs.entrySet()) {
+      if (e.getValue() == obs) {
+        int p = e.getKey();
+        for (var pad : ctx.board.pads) {
+          if (pad.padId == p) {
+            return "pad:" + pad.name + ":" + pad.netId;
+          }
+        }
+        return "pad" + p + ":" + pm.padNet.getOrDefault(p, -1);
+      }
+    }
+    return "obs" + obs;
+  }
+
+  /** T1 experiment: the main negotiation's price cap in crossing penalties (0: as the parameters say). */
+  static final double T1_CAP = Double.parseDouble(System.getProperty("we.t1.cap", "0"));
+
+  /** T1 experiment: the main negotiation's history step (0: as the parameters say). */
+  static final double T1_HIST = Double.parseDouble(System.getProperty("we.t1.hist", "0"));
+
+  /** T1 experiment: rounds a via may squeeze a wire before its connection is ripped (0: never). */
+  static final int SQUEEZE = Integer.getInteger("we.t1.squeeze", 0);
+
+  /** T1 experiment: rip from an over-full gate only as many wires as it is over by. */
+  static final boolean RIP_EXCESS = Boolean.getBoolean("we.t1.ripExcess");
+
+  /**
+   * T1 experiment: when what blocks an open connection is ripped (0: always, 1: not in the
+   * repair's negotiations, 2: only when no gate is over-full).
+   */
+  static final int BLOCKERS = Integer.getInteger("we.t1.blockers", 0);
+
+  /** T1 experiment: judge every this many rounds by legalising (0: off). */
+  static final int JUDGE = Integer.getInteger("we.t1.judge", 0);
+
+  /** T1 experiment: the stall counts rounds without a better judged one. */
+  static final boolean JUDGE_STALL = Boolean.getBoolean("we.t1.judgeStall");
 
   /**
    * Final guarantee: no gate over capacity. Rips the worst offenders, then places whatever is

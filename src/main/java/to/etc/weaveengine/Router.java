@@ -2022,9 +2022,19 @@ public final class Router {
 
   /** Notes in {@link Context#stages} what stands now (it changes nothing). */
   private static void stage(Context ctx, String what, Realized now) {
+    String kinds = "";
+    if (now != null && Boolean.getBoolean("we.t1.kinds")) { // T1 experiment: what the check finds
+      Map<String, Integer> by = new java.util.TreeMap<>();
+      for (Drc.Violation v : now.violations()) {
+        double short_ = v.required - v.distance;
+        String b = v.kind.equals("crossing") ? "" : short_ < 0.005 ? "<5um" : short_ < 0.03 ? "<30um" : short_ < 0.1 ? "<100um" : ">=100um";
+        by.merge(v.kind + b, 1, Integer::sum);
+      }
+      kinds = " kinds " + by;
+    }
     ctx.stages.add(
         what + " open " + ctx.unrouted.size() + " over " + Ripup.overCount(ctx)
-            + (now == null ? "" : " violations " + now.violations().size()));
+            + (now == null ? "" : " violations " + now.violations().size()) + kinds);
   }
 
   /** {@link #routeOnce(Context, int, boolean, boolean)} from nothing. */
@@ -2077,6 +2087,12 @@ public final class Router {
     stage(ctx, "drawn", now);
     ctx.emitSnapshot(true, now.polylines());
     boolean disturbed = false; // whether anything has moved since the routing was settled
+    // T1 experiment (-Dwe.t1.bestRepair): the repair round that would leave fewest open once what
+    // breaks a rule is dropped is the one gone on from.
+    boolean keepBest = T1_BEST_REPAIR && dropViolators;
+    int bestScore = keepBest ? dropScore(ctx, now) : 0;
+    Context.Snapshot bestRepair = keepBest ? ctx.snapshot() : null;
+    int bestFix = 0;
     for (int fix = 0; fix < drcRounds; fix++) {
       if (now.violations().isEmpty()) {
         break;
@@ -2092,6 +2108,19 @@ public final class Router {
       Ripup.legalise(ctx);
       now = realize(ctx);
       stage(ctx, "repaired " + (fix + 1), now);
+      if (keepBest) {
+        int sc = dropScore(ctx, now);
+        if (sc < bestScore) {
+          bestScore = sc;
+          bestRepair = ctx.snapshot();
+          bestFix = fix + 1;
+        }
+      }
+    }
+    if (keepBest && bestRepair != null && dropScore(ctx, now) > bestScore) {
+      ctx.restore(bestRepair);
+      now = realize(ctx);
+      stage(ctx, "back to repair " + bestFix, now);
     }
     // Whatever still violates is not a routed connection: drop it.
     if (dropViolators && !now.violations().isEmpty()) {
@@ -2248,6 +2277,26 @@ public final class Router {
         barred.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(e.getValue());
       }
     }
+  }
+
+  /** T1 experiment: keep the best repair round. */
+  static final boolean T1_BEST_REPAIR = Boolean.getBoolean("we.t1.bestRepair");
+
+  /** T1 experiment: open now, and as many again as {@link #drop}'s first pass would take out. */
+  private static int dropScore(Context ctx, Realized now) {
+    Set<Integer> dropped = new HashSet<>();
+    for (Drc.Violation v : now.violations()) {
+      boolean hit = false;
+      int most = Integer.MIN_VALUE;
+      for (int w : v.wires) {
+        hit |= dropped.contains(w);
+        most = Math.max(most, w);
+      }
+      if (!hit) {
+        dropped.add(most);
+      }
+    }
+    return ctx.unrouted.size() + dropped.size();
   }
 
   /**
