@@ -45,6 +45,7 @@ import to.etc.weaveengine.plan.Ripup;
 import to.etc.weaveengine.plan.Select;
 import to.etc.weaveengine.plan.Slide;
 import to.etc.weaveengine.plan.Stitch;
+import to.etc.weaveengine.plan.ViaBlame;
 import to.etc.weaveengine.realize.Drc;
 import to.etc.weaveengine.realize.Relax;
 import to.etc.weaveengine.realize.Relax.Realized;
@@ -55,6 +56,7 @@ import to.etc.weaveengine.topo.CostParams;
 import to.etc.weaveengine.topo.PlanarMap;
 import to.etc.weaveengine.topo.Runs;
 import to.etc.weaveengine.topo.Runs.GatePath;
+import to.etc.weaveengine.topo.Site;
 import to.etc.weaveengine.topo.Sites;
 import to.etc.weaveengine.topo.TopoState;
 import to.etc.weaveengine.util.Num;
@@ -106,7 +108,9 @@ public final class Router {
     public CostParams params;
     public Options options;
     public long seed;
-    public int drcRounds = 4;
+    // 8 (was 4, 2026-11-26): with penalise narrowing only gates the wires take room on, rounds 5 to 8 take
+    // the last violations away and open nothing (level 71 against 77 open; notes/08-drawing.md 10.4).
+    public int drcRounds = Integer.getInteger("we.t1.drcRounds", 8);
     public boolean dropViolators = true;
     public Integer workers;
     public Progress progress;
@@ -399,6 +403,15 @@ public final class Router {
     Kept routing = keep(ctx, lines, violations, wireNet, maps);
     // Why what is open is open (plan.Diagnosis): read from the states as they are, changing nothing.
     List<Diagnosis.Open> whyOpen = Diagnosis.connections(ctx);
+    // T1 experiment (-Dwe.t1.viaBlame): whether the routed vias at the ends of the open connections'
+    // tight gates keep them out; tried on copies of the routing, which is not touched.
+    List<String> viaBlame = List.of();
+    if (ViaBlame.ON) {
+      viaBlame = ViaBlame.lines(ctx, ViaBlame.measure(ctx, whyOpen));
+      for (String line : viaBlame) {
+        System.err.println(line);
+      }
+    }
     // The way out of an area array for what stays open (plan.Escape): drawn, and counted as open.
     List<Escape.Made> escapes = new ArrayList<>();
     List<Escape.Left> stuck = new ArrayList<>();
@@ -882,6 +895,7 @@ public final class Router {
     result.kept = routing;
     result.wireCap = wireCap;
     result.why = List.copyOf(why);
+    result.viaBlame = viaBlame;
     result.escapes = List.copyOf(escapes);
     result.stuck = List.copyOf(stuck);
     // What became of the differential pairs (plan.Pairs): read from what was drawn, as the above.
@@ -2022,6 +2036,9 @@ public final class Router {
 
   /** Notes in {@link Context#stages} what stands now (it changes nothing). */
   private static void stage(Context ctx, String what, Realized now) {
+    if (Context.CHECK_VIAS) {
+      ctx.checkVias("stage " + what);
+    }
     String kinds = "";
     if (now != null && Boolean.getBoolean("we.t1.kinds")) { // T1 experiment: what the check finds
       Map<String, Integer> by = new java.util.TreeMap<>();
@@ -2030,11 +2047,214 @@ public final class Router {
         String b = v.kind.equals("crossing") ? "" : short_ < 0.005 ? "<5um" : short_ < 0.03 ? "<30um" : short_ < 0.1 ? "<100um" : ">=100um";
         by.merge(v.kind + b, 1, Integer::sum);
       }
-      kinds = " kinds " + by;
+      kinds = " kinds " + by + partners(ctx, now.violations());
     }
     ctx.stages.add(
         what + " open " + ctx.unrouted.size() + " over " + Ripup.overCount(ctx)
             + (now == null ? "" : " violations " + now.violations().size()) + kinds);
+    if (now != null && to.etc.weaveengine.realize.Relax.WHY) { // T9 measurement
+      for (Layer l : ctx.layers) {
+        List<String> found = to.etc.weaveengine.realize.Relax.WHY_FOUND.remove(l.state);
+        if (found != null) {
+          for (String f : found) {
+            ctx.stages.add("  " + l.name + " " + f);
+          }
+        }
+      }
+    }
+    if (now != null && what.equals("drawn") && to.etc.weaveengine.plan.Cuts.ON) { // T9 measurement
+      ctx.stages.addAll(to.etc.weaveengine.plan.Cuts.measure(ctx, now.polylines(), now.violations()));
+    }
+    if (now != null && SPLIT_ALL && (what.equals("drawn") || what.startsWith("repaired"))) {
+      // T9 measurement (-Dwe.t1.splitAll): the room check at every round of the repair, and how
+      // many of the round's violations were there in the first drawing already (the same wires,
+      // within half a millimetre)
+      if (!what.equals("drawn")) {
+        ctx.stages.addAll(to.etc.weaveengine.plan.Cuts.measure(ctx, now.polylines(), now.violations()));
+      }
+      List<Drc.Violation> first = FIRST_DRAWN.computeIfAbsent(ctx, k -> new ArrayList<>(now.violations()));
+      int had = 0;
+      int wiresHad = 0;
+      Set<Integer> firstWires = new HashSet<>();
+      for (Drc.Violation f : first) {
+        for (int w : f.wires) {
+          firstWires.add(w);
+        }
+      }
+      for (Drc.Violation v : now.violations()) {
+        boolean seen = false;
+        for (Drc.Violation f : first) {
+          if (f.layer == v.layer && Geo.hypot(f.at[0] - v.at[0], f.at[1] - v.at[1]) < 0.5
+              && java.util.Arrays.equals(sorted(f.wires), sorted(v.wires))) {
+            seen = true;
+            break;
+          }
+        }
+        had += seen ? 1 : 0;
+        if (seen && what.startsWith("repaired") && Boolean.getBoolean("we.t1.splitStuck")) {
+          // what penalise would narrow for it, and where that gate stands
+          Layer layer = ctx.layers.get(v.layer);
+          StringBuilder nets = new StringBuilder();
+          for (int w : v.wires) {
+            Connection c = ctx.conns.get(w);
+            nets.append(c == null ? "?" : ctx.board.netNames.get(c.netId)).append(' ');
+          }
+          int g = stuckGate(layer, v);
+          ctx.stages.add(String.format(Locale.ROOT,
+              "  stuck %s: %s at %.3f,%.3f L%d short %.3f wires %s nets %s gate %d cap %.2f load %.0f width %.3f",
+              what, v.kind, v.at[0], v.at[1], v.layer, v.required - v.distance,
+              java.util.Arrays.toString(v.wires), nets.toString().trim(), g,
+              g < 0 ? 0.0 : layer.state.cap[g], g < 0 ? 0.0 : layer.state.load[g],
+              g < 0 ? 0.0 : layer.pmap.edgeLen[g]));
+        }
+        boolean anyWire = false;
+        for (int w : v.wires) {
+          anyWire |= firstWires.contains(w);
+        }
+        wiresHad += anyWire ? 1 : 0;
+      }
+      ctx.stages.add("  " + what + ": of " + now.violations().size() + " violations " + had
+          + " were in the first drawing, " + wiresHad + " involve a wire that broke a rule there");
+    }
+  }
+
+  static final boolean SPLIT_ALL = Boolean.getBoolean("we.t1.splitAll");
+
+  /** The gate {@link #penalise} narrows for v (-1: none), as it picks it. */
+  private static int stuckGate(Layer layer, Drc.Violation v) {
+    PlanarMap pmap = layer.pmap;
+    List<GatePath> paths = new ArrayList<>();
+    for (int w : v.wires) {
+      GatePath p = layer.paths.get(w);
+      if (p != null) {
+        paths.add(p);
+      }
+    }
+    if (paths.isEmpty()) {
+      return -1;
+    }
+    Set<Integer> pool0 = new TreeSet<>();
+    if (paths.size() > 1) {
+      for (int g : paths.get(0).gates) {
+        pool0.add(g);
+      }
+      for (GatePath p : paths.subList(1, paths.size())) {
+        Set<Integer> theirs = new HashSet<>();
+        for (int g : p.gates) {
+          theirs.add(g);
+        }
+        pool0.retainAll(theirs);
+      }
+    }
+    if (pool0.isEmpty()) {
+      for (GatePath p : paths) {
+        for (int g : p.gates) {
+          pool0.add(g);
+        }
+      }
+    }
+    int best = -1;
+    double bd = 0;
+    for (int g : pool0) {
+      if (pmap.edgeKind[g] == PlanarMap.GATE && layer.state.usage(g) > 0) {
+        double d = distToEdge(pmap, g, v.at);
+        if (best < 0 || d < bd) {
+          best = g;
+          bd = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Per variant, the first drawing's violations ({@link #SPLIT_ALL}). */
+  static final Map<Context, List<Drc.Violation>> FIRST_DRAWN =
+      java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+  private static int[] sorted(int[] a) {
+    int[] b = a.clone();
+    java.util.Arrays.sort(b);
+    return b;
+  }
+
+  /**
+   * T1 experiment ({@code -Dwe.t1.kinds}): the violations by what the trace came too near. {@code
+   * partners}: tt trace to trace (spacing, crossing); tv to a via the routing placed; tpv to copper
+   * put down before the routing (a dog-bone's via or stub, a plane via or stub, a way out, a via of
+   * the DSN); tpad to a pad of the board; tother to fixed copper, a keepout or the edge; and {@code
+   * via}: those with a via in them at all, tv and tpv's vias, and tt where a via (any, any net)
+   * stands within its radius and the distance asked of the two traces of the violation's place
+   * ({@code tt~via}). {@code pre}: tpv by what it is. Read only.
+   */
+  private static String partners(Context ctx, List<Drc.Violation> violations) {
+    Map<Integer, Pad> byId = new HashMap<>();
+    for (Pad p : ctx.board.pads) {
+      byId.put(p.padId, p);
+    }
+    List<double[]> vias = new ArrayList<>(); // x, y, radius, layer (-1: every layer)
+    for (Site site : ctx.layers.get(0).pmap.sites.values()) {
+      if (site.active()) {
+        vias.add(new double[] {site.centre[0], site.centre[1], ctx.board.rules.viaDiameter(site.net) / 2.0, -1});
+      }
+    }
+    for (Pad p : ctx.board.pads) {
+      if (p.isVia) {
+        double[] c = p.centre();
+        double r = p.radius != null ? p.radius : ctx.board.rules.viaDiameter(p.netId) / 2.0;
+        for (int l : p.layers == null ? Set.<Integer>of() : p.layers) {
+          vias.add(new double[] {c[0], c[1], r, l});
+        }
+      }
+    }
+    Map<String, Integer> by = new java.util.TreeMap<>();
+    Map<String, Integer> pre = new java.util.TreeMap<>();
+    for (String k : new String[] {"tt", "tv", "tpv", "tpad", "tother", "via", "tt~via"}) {
+      by.put(k, 0);
+    }
+    for (Drc.Violation v : violations) {
+      String k;
+      boolean via = false;
+      if (v.wires.length >= 2) {
+        k = "tt";
+        for (double[] c : vias) {
+          if ((c[3] < 0 || c[3] == v.layer) && Geo.hypot(v.at[0] - c[0], v.at[1] - c[1]) <= c[2] + v.required) {
+            via = true;
+            by.merge("tt~via", 1, Integer::sum);
+            break;
+          }
+        }
+      } else if (v.pad == null) {
+        k = "tother";
+      } else if (!byId.containsKey(v.pad.padId)) {
+        k = v.pad.isVia ? "tv" : "tother";
+        via = v.pad.isVia;
+      } else {
+        Pad p = v.pad;
+        String what = null;
+        if (p.fanout) {
+          what = "plane";
+        } else if (p.boneOf >= 0) {
+          Pad served = byId.get(p.boneOf);
+          Pad stands = served == null ? null : byId.get(served.boned);
+          what = ctx.board.planeNets.contains(p.netId) ? "plane"
+              : p.stubEnd || (stands != null && stands.stubEnd) ? "wayout" : "dogbone";
+        } else if (p.isVia) {
+          what = "dsn";
+        }
+        if (what == null) {
+          k = "tpad";
+        } else {
+          k = "tpv";
+          via = p.isVia;
+          pre.merge(what + (p.isVia ? "-via" : "-stub"), 1, Integer::sum);
+        }
+      }
+      by.merge(k, 1, Integer::sum);
+      if (via) {
+        by.merge("via", 1, Integer::sum);
+      }
+    }
+    return " partners " + by + " pre " + pre;
   }
 
   /** {@link #routeOnce(Context, int, boolean, boolean)} from nothing. */
@@ -2086,6 +2306,141 @@ public final class Router {
     Realized now = realize(ctx);
     stage(ctx, "drawn", now);
     ctx.emitSnapshot(true, now.polylines());
+    if (REPLAY != null) {
+      replay(ctx, now, drcRounds, dropViolators);
+    }
+    return afterDrawn(ctx, now, drcRounds, dropViolators);
+  }
+
+  /**
+   * T9 tool ({@code -Dwe.t9.replay=NAME:KEY=VALUE,...;NAME:...}): after the first drawing each
+   * variant saves its state and runs everything after the drawing once per configuration given, on
+   * exactly that input, each time going back to the saved state; then the normal run goes on as if
+   * nothing had happened. Each configuration is noted in the stage log as {@code replay NAME ...}
+   * with its stages; {@link Context#exp} holds its settings while it runs.
+   */
+  static final String REPLAY = System.getProperty("we.t9.replay");
+
+  /** What a replay has to put back beyond {@link Context#snapshot}. */
+  private record Saved(
+      Context.Snapshot snap,
+      Map<Integer, Drc.Violation> broke,
+      List<Context.Narrowed> narrowed,
+      int rounds,
+      to.etc.weaveengine.topo.CostParams params,
+      Map<Integer, int[]> failsDead,
+      Map<Integer, Double> weights,
+      long seed,
+      List<Integer> unroutedOrder,
+      List<Integer> connOrder) {}
+
+  private static Saved save(Context ctx) {
+    Map<Integer, int[]> fd = new HashMap<>();
+    Map<Integer, Double> wt = new HashMap<>();
+    for (var e : ctx.conns.entrySet()) {
+      fd.put(e.getKey(), new int[] {e.getValue().fails, e.getValue().dead ? 1 : 0});
+      wt.put(e.getKey(), e.getValue().weight);
+    }
+    return new Saved(ctx.snapshot(), new LinkedHashMap<>(ctx.broke), new ArrayList<>(ctx.narrowed), ctx.rounds,
+        ctx.params.copy(), fd, wt, ctx.seed, new ArrayList<>(ctx.unrouted), new ArrayList<>(ctx.conns.keySet()));
+  }
+
+  private static void putBack(Context ctx, Saved s) {
+    ctx.restore(s.snap());
+    ctx.broke = new LinkedHashMap<>(s.broke());
+    ctx.narrowed = new ArrayList<>(s.narrowed());
+    ctx.rounds = s.rounds();
+    ctx.params = s.params().copy();
+    ctx.seed = s.seed();
+    // (the orders as they were: the negotiation goes through them, ties by order)
+    Map<Integer, Connection> byOrder = new LinkedHashMap<>();
+    for (int w : s.connOrder()) {
+      Connection c = ctx.conns.get(w);
+      if (c != null) {
+        byOrder.put(w, c);
+      }
+    }
+    for (var e : ctx.conns.entrySet()) {
+      byOrder.putIfAbsent(e.getKey(), e.getValue());
+    }
+    ctx.conns = byOrder;
+    Set<Integer> open = new LinkedHashSet<>();
+    for (int w : s.unroutedOrder()) {
+      if (ctx.unrouted.contains(w)) {
+        open.add(w);
+      }
+    }
+    open.addAll(ctx.unrouted);
+    ctx.unrouted = open;
+    for (var e : ctx.conns.entrySet()) {
+      int[] fd = s.failsDead().get(e.getKey());
+      if (fd != null) {
+        e.getValue().fails = fd[0];
+        e.getValue().dead = fd[1] != 0;
+      }
+      Double w = s.weights().get(e.getKey());
+      if (w != null) {
+        e.getValue().weight = w;
+      }
+    }
+  }
+
+  private static void replay(Context ctx, Realized now, int drcRounds, boolean dropViolators) {
+    Saved saved = save(ctx);
+    to.etc.weaveengine.plan.Progress progress = ctx.progress;
+    to.etc.weaveengine.plan.Events events = ctx.events;
+    ctx.progress = null;
+    ctx.events = null;
+    try {
+      for (String spec : REPLAY.split(";")) {
+        if (spec.isBlank()) {
+          continue;
+        }
+        String name = spec.contains(":") ? spec.substring(0, spec.indexOf(':')) : spec;
+        Map<String, String> exp = new java.util.TreeMap<>();
+        if (spec.contains(":")) {
+          for (String kv : spec.substring(spec.indexOf(':') + 1).split(",")) {
+            if (kv.contains("=")) {
+              exp.put(kv.substring(0, kv.indexOf('=')), kv.substring(kv.indexOf('=') + 1));
+            }
+          }
+        }
+        ctx.exp = exp;
+        int mark = ctx.stages.size();
+        long t0 = System.nanoTime();
+        Realized end = afterDrawn(ctx, now, drcRounds, dropViolators);
+        double secs = (System.nanoTime() - t0) / 1e9;
+        List<String> got = new ArrayList<>(ctx.stages.subList(mark, ctx.stages.size()));
+        ctx.stages.subList(mark, ctx.stages.size()).clear();
+        StringBuilder b = new StringBuilder();
+        for (String g : got) {
+          if (!g.startsWith(" ") && !g.startsWith("round")) {
+            b.append(b.length() == 0 ? "" : " | ").append(g);
+          }
+        }
+        ctx.stages.add(String.format(Locale.ROOT, "replay %s (%.1f s) open %d violations %d: %s",
+            name, secs, ctx.unrouted.size(), end.violations().size(), b));
+        for (String g : got) {
+          if (g.startsWith(" ")) {
+            ctx.stages.add("  replay " + name + g);
+          }
+        }
+        putBack(ctx, saved);
+      }
+    } finally {
+      ctx.exp = Map.of();
+      ctx.progress = progress;
+      ctx.events = events;
+    }
+  }
+
+  /** T9 measurement (-Dwe.t9.newOpen): per repair round, what it opens and whether that was in a violation. */
+  static final boolean NEW_OPEN = Boolean.getBoolean("we.t9.newOpen");
+
+  /** Everything after the first drawing: the router's repair, the drop, the second settle, the last fills. */
+  private static Realized afterDrawn(Context ctx, Realized now, int drcRounds, boolean dropViolators) {
+    Options opts = ctx.options;
+    drcRounds = Integer.parseInt(ctx.exp.getOrDefault("drcRounds", String.valueOf(drcRounds)));
     boolean disturbed = false; // whether anything has moved since the routing was settled
     // T1 experiment (-Dwe.t1.bestRepair): the repair round that would leave fewest open once what
     // breaks a rule is dropped is the one gone on from.
@@ -2097,17 +2452,63 @@ public final class Router {
       if (now.violations().isEmpty()) {
         break;
       }
+      Set<Integer> openIn = NEW_OPEN ? new HashSet<>(ctx.unrouted) : null;
+      Set<Integer> violators = new HashSet<>();
+      if (NEW_OPEN) {
+        for (Drc.Violation v : now.violations()) {
+          for (int w : v.wires) {
+            Connection c = ctx.conns.get(w);
+            if (c != null) {
+              violators.add(c.whole());
+            }
+          }
+        }
+      }
       if (!penalise(ctx, now.violations())) {
         break;
       }
       ctx.report("design-rule repair", fix, drcRounds);
       disturbed = true;
-      if (opts.ripup) {
-        Ripup.negotiate(ctx, ctx.rounds + 5);
+      if (opts.ripup && !T9_GENTLE) {
+        Ripup.negotiate(ctx, ctx.rounds + Integer.parseInt(ctx.exp.getOrDefault("negRounds", "5")));
       }
       Ripup.legalise(ctx);
       now = realize(ctx);
       stage(ctx, "repaired " + (fix + 1), now);
+      if (NEW_OPEN) {
+        int opened = 0;
+        int openedViolators = 0;
+        int closed = 0;
+        for (int c : ctx.unrouted) {
+          if (!openIn.contains(c)) {
+            opened++;
+            if (violators.contains(c)) {
+              openedViolators++;
+            }
+          }
+        }
+        for (int c : openIn) {
+          if (!ctx.unrouted.contains(c)) {
+            closed++;
+          }
+        }
+        int stillViolating = 0;
+        for (Drc.Violation v : now.violations()) {
+          for (int w : v.wires) {
+            Connection c = ctx.conns.get(w);
+            if (c != null && violators.contains(c.whole())) {
+              stillViolating++;
+              break;
+            }
+          }
+        }
+        ctx.stages.add(
+            String.format(
+                Locale.ROOT,
+                "  repair %d: %d connections in a violation; open %d -> %d: %d newly open (%d of them in a violation), %d routed again; of %d violations now %d involve a connection that was in one",
+                fix + 1, violators.size(), openIn.size(), ctx.unrouted.size(), opened, openedViolators, closed,
+                now.violations().size(), stillViolating));
+      }
       if (keepBest) {
         int sc = dropScore(ctx, now);
         if (sc < bestScore) {
@@ -2127,6 +2528,9 @@ public final class Router {
       now = drop(ctx, now);
       disturbed = true;
       stage(ctx, "dropped", now);
+    }
+    if ("dropped".equals(ctx.exp.get("stop"))) {
+      return now; // (T9 replay: only the repair and the drop are studied)
     }
     if (opts.refine && disturbed) {
       // Repair has moved things since the routing was settled: it may have
@@ -2309,12 +2713,28 @@ public final class Router {
       // (ripped in the order found: a rip that takes vias out frees slots of the map, which later
       // sites take in turn)
       Map<Integer, Drc.Violation> dropped = new LinkedHashMap<>();
+      // T9 replay setting dropPick=most: of a violation's wires the one in most violations goes
+      Map<Integer, Integer> in = new HashMap<>();
+      boolean byCount = "most".equals(ctx.exp.get("dropPick"));
+      if (byCount) {
+        for (Drc.Violation v : now.violations()) {
+          for (int w : v.wires) {
+            in.merge(w, 1, Integer::sum);
+          }
+        }
+      }
       for (Drc.Violation v : now.violations()) {
         boolean hit = false;
         int most = Integer.MIN_VALUE;
         for (int w : v.wires) {
           hit |= dropped.containsKey(w);
-          most = Math.max(most, w);
+          if (most == Integer.MIN_VALUE || !byCount) {
+            most = Math.max(most, w);
+          } else {
+            int cw = in.getOrDefault(w, 0);
+            int cm = in.getOrDefault(most, 0);
+            most = cw > cm || (cw == cm && w > most) ? w : most;
+          }
         }
         if (!hit) {
           dropped.put(most, v);
@@ -2491,11 +2911,21 @@ public final class Router {
     return new Realized(lines, violations, wireNet);
   }
 
+  /**
+   * T9 experiment ({@code -Dwe.t1.gentle}): the repair of a drawing that broke a rule does not
+   * negotiate; the gates narrowed at the violations are made legal (what is over-full there goes
+   * out and is put back where it fits), and nothing else moves.
+   */
+  static final boolean T9_GENTLE = Boolean.getBoolean("we.t1.gentle");
+
+  /** T9 experiment: the drawing's own repair rounds ({@code -Dwe.t1.relaxRounds}, default 4). */
+  static final int RELAX_ROUNDS = Integer.getInteger("we.t1.relaxRounds", 4);
+
   private static LayerRealized realizeTask(Context ctx, Board board, int index) {
     Layer layer = ctx.layers.get(index);
     // Let each trace leave its pad through the edge it is heading for (M8).
     Set<Integer> changed = Terminals.straighten(layer.state, board);
-    Realized r = Relax.realize(layer.state, board);
+    Realized r = Relax.realize(layer.state, board, RELAX_ROUNDS);
     return new LayerRealized(changed, r);
   }
 
@@ -2517,6 +2947,8 @@ public final class Router {
    * Capacity was only an estimate: lower it on the gate nearest each violation and add history, so
    * Phase 3 moves a wire away. Returns false if there was nothing to adjust.
    */
+  static final boolean PEN_LOAD = Boolean.parseBoolean(System.getProperty("we.t1.penLoad", "true"));
+
   public static boolean penalise(Context ctx, List<Drc.Violation> violations) {
     boolean changed = false;
     for (Drc.Violation v : violations) {
@@ -2556,10 +2988,26 @@ public final class Router {
         }
       }
       List<Integer> pool = new ArrayList<>();
+      // Only a gate where the wires take room: a wire between two pads of its own net takes none
+      // there (PlanarMap.gapNet), and narrowing that gate moves nothing, so the violation stood
+      // round after round (T9, 2026-11-26; -Dwe.t1.penLoad=false, or the replay setting penLoad=0,
+      // for the old way).
+      boolean byLoad = "1".equals(ctx.exp.getOrDefault("penLoad", PEN_LOAD ? "1" : "0"));
       for (int g : pool0) {
-        if (pmap.edgeKind[g] == PlanarMap.GATE && state.usage(g) > 0) {
+        if (pmap.edgeKind[g] == PlanarMap.GATE && state.usage(g) > 0 && (!byLoad || state.load[g] > 0)) {
           pool.add(g);
         }
+      }
+      if (byLoad && pool.isEmpty() && paths.size() > 1) {
+        // none shared where they take room: any gate of either where it does
+        for (GatePath p : paths) {
+          for (int g : p.gates) {
+            if (pmap.edgeKind[g] == PlanarMap.GATE && state.usage(g) > 0 && state.load[g] > 0 && !pool.contains(g)) {
+              pool.add(g);
+            }
+          }
+        }
+        java.util.Collections.sort(pool);
       }
       if (pool.isEmpty()) {
         continue;

@@ -640,6 +640,142 @@ class ContextTest {
   }
 
   /**
+   * The drawing's repair holds a disc only as far as the trace's corridor lets it move ({@code
+   * Relax.corridorCap}): pushed straight away from a centre beside it, a trace goes no further than
+   * the free space of the map, and never more than the disc asks.
+   */
+  @Test
+  void aDiscPushesATraceNoFurtherThanItsCorridor() {
+    Context ctx = routed(PlanBoards.crossingBoard(6));
+    to.etc.weaveengine.realize.Relax.Realized now = Router.realize(ctx);
+    int tried = 0;
+    int held = 0;
+    for (Layer layer : ctx.layers) {
+      var pmap = layer.pmap;
+      for (int w : layer.state.wirePath.keySet()) {
+        List<double[]> line = now.polylines().get(w);
+        if (line == null) {
+          continue;
+        }
+        for (int i = 0; i + 1 < line.size(); i++) {
+          double[] a = line.get(i);
+          double[] b = line.get(i + 1);
+          double len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (len < 0.2) {
+            continue;
+          }
+          double[] foot = {(a[0] + b[0]) / 2, (a[1] + b[1]) / 2};
+          for (int side : new int[] {1, -1}) {
+            // a centre 0.05 mm beside the trace, a disc asking 5 mm
+            double cx = foot[0] - side * (b[1] - a[1]) / len * 0.05;
+            double cy = foot[1] + side * (b[0] - a[0]) / len * 0.05;
+            double r = 5.0;
+            double cap =
+                to.etc.weaveengine.realize.Relax.corridorCap(layer.state, ctx.board, w, foot, cx, cy, r);
+            tried++;
+            assertTrue(cap <= r);
+            if (cap >= r) {
+              continue; // (out of its corridor already, or nothing to hold to)
+            }
+            held++;
+            double dx = (foot[0] - cx) / 0.05;
+            double dy = (foot[1] - cy) / 0.05;
+            double[] p = {cx + cap * dx, cy + cap * dy};
+            boolean free = false;
+            for (int t = 0; t < pmap.triV.length / 3 && !free; t++) {
+              free = to.etc.weaveengine.realize.Relax.inTriangle(pmap, t, p[0], p[1], 1e-9);
+            }
+            assertTrue(free, "pushed out of the free space: wire " + w + " to " + p[0] + "," + p[1]);
+          }
+        }
+      }
+    }
+    assertTrue(held > 0 && held <= tried, held + " of " + tried);
+  }
+
+  /**
+   * A via that Slide takes back (without a test: it stood there) takes back with it a via that
+   * moved next to where it stood, which was tested only against where the first was going. On the
+   * mainboard two vias of two nets were left 0.107 mm apart (KiCad asks 0.15); the router's check
+   * does not measure via against via.
+   */
+  @Test
+  void aViaTakenBackTakesBackTheViaThatMovedBesideItsPlace() {
+    Context ctx = routed(PlanBoards.crossingBoard(6));
+    List<Integer> vias = new ArrayList<>();
+    for (var e : ctx.layers.get(0).pmap.sites.entrySet()) {
+      if (e.getValue().active()) {
+        vias.add(e.getKey());
+      }
+    }
+    java.util.Collections.sort(vias);
+    assertTrue(vias.size() >= 2, "two vias");
+    int a = vias.get(0);
+    int b = vias.get(1);
+    double limit = ctx.board.rules.viaDiameter(0) + ctx.board.rules.widestAny() + 0.02;
+    double[] atB = ctx.padCentre(b);
+    // A stood just beside where B is now; B has moved there from where it stood
+    java.util.Map<Integer, double[]> was = new java.util.LinkedHashMap<>();
+    was.put(a, new double[] {atB[0] + 0.8 * limit, atB[1]});
+    was.put(b, atB.clone());
+    assertEquals(new java.util.TreeSet<>(List.of(a, b)), Slide.goingBack(ctx, List.of(a), was));
+    // B going back leaves A where it is: A stands clear of B's place
+    assertEquals(java.util.Set.of(b), Slide.goingBack(ctx, List.of(b), was));
+    // and far from where anything stood, nothing goes with it
+    was.put(a, new double[] {atB[0] + 3 * limit, atB[1]});
+    assertEquals(java.util.Set.of(a), Slide.goingBack(ctx, List.of(a), was));
+  }
+
+  /**
+   * {@code Router.penalise} narrows a gate where the wire takes room: one it takes none on (a wire
+   * between two pads of its own net, load 0) is passed over even if it is the nearest, since
+   * narrowing it moves nothing.
+   */
+  @Test
+  void aGateTheWireTakesNoRoomOnIsNotTheOneNarrowed() {
+    Context ctx = routed(PlanBoards.crossingBoard(6));
+    int w = -1;
+    List<Integer> gates = new ArrayList<>();
+    for (Connection c : ctx.conns.values()) {
+      if (!c.routed() || c.parent != null || c.layer == null) {
+        continue;
+      }
+      Layer l = ctx.layers.get(c.layer);
+      List<Integer> mine = new ArrayList<>();
+      for (int g : l.paths.get(c.wireId).gates) {
+        if (l.pmap.edgeKind[g] == to.etc.weaveengine.topo.PlanarMap.GATE && l.state.load[g] > 0) {
+          mine.add(g);
+        }
+      }
+      if (mine.size() >= 2) {
+        w = c.wireId;
+        gates = mine;
+        break;
+      }
+    }
+    assertTrue(w >= 0, "a wire over two gates");
+    Layer layer = ctx.layers.get(ctx.conns.get(w).layer);
+    int nearest = gates.get(0);
+    double[] at = {layer.pmap.edgeMid[2 * nearest], layer.pmap.edgeMid[2 * nearest + 1]};
+    double load = layer.state.load[nearest];
+    layer.state.load[nearest] = 0.0; // (as on a gate between two pads of its own net)
+    try {
+      assertTrue(
+          Router.penalise(
+              ctx,
+              List.of(
+                  new to.etc.weaveengine.realize.Drc.Violation(
+                      "clearance", new int[] {w}, 0.15, 0.2, at, layer.index))));
+      int narrowed = ctx.narrowed.get(0).edge();
+      assertNotEquals(nearest, narrowed);
+      assertTrue(layer.state.load[narrowed] > 0);
+      assertEquals(layer.state.load[narrowed] - 1.0, layer.state.cap[narrowed], 1e-12);
+    } finally {
+      layer.state.load[nearest] = load;
+    }
+  }
+
+  /**
    * The diagnosis of a connection that is open with room for it ({@link Diagnosis}): by itself it
    * says only that it fits; if it was taken off for a rule its trace broke ({@link Context#broke},
    * which the router fills in) it says which rule, and the traces it broke it with are what is in

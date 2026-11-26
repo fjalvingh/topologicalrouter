@@ -289,12 +289,13 @@ public final class Ripup {
           todo.add(w);
         }
       }
+      boolean rippedFirst = REPAIR_ORDER && maxRounds != null;
       todo.sort(
           (a, b) -> {
             boolean ra = whole.contains(a);
             boolean rb = whole.contains(b);
             if (ra != rb) {
-              return ra ? 1 : -1;
+              return ra != rippedFirst ? 1 : -1;
             }
             Connection ca = ctx.conns.get(a);
             Connection cb = ctx.conns.get(b);
@@ -372,6 +373,12 @@ public final class Ripup {
     }
     return "obs" + obs;
   }
+
+  /**
+   * T9 experiment ({@code -Dwe.t1.repairOrder}): in the short negotiations of the drawing's repair,
+   * the wires just ripped are placed again before the connections that were open.
+   */
+  static final boolean REPAIR_ORDER = Boolean.getBoolean("we.t1.repairOrder");
 
   /** T1 experiment: the main negotiation's price cap in crossing penalties (0: as the parameters say). */
   static final double T1_CAP = Double.parseDouble(System.getProperty("we.t1.cap", "0"));

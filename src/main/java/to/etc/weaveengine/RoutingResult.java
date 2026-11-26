@@ -51,6 +51,13 @@ public final class RoutingResult implements Ses.Routed {
   public List<Diagnosis.Open> why = List.of();
 
   /**
+   * T1 experiment ({@code -Dwe.t1.viaBlame}, else empty): per open connection and routed via at an
+   * end of its tight gates, whether it goes in with the via's connections lifted, and they back
+   * after it; the last line sums them up ({@code plan.ViaBlame}).
+   */
+  public List<String> viaBlame = List.of();
+
+  /**
    * What became of each differential pair of the board, in the board's order: whether its two nets
    * are routed, how long, on which layers, with how many vias ({@code plan.Pairs}). The pairs are
    * not routed as pairs: this is a report.

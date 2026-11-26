@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -105,6 +106,9 @@ public final class Context {
    * connections, over-full gates (written out per raced variant; it changes nothing).
    */
   public List<String> stages = new ArrayList<>();
+
+  /** T9 tool: the settings of a replayed configuration ({@code Router.replay}); empty otherwise. */
+  public Map<String, String> exp = Map.of();
 
   /** Ids of the pieces of connections through vias; never reused. */
   public int nextWire;
@@ -1318,10 +1322,58 @@ public final class Context {
   private long checked;
 
   /**
+   * Debug (-Dwe.check.vias): after every change {@link #checkTouched} sees, two vias of different
+   * nets closer than their clearance are printed once, with the change that brought them there.
+   */
+  public static final boolean CHECK_VIAS = Boolean.getBoolean("we.check.vias");
+
+  private final Set<String> viaToldPairs = new HashSet<>();
+
+  public void checkVias(String when) {
+    record V(int pad, int net, double x, double y, double r, String what) {}
+    List<V> vs = new ArrayList<>();
+    for (Site s : layers.get(0).pmap.sites.values()) {
+      if (s.active()) {
+        vs.add(new V(s.pad, s.net, s.centre[0], s.centre[1], board.rules.viaDiameter(s.net) / 2.0, "site"));
+      }
+    }
+    for (Pad p : board.pads) {
+      if (p.isVia) {
+        double[] c = p.centre();
+        vs.add(new V(p.padId, p.netId, c[0], c[1], p.radius != null ? p.radius : board.rules.viaDiameter(p.netId) / 2.0, "fixed"));
+      }
+    }
+    vs.sort((a, b) -> Double.compare(a.x(), b.x()));
+    for (int i = 0; i < vs.size(); i++) {
+      V a = vs.get(i);
+      for (int j = i + 1; j < vs.size() && vs.get(j).x() - a.x() < 2.0; j++) {
+        V b = vs.get(j);
+        if (a.net() == b.net()) {
+          continue;
+        }
+        double gap = Geo.hypot(a.x() - b.x(), a.y() - b.y()) - a.r() - b.r();
+        double want = Math.max(board.rules.clearance(a.net()), board.rules.clearance(b.net()));
+        if (gap < want - 0.005) {
+          String key = Math.min(a.pad(), b.pad()) + "/" + Math.max(a.pad(), b.pad());
+          if (viaToldPairs.add(key)) {
+            System.err.printf(
+                Locale.ROOT,
+                "via-check variant %d %s: %s pad %d net %d (%.4f, %.4f) and %s pad %d net %d (%.4f, %.4f): gap %.4f, want %.4f%n",
+                variant, when, a.what(), a.pad(), a.net(), a.x(), a.y(), b.what(), b.pad(), b.net(), b.x(), b.y(), gap, want);
+          }
+        }
+      }
+    }
+  }
+
+  /**
    * With {@code -Dwe.check.local=true}: the wires on every edge changed since the last call, and
    * those put in since, must still agree with the map; throws, saying after what, if one does not.
    */
   public void checkTouched(String when) {
+    if (CHECK_VIAS) {
+      checkVias(when);
+    }
     if (!PlanarMap.TRACK) {
       return;
     }

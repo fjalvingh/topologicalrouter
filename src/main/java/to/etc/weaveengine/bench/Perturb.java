@@ -330,7 +330,15 @@ public final class Perturb {
             // (should a run not fit its heap: what filled it, beside the run's other files)
             "-XX:+HeapDumpOnOutOfMemoryError",
             "-XX:HeapDumpPath=" + dir,
-            "-Djava.awt.headless=true",
+            "-Djava.awt.headless=true"));
+    // (the router's experiment switches, -Dwe.*, go to every run as they were given to the set)
+    for (String name : new java.util.TreeSet<>(System.getProperties().stringPropertyNames())) {
+      if (name.startsWith("we.")) {
+        cmd.add("-D" + name + "=" + System.getProperty(name));
+      }
+    }
+    cmd.addAll(
+        List.of(
             "-cp",
             cp,
             DumpRoute.class.getName(),

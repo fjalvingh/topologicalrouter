@@ -108,7 +108,36 @@ public final class Relax {
 
     /** Out: what two neighbouring wires keep from each other at a vertex ({@code Run.spacing}). */
     Spacing spacing;
+
+    /** In: find the near discs ({@link #NEAR}). */
+    boolean near;
+
+    /** Out, with {@link #near}: per disc found, (wire, x and y on its trace, centre x and y, radius). */
+    List<double[]> nearCuts;
   }
+
+  /**
+   * T9 experiment ({@code -Dwe.t1.near}): discs from the corners of the map near a trace that its
+   * own triangles do not give it. 0: off; 1: these in place of the repair's discs from the check;
+   * 2: both.
+   */
+  public static final int NEAR = Integer.getInteger("we.t1.near", 0);
+
+  /**
+   * T9 experiment ({@code -Dwe.t1.apex}): each wire also keeps clear of the far corner beyond the
+   * side of each of its triangles that it does not cross ({@code Run.apex}).
+   */
+  public static final boolean APEX = Boolean.getBoolean("we.t1.apex");
+
+  /**
+   * T9 experiment ({@code -Dwe.t1.portal}): a trace the repair's discs push out of its own corridor
+   * (across one of its gates outside the stretch its discs leave it) loses the nearest such disc.
+   */
+  public static final boolean PORTAL = Boolean.getBoolean("we.t1.portal");
+
+
+  /** T9 experiment ({@code -Dwe.t1.nearExits}): the near discs also round where other traces leave their pads. */
+  public static final boolean NEAR_EXITS = Boolean.getBoolean("we.t1.nearExits");
 
   /** The centreline distance two neighbouring wires keep at a vertex of the map. */
   interface Spacing {
@@ -582,6 +611,12 @@ public final class Relax {
           if (vertex == was[side]) {
             continue;
           }
+          if (APEX && i >= 1 && was[side] >= 0) {
+            Making ap = apex(w, steps, i, e, k, was[side], vertex, side == 0);
+            if (ap != null) {
+              out.add(ap);
+            }
+          }
           boolean roundVia = r > 0.0 && hole.containsKey(vertex);
           if (roundVia
               && hole.get(was[side]) == hole.get(vertex)
@@ -619,6 +654,106 @@ public final class Relax {
         discs.add(new Disc(m.x, m.y, m.r, m.left, m.vertex, m.e, m.k, m.swept, i));
       }
       return discs;
+    }
+
+    /**
+     * T9 experiment ({@link #APEX}): the far corner of the triangle beyond the side of triangle t
+     * (step i) that the wire does not cross, the side between {@code a} (on the wire's previous
+     * gate) and {@code b} (on gate e). The wire passes it on that side, between a and b; it keeps
+     * from it a spacing for every wire between: those beyond it towards that side on its two gates
+     * (they cross the side) and those cutting the corner in the triangle beyond. Null if there is
+     * no such corner (the side is copper) or it is the wire's own.
+     */
+    Making apex(int w, List<Step> steps, int i, int e, int k, int a, int b, boolean left) {
+      int t = steps.get(i).tri();
+      int ePrev = steps.get(i - 1).edge();
+      if (t < 0) {
+        return null;
+      }
+      int side = -1;
+      for (int j = 0; j < 3; j++) {
+        int ej = pmap.triE[3 * t + j];
+        if (ej != e && ej != ePrev) {
+          side = ej;
+        }
+      }
+      if (side < 0 || pmap.edgeKind[side] != PlanarMap.GATE) {
+        return null;
+      }
+      int sa = pmap.edgeV[2 * side];
+      int sb = pmap.edgeV[2 * side + 1];
+      if (!((sa == a && sb == b) || (sa == b && sb == a))) {
+        return null;
+      }
+      int beyond = pmap.edgeT[2 * side] == t ? pmap.edgeT[2 * side + 1] : pmap.edgeT[2 * side];
+      if (beyond < 0) {
+        return null;
+      }
+      int apex = -1;
+      int kApex = -1;
+      for (int j = 0; j < 3; j++) {
+        int q = pmap.triV[3 * beyond + j];
+        if (q != sa && q != sb) {
+          apex = q;
+          kApex = j;
+        }
+      }
+      if (apex < 0 || own.get(w).contains(apex) || Math.abs(pmap.vx[apex]) > 1e6) {
+        return null;
+      }
+      int net = wireNet.get(w);
+      Site site = hole.get(apex);
+      if (site != null && (!site.active() || site.net == net)) {
+        return null;
+      }
+      Locals.Place p = view == null ? null : place(apex);
+      // What lies between: the wires cutting the same corner of t as w, further from it (between w
+      // and the side), and those cutting the apex's corner beyond. (A wire that crosses the side
+      // goes round one of its two ends, not between w and the apex.)
+      int c = -1;
+      int kc = -1;
+      for (int j = 0; j < 3; j++) {
+        int q = pmap.triV[3 * t + j];
+        if (q != a && q != b) {
+          c = q;
+          kc = j;
+        }
+      }
+      if (c < 0) {
+        return null;
+      }
+      IntList gate = order.get(e);
+      int fromC = c == pmap.edgeV[2 * e] ? k : gate.size() - 1 - k;
+      int outer = Math.max(0, state.corner[3 * t + kc] - 1 - fromC);
+      double r = beside(w, p);
+      for (int j = 1; j <= outer; j++) {
+        int x = c == pmap.edgeV[2 * e] ? gate.get(k + j) : gate.get(k - j);
+        r += spacing(x, w, p);
+      }
+      r += state.corner[3 * beyond + kApex] * d;
+      double[] at = vxy(apex);
+      if (site != null) {
+        at = site.centre;
+        Sites.Keep vk = viaKeep.get(apex);
+        if (vk != null) {
+          r = pyMax(r, vk.keep() + beside(w, p));
+        }
+      }
+      return new Making(at, r, left, -1, e, k, 1.5 * Math.PI, false);
+    }
+
+    /** The wires of gate e from place k (not included) towards its end {@code end}. */
+    private void collect(int e, int k, int end, Set<Integer> into) {
+      IntList gate = order.get(e);
+      if (end == pmap.edgeV[2 * e]) {
+        for (int j = k - 1; j >= 0; j--) {
+          into.add(gate.get(j));
+        }
+      } else {
+        for (int j = k + 1; j < gate.size(); j++) {
+          into.add(gate.get(j));
+        }
+      }
     }
 
     /**
@@ -876,6 +1011,388 @@ public final class Relax {
       return near;
     }
 
+    /**
+     * The near discs ({@link #NEAR}): for each trace and each corner of the map (or via) within six
+     * pitches of it that is not one of its own discs, the distance the trace has to keep from it by
+     * what lies between them (the traces of other nets the straight line from the corner to the
+     * trace crosses, as {@link #keep} counts them on a gate), where the trace comes nearer than
+     * that and the line runs through free space. Each as (wire, foot x, y, centre x, y, radius).
+     */
+    List<double[]> nearCuts() {
+      List<double[]> exitsNow = new ArrayList<>();
+      for (var e : where.entrySet()) {
+        List<Step> path = state.wirePath.get(e.getKey());
+        if (path == null) {
+          continue;
+        }
+        double[] a = point(path.get(0).edge(), e.getValue()[0]);
+        double[] b = point(path.get(path.size() - 1).edge(), e.getValue()[1]);
+        exitsNow.add(new double[] {e.getKey(), a[0], a[1]});
+        exitsNow.add(new double[] {e.getKey(), b[0], b[1]});
+      }
+      exitPoints = exitsNow;
+      double reach = 6.0 * d;
+      double cell = reach;
+      Map<Long, IntList> vgrid = new HashMap<>();
+      for (int v = 0; v < pmap.numVertices; v++) {
+        if (Math.abs(pmap.vx[v]) > 1e6) {
+          continue;
+        }
+        vgrid.computeIfAbsent(key(pmap.vx[v], pmap.vy[v], cell), k -> new IntList(4)).add(v);
+      }
+      // the segments of the traces, and the sides of the copper (walls and pad edges)
+      Map<Long, List<int[]>> sgrid = new HashMap<>();
+      for (var e : lines.entrySet()) {
+        List<double[]> line = e.getValue();
+        for (int i = 0; i + 1 < line.size(); i++) {
+          addBox(sgrid, line.get(i), line.get(i + 1), cell, new int[] {e.getKey(), i});
+        }
+      }
+      Map<Long, List<int[]>> wgrid = new HashMap<>();
+      for (int e = 0; e < pmap.numEdges; e++) {
+        if (pmap.edgeKind[e] == PlanarMap.GATE || (pmap.edgeT[2 * e] < 0 && pmap.edgeT[2 * e + 1] < 0)) {
+          continue;
+        }
+        int u = pmap.edgeV[2 * e];
+        int v = pmap.edgeV[2 * e + 1];
+        if (u < 0 || Math.abs(pmap.vx[u]) > 1e6 || Math.abs(pmap.vx[v]) > 1e6) {
+          continue;
+        }
+        addBox(wgrid, vxy(u), vxy(v), cell, new int[] {e});
+      }
+      List<double[]> out = new ArrayList<>();
+      for (var entry : lines.entrySet()) {
+        int w = entry.getKey();
+        List<double[]> line = entry.getValue();
+        if (line.size() < 2) {
+          continue;
+        }
+        int net = wireNet.get(w);
+        Set<Integer> mine = new HashSet<>();
+        for (Disc disc : sleeves.getOrDefault(w, List.of())) {
+          if (disc.vertex() >= 0) {
+            mine.add(disc.vertex());
+            Site site = hole.get(disc.vertex());
+            if (site != null) {
+              for (int q : site.verts) {
+                mine.add(q);
+              }
+            }
+          }
+        }
+        Set<Integer> skip = own.getOrDefault(w, Set.of());
+        Set<Site> sitesDone = new HashSet<>();
+        double x0 = Double.POSITIVE_INFINITY, y0 = x0, x1 = -x0, y1 = -x0;
+        for (double[] p : line) {
+          x0 = Math.min(x0, p[0]);
+          y0 = Math.min(y0, p[1]);
+          x1 = Math.max(x1, p[0]);
+          y1 = Math.max(y1, p[1]);
+        }
+        Set<Integer> cand = new java.util.TreeSet<>();
+        for (long ix = (long) Math.floor((x0 - reach) / cell); ix <= (long) Math.floor((x1 + reach) / cell); ix++) {
+          for (long iy = (long) Math.floor((y0 - reach) / cell); iy <= (long) Math.floor((y1 + reach) / cell); iy++) {
+            IntList got = vgrid.get((ix << 32) ^ (iy & 0xffffffffL));
+            if (got != null) {
+              for (int i = 0; i < got.size(); i++) {
+                cand.add(got.get(i));
+              }
+            }
+          }
+        }
+        for (int v : cand) {
+          if (mine.contains(v) || skip.contains(v)) {
+            continue;
+          }
+          Site site = hole.get(v);
+          double[] c;
+          if (site != null) {
+            if (!site.active() || site.net == net || !sitesDone.add(site)) {
+              continue;
+            }
+            c = site.centre;
+          } else {
+            c = vxy(v);
+          }
+          double[] foot = nearestOn(line, c);
+          double dist = Geo.hypot(foot[0] - c[0], foot[1] - c[1]);
+          if (dist >= reach || dist < 1e-9) {
+            continue;
+          }
+          Locals.Place p = view == null ? null : place(v);
+          // what lies between: the traces of other nets crossing the line from the corner
+          List<double[]> between = new ArrayList<>(); // (distance from c, wire)
+          Set<Integer> seen = new HashSet<>();
+          forCells(sgrid, c, foot, cell, item -> {
+            int x = item[0];
+            if (x == w || seen.contains(x)) {
+              return;
+            }
+            Integer xn = wireNet.get(x);
+            if (xn == null || (xn >= 0 && xn == net)) {
+              return;
+            }
+            List<double[]> lx = lines.get(x);
+            double[] a = lx.get(item[1]);
+            double[] b = lx.get(item[1] + 1);
+            double t = crossAt(c, foot, a, b);
+            if (t >= 0) {
+              seen.add(x);
+              between.add(new double[] {t, x});
+            }
+          });
+          between.sort((a, b) -> Double.compare(a[0], b[0]));
+          double r;
+          if (between.isEmpty()) {
+            r = site != null ? 0.0 : beside(w, p);
+          } else {
+            int first = (int) between.get(0)[1];
+            r = site != null ? 0.0 : beside(first, p);
+            for (int i = 1; i < between.size(); i++) {
+              r += spacing((int) between.get(i - 1)[1], (int) between.get(i)[1], p);
+            }
+            r += spacing((int) between.get(between.size() - 1)[1], w, p);
+          }
+          if (site != null) {
+            Sites.Keep vk = viaKeep.get(v);
+            if (vk != null) {
+              r = pyMax(r, vk.keep() + beside(w, p));
+            }
+          }
+          if (dist >= r - 1e-4) {
+            continue;
+          }
+          // through free space only: no side of the copper between the corner and the trace
+          boolean[] blocked = {false};
+          int vv = v;
+          Site vs = site;
+          forCells(wgrid, c, foot, cell, item -> {
+            if (blocked[0]) {
+              return;
+            }
+            int e = item[0];
+            int a = pmap.edgeV[2 * e];
+            int b = pmap.edgeV[2 * e + 1];
+            if (a == vv || b == vv || (vs != null && (hole.get(a) == vs || hole.get(b) == vs))) {
+              return;
+            }
+            double t = crossAt(c, foot, vxy(a), vxy(b));
+            if (t > 1e-6 && t < 1 - 1e-6) {
+              blocked[0] = true;
+            }
+          });
+          if (blocked[0]) {
+            continue;
+          }
+          out.add(new double[] {w, foot[0], foot[1], c[0], c[1], r});
+        }
+        if (NEAR_EXITS) {
+          // where the traces of other nets leave their pads nearby
+          for (var ex : exitPoints) {
+            int x = (int) ex[0];
+            Integer xn = wireNet.get(x);
+            if (x == w || xn == null || (xn >= 0 && xn == net)) {
+              continue;
+            }
+            double[] c = {ex[1], ex[2]};
+            if (c[0] < x0 - reach || c[0] > x1 + reach || c[1] < y0 - reach || c[1] > y1 + reach) {
+              continue;
+            }
+            double[] foot = nearestOn(line, c);
+            double dist = Geo.hypot(foot[0] - c[0], foot[1] - c[1]);
+            if (dist >= reach || dist < 1e-9) {
+              continue;
+            }
+            Locals.Place p = view == null ? null : board.rules.locals.placeAt(c[0], c[1], pmap.layer);
+            List<double[]> between = new ArrayList<>();
+            Set<Integer> seen = new HashSet<>();
+            seen.add(x);
+            forCells(sgrid, c, foot, cell, item -> {
+              int y = item[0];
+              if (y == w || seen.contains(y)) {
+                return;
+              }
+              Integer yn = wireNet.get(y);
+              if (yn == null || (yn >= 0 && yn == net)) {
+                return;
+              }
+              List<double[]> ly = lines.get(y);
+              double t = crossAt(c, foot, ly.get(item[1]), ly.get(item[1] + 1));
+              if (t > 1e-6) {
+                seen.add(y);
+                between.add(new double[] {t, y});
+              }
+            });
+            between.sort((a, b) -> Double.compare(a[0], b[0]));
+            double r = 0.0;
+            int prev = x;
+            for (double[] b : between) {
+              r += spacing(prev, (int) b[1], p);
+              prev = (int) b[1];
+            }
+            r += spacing(prev, w, p);
+            if (dist >= r - 1e-4) {
+              continue;
+            }
+            out.add(new double[] {w, foot[0], foot[1], c[0], c[1], r});
+          }
+        }
+      }
+      return out;
+    }
+
+    /** Where each trace leaves its two pads: (wire, x, y). */
+    List<double[]> exitPoints = List.of();
+
+    private static long key(double x, double y, double cell) {
+      long ix = (long) Math.floor(x / cell);
+      long iy = (long) Math.floor(y / cell);
+      return (ix << 32) ^ (iy & 0xffffffffL);
+    }
+
+    private static void addBox(Map<Long, List<int[]>> grid, double[] a, double[] b, double cell, int[] item) {
+      for (long ix = (long) Math.floor(Math.min(a[0], b[0]) / cell); ix <= (long) Math.floor(Math.max(a[0], b[0]) / cell); ix++) {
+        for (long iy = (long) Math.floor(Math.min(a[1], b[1]) / cell); iy <= (long) Math.floor(Math.max(a[1], b[1]) / cell); iy++) {
+          grid.computeIfAbsent((ix << 32) ^ (iy & 0xffffffffL), k -> new ArrayList<>()).add(item);
+        }
+      }
+    }
+
+    private static void forCells(Map<Long, List<int[]>> grid, double[] a, double[] b, double cell, java.util.function.Consumer<int[]> f) {
+      Set<int[]> done = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+      for (long ix = (long) Math.floor(Math.min(a[0], b[0]) / cell); ix <= (long) Math.floor(Math.max(a[0], b[0]) / cell); ix++) {
+        for (long iy = (long) Math.floor(Math.min(a[1], b[1]) / cell); iy <= (long) Math.floor(Math.max(a[1], b[1]) / cell); iy++) {
+          List<int[]> got = grid.get((ix << 32) ^ (iy & 0xffffffffL));
+          if (got != null) {
+            for (int[] item : got) {
+              if (done.add(item)) {
+                f.accept(item);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    /** Where segment a-b crosses segment c-d, as the fraction along c-d; -1 if it does not. */
+    private static double crossAt(double[] c, double[] d, double[] a, double[] b) {
+      double rx = d[0] - c[0];
+      double ry = d[1] - c[1];
+      double sx = b[0] - a[0];
+      double sy = b[1] - a[1];
+      double den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-15) {
+        return -1;
+      }
+      double qx = a[0] - c[0];
+      double qy = a[1] - c[1];
+      double t = (qx * sy - qy * sx) / den;
+      double u = (qx * ry - qy * rx) / den;
+      return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : -1;
+    }
+
+    private static double[] nearestOn(List<double[]> line, double[] c) {
+      double best = Double.POSITIVE_INFINITY;
+      double[] at = line.get(0);
+      for (int i = 0; i + 1 < line.size(); i++) {
+        double[] p = line.get(i);
+        double[] q = line.get(i + 1);
+        double dx = q[0] - p[0];
+        double dy = q[1] - p[1];
+        double l2 = dx * dx + dy * dy;
+        double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((c[0] - p[0]) * dx + (c[1] - p[1]) * dy) / l2));
+        double x = p[0] + t * dx;
+        double y = p[1] + t * dy;
+        double g = Geo.hypot(x - c[0], y - c[1]);
+        if (g < best) {
+          best = g;
+          at = new double[] {x, y};
+        }
+      }
+      return at;
+    }
+
+    /**
+     * {@code discs} with the repair's discs in: each between the two discs the trace touched either
+     * side of the trouble, after the last one on its own side that the trace passes before it (and
+     * never among the window ends, the first two and last two).
+     */
+    List<Disc> insertCuts(List<Disc> discs, List<Cut> mine) {
+      for (int c = mine.size() - 1; c >= 0; c--) {
+        Cut cut = mine.get(c);
+        // A disc round a vertex of the wire's own route: the wire passes that on the side its
+        // route says, and all the repair can ask there is more room. (By where the trace ran, a
+        // disc of its own could come to stand on the other side of it, and the string went wild.)
+        boolean own = false;
+        for (int j = 0; j < discs.size(); j++) {
+          Disc dj = discs.get(j);
+          if (dj.vertex() >= 0 && Math.abs(dj.x() - cut.x()) < 1e-5 && Math.abs(dj.y() - cut.y()) < 1e-5) {
+            own = true;
+            if (dj.r() < cut.r()) {
+              discs.set(j, new Disc(dj.x(), dj.y(), cut.r(), dj.left(), dj.vertex(), dj.e(), dj.k(), dj.swept(), dj.place()));
+            }
+          }
+        }
+        if (own) {
+          continue;
+        }
+        int i = Math.min(Math.max(cut.place(), 1), discs.size() - 3);
+        double far = (cut.x() - cut.ox()) * cut.dx() + (cut.y() - cut.oy()) * cut.dy();
+        for (int j = i + 1; j < Math.min(cut.until(), discs.size() - 2); j++) {
+          Disc dj = discs.get(j);
+          if (dj.left() == cut.left()
+              && (dj.x() - cut.ox()) * cut.dx() + (dj.y() - cut.oy()) * cut.dy() < far) {
+            i = j;
+          }
+        }
+        discs.add(
+            i + 1,
+            new Disc(cut.x(), cut.y(), cut.r(), cut.left(), -1, -1, 0, 1.5 * Math.PI, cut.place()));
+      }
+      return discs;
+    }
+
+    /**
+     * T9 experiment ({@link #PORTAL}): where the trace of wire w crosses one of its gates outside the
+     * stretch its own discs leave it there (or not at all), that point; else null.
+     */
+    double[] outOfCorridor(int w, List<double[]> line) {
+      if (line == null || line.size() < 2) {
+        return null;
+      }
+      for (Step st : state.wirePath.get(w)) {
+        int e = st.edge();
+        if (pmap.edgeKind[e] != PlanarMap.GATE) {
+          continue;
+        }
+        int u = pmap.edgeV[2 * e];
+        int v = pmap.edgeV[2 * e + 1];
+        int k = order.get(e).index(w);
+        if (k < 0) {
+          continue;
+        }
+        double lo = keep(e, u)[k];
+        double hi = pmap.edgeLen[e] - keep(e, v)[k];
+        double[] a = vxy(u);
+        double[] b = vxy(v);
+        double best = Double.NaN;
+        for (int i = 0; i + 1 < line.size(); i++) {
+          double t = crossAt(a, b, line.get(i), line.get(i + 1));
+          if (t >= 0) {
+            best = t * pmap.edgeLen[e];
+            break;
+          }
+        }
+        if (Double.isNaN(best)) {
+          return point(e, pmap.edgeLen[e] / 2.0);
+        }
+        if (best < lo - 1e-3 || best > hi + 1e-3) {
+          return point(e, best);
+        }
+      }
+      return null;
+    }
+
     Map<Integer, List<double[]>> relax(Report report) {
       // A wire's discs, and its trace pulled against them, follow from the wires on its own gates
       // and from the map. Relaxation is run many times over a layer in which little has changed
@@ -899,43 +1416,9 @@ public final class Relax {
           memo.put(w, had);
         }
         fresh.put(w, had);
-        List<Disc> discs = new ArrayList<>(had.discs);
-        sleeves.put(w, discs);
-        // Discs from the repair loop. Each goes between the two discs the trace touched either side
-        // of the trouble: after the last one on its own side that the trace passes before it (and
-        // never among the window ends, the first two and last two).
         List<Cut> mine = sortedCuts(cuts == null ? null : cuts.get(w));
-        for (int c = mine.size() - 1; c >= 0; c--) {
-          Cut cut = mine.get(c);
-          // A disc round a vertex of the wire's own route: the wire passes that on the side its
-          // route says, and all the repair can ask there is more room. (By where the trace ran, a
-          // disc of its own could come to stand on the other side of it, and the string went wild.)
-          boolean own = false;
-          for (int j = 0; j < discs.size(); j++) {
-            Disc dj = discs.get(j);
-            if (dj.vertex() >= 0 && Math.abs(dj.x() - cut.x()) < 1e-5 && Math.abs(dj.y() - cut.y()) < 1e-5) {
-              own = true;
-              if (dj.r() < cut.r()) {
-                discs.set(j, new Disc(dj.x(), dj.y(), cut.r(), dj.left(), dj.vertex(), dj.e(), dj.k(), dj.swept(), dj.place()));
-              }
-            }
-          }
-          if (own) {
-            continue;
-          }
-          int i = Math.min(Math.max(cut.place(), 1), discs.size() - 3);
-          double far = (cut.x() - cut.ox()) * cut.dx() + (cut.y() - cut.oy()) * cut.dy();
-          for (int j = i + 1; j < Math.min(cut.until(), discs.size() - 2); j++) {
-            Disc dj = discs.get(j);
-            if (dj.left() == cut.left()
-                && (dj.x() - cut.ox()) * cut.dx() + (dj.y() - cut.oy()) * cut.dy() < far) {
-              i = j;
-            }
-          }
-          discs.add(
-              i + 1,
-              new Disc(cut.x(), cut.y(), cut.r(), cut.left(), -1, -1, 0, 1.5 * Math.PI, cut.place()));
-        }
+        List<Disc> discs = insertCuts(new ArrayList<>(had.discs), mine);
+        sleeves.put(w, discs);
         Pulled pulled = had.pulled.get(mine);
         if (pulled == null) {
           first.put(w, discs);
@@ -946,6 +1429,41 @@ public final class Relax {
         }
       }
       pull(first, false);
+      if (PORTAL && cuts != null) {
+        // A trace the repair's discs have pushed out of its own corridor (across a gate outside the
+        // stretch its discs leave it) loses the disc nearest that gate, and is pulled again.
+        for (int pass = 0; pass < 3; pass++) {
+          Map<Integer, List<Disc>> again = new LinkedHashMap<>();
+          for (int w : first.keySet()) {
+            Map<CutKey, Cut> mine = cuts.get(w);
+            if (mine == null || mine.isEmpty()) {
+              continue;
+            }
+            double[] out = outOfCorridor(w, lines.get(w));
+            if (out == null) {
+              continue;
+            }
+            CutKey worst = null;
+            double near = Double.POSITIVE_INFINITY;
+            for (var e : mine.entrySet()) {
+              double g = Geo.hypot(e.getValue().x() - out[0], e.getValue().y() - out[1]) - e.getValue().r();
+              if (g < near) {
+                near = g;
+                worst = e.getKey();
+              }
+            }
+            mine.remove(worst);
+            // (this wire's discs again: its sleeve and the cuts it keeps)
+            List<Disc> discs = insertCuts(new ArrayList<>(fresh.get(w).discs), sortedCuts(mine));
+            sleeves.put(w, discs);
+            again.put(w, discs);
+          }
+          if (again.isEmpty()) {
+            break;
+          }
+          pull(again, false);
+        }
+      }
       for (int w : first.keySet()) {
         List<Cut> mine = sortedCuts(cuts == null ? null : cuts.get(w));
         fresh.get(w).pulled.put(mine, new Pulled(lines.get(w), where.get(w), touch.get(w)));
@@ -980,6 +1498,9 @@ public final class Relax {
       if (report != null) {
         report.touched = touch;
         report.spacing = this::spacing;
+        if (report.near) {
+          report.nearCuts = nearCuts();
+        }
       }
       Map<Integer, List<double[]>> result = new LinkedHashMap<>();
       List<Pressed> pressed = new ArrayList<>();
@@ -1457,10 +1978,69 @@ public final class Relax {
     List<Drc.Violation> bestViolations = null;
     int bestCount = 0;
     double bestSum = 0.0;
+    int bestRound = 0;
+    int rounds = 0;
+    StringBuilder perRound = new StringBuilder();
+    Map<Integer, Integer> lastPer = null;
+    Map<Integer, Set<CutKey>> lastKeys = null;
+    boolean withdrawn = false;
+    BANNED.set(new HashMap<>());
+    if (CORRIDOR) {
+      CORRIDOR_CTX.set(new Object[] {state, board});
+      java.util.Arrays.fill(CORRIDOR_COUNT.get(), 0L);
+    }
+    Map<Integer, List<double[]>> lastLines = null;
+    List<Drc.Violation> lastViolations = null;
     for (int round = 0; round < repairRounds + 1; round++) {
+      rounds = round + 1;
       Report report = new Report();
+      report.near = NEAR > 0 && round < repairRounds;
       Map<Integer, List<double[]>> lines = board.rules.split(relax(state, board, cuts, report), pmap.layer);
       List<Drc.Violation> violations = Drc.check(board, lines, wireNet, pmap.layer);
+      if (WITHDRAW) {
+        // A wire whose violations went up since the last round loses the discs the repair gave
+        // it, and they are not given again.
+        Map<Integer, Integer> per = new HashMap<>();
+        for (Drc.Violation v : violations) {
+          for (int w : v.wires) {
+            per.merge(w, 1, Integer::sum);
+          }
+        }
+        if (lastPer != null) {
+          for (var e : per.entrySet()) {
+            int w = e.getKey();
+            Map<CutKey, Cut> mine = cuts.get(w);
+            if (mine != null && !mine.isEmpty() && e.getValue() > lastPer.getOrDefault(w, 0)) {
+              Set<CutKey> take = new java.util.HashSet<>(mine.keySet());
+              if (WITHDRAW_LAST && lastKeys != null) {
+                take.removeAll(lastKeys.getOrDefault(w, Set.of())); // (only what the last round added)
+              }
+              if (!take.isEmpty()) {
+                BANNED.get().computeIfAbsent(w, k -> new java.util.HashSet<>()).addAll(take);
+                mine.keySet().removeAll(take);
+                withdrawn = true;
+              }
+            }
+          }
+        }
+        lastPer = per;
+        lastKeys = new HashMap<>();
+        for (var e : cuts.entrySet()) {
+          lastKeys.put(e.getKey(), new java.util.HashSet<>(e.getValue().keySet()));
+        }
+      }
+      if (WHY || Boolean.getBoolean("we.t1.corridorDebug")) {
+        int nc = 0, ns = 0, nx = 0;
+        for (Drc.Violation v : violations) {
+          if (v.kind.equals("crossing")) nx++;
+          else if (v.kind.equals("spacing")) ns++;
+          else nc++;
+        }
+        perRound.append(round == 0 ? "" : ",").append(violations.size())
+            .append("(c").append(nc).append(" s").append(ns).append(" x").append(nx).append(")");
+        lastLines = lines;
+        lastViolations = violations;
+      }
       double compensated = 0.0; // (Python's sum(): compensated)
       for (Drc.Violation v : violations) {
         compensated += v.required - v.distance;
@@ -1473,10 +2053,20 @@ public final class Relax {
         bestViolations = violations;
         bestCount = violations.size();
         bestSum = sum;
+        bestRound = round;
       }
       Map<Integer, List<Touch>> touched = report.touched == null ? Map.of() : report.touched;
       boolean more = false;
-      for (Drc.Violation v : violations) {
+      if (report.nearCuts != null) {
+        for (double[] nc : report.nearCuts) {
+          int w = (int) nc[0];
+          List<Touch> tw = touched.get(w);
+          if (tw != null && !tw.isEmpty()) {
+            more |= cut(cuts, w, tw, new double[] {nc[1], nc[2]}, nc[3], nc[4], nc[5]);
+          }
+        }
+      }
+      for (Drc.Violation v : NEAR == 1 ? List.<Drc.Violation>of() : violations) {
         if (v.kind.equals("spacing")) {
           // Each of the two keeps clear of what the other is pulled against there.
           for (int pass = 0; pass < 2; pass++) {
@@ -1507,11 +2097,88 @@ public final class Relax {
           }
         }
       }
-      if (!more) {
+      if (!more && !withdrawn) {
         break;
       }
+      withdrawn = false;
+    }
+    if (CORRIDOR && Boolean.getBoolean("we.t1.corridorDebug")) {
+      System.err.println("corridor-debug layer " + pmap.layer + " rounds " + perRound + " best " + bestRound
+          + " left " + bestViolations + " counts " + java.util.Arrays.toString(CORRIDOR_COUNT.get()));
+    }
+    if (CORRIDOR) {
+      CORRIDOR_CTX.remove();
+      long[] cc = CORRIDOR_COUNT.get();
+      perRound.append(" corridor ").append(cc[0]).append(" capped ").append(cc[1])
+          .append(" dropped ").append(cc[2]).append(" outside ").append(cc[3])
+          .append(" (in other triangles ").append(cc[10]).append(" in copper ").append(cc[11]).append(")")
+          .append(" by gate-not-crossed ").append(cc[4]).append(" (with wires ").append(cc[8]).append(" empty ").append(cc[9])
+          .append(") gate-beyond ").append(cc[5]).append(" copper ").append(cc[6]).append(" fit-if-nothing-kept ").append(cc[7]);
+    }
+    if (WHY && !bestViolations.isEmpty()) {
+      why(state, cuts, lastLines, lastViolations, bestRound, rounds, perRound.toString());
     }
     return new Realized(bestLines, bestViolations, wireNet);
+  }
+
+  /** T9 measurement ({@code -Dwe.t1.relaxWhy}): why the repair left what it left. */
+  public static final boolean WHY = Boolean.getBoolean("we.t1.relaxWhy");
+
+  /** Per state, what {@link #why} found (read and removed by the router's stage log). */
+  public static final Map<TopoState, List<String>> WHY_FOUND =
+      java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+  private static void why(
+      TopoState state, Map<Integer, Map<CutKey, Cut>> cuts, Map<Integer, List<double[]>> lines,
+      List<Drc.Violation> violations, int bestRound, int rounds, String perRound) {
+    Map<String, Integer> count = new java.util.TreeMap<>();
+    count.put("best round " + bestRound + " of " + rounds + " [" + perRound + "]", 1);
+    List<String> details = new ArrayList<>();
+    for (Drc.Violation v : violations) {
+      String verdict = "none";
+      for (int w : v.wires) {
+        Map<CutKey, Cut> mine = cuts.get(w);
+        if (mine == null) {
+          continue;
+        }
+        List<double[]> line = lines.get(w);
+        for (Cut c : mine.values()) {
+          double toAt = Geo.hypot(c.x() - v.at[0], c.y() - v.at[1]);
+          if (toAt > c.r() + 0.5) {
+            continue;
+          }
+          double gap = line == null ? Double.NaN : distanceTo(line, c.x(), c.y());
+          String here = gap >= c.r() - 2e-3 ? "honoured" : "ignored";
+          if (here.equals("ignored") && details.size() < 6) {
+            details.add(String.format(java.util.Locale.ROOT,
+                "ignored %s wire %d disc %.3f,%.3f r %.3f gap %.3f left %s place %d until %d of %d cuts",
+                v.kind, w, c.x(), c.y(), c.r(), gap, c.left(), c.place(), c.until(), mine.size()));
+          }
+          if (verdict.equals("none") || here.equals("ignored")) {
+            verdict = here;
+          }
+        }
+      }
+      count.merge(v.kind + "-" + verdict, 1, Integer::sum);
+    }
+    WHY_FOUND.computeIfAbsent(state, k -> new ArrayList<>()).add("relax why " + count);
+    for (String dline : details) {
+      WHY_FOUND.get(state).add("  " + dline);
+    }
+  }
+
+  private static double distanceTo(List<double[]> line, double x, double y) {
+    double best = Double.POSITIVE_INFINITY;
+    for (int i = 0; i + 1 < line.size(); i++) {
+      double[] p = line.get(i);
+      double[] q = line.get(i + 1);
+      double dx = q[0] - p[0];
+      double dy = q[1] - p[1];
+      double l2 = dx * dx + dy * dy;
+      double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / l2));
+      best = Math.min(best, Geo.hypot(p[0] + t * dx - x, p[1] + t * dy - y));
+    }
+    return best;
   }
 
   /**
@@ -1575,16 +2242,249 @@ public final class Relax {
     int step = towards < 0.0 ? 1 : -1;
     int vertex = towards < 0.0 ? u : v;
     double total = r;
+    if (CUT_ROOM) {
+      // A disc may not push w out through the far side of its corridor: from the disc's centre to
+      // the gate's other end there must be room for the disc and for what w keeps from that end.
+      Map<CutKey, Cut> wCuts = cuts.get(w);
+      int opposite = towards < 0.0 ? v : u;
+      if (!roomFor(pmap, row, k, -step, opposite, spacing, x, y, r)) {
+        if (wCuts != null) {
+          wCuts.remove(new CutKey(Num.round(x, 5), Num.round(y, 5), true));
+          wCuts.remove(new CutKey(Num.round(x, 5), Num.round(y, 5), false));
+        }
+        return false;
+      }
+    }
     for (int i = k + step; 0 <= i && i < row.size(); i += step) {
       int other = row.get(i);
       total += spacing.of(row.get(i - step), other, vertex);
       List<Touch> theirs = touched.get(other);
       if (theirs != null && !theirs.isEmpty()) {
+        if (CUT_CAP) {
+          // only a wire that comes within the disc needs it; the ones beyond it are further still
+          Foot f = foot(theirs, new double[] {x, y});
+          if (Geo.hypot(f.foot()[0] - x, f.foot()[1] - y) >= total - 1e-9) {
+            break;
+          }
+        }
+        if (CUT_ROOM && !roomFor(pmap, row, i, -step, towards < 0.0 ? v : u, spacing, x, y, total)) {
+          break;
+        }
         more |= cut(cuts, other, theirs, at, x, y, total);
       }
     }
     return more;
   }
+
+  /**
+   * T9 ({@code -Dwe.t1.corridor}, on by default since 2026-11-25; false turns it off): every disc added to a wire (the repair's, the near
+   * discs) is a wish, held only as far as the wire's corridor lets it move: from the disc's centre
+   * through the trace, the trace may go up to the first side of its corridor it would cross (a wall,
+   * a gate it does not cross, a gate it crosses but beyond the triangles of its way), less what it
+   * keeps from that side. Gates it crosses are passed through.
+   */
+  public static final boolean CORRIDOR =
+      Boolean.parseBoolean(System.getProperty("we.t1.corridor", "true"));
+
+  /** With {@link #CORRIDOR} ({@code -Dwe.t1.corridorEmpty}, 3): how many empty triangles beyond its corridor a trace may bulge into. */
+  public static final int CORRIDOR_EMPTY = Integer.getInteger("we.t1.corridorEmpty", 3);
+
+  /** (state, board) of the layer being drawn, for {@link #CORRIDOR} (a layer is drawn on one thread). */
+  static final ThreadLocal<Object[]> CORRIDOR_CTX = new ThreadLocal<>();
+
+  /** Per thread: discs given, discs made smaller, discs dropped (no room), feet outside the corridor. */
+  static final ThreadLocal<long[]> CORRIDOR_COUNT = ThreadLocal.withInitial(() -> new long[12]);
+
+  /**
+   * How far from (cx, cy) the trace of w, now at {@code foot}, can be pushed along the line from the
+   * centre through the foot and stay in its corridor: at most r.
+   */
+  public static double corridorCap(TopoState state, Board board, int w, double[] foot, double cx, double cy, double r) {
+    PlanarMap pmap = state.map;
+    List<Step> steps = state.wirePath.get(w);
+    if (steps == null || steps.size() < 2) {
+      return r;
+    }
+    double dx = foot[0] - cx;
+    double dy = foot[1] - cy;
+    double dist = Geo.hypot(dx, dy);
+    if (dist < 1e-9) {
+      return r;
+    }
+    dx /= dist;
+    dy /= dist;
+    Set<Integer> tris = new HashSet<>();
+    Set<Integer> crossed = new HashSet<>();
+    for (int i = 0; i < steps.size(); i++) {
+      crossed.add(steps.get(i).edge());
+      if (i >= 1 && steps.get(i).tri() >= 0) {
+        tris.add(steps.get(i).tri());
+      }
+    }
+    // the triangle of the way the foot is in
+    int t = -1;
+    for (int q : tris) {
+      if (inTriangle(pmap, q, foot[0], foot[1], 1e-7)) {
+        t = q;
+        break;
+      }
+    }
+    if (t < 0) {
+      // where is it then: in no triangle (inside copper: its pad or via) or in another triangle
+      boolean inAny = false;
+      for (int q = 0; WHY && q < pmap.triV.length / 3 && !inAny; q++) {
+        inAny = inTriangle(pmap, q, foot[0], foot[1], 1e-7);
+      }
+      CORRIDOR_COUNT.get()[inAny ? 10 : 11]++;
+      CORRIDOR_COUNT.get()[3]++;
+      return r; // (the trace is out of its corridor already: nothing to hold to)
+    }
+    int ownA = pmap.edgeOwner[steps.get(0).edge()];
+    int ownB = pmap.edgeOwner[steps.get(steps.size() - 1).edge()];
+    int net = pmap.padNet.getOrDefault(ownA, -1);
+    double beside = board.rules.extra(net) + board.rules.clearanceExtra(net);
+    double halfSpace = board.rules.pitch() / 2.0 + beside;
+    double s = dist;
+    int from = -1;
+    int spill = 0;
+    for (int iter = 0; iter < 1000; iter++) {
+      double best = Double.POSITIVE_INFINITY;
+      int bestE = -1;
+      for (int j = 0; j < 3; j++) {
+        int e = pmap.triE[3 * t + j];
+        if (e == from) {
+          continue;
+        }
+        double p = rayHits(cx, cy, dx, dy, pmap.vx[pmap.edgeV[2 * e]], pmap.vy[pmap.edgeV[2 * e]],
+            pmap.vx[pmap.edgeV[2 * e + 1]], pmap.vy[pmap.edgeV[2 * e + 1]]);
+        if (p > s + 1e-9 && p < best) { // (strictly ahead: the trace may lie on the side it starts from)
+          best = p;
+          bestE = e;
+        }
+      }
+      if (bestE < 0) {
+        return r;
+      }
+      int e = bestE;
+      int other = pmap.edgeT[2 * e] == t ? pmap.edgeT[2 * e + 1] : pmap.edgeT[2 * e];
+      if (crossed.contains(e) && other >= 0 && tris.contains(other)) {
+        t = other;
+        s = best;
+        from = e;
+        continue;
+      }
+      if (CORRIDOR_EMPTY > spill && pmap.edgeKind[e] == PlanarMap.GATE && !crossed.contains(e)
+          && other >= 0 && state.gateOrder.get(e).size() == 0) {
+        // a gate no wire crosses: the triangle beyond is free for the trace to bulge into
+        spill++;
+        t = other;
+        s = best;
+        from = e;
+        continue;
+      }
+      double keep;
+      if (pmap.edgeKind[e] == PlanarMap.GATE) {
+        keep = halfSpace;
+      } else if (pmap.edgeKind[e] == PlanarMap.TERMINAL
+          && (pmap.edgeOwner[e] == ownA || pmap.edgeOwner[e] == ownB
+              || (net >= 0 && pmap.padNet.getOrDefault(pmap.edgeOwner[e], -1) == net))) {
+        return r; // (copper of its own net: the trace may run over it)
+      } else {
+        keep = beside;
+      }
+      int a = pmap.edgeV[2 * e];
+      int b = pmap.edgeV[2 * e + 1];
+      double ex = pmap.vx[b] - pmap.vx[a];
+      double ey = pmap.vy[b] - pmap.vy[a];
+      double sin = Math.abs(dx * ey - dy * ex) / Geo.hypot(ex, ey);
+      double cap = Math.min(r, best - keep / Math.max(sin, 0.25));
+      if (cap <= dist + 1e-6) {
+        // why: 4 gate not crossed, 5 gate crossed beyond the way, 6 copper; 7 fits with nothing kept
+        long[] cc = CORRIDOR_COUNT.get();
+        boolean gate = pmap.edgeKind[e] == PlanarMap.GATE;
+        cc[gate ? (crossed.contains(e) ? 5 : 4) : 6]++;
+        if (Boolean.getBoolean("we.t1.corridorDebug")) {
+          System.err.println("corridor-drop w " + w + " net " + net + " kind " + pmap.edgeKind[e] + " owner " + pmap.edgeOwner[e]
+              + " ownerNet " + pmap.padNet.getOrDefault(pmap.edgeOwner[e], -1) + " dist " + dist + " boundary " + best
+              + " keep " + keep + " sin " + sin + " want " + r + " centre " + cx + "," + cy + " foot " + foot[0] + "," + foot[1]
+              + " beside " + beside + " extra " + board.rules.extra(net));
+        }
+        if (best > dist + 1e-6) {
+          cc[7]++;
+        }
+        if (gate && !crossed.contains(e)) {
+          // is the gate not crossed one with wires on it (another wire's way) or empty
+          cc[state.gateOrder.get(e).size() > 0 ? 8 : 9]++;
+        }
+      }
+      return cap;
+    }
+    return r;
+  }
+
+  /** Where the ray from (cx, cy) along (dx, dy) meets segment a-b, as distance along the ray; -1 if not. */
+  static double rayHits(double cx, double cy, double dx, double dy, double ax, double ay, double bx, double by) {
+    double sx = bx - ax;
+    double sy = by - ay;
+    double den = dx * sy - dy * sx;
+    if (Math.abs(den) < 1e-15) {
+      return -1;
+    }
+    double qx = ax - cx;
+    double qy = ay - cy;
+    double p = (qx * sy - qy * sx) / den;
+    double u = (qx * dy - qy * dx) / den;
+    return u >= -1e-9 && u <= 1 + 1e-9 ? p : -1;
+  }
+
+  public static boolean inTriangle(PlanarMap pmap, int t, double x, double y, double tol) {
+    double[] px = new double[3];
+    double[] py = new double[3];
+    for (int k = 0; k < 3; k++) {
+      px[k] = pmap.vx[pmap.triV[3 * t + k]];
+      py[k] = pmap.vy[pmap.triV[3 * t + k]];
+    }
+    double d1 = (x - px[1]) * (py[0] - py[1]) - (px[0] - px[1]) * (y - py[1]);
+    double d2 = (x - px[2]) * (py[1] - py[2]) - (px[1] - px[2]) * (y - py[2]);
+    double d3 = (x - px[0]) * (py[2] - py[0]) - (px[2] - px[0]) * (y - py[0]);
+    boolean neg = d1 < -tol || d2 < -tol || d3 < -tol;
+    boolean pos = d1 > tol || d2 > tol || d3 > tol;
+    return !(neg && pos);
+  }
+
+  /** T9 experiment ({@code -Dwe.t1.cutRoom}): a repair disc only where the corridor has room for it. */
+  public static final boolean CUT_ROOM = Boolean.getBoolean("we.t1.cutRoom");
+
+  /**
+   * T9 experiment ({@code -Dwe.t1.withdraw}): a wire that a repair round made worse loses the
+   * repair's discs, for good (per drawing of a layer; the set is the thread's, as a layer is drawn on
+   * one thread).
+   */
+  public static final boolean WITHDRAW = Boolean.getBoolean("we.t1.withdraw");
+
+  /** With {@link #WITHDRAW} ({@code -Dwe.t1.withdrawLast}): only the discs the last round added are taken back. */
+  public static final boolean WITHDRAW_LAST = Boolean.getBoolean("we.t1.withdrawLast");
+
+  static final ThreadLocal<Map<Integer, Set<CutKey>>> BANNED = ThreadLocal.withInitial(HashMap::new);
+
+  /**
+   * Whether the wire at place k of a gate's row can keep r from (x, y) and still what it keeps from
+   * the gate's end {@code end}, the wires from it to that end (going {@code dir} along the row)
+   * between: the distance from the centre to that end has to hold both.
+   */
+  static boolean roomFor(PlanarMap pmap, IntList row, int k, int dir, int end, Spacing spacing, double x, double y, double r) {
+    double keepEnd = 0.0;
+    for (int i = k; 0 <= i + dir && i + dir < row.size(); i += dir) {
+      keepEnd += spacing.of(row.get(i), row.get(i + dir), end);
+    }
+    return Geo.hypot(pmap.vx[end] - x, pmap.vy[end] - y) >= r + keepEnd - 1e-9;
+  }
+
+  /**
+   * T9 experiment ({@code -Dwe.t1.cutCap}): the repair passes a disc on along the gate only to wires
+   * that come within it, and never gives a wire a disc on the other side of one it has there.
+   */
+  public static final boolean CUT_CAP = Boolean.getBoolean("we.t1.cutCap");
 
   /** What {@link #foot} finds: the disc touched last before the spot, the point, the direction. */
   record Foot(int i, double[] foot, double[] along) {}
@@ -1663,6 +2563,30 @@ public final class Relax {
     boolean left = along[0] * (y - foot[1]) - along[1] * (x - foot[0]) > 0.0;
     Map<CutKey, Cut> known = cuts.computeIfAbsent(w, k -> new LinkedHashMap<>());
     CutKey key = new CutKey(Num.round(x, 5), Num.round(y, 5), left);
+    if (WITHDRAW) {
+      Set<CutKey> banned = BANNED.get().get(w);
+      if (banned != null && banned.contains(key)) {
+        return false;
+      }
+    }
+    if (CUT_CAP && known.containsKey(new CutKey(key.x(), key.y(), !left))) {
+      return false; // (a disc there on its other side already: the two cannot both hold)
+    }
+    if (CORRIDOR) {
+      Object[] ctx = CORRIDOR_CTX.get();
+      if (ctx != null) {
+        double capped = corridorCap((TopoState) ctx[0], (Board) ctx[1], w, foot, x, y, r);
+        if (capped <= Geo.hypot(foot[0] - x, foot[1] - y) + 1e-6) {
+          CORRIDOR_COUNT.get()[2]++;
+          return false; // (the corridor leaves it no room to move away from the disc)
+        }
+        if (capped < r) {
+          CORRIDOR_COUNT.get()[1]++;
+        }
+        CORRIDOR_COUNT.get()[0]++;
+        r = capped;
+      }
+    }
     Cut had = known.get(key);
     if (had != null && had.r() >= r - 1e-9) {
       return false;

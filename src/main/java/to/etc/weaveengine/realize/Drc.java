@@ -53,6 +53,15 @@ public final class Drc {
     public final double[] at;
     public final int layer;
 
+    /**
+     * For a "clearance": the copper the trace came too near, a pad (a via is a pad too) or else an
+     * obstacle; null for the other kinds. Only read by reports (the T1 count by partner, {@code
+     * -Dwe.t1.kinds}).
+     */
+    public Pad pad;
+
+    public Obstacle obstacle;
+
     public Violation(String kind, int[] wires, double distance, double required, double[] at, int layer) {
       this.kind = kind;
       this.wires = wires;
@@ -84,7 +93,7 @@ public final class Drc {
    * Copper of a layer: its shape and net, what it asks of its own beyond the rules ({@link
    * Rules#apart}: 0, nothing) and what it is to them.
    */
-  private record Copper(Geometry shape, int net, double own, Locals.Side side) {}
+  private record Copper(Geometry shape, int net, double own, Locals.Side side, Pad pad, Obstacle obstacle) {}
 
   /** The copper of a layer: pads, then obstacles. */
   private static List<Copper> copper(Board board, int layer) {
@@ -92,10 +101,10 @@ public final class Drc {
     List<Copper> copper = new ArrayList<>();
     for (Pad p : board.padsOn(layer)) {
       int kind = p.isVia ? Locals.VIA : Locals.PAD;
-      copper.add(new Copper(p.shape, p.netId, p.clearance, Rules.side(p.netId, kind, layer, rules.maskOf(p.shape, layer))));
+      copper.add(new Copper(p.shape, p.netId, p.clearance, Rules.side(p.netId, kind, layer, rules.maskOf(p.shape, layer)), p, null));
     }
     for (Obstacle o : board.obstaclesOn(layer)) {
-      copper.add(new Copper(o.shape, o.netId, o.clearance, Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer))));
+      copper.add(new Copper(o.shape, o.netId, o.clearance, Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer)), null, o));
     }
     return copper;
   }
@@ -180,14 +189,17 @@ public final class Drc {
           double need = need(rules, p.side(), copper.get(c).side(), copper.get(c).own()) + p.half();
           double dist = p.line().distance(copper.get(c).shape());
           if (dist < need - slack) {
-            out.add(
+            Violation v =
                 new Violation(
                     "clearance",
                     new int[] {p.wire()},
                     dist,
                     need,
                     closest(p.line(), copper.get(c).shape()),
-                    layer));
+                    layer);
+            v.pad = copper.get(c).pad();
+            v.obstacle = copper.get(c).obstacle();
+            out.add(v);
           }
         }
       }

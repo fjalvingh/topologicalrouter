@@ -1284,6 +1284,9 @@ public final class Cli {
             + " crossings; widths "
             + (m.wrongWidth.isEmpty() ? "as ruled" : "WRONG for " + String.join(", ", m.wrongWidth))
             + (m.viasInKeepout == 0 ? "" : "; " + m.viasInKeepout + " vias in an area that forbids vias")
+            + (m.viaToVia >= m.requiredClearance - 1.1e-3
+                ? ""
+                : "; vias of two nets " + fixed(m.viaToVia, 4) + " apart (rule " + Num.g(m.requiredClearance) + ")")
             + (m.holeToHole >= m.requiredHoles - 1.1e-3
                 ? ""
                 : "; via holes "

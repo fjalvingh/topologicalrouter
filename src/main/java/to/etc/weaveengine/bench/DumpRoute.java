@@ -219,6 +219,9 @@ public final class DumpRoute {
       why.add(m);
     }
     dump.put("why", why);
+    if (!result.viaBlame.isEmpty()) { // (T1 experiment, -Dwe.t1.viaBlame)
+      dump.put("via_blame", result.viaBlame);
+    }
     // the differential pairs: what the input asks of each, and how its two nets came out
     // (plan.Pairs)
     List<Object> pairs = new ArrayList<>();
@@ -280,6 +283,9 @@ public final class DumpRoute {
     m.put("track_to_track", o.measured().trackToTrack);
     m.put("track_to_edge", o.measured().trackToEdge);
     m.put("vias_in_keepout", o.measured().viasInKeepout);
+    if (o.measured().viaToVia != Double.POSITIVE_INFINITY) {
+      m.put("via_to_via", o.measured().viaToVia);
+    }
     if (Double.isFinite(o.measured().holeToHole)) {
       m.put("hole_to_hole", o.measured().holeToHole);
     }

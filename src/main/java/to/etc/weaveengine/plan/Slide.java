@@ -1,6 +1,7 @@
 package to.etc.weaveengine.plan;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -137,7 +138,7 @@ public final class Slide {
             back.add(nearest);
           }
         }
-        for (int pad : new TreeSet<>(back)) {
+        for (int pad : goingBack(ctx, back, was)) {
           ctx.moveVia(pad, was.remove(pad), true);
           held.add(pad);
         }
@@ -153,6 +154,45 @@ public final class Slide {
       violations = fresh.violations();
     }
     return now;
+  }
+
+  /**
+   * The vias to take back with {@code back} (moved this round from {@code was}), in order of pad.
+   * A via goes back without a test (it stood there), but another may have moved next to where it
+   * stood, tested only against where it was going, and the check does not measure via against via:
+   * that one goes back too, and so on. Where they all stood at the start of the round they were
+   * apart. (On the mainboard two vias of two nets were left 0.107 mm apart, KiCad's check asking
+   * 0.15.)
+   */
+  static Set<Integer> goingBack(Context ctx, Collection<Integer> back, Map<Integer, double[]> was) {
+    Set<Integer> going = new TreeSet<>(back);
+    for (boolean grew = true; grew; ) {
+      grew = false;
+      for (int pad : was.keySet()) {
+        if (!going.contains(pad) && nearAny(ctx, pad, ctx.padCentre(pad), going, was)) {
+          going.add(pad);
+          grew = true;
+        }
+      }
+    }
+    return going;
+  }
+
+  /**
+   * Whether via {@code pad} at {@code point} stands nearer to where one of {@code going} stood
+   * ({@code was}) than {@link Context#moveVia} lets two vias stand.
+   */
+  static boolean nearAny(Context ctx, int pad, double[] point, Set<Integer> going, Map<Integer, double[]> was) {
+    Map<Integer, Site> site = ctx.layers.get(0).pmap.sites;
+    double mine = ctx.board.rules.viaDiameter(site.get(pad).net) / 2.0;
+    for (int other : going) {
+      double[] c = was.get(other);
+      double theirs = ctx.board.rules.viaDiameter(site.get(other).net) / 2.0;
+      if (Geo.hypot(point[0] - c[0], point[1] - c[1]) < mine + theirs + ctx.board.rules.widestAny() + 0.02) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

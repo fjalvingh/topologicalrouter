@@ -65,6 +65,12 @@ public final class Check {
     /** Vias whose copper is in an area that forbids vias ({@code Board.viaKeepouts}). */
     public int viasInKeepout = 0;
 
+    /**
+     * Smallest copper gap between two vias of different nets, less what their classes ask beyond
+     * the rule (a via is not a trace, so the trace measures above do not see it).
+     */
+    public double viaToVia = Double.POSITIVE_INFINITY;
+
     /** Smallest gap between the holes of two vias, of one net or of two. */
     public double holeToHole = Double.POSITIVE_INFINITY;
 
@@ -90,6 +96,7 @@ public final class Check {
           && wrongWidth.isEmpty()
           && crossings == 0
           && viasInKeepout == 0
+          && viaToVia >= requiredClearance - tol
           && holeToHole >= requiredHoles - tol;
     }
   }
@@ -267,8 +274,19 @@ public final class Check {
       }
       for (int j = i + 1; j < drilled.size(); j++) {
         Via u = drilled.get(j);
-        out.holeToHole =
-            Math.min(out.holeToHole, Geo.hypot(v.x() - u.x(), v.y() - u.y()) - (v.drillOr(rules) + u.drillOr(rules)) / 2.0);
+        double apart = Geo.hypot(v.x() - u.x(), v.y() - u.y());
+        out.holeToHole = Math.min(out.holeToHole, apart - (v.drillOr(rules) + u.drillOr(rules)) / 2.0);
+        if (!rules.local() && !Objects.equals(v.net(), u.net())) { // (with local rules: measureLocal)
+          double beyondBoth =
+              Math.max(
+                  0.0,
+                  Math.max(
+                          classWant.applyAsDouble(design.netIds.getOrDefault(v.net(), -1)),
+                          classWant.applyAsDouble(design.netIds.getOrDefault(u.net(), -1)))
+                      - cl);
+          out.viaToVia =
+              Math.min(out.viaToVia, apart - (v.diameterOr(rules) + u.diameterOr(rules)) / 2.0 - beyondBoth);
+        }
       }
     }
     if (rules.local()) {
@@ -378,6 +396,24 @@ public final class Check {
             sides.computeIfAbsent(
                 ((long) i << 8) | layer,
                 k -> Rules.side(net.get(i), kind.get(i), layer, rules.maskOf(pads.get(i).shape(), layer)));
+    // Vias of two nets: what the rules ask between them where they stand, on the layer that asks most.
+    List<Via> vias = session.vias();
+    int first = pads.size() - vias.size();
+    for (int i = 0; i < vias.size(); i++) {
+      Via v = vias.get(i);
+      for (int j = i + 1; j < vias.size(); j++) {
+        Via u = vias.get(j);
+        double apart = Geo.hypot(v.x() - u.x(), v.y() - u.y());
+        if (Objects.equals(v.net(), u.net()) || apart > rules.widestAny() + 2.0) {
+          continue;
+        }
+        double asks = 0.0;
+        for (int layer = 0; layer < board.layers.size(); layer++) {
+          asks = Math.max(asks, rules.pair(sideOf.apply(first + i, layer), sideOf.apply(first + j, layer)) - rules.margin);
+        }
+        out.viaToVia = Math.min(out.viaToVia, apart - (v.diameterOr(rules) + u.diameterOr(rules)) / 2.0 - (asks - cl));
+      }
+    }
     record Item(String net, double width, LineString line, Locals.Side side) {}
     Map<String, List<Item>> byLayer = new LinkedHashMap<>();
     for (Wire w : session.wires()) {

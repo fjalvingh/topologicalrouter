@@ -189,7 +189,7 @@ public final class Settings {
   public int workers = 0;
   public int portfolio = 0;
   public int seed = 0;
-  public int drcRounds = 4;
+  public int drcRounds = 8;
   public boolean useVias = true;
   public boolean globalSelection = true;
   public boolean regretOrder = true;
