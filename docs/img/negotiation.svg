@@ -1,0 +1,92 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='1000' viewBox='0 0 900 1000' font-family='sans-serif'>
+<rect width='900' height='1000' fill='#fcfcfb'/>
+<text x='30' y='34' font-size='16' font-weight='bold' fill='#0b0b0b'>The main negotiation, round by round (mainboard, seed 2, all eight variants)</text>
+<text x='30' y='56' font-size='13' fill='#52514e'>Key = open connections + how far all over-full gates are over, together. Log scale. Variant 0 in blue, the other seven grey.</text>
+<line x1='90' y1='420.0' x2='860' y2='420.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='82' y='424.0' font-size='12' fill='#52514e' text-anchor='end'>200</text>
+<line x1='90' y1='354.3' x2='860' y2='354.3' stroke='#e4e3df' stroke-width='1'/>
+<text x='82' y='358.3' font-size='12' fill='#52514e' text-anchor='end'>500</text>
+<line x1='90' y1='304.7' x2='860' y2='304.7' stroke='#e4e3df' stroke-width='1'/>
+<text x='82' y='308.7' font-size='12' fill='#52514e' text-anchor='end'>1,000</text>
+<line x1='90' y1='255.0' x2='860' y2='255.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='82' y='259.0' font-size='12' fill='#52514e' text-anchor='end'>2,000</text>
+<line x1='90' y1='189.3' x2='860' y2='189.3' stroke='#e4e3df' stroke-width='1'/>
+<text x='82' y='193.3' font-size='12' fill='#52514e' text-anchor='end'>5,000</text>
+<line x1='90' y1='139.7' x2='860' y2='139.7' stroke='#e4e3df' stroke-width='1'/>
+<text x='82' y='143.7' font-size='12' fill='#52514e' text-anchor='end'>10,000</text>
+<line x1='90' y1='90.0' x2='860' y2='90.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='82' y='94.0' font-size='12' fill='#52514e' text-anchor='end'>20,000</text>
+<text x='90.0' y='440' font-size='12' fill='#52514e' text-anchor='middle'>0</text>
+<text x='200.0' y='440' font-size='12' fill='#52514e' text-anchor='middle'>5</text>
+<text x='310.0' y='440' font-size='12' fill='#52514e' text-anchor='middle'>10</text>
+<text x='420.0' y='440' font-size='12' fill='#52514e' text-anchor='middle'>15</text>
+<text x='530.0' y='440' font-size='12' fill='#52514e' text-anchor='middle'>20</text>
+<text x='640.0' y='440' font-size='12' fill='#52514e' text-anchor='middle'>25</text>
+<text x='750.0' y='440' font-size='12' fill='#52514e' text-anchor='middle'>30</text>
+<text x='860.0' y='440' font-size='12' fill='#52514e' text-anchor='middle'>35</text>
+<text x='475.0' y='462' font-size='13' fill='#52514e' text-anchor='middle'>round</text>
+<line x1='90' y1='420' x2='860' y2='420' stroke='#52514e' stroke-width='1'/>
+<polyline fill='none' stroke='#c9c8c2' stroke-width='1.5' stroke-linejoin='round' points='90.0,132.2 112.0,178.4 134.0,200.4 156.0,222.7 178.0,246.8 200.0,246.8 222.0,270.4 244.0,312.6 266.0,319.6 288.0,331.5 310.0,319.2 332.0,343.2 354.0,347.1 376.0,327.8 398.0,345.2 420.0,371.6 442.0,371.1 464.0,350.7 486.0,349.6 508.0,351.1 530.0,339.9 552.0,366.0 574.0,359.2 596.0,373.3 618.0,381.8 640.0,372.0 662.0,381.1 684.0,325.0 706.0,359.8 728.0,353.6 750.0,362.4 772.0,367.5 794.0,366.2'/>
+<polyline fill='none' stroke='#c9c8c2' stroke-width='1.5' stroke-linejoin='round' points='90.0,139.2 112.0,181.7 134.0,210.5 156.0,217.5 178.0,244.5 200.0,247.8 222.0,290.4 244.0,293.7 266.0,311.2 288.0,340.4 310.0,336.3 332.0,324.2 354.0,321.9 376.0,343.8 398.0,348.4 420.0,330.7 442.0,361.7 464.0,370.5 486.0,351.3 508.0,339.0 530.0,382.6 552.0,372.3 574.0,384.8 596.0,346.3 618.0,343.5 640.0,367.9 662.0,350.8 684.0,364.8 706.0,282.3 728.0,358.5 750.0,359.7'/>
+<polyline fill='none' stroke='#c9c8c2' stroke-width='1.5' stroke-linejoin='round' points='90.0,144.5 112.0,193.4 134.0,216.0 156.0,239.3 178.0,259.3 200.0,253.3 222.0,277.4 244.0,284.3 266.0,303.9 288.0,294.8 310.0,254.4 332.0,343.6 354.0,306.5 376.0,356.8 398.0,329.6 420.0,334.9 442.0,365.1 464.0,363.2 486.0,356.8 508.0,360.0 530.0,348.6 552.0,396.1 574.0,366.0 596.0,335.0 618.0,360.9 640.0,351.0 662.0,348.8 684.0,380.7 706.0,366.7 728.0,378.9'/>
+<polyline fill='none' stroke='#c9c8c2' stroke-width='1.5' stroke-linejoin='round' points='90.0,136.0 112.0,189.9 134.0,232.7 156.0,241.1 178.0,267.2 200.0,282.1 222.0,303.8 244.0,331.7 266.0,321.6 288.0,324.1 310.0,345.8 332.0,333.7 354.0,311.5 376.0,358.9 398.0,348.0 420.0,355.4 442.0,349.8 464.0,365.6 486.0,362.7 508.0,351.1 530.0,360.3 552.0,350.8 574.0,360.6 596.0,374.0 618.0,376.9 640.0,364.2 662.0,368.6 684.0,387.4 706.0,370.2 728.0,360.9 750.0,348.3 772.0,365.0 794.0,380.1 816.0,379.9 838.0,324.6 860.0,344.6'/>
+<polyline fill='none' stroke='#c9c8c2' stroke-width='1.5' stroke-linejoin='round' points='90.0,131.8 112.0,176.9 134.0,190.5 156.0,200.9 178.0,219.9 200.0,261.4 222.0,273.2 244.0,281.2 266.0,293.9 288.0,302.1 310.0,312.5 332.0,307.6 354.0,333.0 376.0,343.2 398.0,343.3 420.0,325.7 442.0,368.0 464.0,350.4 486.0,390.2 508.0,369.4 530.0,348.3 552.0,373.3 574.0,352.1 596.0,334.9 618.0,344.4 640.0,375.1 662.0,367.5'/>
+<polyline fill='none' stroke='#c9c8c2' stroke-width='1.5' stroke-linejoin='round' points='90.0,134.9 112.0,179.8 134.0,208.2 156.0,235.5 178.0,282.5 200.0,316.8 222.0,312.9 244.0,286.6 266.0,321.1 288.0,350.7 310.0,329.3 332.0,351.1 354.0,374.4 376.0,343.1 398.0,301.4 420.0,373.1 442.0,356.2 464.0,365.8 486.0,368.6 508.0,356.2 530.0,390.7 552.0,368.7 574.0,375.0 596.0,379.5 618.0,351.5 640.0,343.5 662.0,331.4 684.0,358.5 706.0,362.7'/>
+<polyline fill='none' stroke='#c9c8c2' stroke-width='1.5' stroke-linejoin='round' points='90.0,133.9 112.0,190.9 134.0,258.7 156.0,239.6 178.0,276.4 200.0,277.0 222.0,312.2 244.0,324.1 266.0,364.3 288.0,353.2 310.0,337.8 332.0,323.8 354.0,366.8 376.0,349.2 398.0,337.7 420.0,350.7 442.0,330.8 464.0,326.1 486.0,367.9 508.0,331.6 530.0,358.5 552.0,360.8 574.0,332.5 596.0,363.2 618.0,359.2 640.0,370.3 662.0,391.9 684.0,377.3 706.0,381.3 728.0,373.6 750.0,357.3 772.0,372.3 794.0,352.4 816.0,386.8 838.0,377.7'/>
+<polyline fill='none' stroke='#2a78d6' stroke-width='2.5' stroke-linejoin='round' points='90.0,136.6 112.0,189.2 134.0,224.8 156.0,219.1 178.0,241.5 200.0,266.6 222.0,285.7 244.0,291.4 266.0,331.9 288.0,329.1 310.0,338.3 332.0,337.4 354.0,369.3 376.0,350.0 398.0,337.4 420.0,368.9 442.0,365.8 464.0,343.2 486.0,364.8 508.0,389.5 530.0,352.5 552.0,333.3 574.0,367.3 596.0,363.8 618.0,383.5 640.0,389.5 662.0,340.6 684.0,334.6'/>
+<circle cx='508.0' cy='389.5' r='5' fill='#2a78d6' stroke='#fcfcfb' stroke-width='2'/>
+<text x='502.0' y='411.5' font-size='12' fill='#0b0b0b' text-anchor='middle'>best: round 19, key 306 (kept)</text>
+<circle cx='684.0' cy='334.6' r='5' fill='#fcfcfb' stroke='#2a78d6' stroke-width='2'/>
+<text x='692.0' y='326.6' font-size='12' fill='#0b0b0b'>stops: 8 rounds without a better key</text>
+<text x='30' y='498' font-size='16' font-weight='bold' fill='#0b0b0b'>Variant 0, open connections after each stage</text>
+<text x='30' y='520' font-size='13' fill='#52514e'>Blue: topology only. Orange: drawn, with the drawing's violations under the bar where there are any.</text>
+<line x1='90' y1='880.0' x2='860' y2='880.0' stroke='#e4e3df'/>
+<text x='82' y='884.0' font-size='12' fill='#52514e' text-anchor='end'>0</text>
+<line x1='90' y1='791.1' x2='860' y2='791.1' stroke='#e4e3df'/>
+<text x='82' y='795.1' font-size='12' fill='#52514e' text-anchor='end'>50</text>
+<line x1='90' y1='702.2' x2='860' y2='702.2' stroke='#e4e3df'/>
+<text x='82' y='706.2' font-size='12' fill='#52514e' text-anchor='end'>100</text>
+<line x1='90' y1='613.3' x2='860' y2='613.3' stroke='#e4e3df'/>
+<text x='82' y='617.3' font-size='12' fill='#52514e' text-anchor='end'>150</text>
+<path d='M103.3,880 V574.7 Q103.3,570.7 107.3,570.7 H142.7 Q146.7,570.7 146.7,574.7 V880 Z' fill='#2a78d6'/>
+<text x='125.0' y='564.7' font-size='12' fill='#0b0b0b' text-anchor='middle'>174</text>
+<text x='125.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>committed</text>
+<path d='M173.3,880 V775.6 Q173.3,771.6 177.3,771.6 H212.7 Q216.7,771.6 216.7,775.6 V880 Z' fill='#2a78d6'/>
+<text x='195.0' y='765.6' font-size='12' fill='#0b0b0b' text-anchor='middle'>61</text>
+<text x='195.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>negotiated</text>
+<path d='M243.3,880 V834.2 Q243.3,830.2 247.3,830.2 H282.7 Q286.7,830.2 286.7,834.2 V880 Z' fill='#2a78d6'/>
+<text x='265.0' y='824.2' font-size='12' fill='#0b0b0b' text-anchor='middle'>28</text>
+<text x='265.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>settled</text>
+<path d='M313.3,880 V834.2 Q313.3,830.2 317.3,830.2 H352.7 Q356.7,830.2 356.7,834.2 V880 Z' fill='#eb6834'/>
+<text x='335.0' y='824.2' font-size='12' fill='#0b0b0b' text-anchor='middle'>28</text>
+<text x='335.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>drawn</text>
+<text x='335.0' y='916' font-size='12' fill='#0b0b0b' text-anchor='middle'>137 viol.</text>
+<path d='M383.3,880 V811.1 Q383.3,807.1 387.3,807.1 H422.7 Q426.7,807.1 426.7,811.1 V880 Z' fill='#eb6834'/>
+<text x='405.0' y='801.1' font-size='12' fill='#0b0b0b' text-anchor='middle'>41</text>
+<text x='405.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>repair 1</text>
+<text x='405.0' y='916' font-size='12' fill='#0b0b0b' text-anchor='middle'>28 viol.</text>
+<path d='M453.3,880 V807.6 Q453.3,803.6 457.3,803.6 H492.7 Q496.7,803.6 496.7,807.6 V880 Z' fill='#eb6834'/>
+<text x='475.0' y='797.6' font-size='12' fill='#0b0b0b' text-anchor='middle'>43</text>
+<text x='475.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>repair 2</text>
+<text x='475.0' y='916' font-size='12' fill='#0b0b0b' text-anchor='middle'>31 viol.</text>
+<path d='M523.3,880 V800.4 Q523.3,796.4 527.3,796.4 H562.7 Q566.7,796.4 566.7,800.4 V880 Z' fill='#eb6834'/>
+<text x='545.0' y='790.4' font-size='12' fill='#0b0b0b' text-anchor='middle'>47</text>
+<text x='545.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>repair 3</text>
+<text x='545.0' y='916' font-size='12' fill='#0b0b0b' text-anchor='middle'>9 viol.</text>
+<path d='M593.3,880 V802.2 Q593.3,798.2 597.3,798.2 H632.7 Q636.7,798.2 636.7,802.2 V880 Z' fill='#eb6834'/>
+<text x='615.0' y='792.2' font-size='12' fill='#0b0b0b' text-anchor='middle'>46</text>
+<text x='615.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>repair 4</text>
+<text x='615.0' y='916' font-size='12' fill='#0b0b0b' text-anchor='middle'>9 viol.</text>
+<path d='M663.3,880 V788.0 Q663.3,784.0 667.3,784.0 H702.7 Q706.7,784.0 706.7,788.0 V880 Z' fill='#eb6834'/>
+<text x='685.0' y='778.0' font-size='12' fill='#0b0b0b' text-anchor='middle'>54</text>
+<text x='685.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>dropped</text>
+<path d='M733.3,880 V809.3 Q733.3,805.3 737.3,805.3 H772.7 Q776.7,805.3 776.7,809.3 V880 Z' fill='#eb6834'/>
+<text x='755.0' y='799.3' font-size='12' fill='#0b0b0b' text-anchor='middle'>42</text>
+<text x='755.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>refined</text>
+<path d='M803.3,880 V811.1 Q803.3,807.1 807.3,807.1 H842.7 Q846.7,807.1 846.7,811.1 V880 Z' fill='#eb6834'/>
+<text x='825.0' y='801.1' font-size='12' fill='#0b0b0b' text-anchor='middle'>41</text>
+<text x='825.0' y='898' font-size='12' fill='#52514e' text-anchor='middle'>finished</text>
+<line x1='90' y1='880' x2='860' y2='880' stroke='#52514e'/>
+<text x='30' y='950' font-size='13' fill='#52514e'>The negotiation's best state (61 open, 189 gates over-full) is legalised by the settle to 28 open and none over-full. Drawn: 137</text>
+<text x='30' y='968' font-size='13' fill='#52514e'>violations. Four repair rounds (5 negotiation rounds each) and the drop end at 54; the last fill and refine at 41. Run: mainboard-pe2.</text>
+</svg>

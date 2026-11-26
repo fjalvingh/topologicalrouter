@@ -1,0 +1,26 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='640' viewBox='0 0 900 640' font-family='sans-serif'>
+<rect width='900' height='640' fill='white'/>
+<polygon points='450,70 130,470 770,470' fill='#eaf2fb' stroke='#3c7be0' stroke-width='2'/>
+<circle cx='450' cy='70' r='5' fill='#111'/><text x='444' y='56' font-size='18' font-weight='bold'>A</text>
+<circle cx='130' cy='470' r='5' fill='#111'/><text x='104' y='488' font-size='18' font-weight='bold'>B</text>
+<circle cx='770' cy='470' r='5' fill='#111'/><text x='780' y='488' font-size='18' font-weight='bold'>C</text>
+<line x1='352.0' y1='150.0' x2='548.0' y2='150.0' stroke='#2e9e44' stroke-width='4' stroke-linecap='round'/>
+<circle cx='386.0' cy='150.0' r='5' fill='#2e9e44'/><circle cx='514.0' cy='150.0' r='5' fill='#2e9e44'/>
+<text x='338.0' y='155.0' font-size='16' font-weight='bold' fill='#2e9e44'>1</text>
+<line x1='300.8' y1='214.0' x2='599.2' y2='214.0' stroke='#9b37c4' stroke-width='4' stroke-linecap='round'/>
+<circle cx='334.8' cy='214.0' r='5' fill='#9b37c4'/><circle cx='565.2' cy='214.0' r='5' fill='#9b37c4'/>
+<text x='286.8' y='219.0' font-size='16' font-weight='bold' fill='#9b37c4'>2</text>
+<line x1='211.2' y1='315.5' x2='356.0' y2='496.5' stroke='#c9a227' stroke-width='4' stroke-linecap='round'/>
+<circle cx='232.4' cy='342.0' r='5' fill='#c9a227'/><circle cx='334.8' cy='470.0' r='5' fill='#c9a227'/>
+<text x='197.2' y='320.5' font-size='16' font-weight='bold' fill='#c9a227'>3</text>
+<line x1='249.6' y1='278.0' x2='616.4' y2='278.0' stroke='#d62728' stroke-width='3' stroke-dasharray='9 6'/>
+<line x1='257.5' y1='256.2' x2='514.0' y2='470.0' stroke='#e07b39' stroke-width='3' stroke-dasharray='9 6'/>
+<text x='143.6' y='276.0' font-size='15' font-weight='bold' fill='#d62728'>new</text>
+<text x='640' y='250' font-size='14'>edge AC, from A: 1, 2</text>
+<text x='70' y='215' font-size='14'>edge AB, from A: 1, 2, 3</text>
+<text x='330' y='500' font-size='14'>edge BC, from B: 3</text>
+<text x='30' y='545' font-size='14'>Every wire through a triangle enters by one edge and leaves by another, so it cuts off one corner. Wires 1 and 2 cut corner A</text>
+<text x='30' y='565' font-size='14'>(nested: 1 innermost), wire 3 cuts corner B. Along each edge the order is: the wires of one corner, then those of the other.</text>
+<text x='30' y='590' font-size='14'>A new wire entering AB between 2 and 3 may cut corner A (red: it must lie outside 1 and 2 on AC too) or corner B</text>
+<text x='30' y='610' font-size='14'>(orange: outside 3 on BC). Keeping that rank in every triangle is what makes every routing free of crossings.</text>
+</svg>
