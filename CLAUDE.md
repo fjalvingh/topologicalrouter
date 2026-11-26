@@ -1,14 +1,15 @@
 # WeaveEngine (Java): notes for continuing work
 
 The README covers the router, its options and the benchmarks.
-`docs/architecture.md` covers the pipeline and the packages.
+`docs/architecture.md` covers the pipeline and the packages; `docs/routing-explained.md` explains the ideas
+step by step with pictures (the map, capacity, the search, vias, the drawing).
 `docs/development.md` explains how a change is judged.
 `improvement-plan-1.md` records the route-quality work and the real boards (section 5).
 This file holds the working rules and where things stand; the journal of how it got there, with every
 measurement, is in `notes/` (index: `notes/README.md`). Read the part you need, not all of it.
 When something is learnt, put the conclusion here (a line) and the evidence in the journal.
 
-## Start here (state on 2026-11-24, morning)
+## Start here (state on 2026-11-26, morning)
 
 - **Committed on 2026-11-22:** the width rule (a38839e; the user's words: "Trace widths cannot be reduced except as
   defined earlier, as a single trace to a single component, or as part of a rule." and "Narrowing inside a
@@ -64,6 +65,44 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   `we.t1.kinds` in `Router`); 258 tests pass; with them off the SES is byte-identical to 6167085's on ALU, Micromouse2026PCB, Word of RAM,
   blinkSP1, km11g-small and omnibone-bareboard (the three long boards not re-run). All of them as
   one patch: `build/eval-2026-11-17/t1/night-t1-all.patch`; jars and the subset scripts in `t1/`.
+
+- **The night of 2026-11-24 to 25 (T9, the drawing; `notes/08-drawing.md`, its "Morning report"):** of what the
+  first drawing breaks on the BGA subset, 83 % could have been drawn (`we.t1.split`); the drawing's repair makes
+  clearance and crossings as it mends spacing; added discs make it worse (the pull follows any disc). **Withdrawal
+  (`-Dwe.t1.withdraw`, off):** a wire a repair round made worse loses the repair's discs; drawings a fifth cleaner,
+  the bench alike (km11g-big better in 2 of 9), the mainboard 279 / 328 against 320 / 329 per variant (seeds 0, 1;
+  KiCad 29 / 30 against 30 / 32); seed 2 (`mainboard-wd2`) 272 against 302, KiCad 26 against 29: over three seeds
+  293 against 317, KiCad 28.3 against 30.3, fewer open in 17 of 24 variant pairs (more in 4).
+  **Decided (the user, 2026-11-25): withdrawal stays off for now ("its effect seems to be marginal"); the work
+  goes to the drawing itself** (T9: room is there, the drawing fails to use it). Nothing committed; 258 tests; with the switches
+  off the SES byte-identical on seven bench boards. Patch: `build/eval-2026-11-17/draw/night-draw-all.patch`.
+- **2026-11-25 evening and the night to 26 (T9 then the router's repair; `notes/08-drawing.md` section 9):**
+  **the way of working (the user): a step that gets better is kept; then the next step is studied for why it does
+  not do better with the better input** (memory `step-by-step-improvement`). In the tree, not committed, **both on
+  by default**: (1) **the cap** (`Relax.corridorCap`, `-Dwe.t1.corridor=false` off): a disc the drawing's repair
+  adds holds only as far as the trace's corridor lets it move; the first drawing a third cleaner on `level` (717
+  against 1051 violations), the end the same (90 against 88), the perturbed bench the same (`P-corridor`).
+  (2) **`penalise` narrows only a gate where the wires take room** (`Router.PEN_LOAD`, `-Dwe.t1.penLoad=false`
+  off): it narrowed gates between two pads of the wire's own net (load 0), which moved nothing; the 23 violations
+  that stood through every repair round were all of that kind. `level` finished **77 against 88** (18 / 37 / 22),
+  violations after the repair 58 -> 10; the perturbed bench the same (`Q-penload`). **The repair replay**
+  (`-Dwe.t9.replay=NAME:KEY=VALUE,...;...`, `Router.afterDrawn`, `Context.exp`): each variant runs everything
+  after the first drawing once per configuration on the same saved input (checked exact but for one variant of
+  24, `notes` 9.4). 258 tests. Measurements: `we.t1.splitAll`, `splitStuck`.
+- **The night of 2026-11-25 to 26 (`notes/08-drawing.md` section 10):** the mainboard with the cap and `penLoad`
+  (`mainboard-pl0/1/2`): **298 per variant against 317** over three seeds (fewer in 14 of 24 pairs), KiCad 32.3
+  against 30.3 (noise), a fifth slower. **pl0 had two vias of two nets 0.107 mm apart (KiCad's clearance error);
+  cause: `Slide` takes a via back untested beside one that moved next to its place, and neither check measured via
+  against via.** Fixed in the tree (`Slide.goingBack`); the bench byte-identical on seven boards, km11g-small's old
+  SES had such a pair too (0.183, rule 0.2). `io.Check` now measures via to via (`viaToVia`, local rules
+  respected; agrees with KiCad on the mainboard runs). The router's `Drc` still does not. Debug: `-Dwe.check.vias`.
+  The repair's opens are mostly the violators themselves (`-Dwe.t9.newOpen`); **8 repair rounds**
+  (`-Dwe.t1.drcRounds=8`): `level` 71 against 77, every seed fewer, no slower; the perturbed set with the Slide fix
+  (`R-slide-r8`) the same on every board: **8 rounds are now the default** (`-Dwe.t1.drcRounds=4` the old way).
+  On the mainboard (`mainboard-r80`, `-r81`, fix + 8 rounds): 316 / 285 per variant against 310 / 288, KiCad 30 / 27
+  against 30 / 33, no clearance error, via-via ok: the same within the noise (rounds 5 to 8 run in few variants).
+  **Where it loses now:** settled 243 / 259 -> finished 310 / 285; the first repair round adds ~90 open, the
+  refine gives back 60 to 90 (notes 10.5). Not committed; 261 tests; patch `draw/night3-all.patch`.
 
 ## Working rules
 
@@ -187,6 +226,9 @@ and `notes/05-night-2026-11-21.md`.
 | `mainboard-w2` | a38839e, the width rule (`--heat 8`); one clearance error (fixed by e3b6e4f) | 1225 / 1251 | 27 (26 / 1) | 340 |
 | `mainboard-pe0`, `-pe1`, `-pe2` | 6167085, the pad-edge fix, seeds 0 / 1 / 2 (`--heat 8`) | 1220 / 1219 / 1222 of 1252 | 30 / 32 / 29 (signals 30 / 29 / 29) | 320 / 329 / 302 |
 | `mainboard-sq0`, `-sq1`, `-sq2` | 6167085 + `squeeze` 3 (out), seeds 0 / 1 / 2 | 1224 / 1219 / 1224 of 1252 | 27 / 33 / 27 (signals 27 / 32 / 27) | 288 / 359 / 316 |
+| `mainboard-wd0`, `-wd1`, `-wd2` | 6167085 + `withdraw` (the night of 2026-11-24), seeds 0 / 1 / 2 | 1221 / 1221 / 1225 of 1252 | 29 / 30 / 26 (signals 29 / 27 / 22) | 279 / 328 / 272 |
+| `mainboard-pl0`, `-pl1`, `-pl2` | the cap + `penLoad` (tree, 2026-11-25), seeds 0 / 1 / 2; pl0 has two vias 0.107 apart (`Slide`, fixed) | 1220 / 1218 / 1222 of 1252 | 30 / 33 / 34 (signals 30 / 30 / 30) | 310 / 288 / 295 |
+| `mainboard-r80`, `-r81` | pl + the `Slide` fix + 8 repair rounds (tree, 2026-11-26), seeds 0 / 1 | 1220 / 1224 of 1252 | 30 / 27 (signals 30 / 24) | 316 / 285 |
 
 From R2 on the routed count holds the 20 branch connections to plane pads. KiCad's DRC from the routing in the
 late runs: only `skew_out_of_range` (skew is left to KiCad), `track_dangling` (ways out of open connections, by
@@ -209,6 +251,10 @@ open on signals alone, 664 on the whole board.
 - The ways out on the far layer: in the tree, off by default (`--breakout-back`); lose on the mainboard (R4 against R5).
 - Pairs routed coupled (a sub-agent's first stage): `pairs2/pairs2.patch`; postponed by the user.
 - Trace code for the drawing: `rep/broke/trace.patch` (`-Dwe.trace.pass=true`, `-Dwe.trace.wire=N`).
+- T9, the night of 2026-11-24 to 25 (`draw/night-draw-all.patch`, switches off; `notes/08-drawing.md` 8.3 to 8.11):
+  near discs, outline-neighbour discs, apex discs, `cutCap`, `cutRoom`, `portal` (each worse: the pull follows any
+  disc it is given); the gentle repair, the repair without blockers, ripped wires first in the repair (worse); more
+  repair rounds (no change); no drawing repair (much worse).
 - T1, the night of 2026-11-23 to 24 (`t1/night-t1-all.patch`, switches off in the tree): each negotiation round
   judged by its settle (`judge`: worse on three subsets, slower); a gate's excess ripped only, blockers only when
   nothing is over-full (`ripExcess`, `blockers`: worse on the union); a via kept a wire's room from every corner
@@ -280,6 +326,10 @@ and no number is used twice. Next free: **T18**.
   min, 8 GB) list each drawn violation of one variant with its gate and wire, to see whether most are the
   missing discs. Until the drawing keeps what the settle gives, judge negotiation changes by the settled count
   (`stats.race[i].stages`, "settled open N").
+  **Measured 2026-11-24 to 25 (`notes/08-drawing.md`):** 83 % of the first drawing's violations on the BGA subset
+  have room (the drawing's fault); the drawing's repair trades spacing for clearance and crossings; adding discs to
+  the pull makes it worse. Withdrawal of harmful repair discs helps a little (above). The real fix: a pull that keeps
+  to its corridor as hard and takes added discs as wishes.
 - **T10. The router's own vias give way** (plane vias, dog-bones): not built; prove first that a via with a stub can
   be carried as routed vias are (`topo.Sites`).
 - **T11. Bus nets** with 10 to 30 traces across their only way (SB*, DBG*).
