@@ -2297,6 +2297,11 @@ public final class Router {
       Ripup.negotiate(ctx, resumed ? ctx.rounds + ctx.params.maxRounds : null);
     }
     stage(ctx, "negotiated", null);
+    if ("try".equals(System.getProperty("we.t9.settleLegal", "rip"))) {
+      // experiment: before the settle rips, an over-full gate first loses a wire that fits elsewhere
+      int[] moved = Ripup.tryLegalise(ctx, Set.of());
+      ctx.stages.add("  settle: " + moved[2] + " gates over-full, " + moved[1] + " tries, moved " + moved[0] + " wires where they fit before legalising");
+    }
     // Phase 4: topology refinement, what still fits, and vias where a trace would do.
     Ripup.settle(ctx, Set.of(), true);
     stage(ctx, "settled", null);
@@ -2308,6 +2313,11 @@ public final class Router {
     ctx.emitSnapshot(true, now.polylines());
     if (REPLAY != null) {
       replay(ctx, now, drcRounds, dropViolators);
+    }
+    if ("drawn".equals(System.getProperty("we.stopAt"))) {
+      // test tool (-Dwe.stopAt=drawn): the first drawing is the result; no repair, drop or refine (a test of the
+      // negotiation and the settle in a fraction of the time; the SES may break rules)
+      return now;
     }
     return afterDrawn(ctx, now, drcRounds, dropViolators);
   }
@@ -2434,6 +2444,17 @@ public final class Router {
     }
   }
 
+  /**
+   * T9 experiment: the repair's negotiation knows the connections in a violation when it is set to
+   * treat them apart ({@code repRip=excess} or {@code repOrder=viol}, a replay setting or {@code
+   * -Dwe.t9.repRip} / {@code -Dwe.t9.repOrder}); evaluated per round, so a replay may turn it on.
+   */
+  private static boolean repairKnows(Context ctx) {
+    return "excess".equals(ctx.exp.getOrDefault("repRip", System.getProperty("we.t9.repRip", "all")))
+        || "viol".equals(ctx.exp.getOrDefault("repOrder", System.getProperty("we.t9.repOrder", "as")))
+        || "try".equals(ctx.exp.getOrDefault("repLegal", System.getProperty("we.t9.repLegal", "rip")));
+  }
+
   /** T9 measurement (-Dwe.t9.newOpen): per repair round, what it opens and whether that was in a violation. */
   static final boolean NEW_OPEN = Boolean.getBoolean("we.t9.newOpen");
 
@@ -2448,13 +2469,19 @@ public final class Router {
     int bestScore = keepBest ? dropScore(ctx, now) : 0;
     Context.Snapshot bestRepair = keepBest ? ctx.snapshot() : null;
     int bestFix = 0;
+    // T9 experiment (repBlk=new, -Dwe.t9.repBlk=new): the repair rips the blockers only of the
+    // connections it opened itself, not of those the routing had left open.
+    Set<Integer> openAtDrawn =
+        "new".equals(ctx.exp.getOrDefault("repBlk", System.getProperty("we.t9.repBlk", "all")))
+            ? new HashSet<>(ctx.unrouted)
+            : null;
     for (int fix = 0; fix < drcRounds; fix++) {
       if (now.violations().isEmpty()) {
         break;
       }
       Set<Integer> openIn = NEW_OPEN ? new HashSet<>(ctx.unrouted) : null;
       Set<Integer> violators = new HashSet<>();
-      if (NEW_OPEN) {
+      if (NEW_OPEN || repairKnows(ctx)) {
         for (Drc.Violation v : now.violations()) {
           for (int w : v.wires) {
             Connection c = ctx.conns.get(w);
@@ -2469,8 +2496,21 @@ public final class Router {
       }
       ctx.report("design-rule repair", fix, drcRounds);
       disturbed = true;
-      if (opts.ripup && !T9_GENTLE) {
-        Ripup.negotiate(ctx, ctx.rounds + Integer.parseInt(ctx.exp.getOrDefault("negRounds", "5")));
+      // (replay negRounds=0: no negotiation, the repair is penalise + legalise)
+      if (opts.ripup && !T9_GENTLE && !"0".equals(ctx.exp.getOrDefault("negRounds", "5"))) {
+        ctx.repairViolators = repairKnows(ctx) ? violators : null;
+        ctx.repairOldOpen = openAtDrawn;
+        try {
+          Ripup.negotiate(ctx, ctx.rounds + Integer.parseInt(ctx.exp.getOrDefault("negRounds", "5")));
+        } finally {
+          ctx.repairViolators = null;
+          ctx.repairOldOpen = null;
+        }
+      }
+      if ("try".equals(ctx.exp.getOrDefault("repLegal", System.getProperty("we.t9.repLegal", "rip")))) {
+        // T9 experiment: an over-full gate first loses a wire that fits elsewhere
+        int[] moved = Ripup.tryLegalise(ctx, violators);
+        ctx.stages.add("  repair " + (fix + 1) + ": " + moved[2] + " gates over-full, " + moved[1] + " tries, moved " + moved[0] + " wires where they fit before legalising");
       }
       Ripup.legalise(ctx);
       now = realize(ctx);

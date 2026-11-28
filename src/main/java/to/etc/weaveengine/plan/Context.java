@@ -105,10 +105,43 @@ public final class Context {
    * What stood after each stage of the routing and each round of the negotiation: open
    * connections, over-full gates (written out per raced variant; it changes nothing).
    */
-  public List<String> stages = new ArrayList<>();
+  public List<String> stages = stageList(List.of());
+
+  /** Debug ({@code -Dwe.stageTimes=true}): each stage line ends with the seconds since the JVM started. */
+  public static final boolean STAGE_TIMES = Boolean.getBoolean("we.stageTimes");
+
+  private static final long T0 = System.nanoTime();
+
+  /** A list for {@link #stages}: plain, or with {@link #STAGE_TIMES} one that stamps each line it is given. */
+  public static List<String> stageList(Collection<String> from) {
+    if (!STAGE_TIMES) {
+      return new ArrayList<>(from);
+    }
+    List<String> out =
+        new ArrayList<>() {
+          @Override
+          public boolean add(String line) {
+            return super.add(line + String.format(Locale.ROOT, " @%.1fs", (System.nanoTime() - T0) / 1e9));
+          }
+        };
+    out.addAll(from);
+    return out;
+  }
 
   /** T9 tool: the settings of a replayed configuration ({@code Router.replay}); empty otherwise. */
   public Map<String, String> exp = Map.of();
+
+  /**
+   * T9 experiment: while the router's repair negotiates, the whole connections in a violation of
+   * the drawing that round ({@code Router.afterDrawn}); null otherwise.
+   */
+  public java.util.Set<Integer> repairViolators;
+
+  /**
+   * T9 experiment ({@code repBlk=new}): while the router's repair negotiates, the connections that
+   * were open when the routing was first drawn; their blockers are not ripped. Null otherwise.
+   */
+  public java.util.Set<Integer> repairOldOpen;
 
   /** Ids of the pieces of connections through vias; never reused. */
   public int nextWire;
@@ -253,7 +286,7 @@ public final class Context {
     c.params = params.copy();
     c.options = options;
     c.seed = seed;
-    c.stages = new ArrayList<>(stages);
+    c.stages = stageList(stages);
     c.conns = new LinkedHashMap<>();
     for (var e : conns.entrySet()) {
       c.conns.put(e.getKey(), e.getValue().copy());
@@ -1109,6 +1142,19 @@ public final class Context {
           if (least < 0 || !legal(conn.netId).exactly(point[0], point[1])) {
             throw new Refused("no via there", new Refusal("no via may stand there", point, -1, -1, new int[0]));
           }
+          // The search keeps a via off those that stand, not off the plan's own other new vias: two
+          // of them (down and up again) can stand with their holes too close, even overlapping.
+          if (OWN_VIAS) {
+            double need = board.rules.viaDrill(conn.netId) + board.rules.holeToHole;
+            for (int m = 0; m < n; m++) {
+              if (m < joints.size() && isNew[m]) {
+                double[] q = joints.get(m).point();
+                if (Geo.hypot(point[0] - q[0], point[1] - q[1]) < need - 1e-9) {
+                  throw new Refused("two of the plan's new vias too close", new Refusal("the holes of two of its vias would be too close", point, -1, -1, new int[0]));
+                }
+              }
+            }
+          }
           before.put(n, mark());
           List<Site> here = new ArrayList<>();
           for (int i = 0; i < layers.size(); i++) {
@@ -1327,6 +1373,13 @@ public final class Context {
    */
   public static final boolean CHECK_VIAS = Boolean.getBoolean("we.check.vias");
 
+  /**
+   * A plan's new vias keep {@code rules.holeToHole} between their holes ({@code
+   * -Dwe.t9.ownVias=false}: the old way, unchecked; on the mainboard one route went down and up
+   * again with its two vias 0.176 mm apart, the holes overlapping).
+   */
+  public static final boolean OWN_VIAS = !"false".equals(System.getProperty("we.t9.ownVias"));
+
   private final Set<String> viaToldPairs = new HashSet<>();
 
   public void checkVias(String when) {
@@ -1348,11 +1401,16 @@ public final class Context {
       V a = vs.get(i);
       for (int j = i + 1; j < vs.size() && vs.get(j).x() - a.x() < 2.0; j++) {
         V b = vs.get(j);
+        double gap;
+        double want;
         if (a.net() == b.net()) {
-          continue;
+          // of one net: the holes keep rules.holeToHole apart
+          gap = Geo.hypot(a.x() - b.x(), a.y() - b.y()) - (board.rules.viaDrill(a.net()) + board.rules.viaDrill(b.net())) / 2.0;
+          want = board.rules.holeToHole;
+        } else {
+          gap = Geo.hypot(a.x() - b.x(), a.y() - b.y()) - a.r() - b.r();
+          want = Math.max(board.rules.clearance(a.net()), board.rules.clearance(b.net()));
         }
-        double gap = Geo.hypot(a.x() - b.x(), a.y() - b.y()) - a.r() - b.r();
-        double want = Math.max(board.rules.clearance(a.net()), board.rules.clearance(b.net()));
         if (gap < want - 0.005) {
           String key = Math.min(a.pad(), b.pad()) + "/" + Math.max(a.pad(), b.pad());
           if (viaToldPairs.add(key)) {

@@ -23,7 +23,7 @@ import to.etc.weaveengine.topo.TopoState;
 public final class Ripup {
   private Ripup() {}
 
-  public static final int STALL_LIMIT = 8;
+  public static final int STALL_LIMIT = Integer.getInteger("we.neg.stall", 8); // (-Dwe.neg.stall: experiment)
   public static final int QUIET_STALL_LIMIT = 3;
 
   /**
@@ -55,6 +55,34 @@ public final class Ripup {
   }
 
   private record Over(Layer layer, int e) {}
+
+  /**
+   * Debug ({@code -Dwe.negLog=DIR}): each round of the main negotiation writes its over-full gates to
+   * DIR/neg-v{variant}.txt, one line a round: "round R" then "layer:gate:x:y:load:cap:wires" per gate.
+   */
+  static final String NEG_LOG = System.getProperty("we.negLog");
+
+  /** Experiment ({@code -Dwe.neg.longFirst}): the main negotiation routes the longer connections first. */
+  static final boolean NEG_LONG_FIRST = Boolean.getBoolean("we.neg.longFirst");
+
+  private static void logRound(Context ctx, List<Over> over) {
+    StringBuilder b = new StringBuilder("round " + ctx.rounds);
+    for (Over o : over) {
+      var m = o.layer().pmap;
+      var st = o.layer().state;
+      int u = m.edgeV[2 * o.e()], v = m.edgeV[2 * o.e() + 1];
+      b.append(String.format(java.util.Locale.ROOT, " %d:%d:%.3f:%.3f:%.2f:%.2f:%s", o.layer().index, o.e(),
+          (m.vx[u] + m.vx[v]) / 2, (m.vy[u] + m.vy[v]) / 2, st.load[o.e()], st.cap[o.e()],
+          java.util.Arrays.toString(st.gateOrder.get(o.e()).toArray()).replace(" ", "")));
+    }
+    b.append('\n');
+    try {
+      java.nio.file.Path f = java.nio.file.Path.of(NEG_LOG, "neg-v" + ctx.variant + ".txt");
+      java.nio.file.Files.writeString(f, b, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+  }
 
   private static List<Over> overflowed(Context ctx) {
     List<Over> over = new ArrayList<>();
@@ -134,6 +162,9 @@ public final class Ripup {
         judgedNote = "";
       }
       List<Over> over = overflowed(ctx);
+      if (NEG_LOG != null && maxRounds == null) {
+        logRound(ctx, over);
+      }
       List<Integer> openConns = new ArrayList<>();
       for (int w : ctx.unrouted) {
         if (!ctx.conns.get(w).dead) {
@@ -177,7 +208,48 @@ public final class Ripup {
       // 2. Rip-up set: wires on over-capacity gates, plus the blocking set of the cheapest relaxed
       //    path of each unrouted connection (8.5).
       Set<Integer> rip = new HashSet<>();
-      if (RIP_EXCESS) {
+      boolean repairExcess = ctx.repairViolators != null && "excess".equals(repRip(ctx));
+      if (repairExcess) {
+        // T9 experiment (the repair only): from each over-full gate only as much as it is over by,
+        // the wires in no violation of the drawing first (a neighbour gives way, the violators keep
+        // their way and get room), then the shorter; a connection already going counts on every
+        // gate it is on.
+        for (Over o : over) {
+          TopoState st = o.layer().state;
+          to.etc.weaveengine.topo.PlanarMap pm = o.layer().pmap;
+          double excess = st.load[o.e()] - st.cap[o.e()];
+          int[] on = st.gateOrder.get(o.e()).toArray();
+          for (int w : on) {
+            Connection c = ctx.conns.get(w);
+            if (rip.contains(c.whole())) {
+              excess -= pm.on(o.e(), c.weight, c.netId);
+            }
+          }
+          Integer[] by = new Integer[on.length];
+          for (int i = 0; i < on.length; i++) {
+            by[i] = on[i];
+          }
+          Arrays.sort(
+              by,
+              (a, b) -> {
+                Connection ca = ctx.conns.get(a);
+                Connection cb = ctx.conns.get(b);
+                boolean va = ctx.repairViolators.contains(ca.whole());
+                boolean vb = ctx.repairViolators.contains(cb.whole());
+                if (va != vb) {
+                  return va ? 1 : -1;
+                }
+                int c = Double.compare(ctx.conns.get(ca.whole()).airLen, ctx.conns.get(cb.whole()).airLen);
+                return c != 0 ? c : Integer.compare(a, b);
+              });
+          for (int i = 0; i < by.length && excess > 1e-9; i++) {
+            Connection c = ctx.conns.get(by[i]);
+            if (rip.add(c.whole())) {
+              excess -= pm.on(o.e(), c.weight, c.netId);
+            }
+          }
+        }
+      } else if (RIP_EXCESS) {
         // T1 experiment: from each over-full gate only as many wires as it is over by, those on
         // the most over-full gates first.
         Map<Integer, Integer> hits = new HashMap<>();
@@ -267,7 +339,7 @@ public final class Ripup {
         Plan r = Paths.find(ctx, conn, Paths.how().mode("relaxed"));
         if (r == null) {
           conn.dead = true;
-        } else if (blockers) {
+        } else if (blockers && (ctx.repairOldOpen == null || !ctx.repairOldOpen.contains(w))) {
           rip.addAll(r.blocking());
         }
       }
@@ -290,8 +362,25 @@ public final class Ripup {
         }
       }
       boolean rippedFirst = REPAIR_ORDER && maxRounds != null;
+      boolean violFirst = ctx.repairViolators != null && "viol".equals(repOrder(ctx));
+      if (ctx.repairViolators != null) {
+        int inTodo = 0;
+        for (int w : todo) {
+          if (ctx.repairViolators.contains(w)) {
+            inTodo++;
+          }
+        }
+        ctx.stages.add("  repair order: " + ctx.repairViolators.size() + " violators, " + inTodo + " of " + todo.size() + " to route" + (violFirst ? " (violators first)" : ""));
+      }
       todo.sort(
           (a, b) -> {
+            if (violFirst) {
+              boolean va = ctx.repairViolators.contains(a);
+              boolean vb = ctx.repairViolators.contains(b);
+              if (va != vb) {
+                return va ? -1 : 1;
+              }
+            }
             boolean ra = whole.contains(a);
             boolean rb = whole.contains(b);
             if (ra != rb) {
@@ -303,6 +392,9 @@ public final class Ripup {
               return Integer.compare(cb.fails, ca.fails);
             }
             int c = Double.compare(ca.airLen, cb.airLen);
+            if (NEG_LONG_FIRST && maxRounds == null) {
+              c = -c;
+            }
             return c != 0 ? c : Integer.compare(a, b);
           });
       Candidates.routeBatch(
@@ -380,6 +472,22 @@ public final class Ripup {
    */
   static final boolean REPAIR_ORDER = Boolean.getBoolean("we.t1.repairOrder");
 
+  /**
+   * T9 experiment, the repair's negotiation: what an over-full gate loses, "all" its wires (the
+   * default) or "excess" ({@code -Dwe.t9.repRip}, replay setting {@code repRip}).
+   */
+  static String repRip(Context ctx) {
+    return ctx.exp.getOrDefault("repRip", System.getProperty("we.t9.repRip", "all"));
+  }
+
+  /**
+   * T9 experiment, the repair's negotiation: "viol" routes the connections in a violation of the
+   * drawing first ({@code -Dwe.t9.repOrder}, replay setting {@code repOrder}); else as always.
+   */
+  static String repOrder(Context ctx) {
+    return ctx.exp.getOrDefault("repOrder", System.getProperty("we.t9.repOrder", "as"));
+  }
+
   /** T1 experiment: the main negotiation's price cap in crossing penalties (0: as the parameters say). */
   static final double T1_CAP = Double.parseDouble(System.getProperty("we.t1.cap", "0"));
 
@@ -438,6 +546,81 @@ public final class Ripup {
     }
     ctx.rebuildBarrier();
     fill(ctx, hold);
+  }
+
+  /**
+   * T9 experiment ({@code repLegal=try}, the router's repair only): before {@link #legalise}, each
+   * over-full gate is relieved by moving one of its wires where it fits: in turn, those not in
+   * {@code violators} first, then the shorter, each is lifted and placed again with room on every
+   * gate ({@link #fill}'s search); the first that goes stays, a try that does not is taken back
+   * exactly ({@link Context#lift}, {@link Context#putBack}). Passes until a pass moves nothing.
+   * Returns {wires moved, tries, gates over-full at the start}.
+   */
+  public static int[] tryLegalise(Context ctx, Set<Integer> violators) {
+    int moved = 0;
+    int tries = 0;
+    int over0 = 0;
+    for (Layer layer : ctx.layers) {
+      over0 += layer.state.overflowedGates().size();
+    }
+    ctx.rebuildBarrier();
+    Set<Integer> done = new HashSet<>(); // (a wire moves once: no going back and forth)
+    for (int passes = 0; passes < 10; passes++) {
+      int pass = 0;
+      for (int li = 0; li < ctx.layers.size(); li++) {
+        Layer layer = ctx.layers.get(li);
+        for (int e : new TreeSet<>(layer.state.overflowedGates())) {
+          if (layer.state.overflow(e) <= 0) {
+            continue; // (an earlier move relieved it)
+          }
+          Set<Integer> on = new TreeSet<>();
+          for (int w : layer.state.gateOrder.get(e).toArray()) {
+            on.add(ctx.conns.get(w).whole());
+          }
+          List<Integer> order = new ArrayList<>(on);
+          order.sort(
+              (a, b) -> {
+                boolean va = violators.contains(a);
+                boolean vb = violators.contains(b);
+                if (va != vb) {
+                  return va ? 1 : -1;
+                }
+                int c = Double.compare(ctx.conns.get(a).airLen, ctx.conns.get(b).airLen);
+                return c != 0 ? c : Integer.compare(a, b);
+              });
+          for (int w : order) {
+            Connection conn = ctx.conns.get(w);
+            if (conn == null || !conn.routed() || done.contains(w)) {
+              continue;
+            }
+            done.add(w);
+            tries++;
+            Context.Lifted saved = ctx.lift(conn);
+            ctx.record();
+            boolean in;
+            try {
+              in = Paths.place(ctx, conn, Paths.find(ctx, conn, Paths.how().hardCap(true)), Paths.how().hardCap(true));
+            } catch (RuntimeException ex) {
+              ctx.undo();
+              ctx.putBack(conn, saved);
+              throw ex;
+            }
+            if (in) {
+              ctx.trail = null; // (it stays)
+              pass++;
+              break;
+            }
+            ctx.undo();
+            ctx.putBack(conn, saved);
+          }
+        }
+      }
+      moved += pass;
+      if (pass == 0) {
+        break;
+      }
+    }
+    return new int[] {moved, tries, over0};
   }
 
   /** Whether any gate is over capacity. */
