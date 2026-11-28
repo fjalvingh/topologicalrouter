@@ -72,6 +72,29 @@ public final class Kicad {
    */
   static final double CHAR = 1.3;
 
+  /**
+   * The advance of each printable ASCII character (32 to 126) of KiCad's stroke font, of the font
+   * width, the space after it included (measured with pcbnew 10: the outline of "I" + c + "I" less
+   * that of "II", at size 10). Others take {@link #CHAR}. (With {@code CHAR} for every character a
+   * text's box came out about 1.7 times its width: on PCBWorld's 0026 the box of "AC_IN" covered a
+   * pad its outline is clear of, and that pad and two more were taken for unreachable.)
+   */
+  static final double[] ADVANCE = {0.762, 0.476, 0.762, 1.0, 0.952, 1.143, 1.238, 0.476, 0.667, 0.667, 0.762, 1.238, 0.476, 1.238, 0.476, 1.048, 0.952, 0.952, 0.952, 0.952, 0.952, 0.952, 0.952, 0.952, 0.952, 0.952, 0.476, 0.476, 1.238, 1.238, 1.238, 0.857, 1.286, 0.857, 1.0, 1.0, 1.0, 0.905, 0.857, 1.0, 1.048, 0.476, 0.762, 1.0, 0.81, 1.143, 1.048, 1.048, 1.0, 1.048, 1.0, 0.952, 0.762, 1.048, 0.857, 1.143, 0.952, 0.857, 0.952, 0.667, 0.667, 0.667, 0.571, 0.762, 0.381, 0.905, 0.905, 0.857, 0.905, 0.857, 0.571, 0.905, 0.905, 0.476, 0.476, 0.81, 0.524, 1.333, 0.905, 0.905, 0.905, 0.905, 0.619, 0.81, 0.571, 0.905, 0.762, 1.048, 0.81, 0.762, 0.81, 0.667, 0.952, 0.667, 0.714};
+
+  /** A line's width in font widths, by {@link #ADVANCE}. */
+  static double advance(String line) {
+    double w = 0;
+    for (int i = 0; i < line.length(); ) {
+      int c = line.codePointAt(i);
+      w += c >= 32 && c <= 126 ? ADVANCE[c - 32] : CHAR;
+      i += Character.charCount(c);
+    }
+    return w;
+  }
+
+  /** Experiment switch ({@code -Dwe.oldText}): every character as wide as {@link #CHAR}, as before. */
+  static final boolean OLD_TEXT = Boolean.getBoolean("we.oldText");
+
   /** Line spacing, of the font height. */
   static final double LINE = 1.62;
 
@@ -1174,11 +1197,11 @@ public final class Kicad {
     List<Object> thickness = font != null ? child(font, "thickness") : null;
     double thick = thickness != null ? Num.parse(thickness.get(1)) : 0.15 * height;
     String[] lines = text.contains("\\n") ? text.split("\\\\n", -1) : text.split("\n", -1);
-    int longest = 0;
+    double longest = 0;
     for (String line : lines) {
-      longest = Math.max(longest, line.codePointCount(0, line.length()));
+      longest = Math.max(longest, OLD_TEXT ? line.codePointCount(0, line.length()) * CHAR : advance(line));
     }
-    double w = longest * CHAR * width + 2.0 * thick;
+    double w = longest * width + 2.0 * thick;
     double h = (lines.length - 1) * LINE * height + TALL * height + 2.0 * thick;
     List<Object> justify = effects != null ? child(effects, "justify") : null;
     Set<Object> flags = justify != null ? Set.copyOf(justify.subList(1, justify.size())) : Set.of();

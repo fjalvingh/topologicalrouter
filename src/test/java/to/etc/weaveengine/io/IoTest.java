@@ -842,7 +842,9 @@ class IoTest {
         List.of(
             "-1 [0] 0.0 false 4.0 5",
             "-1 None 1.55 true 7.160845226 17",
-            "-1 [0] 0.0 true 2.6496 5"),
+            // (the text's box: '4' is 0.952 of the font width in KiCad's stroke font, Kicad.ADVANCE:
+            // (0.952 x 0.8 + 2 x 0.2) x (1.8 x 0.8 + 2 x 0.2) = 1.1616 x 1.84)
+            "-1 [0] 0.0 true 2.137344 5"),
         obstacles(design.board));
   }
 
