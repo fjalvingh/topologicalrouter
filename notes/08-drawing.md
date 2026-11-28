@@ -659,3 +659,160 @@ the costly step.
    search keep vias apart)? And should the repair, rather than narrowing a violator's gates, first try to move its
    neighbours (the one in ten that has no other way)?
 Not committed; 261 tests; patch `draw/night3-all.patch` (+ `Cuts.java`, `ViaBlame.java` untracked).
+
+## 11. The night of 2026-11-26 to 27: the router's repair
+
+### 11.1 What the open connections are (the diagnosis of `mainboard-pl0/1/2`, `-r80/81`, 151 open)
+
+Counted from each run's `why` (the JSON), by what closes the open connection's tight gates:
+
+| why open | count | share |
+|---|---|---|
+| CHANNEL / CROSSING, gates with wires on them (capacity) | 70 | 46 % |
+| RULE: its trace broke a rule and was taken off (the drawing) | 36 | 24 % |
+| VIA: the via it needs does not fit | 25 | 17 % |
+| empty gates too narrow, each closed by a via placed before or during routing | 10 | 7 % |
+| an empty gate between pads of the board | 6 | 4 % |
+| a gate narrowed by the repair | 4 | 3 % |
+
+Copper placed before routing (plane vias, dog-bones, ways out) is the only thing closing the way of **2 of 151**;
+with routed vias and the VIA cases beside them at most about 20. The morning's "36 of 56 have the router's own in
+the way" counted wires and routed vias among many blockers. **T10 (plane vias that give way) is not where the most
+is lost; decided with the user: the night goes to the repair.**
+
+### 11.2 The repair's negotiation: neighbours give way (`repRip=excess`), violators first (`repOrder=viol`)
+
+The repair narrows one gate per violation to `load - 1` and negotiates 5 rounds; each round rips **every** wire on
+every over-full gate (on the mainboard ~780 gates after the first drawing) and the blockers of the open ones, and
+reroutes them all. Most of round 1's violations are new (`level`: 151 of 185), on rerouted wires.
+Two replay settings (`Ripup.repRip`, `repOrder`; `Context.repairViolators`, set by `Router.afterDrawn` only while
+the repair negotiates; also `-Dwe.t9.repRip` / `-Dwe.t9.repOrder`; defaults unchanged, 261 tests):
+- `repRip=excess`: an over-full gate loses only as much as it is over by, the wires in no violation of the
+  drawing first, then the shorter: a neighbour gives way, the violators keep their way and get its room.
+- `repOrder=viol`: the reroute takes the connections in a violation first, so the one left without room is a
+  neighbour.
+Runs: `draw/runs/rr` (`we-rr.jar`, `chain10.sh`), `level` seeds 0 / 1 / 2 and the union subset seed 0, replays
+`def`, `ex`, `vo`, `both` from the same first drawing.
+
+**First results (`draw/runs/rr`, by what each replay ends with; sums over 8 variants a seed):**
+
+| replay | `level` s0 / s1 / s2 = sum | union s0 | union per variant | repair + rest, union (s) |
+|---|---|---|---|---|
+| def | 16 / 34 / 21 = **71** | **56** | 4 6 4 7 11 3 14 7 | 11102 |
+| ex | 28 / 28 / 36 = 92 | 46 | 5 6 1 5 8 3 8 10 | 7471 |
+| vo | 24 / 31 / 22 = **77** | **38** | 3 2 5 6 1 6 12 3 | 4619 |
+| both | 31 / 41 / 35 = 107 | 48 | 4 10 3 5 9 2 8 7 | 4536 |
+
+`ex` (and `both`) lose on `level` by a third and give single variants with 11 open: out. `vo` is even on `level`
+(+6, two seeds alike, s0 +8) and much better on the union subset (fewer in 5 variants of 8, more in 3), with the
+repair taking 40 % of the time. One union seed: union seeds 1 and 2 (`chain11.sh`, replays `def` and `vo`) and
+the perturbed bench with `-Dwe.t9.repOrder=viol` (`build/perturb/S-violfirst`, against `R-slide-r8`) started.
+
+**Union seeds 1 and 2 (`chain11.sh`):** def 64 / 85, vo 57 / 55. **Over three seeds: def 205, vo 150** (fewer in
+15 of 24 variant pairs, more in 6, same in 3).
+
+**Perturbed bench** (`build/perturb/S-violfirst` against `R-slide-r8`, `draw/perturb-violfirst.txt`): the same on
+seven boards in every perturbation; ulx3s better in 2 of 9; **km11g-big worse: fewer routed in 6 of 9, more in 1**
+(11 open over the nine against 6, one connection each). By the eight variants' sums (fairer than the kept one):
+km11g-big 257 -> 281 (fewer in 5 perturbations by 1 to 3, more in 4 by 2 to 15: mixed, leaning worse; `penLoad`
+moved it 225 -> 258 and was kept), ulx3s 9826 -> 9823, km11g-small 7 -> 4, blinkSP1 64 -> 67. Wall times not comparable (the set shared the machine
+with two union runs).
+
+**The mainboard** (`draw/chain12.sh`, `chain13.sh`): `mainboard-vo0`, `-vo1`, `-vo2` (`we-rr.jar`,
+`-Dwe.t9.repOrder=viol`); the code before the repair is unchanged, so vo0 / vo1 start from the first drawing of
+r80 / r81; `mainboard-r82` is today's code with the defaults for seed 2.
+
+**The mainboard with `vo`: byte-identical to r80 / r81** (`mainboard-vo0`, `-vo1`: SES the same, KiCad 30 / 27,
+every stage's open and violations the same). The switch acts (the repair's negotiation rounds differ line by
+line), but **on the mainboard no round of the repair's negotiation ever beats the state it starts from**: in 166
+repair negotiations (r80, r81, vo0, pl2; `scratchpad/repneg.py`) `best` stays at round 0's key every time, the
+stall counts 1 to 5, and `negotiate` restores round 0: the state right after `penalise`. Whatever the five rounds do
+is thrown away, so their order cannot matter; on the mainboard the repair is in effect `penalise` + `legalise`
+(at the prices the rounds left). Each round takes the over-full gates from 3 to 49 to 200 to 500: it rips every
+wire on them and the blockers of each open connection (25 to 40 of them, fought over by 60 main rounds already).
+On `level` the repair's negotiation pays (8.5: without it 151 against 88; 8.7: without the blockers 133 against
+88), so `level` does not show the mainboard's repair; the union subset (where `vo` acts) lies between.
+`mainboard-vo2` stopped (it would be `r82`); `r82` (the defaults, seed 2) runs on.
+
+### 11.3 The repair rips the blockers only of what it opened (`repBlk=new`)
+
+`-Dwe.t9.repBlk=new` / replay `repBlk=new` (`Context.repairOldOpen`, set by `afterDrawn` while the repair
+negotiates): the blockers of a connection that was open when the routing was first drawn are not ripped in the
+repair's negotiation; those of the connections the repair opened still are. `we-bn.jar`, `draw/chain14.sh`:
+`mainboard-bn0` (seed 0, the first drawing of r80) and `level` seeds 0 to 2 with replays `def` and `bn`.
+
+**`level` with `bn` (`draw/runs/bn`):** def 16 / 34 / 21 = 71, bn 31 / 39 / 25 = **95**: worse on every seed, as
+8.7 found for no blockers in the repair at all. The mainboard `mainboard-bn0` runs.
+
+### 11.4 An over-full gate first loses a wire that fits elsewhere (`repLegal=try`)
+
+On the mainboard the repair is `penalise` + `legalise` (11.2), and `legalise` rips blind: the connection on most
+over-full gates (ties: the highest id), then `fill`; what finds no room is open (+87 / +94 in round 1).
+`Ripup.tryLegalise` (`-Dwe.t9.repLegal=try`, replay `repLegal=try`), run in each repair round before `legalise`:
+each over-full gate (layer, gate id order) tries its wires in turn, those in no violation first, then the
+shorter: lifted (`Context.lift`), placed again with room on every gate (`fill`'s search); the first that goes
+stays, a try that does not is taken back exactly (`record` / `undo`, `putBack`). A wire moves at most once a call
+(the first version moved wires back and forth: km11g-big ran for ever, once out of memory), at most 10 passes.
+The plain `legalise` then does the rest. Stage line `repair N: G gates over-full, T tries, moved M wires`.
+km11g-big, one variant: 390 / 399 against 388, 435 s against 317. Runs: `draw/chain15.sh` (`we-tl.jar`):
+`level` 3 seeds and the union subset with replays `def` / `tl`; `mainboard-tl0` (seed 0, against r80).
+
+**Results of 11.3 / 11.4 so far:**
+- `mainboard-bn0` is **byte-identical to r80** (KiCad 30, 316 per variant): with the repair's negotiation always
+  thrown away on the mainboard, what it rips cannot matter there.
+- `mainboard-r82` (today's defaults, seed 2; the control for seed 2): 1252 connections, KiCad **34** open,
+  **297** per variant (38 36 37 33 37 42 41 33), measured ok, no clearance error; again no repair negotiation
+  beat its round 0 (0 of 39). Per stage: settled 216, drawn 216 (773), repaired 1 315 (288), ... dropped 359,
+  refined 306, finished 297.
+- `tl` on `level` (`draw/runs/tl`): **13 / 29 / 24 = 66** against 16 / 34 / 21 = 71 (fewer on two seeds; s2 +3).
+  After `level`'s negotiation only 2 to 10 gates are over-full a repair round; `tryLegalise` moves 0 to 6 wires.
+- Perturbed bench with `-Dwe.t9.repLegal=try`: `build/perturb/T-trylegal` (2 jobs beside the mainboard run).
+
+**Results of `tl` (morning of 2026-11-27):**
+- **The union subset** (`draw/runs/tl/union-s0`, replays on one saved input): **49 against 56** (def). Per repair
+  round open (violations): def r1 76 (215), r2 73 (131), r3 75 (99); tl r1 65 (199), r2 63 (85), r3 64 (57).
+- **The perturbed bench** (`T-trylegal` against `R-slide-r8`): routed the same on every board (km11g-big one run
+  one fewer); **variant sums 217 against 257 on km11g-big**, 5 against 7 km11g-small, 1 against 2 RAM Selector
+  Tree, blinkSP1 64 / 64, ulx3s 9829 / 9826 (it routes its planes' pads as open); total 10116 against 10156.
+  Wall time 5 to 25 % longer (km11g-big median 623 s against 588).
+- **`mainboard-tl0`** (seed 0, against r80 from the same first drawing): **286 per variant against 316**
+  (28 31 34 43 33 42 45 30; fewer in 6 of 8), **KiCad 28 against 30** open, 2:07 against 2:08.
+  Per stage (sum of the variants): settled 243, drawn 243 (784 violations), repaired 1 **291 (292)** against 330
+  (281), r2 314 (106) against 355 (170), r8 329 (18) against 371 (7), dropped 341 against 379, refined 290 against
+  322, finished 286 against 316. `tryLegalise` in the variants' first three repair rounds: 729 gates over-full,
+  902 tries, 554 wires moved (about 44 of ~55 over-full gates a variant in round 1 mended without ripping).
+  **But one defect r80 does not have:** two vias of one net (FPGA-CPMA-DISABLE-L, (155.912, 161.044) and
+  (156.067, 160.960), 0.176 apart) with their holes overlapping (our check: holes -0.074 apart, rule 0.25;
+  KiCad: `hole_to_hole` warning). No mainboard run before had one. The router keeps a new via off every active
+  site (`Paths.taken`), so the suspect is a site that sleeps while another wire puts a via beside it and wakes
+  again later. `-Dwe.check.vias` now also reports two vias of one net closer than `holeToHole` (debug only);
+  `mainboard-tl0v` (variant 0 alone, `--portfolio 1`, with that check) is run to find the step.
+- Seeds 1 and 2 (`mainboard-tl1`, `-tl2`, `draw/chain16.sh`, against r81 285 and r82 297).
+- **The cause of tl0's overlapping vias** (`mainboard-tl0v`, `-Dwe.check.vias` with the same-net test, stopped
+  once found): in the SES the two vias are one route's, F.Cu -> via -> 0.18 mm on B.Cu -> via -> F.Cu. The search
+  keeps a new via off the vias that stand (`Paths.taken`), not off the plan's own other new vias, and
+  `Context.commit` did not test them against each other. Such pairs are made in the commit too (the check reported
+  pad 6590 / 6591, holes -0.16 apart, at the first commit of wire 331); later rounds happened to rip them;
+  `tryLegalise` places wires late and this one stayed. **Fixed** (`Context.OWN_VIAS`, on;
+  `-Dwe.t9.ownVias=false` the old way): a new via nearer to an earlier new via of its plan than its drill plus
+  `holeToHole` refuses the plan, and `place` plans again without those points. 261 tests; ALU, Micromouse2026PCB,
+  Word of RAM, blinkSP1, km11g-small, omnibone-bareboard byte-identical. `mainboard-ov0` (`we-ov.jar`, seed 0,
+  `repLegal=try`) after tl1 / tl2.
+- **Seeds 1 and 2** (`mainboard-tl1`, `-tl2`, without the own-vias fix): **276 against 285** (r81), **278 against
+  297** (r82); KiCad 27 against 27, 31 against 34; measured ok, no `hole_to_hole`, no clearance error.
+  Per stage, seed 1: repaired 1 311 against 353, refined 290 against 296, finished 276 against 285; seed 2:
+  repaired 1 277 against 315, refined 283 against 306, finished 278 against 297.
+  **Over three seeds: 280 per variant against 299** (840 against 898), KiCad 28.7 against 30.3, fewer in 17 of
+  24 variant pairs (more in 5, the same in 2); the same wall time. The gain is made in the first repair round
+  (about 40 a variant sum fewer opened there) and the refine gives part of it back.
+- **`mainboard-ov0`** (the own-vias fix + `repLegal=try`, seed 0, against tl0): measured ok, **no `hole_to_hole`**,
+  no clearance error; **283 per variant** (25 31 34 43 33 42 45 30: only variant 0 differs, 28 -> 25), KiCad **25**
+  open, 1225 / 1252 routed, 1:38. Over three seeds with tl1 / tl2: 279 against 299.
+- Next (`draw/chain18.sh`, after ov0): `level` seeds 0 to 2, one at a time under 4 GB, replays `def`, `n0`
+  (`negRounds=0`: the repair without its negotiation, now skipping the call), `tl`, `tn0` (`tl` without it).
+- **The repair without its negotiation on `level`** (`draw/runs/n0`, 3 seeds, end open of the variant sums):
+  def 16 / 34 / 21 = **71**, n0 42 / 50 / 56 = **148**, tl 13 / 29 / 24 = **66**, tn0 34 / 41 / 41 = **116**.
+  Without it the repair opens more in every round and every seed, with `repLegal=try` too; the time about the
+  same (1800 to 2400 s a replay set). **The negotiation earns its place where few gates are over-full; on the
+  mainboard it is always thrown away (11.2).** So keep it; the question is how to make it gain on the mainboard
+  (it explodes 3 to 49 over-full gates to 200 to 500 by ripping all wires there plus the blockers).

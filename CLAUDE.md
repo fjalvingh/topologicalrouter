@@ -9,7 +9,7 @@ This file holds the working rules and where things stand; the journal of how it 
 measurement, is in `notes/` (index: `notes/README.md`). Read the part you need, not all of it.
 When something is learnt, put the conclusion here (a line) and the evidence in the journal.
 
-## Start here (state on 2026-11-26, morning)
+## Start here (state on 2026-11-28)
 
 - **Committed on 2026-11-22:** the width rule (a38839e; the user's words: "Trace widths cannot be reduced except as
   defined earlier, as a single trace to a single component, or as part of a rule." and "Narrowing inside a
@@ -103,6 +103,45 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   against 30 / 33, no clearance error, via-via ok: the same within the noise (rounds 5 to 8 run in few variants).
   **Where it loses now:** settled 243 / 259 -> finished 310 / 285; the first repair round adds ~90 open, the
   refine gives back 60 to 90 (notes 10.5). Not committed; 261 tests; patch `draw/night3-all.patch`.
+- **The night of 2026-11-26 to 27 (the router's repair; `notes/08-drawing.md` section 11):** **on the mainboard no
+  repair negotiation round ever beats its round 0** (0 of 166 and more): the negotiation's best snapshot is the
+  state after `penalise`, so there the repair is `penalise` + `legalise` (on `level` it does pay: without it 148 against 71 open over three seeds, with `repLegal=try` 116 against 66).
+  Hence out or without effect on the mainboard: neighbours ripped before violators (`repRip=excess`), violators
+  routed first (`repOrder=viol`; the union subset 205 -> 150 but the mainboard identical), the blockers only of
+  what the repair opened (`repBlk=new`; `level` worse, mainboard byte-identical). **Kept candidate:
+  `-Dwe.t9.repLegal=try` (`Ripup.tryLegalise`, off by default):** before `legalise` rips, each over-full gate's
+  wires (in no violation first, shorter first) are tried elsewhere with room on every gate; the first that fits
+  stays, a wire moves once a call. `level` 66 against 71, the union 49 against 56, the perturbed bench routed the
+  same, km11g-big variant sum 217 against 257 (`T-trylegal`), 5 to 25 % slower there; **the mainboard over three
+  seeds 280 per variant against 299 (286 / 276 / 278 against 316 / 285 / 297), KiCad 28.7 against 30.3, fewer in
+  17 of 24 pairs**, no slower. tl0 had two vias of one route 0.176 mm apart (holes overlapping): **fixed in the
+  tree, on (`Context.OWN_VIAS`, `-Dwe.t9.ownVias=false`):** commit refuses a plan whose new vias stand nearer than
+  drill + `holeToHole` to each other (the search kept a via off standing vias only); six bench boards
+  byte-identical. `mainboard-ov0` (fix + `repLegal=try`, seed 0): clean, 283 per variant, KiCad 25. Not committed.
+- **2026-11-27 to 28 (`notes/09-stock-taking.md`): faster tests, the main negotiation, then the common boards first.**
+  Fast tests: `-Dwe.stopAt=drawn` (stop after the first drawing; the mainboard's settled count in 75 min equals the
+  full run's), `-Dwe.stageTimes=true`, PocketBeagle `--no-breakout` 3 seeds in ~95 s (`pbt/pbtest.sh`). **The price
+  cap and stall limit together (`-Dwe.t1.cap=1000 -Dwe.neg.stall=40`, off):** PocketBeagle settled -25 % (153 / 157
+  against 209 / 203 on seeds 0-2 / 3-5), full run 149 against 188; km11g-big better on the perturbed bench; **the
+  mainboard no gain** (seed 0 settled 256 against 243; the negotiation ends with 73 to 141 gates over-full instead
+  of 207 to 319, the settle gives it back), 2.5 to 4 times slower and out of 16 GB at `--heat 8`. So PocketBeagle is
+  no stand-in for the mainboard's negotiation. The mainboard never gets under 73 over-full gates in any variant;
+  every other board reaches 0 in some variant.
+  **Decided (the user, 2026-11-28): make the common boards route fully first; what is known to make the mainboard
+  (a lot) worse goes behind a switch; the mainboard is the next phase.**
+  **The common-board test: PCBWorld-Bench** (109 small real boards, from `~/git/routing/examples/autorouter-bench`;
+  clean pass = KiCad DRC without error and nothing unconnected; `build/eval-2026-11-17/pw/pw.sh JAR RUN PAR [ARGS]`,
+  ~7 min): the tree before **D3-A 86 / 99, D3-B 8 / 10**; now **87 / 99 and 9 / 10** (Freerouting 0.75 / 0.64,
+  DeepPCB 0.93 / 0.80 as published). Committed fixes: `Locals.parts` keeps an overlay's polygons and falls back to
+  `OverlayNGRobust` where the classic overlay throws (two D3-B boards crashed); a copper text's box by KiCad's
+  stroke-font advance per character (`Kicad.ADVANCE`; "AC_IN" was boxed 1.7 times its width and buried a pad;
+  `-Dwe.oldText` the old way). Bench byte-identical with both. **ulx3s from its KiCad source** (`boards-large/ulx3s.*`):
+  the old DSN's keepouts were pour-only rule areas; it routes 335 / 480, 135 of U1's balls walled in.
+  **What is left points at exactness (T18):** designs routed at exactly the rule need the last micrometres the
+  router's caution takes (0024: 4 um of slack; ulx3s: gap 0.400, a trace needs 0.381, with the 0.01 margin 0.401).
+  `--margin 0`: D3-A 83 (4 won, 8 lost to KiCad clearance errors 0.5 to 4 um short); ulx3s 389 / 480 but violations.
+  The shortfalls come from the drawing (simplification, the relaxation's tolerance, `Drc` accepting max(1 um,
+  0.8 x margin)), not from the buffers (outward buffers tried: no gain).
 
 ## Working rules
 
@@ -228,7 +267,8 @@ and `notes/05-night-2026-11-21.md`.
 | `mainboard-sq0`, `-sq1`, `-sq2` | 6167085 + `squeeze` 3 (out), seeds 0 / 1 / 2 | 1224 / 1219 / 1224 of 1252 | 27 / 33 / 27 (signals 27 / 32 / 27) | 288 / 359 / 316 |
 | `mainboard-wd0`, `-wd1`, `-wd2` | 6167085 + `withdraw` (the night of 2026-11-24), seeds 0 / 1 / 2 | 1221 / 1221 / 1225 of 1252 | 29 / 30 / 26 (signals 29 / 27 / 22) | 279 / 328 / 272 |
 | `mainboard-pl0`, `-pl1`, `-pl2` | the cap + `penLoad` (tree, 2026-11-25), seeds 0 / 1 / 2; pl0 has two vias 0.107 apart (`Slide`, fixed) | 1220 / 1218 / 1222 of 1252 | 30 / 33 / 34 (signals 30 / 30 / 30) | 310 / 288 / 295 |
-| `mainboard-r80`, `-r81` | pl + the `Slide` fix + 8 repair rounds (tree, 2026-11-26), seeds 0 / 1 | 1220 / 1224 of 1252 | 30 / 27 (signals 30 / 24) | 316 / 285 |
+| `mainboard-r80`, `-r81`, `-r82` | pl + the `Slide` fix + 8 repair rounds (tree, 2026-11-26), seeds 0 / 1 / 2 | 1220 / 1224 / 1217 of 1252 | 30 / 27 / 34 (signals 30 / 24; r82 not split) | 316 / 285 / 297 |
+| `mainboard-tl0`, `-tl1`, `-tl2` | r8 + `repLegal=try` (2026-11-27), seeds 0 / 1 / 2; tl0 has one route's two vias overlapping (fixed after) | 1222 / 1224 / 1220 of 1252 | 28 / 27 / 31 | 286 / 276 / 278 |
 
 From R2 on the routed count holds the 20 branch connections to plane pads. KiCad's DRC from the routing in the
 late runs: only `skew_out_of_range` (skew is left to KiCad), `track_dangling` (ways out of open connections, by
@@ -272,7 +312,7 @@ general fix from geometry or capacity, never a default tuned to one board. The r
 
 Each item has a fixed number (the user, 2026-11-23: "we should start to number todo/postponed items so we can more
 easily refer to them"). A new item takes the next free number; a done or dropped item keeps its number, marked so,
-and no number is used twice. Next free: **T18**.
+and no number is used twice. Next free: **T19**.
 
 - **T1. First: results that do not jump between runs** (the user, 2026-11-23: "Lottery wise it would be ok if the run
   time would vary with the seed, but one would hope the results would be more similar."). The mainboard's kept
@@ -346,3 +386,6 @@ and no number is used twice. Next free: **T18**.
   (8 of 40 on the mainboard); 7 of them "no room for a via site at this point of the triangle", which comes from
   the map's via sites (`topo.Sites`), not from the board: find whether the router misses room that is there. The
   rest stand beside the router's own plane vias and dog-bones (T10).
+- **T18. Exact against the rule** (2026-11-28): maps and capacity at the rule itself, the drawing aiming at rule +
+  margin where there is room and at the rule where not, and a last check with no tolerance against the board's rule
+  that mends what falls short. Cases: PCBWorld 0024, 0049 to 0051, 0100; ulx3s's ball gaps (`notes/09`, section 13).
