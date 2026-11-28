@@ -367,6 +367,27 @@ public final class Locals {
     return new Place(layer, own[1], own[0], own[0], sure, may);
   }
 
+  /** A mixed collection's polygons only; a polygonal geometry as it is. */
+  private static Geometry areal(Geometry g) {
+    if (g instanceof org.locationtech.jts.geom.GeometryCollection
+        && !(g instanceof org.locationtech.jts.geom.MultiPolygon)) {
+      return Geo.ofPolygons(Geo.polygons(g));
+    }
+    return g;
+  }
+
+  /**
+   * An overlay ({@code OverlayNG.INTERSECTION} or {@code DIFFERENCE}), by the classic overlay; only
+   * where that fails on nearly coincident edges (a non-noded intersection), by the snapping one.
+   */
+  private static Geometry overlay(Geometry a, Geometry b, int op) {
+    try {
+      return op == org.locationtech.jts.operation.overlayng.OverlayNG.INTERSECTION ? a.intersection(b) : a.difference(b);
+    } catch (org.locationtech.jts.geom.TopologyException e) {
+      return org.locationtech.jts.operation.overlayng.OverlayNGRobust.overlay(a, b, op);
+    }
+  }
+
   /**
    * A fixed item cut where what is near it changes: by the shrunk shape of each area whose edge it
    * crosses (that area's rules may hold for what is near one part, and surely do near the other).
@@ -387,8 +408,11 @@ public final class Locals {
           next.add(g);
           continue;
         }
-        Geometry in = g.intersection(a.coreShape);
-        Geometry out = g.difference(a.coreShape);
+        // Where the item touches the area's edge the overlay can add lines or points beside the
+        // polygons (a GeometryCollection, which the next area's difference refuses): an item's
+        // part is its area only.
+        Geometry in = areal(overlay(g, a.coreShape, org.locationtech.jts.operation.overlayng.OverlayNG.INTERSECTION));
+        Geometry out = areal(overlay(g, a.coreShape, org.locationtech.jts.operation.overlayng.OverlayNG.DIFFERENCE));
         if (!in.isEmpty()) {
           next.add(in);
         }
