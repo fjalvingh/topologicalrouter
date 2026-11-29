@@ -199,6 +199,12 @@ public final class Kicad {
     /** The project's minimums ({@link #projectRules}). */
     public Map<String, Double> rules = new LinkedHashMap<>();
 
+    /**
+     * The project sets KiCad's solder-mask bridge check to "ignore" ({@link #SEVERITY}): a pad's
+     * mask opening then asks no more clearance than its copper.
+     */
+    public boolean maskBridgeIgnored;
+
     /** The board's solder-mask opening past a pad's copper. */
     public double mask = 0.0;
 
@@ -280,12 +286,37 @@ public final class Kicad {
     throw new ClassCastException("float() argument must be a string or a real number");
   }
 
+  /**
+   * On ({@code -Dwe.severity=false} off): a rule the project sets to "ignore" in its rule severities is
+   * not kept (KiCad does not check it): the hole clearance not at all, the edge clearance at
+   * {@link #IGNORED_EDGE} (copper stays on the board).
+   */
+  public static final boolean SEVERITY = !"false".equals(System.getProperty("we.severity"));
+
+  /** mm: the edge clearance where the project ignores it. */
+  public static final double IGNORED_EDGE = 0.001;
+
+  /** Whether the project's design settings set the check {@code name} to "ignore". */
+  public static boolean ignored(String path, String name) {
+    try {
+      JsonElement sev = readJson(path).getAsJsonObject().get("board").getAsJsonObject()
+          .get("design_settings").getAsJsonObject().get("rule_severities");
+      if (sev == null || !sev.isJsonObject()) {
+        return false;
+      }
+      JsonElement v = sev.getAsJsonObject().get(name);
+      return v != null && v.isJsonPrimitive() && "ignore".equals(v.getAsString());
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
   /** Board-level minimums from a .kicad_pro file that a DSN does not carry (0: not set). */
   public static Map<String, Double> projectRules(String path) throws IOException {
     JsonObject rules = projectRulesNode(path);
     Map<String, Double> out = new LinkedHashMap<>();
-    out.put("edge_clearance", getOrZero(rules, "min_copper_edge_clearance"));
-    out.put("hole_clearance", getOrZero(rules, "min_hole_clearance"));
+    out.put("edge_clearance", SEVERITY && ignored(path, "copper_edge_clearance") ? IGNORED_EDGE : getOrZero(rules, "min_copper_edge_clearance"));
+    out.put("hole_clearance", SEVERITY && ignored(path, "hole_clearance") ? 0.0 : getOrZero(rules, "min_hole_clearance"));
     out.put("min_clearance", getOrZero(rules, "min_clearance"));
     out.put("min_track_width", getOrZero(rules, "min_track_width"));
     out.put("via_annulus", getOrZero(rules, "min_via_annular_width"));
@@ -361,6 +392,7 @@ public final class Kicad {
     if (Files.exists(Path.of(stem + ".kicad_pro"))) {
       try {
         out.rules = projectRules(stem + ".kicad_pro");
+        out.maskBridgeIgnored = SEVERITY && ignored(stem + ".kicad_pro", "solder_mask_bridge");
       } catch (IOException
           | RuntimeException e) { // (OSError, ValueError, KeyError, TypeError)
         // left without
@@ -1440,7 +1472,7 @@ public final class Kicad {
       // Foreign copper inside a pad's solder-mask opening is bared beside it: KiCad's "solder
       // mask bridge".
       double opening = kp.mask == null ? kicad.mask : kp.mask;
-      if (opening > cl - rules.margin + 1e-9) {
+      if (!kicad.maskBridgeIgnored && opening > cl - rules.margin + 1e-9) {
         masked++;
         need = Math.max(need, opening);
       }

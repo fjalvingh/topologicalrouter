@@ -417,6 +417,7 @@ public final class Dogbone {
             via.drill = rules.viaDrill; // (not its class's)
             small++;
           }
+          via.clearance = rules.viaClearance(via); // (what the hole clearance asks of it, as a routed via)
           ball.boned = via.padId;
           pads.set(index.get(ball.padId), ball);
           pads.add(stub);

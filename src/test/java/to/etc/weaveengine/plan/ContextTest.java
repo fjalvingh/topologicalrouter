@@ -92,6 +92,27 @@ class ContextTest {
   }
 
   @Test
+  void aPadShutInBesideOneOfItsNetIsBridged() {
+    // 0086's C2-1: R1-1 of its net so near above it that the map merges them, C2-2, U1-5 and L1-1 of
+    // other nets too near on its other sides; a straight trace C2-1 -> R1-1 keeps every clearance
+    Board board = Board.rectangle(30, 30, new Rules(0.635, 0.2), null);
+    board.pads.add(Pad.rect(0, 19.812, 23.368, 1.016, 1.016, 0)); // C2-1
+    board.pads.add(Pad.rect(1, 20.066, 21.844, 1.016, 1.016, 0)); // R1-1
+    board.pads.add(Pad.rect(2, 21.59, 23.368, 1.016, 1.016, 1)); // C2-2
+    board.pads.add(Pad.rect(3, 20.096, 24.704, 1.2, 0.55, 1)); // U1-5
+    board.pads.add(Pad.rect(4, 17.2085, 23.1075, 3.5, 1.6, 2)); // L1-1
+    board.pads.add(Pad.rect(5, 25, 10, 1, 1, 0));
+    board.pads.add(Pad.rect(6, 27, 27, 1, 1, 1));
+    board.pads.add(Pad.rect(7, 5, 27, 1, 1, 2));
+    Context.Decomposed d = Context.decompose(board, layers(board));
+    assertEquals(List.of(0), d.buried());
+    List<to.etc.weaveengine.geom.Exits.Bridge> b = to.etc.weaveengine.geom.Exits.bridges(board, d.buried());
+    assertEquals(1, b.size());
+    assertEquals(0, b.get(0).from());
+    assertEquals(1, b.get(0).to());
+  }
+
+  @Test
   void aPadNoTraceCanReachIsBuried() {
     Board board = Board.rectangle(30, 10, new Rules(0.2, 0.2), null);
     board.pads.add(Pad.rect(0, 3, 5, 1, 1, 0));

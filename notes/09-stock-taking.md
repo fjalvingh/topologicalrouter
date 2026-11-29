@@ -318,3 +318,260 @@ one track-track error of 0.5 um, a board that routes in a second), make the rout
 below the rule at margin 0. **The margin absorbs known inaccuracy of the drawing.** The way to exactness: maps and
 capacity at the rule; the drawing aiming at rule + margin where there is room, at the rule where not; a last check
 with no tolerance against the board's rule that mends what falls short.
+
+## 14. T18, exact against the rule (2026-11-28, in the tree, switches off)
+
+**Where the micrometres come from (0071, 0093):** (a) the drawing pulls a trace taut round the discs it bends round,
+not round everything near it: on 0071 a 0.58 mm straight between two arcs passes pad R2-1 at 2.19947 against 2.2
+(0.5 um), R2-1 not among its discs; (b) KiCad's DSN writes a rounded pad corner as four points a quarter, a hair
+inside the arc: the polygon falls short of the copper by up to 4.7 um (0603: radius 0.2196, sag 4.2 um + 0.5).
+Built: `Drc.checkExact` (the margin taken off, no slack); `realize/Exact.mend` after `Smooth` (`-Dwe.exact`): a
+trace short of the rule by at most 20 um has its nearest corner (or segment) pushed out by what is missing + 0.3 um,
+kept only if nothing gets worse, 8 rounds; `Dsn.heldArcs` (`-Dwe.padArcs`): a pad polygon grown by the largest sag
+of its arcs + 1 um (mitred). With today's margin `Exact` finds nothing to do.
+**PCBWorld with both, `--margin 0`:** D3-A **90 / 99**, D3-B 9 / 10; **no board with a DRC error**; won 0049, 0050,
+0051, 0100, lost 0069 (one open). With `--margin 0.001`: 86 / 99, 10 / 10 (won 0100, 0203; lost 0044, 0052 by one open
+each): boards flip by one connection between runs; seeds 1, 2 of the base and of margin 0 run to tell.
+0024 stays (4 um of slack, less than the 5 um the held arcs add).
+**ulx3s with `Exact` + held arcs, `--margin 0`** (`ulx3s/ex-m0`, 26 min): 388 / 480 (the tree 335), 565 pushes kept,
+439 refused, 65 exact violations left (against our enlarged pad polygons; KiCad is the judge). KiCad's DRC
+(`tools/kicad_check.sh DIR SES ulx3s`), the tree's run beside it: clearance 21 / 17, shorting 4 / 5, **hole_clearance
+199 / 76**, solder_mask_bridge 199 / 199, courtyards 63 / 63. Most clearance and shorting items, in both, are traces
+across **net-less copper polygons inside footprints** (RP1, RP2, RP3, D9, D51 on B.Cu), which the router does not
+read, and those pads touching their own footprint's polygon (the footprint itself). **hole_clearance: the vias
+placed before routing carry no clearance of their own** (plane vias `Fanout`, dog-bones `Dogbone`, stitching
+`Stitch`): a trace keeps the class clearance from them (0.127 + ring 0.1095 = 0.2365 to the hole; with the margin
+0.2465) where the board asks 0.25 from the hole (0.1405 from the copper). Only the site vias (`Sites.viaPads`) had
+`rules.viaClearance`. **Fixed in the tree:** the three set it (stitching: as the via they stand beside).
+The net-less footprint polygons on ulx3s are closed solder jumpers (`R_0805...Jumper_NC`: a filled fp_poly on B.Cu
+bridging the two pads of two nets), not declared net ties (no `net_tie_pad_groups` on ulx3s): KiCad flags pad and
+polygon (distance 0) on the designers' own board too. Left as it is (a footprint quirk, not the small boards').
+**Via clearance fix on PCBWorld** (`hc-m0`, with `Exact` + held arcs, margin 0): 90 / 99, 9 / 10, the same boards:
+PCBWorld's boards have no hole rule their vias break.
+**Early mending** (`-Dwe.exact.early`: `Exact.mend` right after each layer's drawing, before the repair judges;
+`-Dwe.exact.most` the deepest it pushes): on 0078, 0034, 0086, 0092 hardly anything (0078 10 -> 11 at 0.1 mm).
+**The board-edge failures** (0078's five, 0034, 0086: "its trace broke a rule there: outline"), found with
+`-Dwe.exact.debug` and a scratch map dump (`scratchpad/gates`): the wide trace (1.0 mm on a 0.35 board) leaves its
+own pad (C3-1, grown into one obstacle with the edge) through a pad edge facing the board edge, 0.7698 from it where
+0.8 is asked. `Exits.exitWindows` cuts each pad edge's window at the stub's own width against pads and obstacles,
+but never against the board edge or its cutouts. **`-Dwe.exitEdge` (in the tree, off):** it does; 0078 10 -> 12 of 15.
+**`-Dwe.exitEdge` on PCBWorld** (`xe-m0`, with the exact settings): 90 / 99, 9 / 10, nothing lost, opens 24 -> 22.
+**Bench pass** (`pw/bench2.sh`, nine boards once, `b2-base` against `b2-ex`: `Exact` + held arcs, margin 0): the same
+routed counts but **blinkSP1 58 -> 54 / 59 with a trace-pad violation**: the held arcs took its octagon pads (eight
+corners of 45 degrees) for arcs and grew them by tens of um (5 pads buried). Fixed: an arc is three corners in a
+row each turning at most 30 degrees (KiCad: 22.5), and a sag over 10 um is none; blinkSP1 58 / 59, clean.
+`Exact` alone on the bench: the same counts, clean; it pushes hundreds of times on ALU, RAM Selector Tree, km11g
+(against our pad polygons, round pads drawn round the circle: harmless, and noise in its count).
+**The held arcs, second fix:** the tightened test (three corners in a row, at most 30 degrees, at most 10 um) grew
+no KiCad rounded pad at all (`pa-m0`: 85 / 99, 0093, 0094, 0044, 0074, 0084 back with clearance errors): the straight
+side between two rounded corners joins two corners of 11.25 degrees and counted as a chord, its "sag" 10.7 um over
+the cap. Now a chord is no longer than 1.6 times its shorter neighbour (an arc's chords are alike): 0093's C4-1 grows
+5.25 um, blinkSP1 58 / 59 clean.
+**0054** ("no room ... between a keepout and pad U1-2"; "a keepout" is the diagnosis' name for the rim of the free
+space where it is not the board edge: pads merged into it): U1-5 (SOT563, 0.5 mm pitch) leaves upward between U1's
+row (pads end at y 104.65) and JMP3 (begins at 104.05): 0.60 mm, and a 0.2 trace with 0.2 each side needs exactly
+0.60. Zero slack: the free space there has no width, the map has no passage. The far end of T18; left for now.
+**All three on (`Exact`, held arcs fixed, `exitEdge`), margin 0** (`pa2-m0`, bench pass `b4-pa2`): **D3-A 90 / 99,
+D3-B 9 / 10, opens 29 -> 22, no board with a DRC error**; won 0049, 0050, 0051, 0100; lost 0069 (one open: "the via
+it needs does not fit"; it routes 18 / 18 at margins 0.001 and 0.005: a via placement that tips). The bench pass:
+the tree's counts on every board (ulx3s 236 against 235), all measured ok.
+**0092:** GND (1 mm) ends on U2-2@2, the middle pin of a SOT89 whose pin 2 is three touching parts (pin, neck, a
+2 x 4 mm tab): the worst of the three for a 1 mm trace (0.5 mm from pins 1 and 3); it breaks clearance with U2-1
+(0.2001 where 0.75). The connection should aim at the part that fits its width.
+**Margin with all three on:** 0: 90 + 9 = 99, opens 22 (lost 0069); 0.001: 86 + 10 = 96, opens 25 (lost 0044, 0052);
+0.002: 88 + 10 = 98, opens 24, nothing lost; the tree (0.01, none of the three): 87 + 9 = 96, opens 29. 0049 to
+0051 need margin 0 (routed at the rule exactly); the rest tips by chance (0069's via). Margin 0 taken forward.
+**The benchmark ignores rules:** PCBWorld's prepared projects set `copper_edge_clearance` and `hole_clearance` (and
+others) to "ignore" in `rule_severities`; the reference boards break the edge rule (0034's P1-1, P2-1 lie outside
+the outline; 0078's D1 by a cutout). **`-Dwe.severity` (in the tree, off):** a rule the project ignores is not kept
+(`Kicad.ignored`; edge clearance 1 um so copper stays on the board, in `Kicad.projectRules`,
+`Check.kicadProjectRules` and the CLI's floor at the widest clearance; hole clearance none). 0078 12 -> 15 / 15;
+0034 stays (its pads outside the outline have no free space). For the user to decide: whether the router follows a
+project's ignores by default.
+**With `-Dwe.severity` too** (`sv-m0`): D3-A 91, D3-B 9, opens 17 (won 0048, 0069, 0078; lost 0050 by one open and
+0066 by nine clearance errors of 0.6 to 0.9 um). **0066:** a rounded corner of wire 10 squeezed between wire 42 and
+wire 21 (one segment between two pads: it cannot move); `Exact` refused the pushes (each made the other side
+deeper). `Exact` now: for two traces it tries both half the way, then the one, then the other the whole way;
+each simply, then gently (`smooth`: every corner within 0.5 mm moved, tapering off; a corner put in where the
+nearest point lies on a segment from an end); a push may make the deepest 0.3 um deeper (a chain can progress) and
+the best state seen (least missing in all) is what it returns; 20 rounds. 0066: 1 violation left of 2 (0.3990).
+**The chain allowance is out:** letting a push go 0.3 um deeper (`sm-m0`) gave D3-A 89 with new KiCad errors on
+0079 and 0083, and RAM Selector Tree with violations on the bench pass: back to "no deeper" (`sh-m0`). **Speed:**
+the bench pass took 45 min instead of ~10 with the step on: every push re-checks the whole layer (RAM Selector Tree
+5311 pushes, most against our cautious pad polygons). To do before it can be a default: a local re-check.
+
+### The night of 2026-11-28 (short runs only; PCBWorld ~7 min, the bench pass ~10 min)
+
+**The exact step's speed.** The local re-check (only the moved traces measured again) still took 77 min on RAM
+Selector Tree (4643 s against 430 s without the step): `Drc.check` ran the wire-to-wire search for every trace and
+filtered for the moved ones afterwards, and built the layer's copper and its index on every call. Now only the
+moved traces' pieces are searched (pairs sorted as the whole check gives them) and the copper is made once a run
+(`Drc.Fixed`): **483 s, SES byte-identical**. Then `Drc.Live` (each trace's pieces kept between checks, a segment
+index of the traces made once a round, the moved ones taken as they are): **374 s against 478 s side by side,
+byte-identical** (`-Dwe.exact.live=false` the other way). All of it is the step's own; nothing changes with
+`we.exact` off.
+
+**0066, the last DRC-error board:** wire 10 (/PSU_EN, a rounded corner) squeezed between the end of wire 21 (+5V,
+one segment from its pad: its nearest point to wire 10 is its pad end, which never moves) and wire 42. Two causes:
+(1) a push measured the two traces whole, so the nearest point it pushed from could be far from the violation
+(`Exact.local`: only the copper within the required distance of the spot; `-Dwe.exact.local=false`); (2) a wire
+between one that cannot give way and a third: **the chain push** (`-Dwe.exact.chain=false` off) moves it the whole
+way and pushes each trace it then crowds by what that one lacks; the moves are judged together. 0066: 0 left,
+KiCad clean.
+
+**The state of the failing boards** (`sh-m0`, all switches, margin 0: 91 + 9): two of them cannot pass at all:
+**0024's and 0203's reference boards fail KiCad's DRC themselves** (0024: 0.1205 where 0.1524, in the one way into
+MIC1-2; 0203: 7 clearance errors). The others' references are clean.
+
+- **0024:** MIC1's signal pads are each boxed in by gaps of 0.40 where a trace needs 0.559; the one way out is the
+  diagonal between two corners, 0.566. The map's inflation (`Inflate.inflate`, mitres limited to 1.1 x delta)
+  stands up to a tenth of 0.279 outside the true round offset at a corner and closes that 7 um channel: the pads
+  had no free space (buried, "closer to other copper than the clearance allows"). (The router also raised the pad
+  clearance to the 0.2 mm solder-mask opening; the project ignores `solder_mask_bridge`: with `-Dwe.severity` that
+  is now not done, `KicadBoard.maskBridgeIgnored`.)
+- **0034:** P1 and P2 are 5 x 10 mm edge contacts centred on the board's edge; their centres are off the board,
+  every stub from there crosses the edge, so no trace could reach them. **`Exits.anchors` now gives such a pad an
+  anchor** in the middle of its copper on the board, drawn in by the edge clearance and half the trace, as a pad in
+  a keepout gets one (on; `-Dwe.edgeAnchor=false` the old way). 0034 then 13 / 14 with severity, 14 / 14 without.
+- **0092:** GND's piece to U2-2@2 starts 0.52 mm from the /+15V trace leaving U2-3 over the top of pin 2; the
+  drawing's guard disc of 1.25 round that trace cannot be kept in the tiny corridor and the pull wraps round the
+  wrong way (to x 146.47), the repair makes it worse. The original design reaches pin 2 through its tab from below.
+  The old `brk/retarget.patch` (another pair of pads of the net's two pieces) does not help: it finds one other
+  pair and no way with room. Taken out again.
+- **0054:** zero slack (0.60 where 0.60); with round inflation it routes 15 / 15.
+
+**Round inflation (`-Dwe.inflateRound=N`, off):** corners of N segments a quarter in place of the limited mitres.
+Inscribed (the JTS buffer's vertices on the circle, `-Dwe.inflateOutside=false`), N = 16: D3-A 92, D3-B 10 (won
+0050, 0054, 0066, 0077, 0092, 0203; lost 0009, 0045, 0071, 0089: traces 1 to 2.5 um short that the repair tears
+up, the map offering passages a hair too narrow), 3 to 4 times slower on those boards (the repair working, not
+the map's size: N = 4 is as slow). **Circumscribed** (buffered by delta / cos(pi / 4N): every chord touches the true
+offset, the sides 0.34 um out at N = 16): the four lost boards back but 0045, as fast as before.
+
+**PCBWorld with these** (all margin 0, with `exact`, `padArcs`, `exitEdge`, `severity`; D3-A / D3-B, opens, boards
+with a DRC error):
+
+| Run | Jar / switches | D3-A | D3-B | opens | DRC-error boards | routing time (sum) |
+|---|---|---|---|---|---|---|
+| `sh-m0` | strict exact (before tonight) | 91 | 9 | 17 | 1 (0066) | |
+| `ch-m0` | + local push, chain push, live check | 93 | 9 | 16 | 0 | 206 s (2 runs at once) |
+| `ea-m0` | + edge anchors | 93 | 9 | 15 | 0 | 385 s (3 at once) |
+| `ir-m0` | + round corners inscribed, N 16 | 92 | 10 | 19 | 0 | |
+| `n1-m0` | + edge anchors, inscribed N 16 | 93 | 10 | 17 | 0 | |
+| `c16-m0` | + edge anchors, circumscribed N 16 | 95 | 9 | 11 | 0 | 535 s (3 at once) |
+| **`c8-m0`** | **+ edge anchors, circumscribed N 8** | **97** | **9** | **10** | **0** | 490 s (3 at once) |
+| `s8-m0` | circumscribed N 8 only on two items whose mitres meet and round corners do not | 93 | 9 | 16 | 0 | 273 s |
+| `c8-s1` | `c8` with `--seed 1` | 97 | 9 | 10 | 0 | |
+| `ea-s1` | `ea` with `--seed 1` | 93 | 9 | 15 | 0 | |
+
+c8 fails only 0024 and 0203 (whose references fail KiCad's DRC themselves) and 0086. The gain of round corners is
+the same on both seeds (0034, 0050, 0054, 0092 each time), and it comes from **the map's items all round**
+(`-Dwe.inflateRoundMap`: the four won; round corners only in `inflate`'s other users, the anchors and teardrops: none
+won). Only where two mitres meet (`s8`) is not enough: the mitres stand a tenth out at every corner, and every gate
+of the map is measured narrower than the copper leaves it. N = 4 and 6 lose 0050 or 0092 of the four.
+**The cost:** the bench pass with c8's set (`b9-c8`): the same counts (blinkSP1 57 / 59 against 58, ulx3s 236 against
+235), every board measured clean, but RAM Selector Tree 1026 s against 446 s and km11g-big 1423 s against 631 s
+(the default bench pass `b8-def` alongside); PocketBeagle's first drawing 205 against 209 over three seeds, 327 s
+against 156 s. With only the pairs (`s8`): PocketBeagle 204 in 149 s.
+**Defaults unchanged:** the bench pass with every switch off (`b8-def`, the edge anchors on) is byte-identical to
+`b2-base` on all nine boards.
+
+**Round corners only where needed is not enough, and a cheaper N is not either** (see above). **The tangent offset
+(`Inflate.tangent`, `-Dwe.inflateTangent=false` off; with `inflateRound`):** a convex polygon grown by hand, its
+sides at delta exactly and round each corner a polygon whose every side touches the circle of radius delta (its
+corners at delta / cos of half a step of at most pi / 2N): it contains the true offset, stands out at most 0.48 %
+(1.35 um) at its corner points (checked against a 256-segment buffer on a rectangle, a triangle and a circle pad);
+other shapes keep the scaled buffer. The scaled buffer had every side 1.3 um out too, which cost 0203 a connection
+(a gate between R2-1 and a via of VDD).
+
+| Run | Switches (with `exact`, `padArcs`, `exitEdge`, `severity`, margin 0) | D3-A | D3-B | opens | DRC-error boards | fails |
+|---|---|---|---|---|---|---|
+| `t8-m0` | round 8 everywhere, tangent | **96** | **10** | **7** | 0 | 0024, 0045, 0086 |
+| `te8-m0` | the same and `exact.early` | 95 | 10 | 4 | 2 (0037, 0079) | 0024, 0037, 0079, 0086 |
+
+`exact.early` saves 0045 (its two /GATE traces 2.5 um short of a GND trace, torn up by the repair whose check forgives
+1 um), but the final step then leaves sub-micrometre violations elsewhere that KiCad counts (0037: 0.2533 where
+0.254; our measure reports them as OK within its tolerance). 0024 cannot pass (its reference fails); 0086 is a dense
+board where the original stands four vias in tight spots.
+
+**Margin 0.001 in place of 0** (with round corners and tangent offsets): PCBWorld `t8-m1` 96 + 10 (opens 12, no DRC
+error; the same three fail), `t8-m2` (0.002) 95 + 10 (0048 lost). The chain push for pad clearance too (a trace
+pushed off a pad pushes on the traces it then crowds): what margin 0 leaves on the bench is all under a micrometre
+(Word of RAM 5 -> 3, ALU 40 -> 36: places with no room to spare at all), and KiCad would count each. **At 0.001 nothing
+is left:** the bench pass `b11-t8m1` routes as the defaults on every board (km11g-big 398 / 399; at margin 0 it was
+395), 0 pushes needed, 0 violations of the rules themselves, smallest gaps 0.2006 and more; RAM Selector Tree 769 s
+(defaults 446 s), km11g-big 1388 s (631 s), km11g-small 192 s (135 s), ulx3s 274 s (294 s).
+**The early step limited (`-Dwe.exact.earlyMost=M`, default `we.exact.most` = 0.02):** `exact.early` at margin 0.001
+(`te8-m1`, seed 0; `te8-m1s1`, seed 1) trades 0045 for 0203 on both seeds (97 + 9 each, no DRC error; without it
+`t8-m1` / `t8-m1s1` 96 + 10): 0203 loses two connections at R1 (VDD's traces in the way). With the early step
+pushing only what is at most M short (deeper is left to the repair, as without it), 0045 and 0203 alone route
+fully on seeds 0 and 1 at M = 0.003 and 0.005, not at 0.02. **PCBWorld with M = 0.005 (`em5-s0`, `em5-s1`, jar
+`we-n8`): D3-A 97 / 99, D3-B 10 / 10 on both seeds, no DRC error; only 0024 (its reference fails) and 0086 fail.**
+
+| Run | Seed | D3-A | D3-B | fails |
+|---|---|---|---|---|
+| `t8-m1` / `t8-m1s1` | 0 / 1 | 96 / 96 | 10 / 10 | 0024, 0045, 0086 (both) |
+| `te8-m1` / `te8-m1s1` (early, M 0.02) | 0 / 1 | 97 / 97 | 9 / 9 | 0024, 0086, 0203 (both) |
+| `em5-s0` / `em5-s1` (early, M 0.005) | 0 / 1 | **97 / 97** | **10 / 10** | 0024, 0086 |
+
+The bench pass with it (`b12-em5`, margin 0.001, the full set): the same as `b11-t8m1` on eight boards, 0 violations
+of the rules themselves; km11g-big 395 / 399 against 398 (variant sum 63 against 53). Seed 1 (`pw/kb`): 398 against
+397 (variant sum 41 against 69). Over both seeds 104 against 122: no loss, within km11g-big's spread.
+
+**A pad shut in beside a pad of its own net (`-Dwe.bridge`, off; `Exits.bridges`, jar `we-n9`).** 0086's C2-1
+(0.635 mm class) was "closer to other copper than the clearance and the narrowest trace allow" in every run: its
+same-net neighbour R1-1 stands 0.508 mm above it, and their grown shapes merge, so the map gives C2-1 no edge toward
+R1-1; its other edges face C2-2 and U1-5, too near (all dead in `Exits.exitWindows`; found with a scratch probe of the
+pad's terminal edges). The pads' copper does not touch, so `Context.decompose` did not count C2-1 as joined through
+R1-1 either. The reference joins them with one straight 0.635 trace. With the switch, a pad no trace can leave is
+joined to the nearest pad of its net within 3 mm that is not shut in, where the straight trace between their centres
+at the net's width keeps every clearance (`Drc.need`), the edge's, and the margin: the trace is a pad of the net for
+the routing (so `decompose` sees the pads touching) and is written as a trace, as the dog-bones' stubs are.
+0086: C2-1 reached (17 / 21, the rest dense: 4 open, same as before but for the bridged one); **blinkSP1 58 / 58**
+(U1-33 bridged; was 58 / 59; our check clean, no KiCad board for it); 0024 unchanged (its U1-33 has no such
+neighbour). Only boards with a shut-in pad can change (on PCBWorld 0024 and 0086; on the bench blinkSP1 and ulx3s,
+whose 254 pads in a keepout are not bridged); switch off, blinkSP1's SES byte-identical to `b12-em5`'s.
+
+0086's open C3-1 -> C4-1 is a trace 12 um short torn up by the repair; the early limit screened with the bridge on
+(`pw/em2`, seeds 0 and 1): 0086 17 / 17 / 18 of 21 at 5 / 10 / 15 um, 0203 38 / 38 / 36 of 38: past 10 um the trade
+with 0203 comes back. **5 um stays.** 0086's other three opens are a crossing, a via that does not fit and a gap
+too narrow (its reference stands four vias in tight spots).
+
+**The runs from 05:00 (the user's limit; to end before 11:00):** `mainboard-t18` (exact, padArcs, exitEdge, severity,
+margin 0.001, no round corners: the map would be 2.5 times larger, at `--heat 8`, `-Xmx16g`) and `build/perturb/W-t18`
+(the same with round corners, `Perturb --margin 0.001`: margins 0.0008 to 0.0012; 4 jobs of 6 GB).
+
+**`mainboard-t18`** (05:00, jar `we-n7`: `exact`, `padArcs`, `exitEdge`, `severity`, margin 0.001, no round corners,
+seed 0, `--heat 8`, `-Xmx16g`): 1223 / 1252, **311 per variant against `ov0`'s 283** (seed 0 too; `tl0` 286)
+(48 / 33 / 34 / 27 / 50 / 43 / 30 / 46; fewer in 2, more in 5), **KiCad 28 open (all signals) against 25**; DRC only
+`skew_out_of_range` 9 as always, 2 copper slivers (ov0 1), no clearance error, exact 0 pushes / 0 left; the same
+two pads unreachable (U10-5, U10-6); 2:20 wall against 1:37 (slowest variant 8088 s against 5818 s), 18.1 GB
+resident. Within one run's noise (sd ~25 per variant), but leaning worse and a third slower: **the set is no gain on
+the mainboard**; keep it behind its switches there until several seeds say otherwise.
+
+**`build/perturb/W-t18`** (the full common-board set with round corners, `Perturb --margin 0.001`, jar `we-n7`,
+05:02 to 07:40 beside the mainboard) against `U-base` (the defaults, margin 0.01 perturbed): the same on ALU,
+Micromouse2026PCB, RAM Selector Tree, Word of RAM, km11g-small, omnibone-bareboard; **ulx3s more in 3 of 5** (236
+against 235); **blinkSP1 fewer in 2 of 5** (57); **km11g-big fewer in 4 of 5 (median 394 against 398, 393 to 398)**,
+with 40 more vias and 11 % more copper. Wall 2 to 3 times A's (RAM Selector Tree 1165 s against 388 s, km11g-big
+1888 s against 652 s; partly the mainboard beside it). The single bench pass at margin 0.001 (`b11`, 398) was the
+good end of km11g-big's spread: **under perturbation the set loses on km11g-big.** So the PCBWorld gain (106 -> 107
+of 109 with early exact) does not come free on the denser bench boards; which of the switches costs km11g-big is
+not measured yet (round corners are the first suspect: the map 2.5 times larger).
+
+
+**`build/perturb/X-em5b`** (07:41 to 09:59, alone; jar `we-n9`: `W-t18`'s set plus `-Dwe.exact.early=true
+-Dwe.exact.earlyMost=0.005 -Dwe.bridge=true`, `Perturb --margin 0.001`, 9 perturbations; all runs 8333 s, no
+violation in any run). Against `W-t18` (the same set without early exact and the bridge, 9 alike): the same on seven
+boards; **blinkSP1 more in 2 of 9** (58 / 58 in every run: the bridge; `--compare` prints "58" against W's 58 of 59
+because the bridged connection is no longer counted); **km11g-big more in 5, the same in 2, fewer in 2** (median 396
+against 395), 6 % less copper where alike; ulx3s more in 1. Wall 10 to 45 % less (W ran beside the mainboard).
+Against `U-base` (the defaults, 5 alike): the same on seven boards, **ulx3s more in 3 of 5**, blinkSP1 fully routed,
+**km11g-big still fewer in 4 of 5 (395 against 398)** with 47 more vias and 13 % more copper; ALU, RAM Selector Tree
+and km11g-small 2 to 3 times slower (RAM Selector Tree 908 s against 388 s, km11g-big 1868 s against 652 s).
+So early exact and the bridge give back part of what the set costs km11g-big, not all of it: the cost lies in
+`exact`, `padArcs`, `exitEdge`, `severity`, round corners or the margin, not measured apart yet.
+
+**Decided (the user, 2026-11-29):** on by default from now on: `severity`, `bridge`, early exact at 5 um
+(`-Dwe.severity=false`, `-Dwe.bridge=false`, `-Dwe.exact.early=false` the old way); `exact`, `padArcs`, `exitEdge`
+and round corners stay switches. The margin stays 0.01 by default; PCBWorld runs give `--margin 0.001` (to be
+decided later whether the smaller margin is better).

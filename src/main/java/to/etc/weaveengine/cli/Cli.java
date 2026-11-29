@@ -24,6 +24,7 @@ import to.etc.weaveengine.board.Pair;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.io.Check;
+import to.etc.weaveengine.io.Kicad;
 import to.etc.weaveengine.io.Design;
 import to.etc.weaveengine.io.Dsn;
 import to.etc.weaveengine.io.Ses;
@@ -656,7 +657,10 @@ public final class Cli {
       rules.edgeClearance = args.edgeClearance;
     } else if (Files.exists(Path.of(pro))) {
       Map<String, Double> project = Check.kicadProjectRules(pro);
-      rules.edgeClearance = Math.max(project.get("edge_clearance"), rules.widestClearance());
+      rules.edgeClearance =
+          Kicad.SEVERITY && Kicad.ignored(pro, "copper_edge_clearance")
+              ? Kicad.IGNORED_EDGE // (the project ignores it: copper only stays on the board)
+              : Math.max(project.get("edge_clearance"), rules.widestClearance());
       String stem = rsplitExt(pro);
       double hole = project.getOrDefault("hole_clearance", 0.0);
       out.println(

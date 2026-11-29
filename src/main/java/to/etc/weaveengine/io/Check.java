@@ -509,7 +509,7 @@ public final class Check {
   public static Map<String, Double> kicadProjectRules(String path) throws IOException {
     JsonObject rules = Kicad.projectRulesNode(path);
     Map<String, Double> out = new LinkedHashMap<>();
-    out.put("edge_clearance", get(rules, "min_copper_edge_clearance"));
+    out.put("edge_clearance", Kicad.SEVERITY && Kicad.ignored(path, "copper_edge_clearance") ? Kicad.IGNORED_EDGE : get(rules, "min_copper_edge_clearance"));
     out.put("hole_clearance", get(rules, "min_hole_clearance"));
     out.put("min_clearance", get(rules, "min_clearance"));
     out.put("min_track_width", get(rules, "min_track_width"));

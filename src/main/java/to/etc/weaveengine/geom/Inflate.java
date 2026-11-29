@@ -31,8 +31,181 @@ public final class Inflate {
    * at convex corners (13.1.3), and it adds few vertices.
    */
   public static Geometry inflate(Geometry shape, double delta) {
-    return Geo.bufferMitre(shape, delta, MITRE_LIMIT);
+    return ROUND > 0 && (ROUND_ALL || ROUND_OTHER) ? round(shape, delta) : Geo.bufferMitre(shape, delta, MITRE_LIMIT);
   }
+
+  /** {@link #inflate} with the round corners of {@link #ROUND} (N, or 8 where it is off). */
+  static Geometry round(Geometry shape, double delta) {
+    int n = ROUND > 0 ? ROUND : 8;
+    if (TANGENT && delta > 0 && shape instanceof Polygon poly) {
+      Geometry g = tangent(poly, delta, n);
+      if (g != null) {
+        return g;
+      }
+    }
+    // (circumscribed: each chord of a corner touches the true offset; the sides stand off by
+    // delta (1 / cos(pi / 4N) - 1), 1.3 um for delta 0.28 at N = 8)
+    return Geo.buffer(shape, OUTSIDE && delta > 0 ? delta / Math.cos(Math.PI / (4 * n)) : delta, n);
+  }
+
+  /**
+   * With {@link #ROUND}: a convex polygon offset by hand ({@link #tangent}): its sides at delta exactly
+   * and only its corners standing out ({@code -Dwe.inflateTangent=false}: every side delta (1 /
+   * cos(pi / 4N) - 1) out as well).
+   */
+  static final boolean TANGENT = !"false".equals(System.getProperty("we.inflateTangent"));
+
+  /**
+   * A convex polygon without holes grown by {@code delta}: each side moved out by delta, and round
+   * each corner a polygon whose every side touches the circle of radius delta about it (its corners
+   * at delta / cos of half the step, at most pi / 2N a step). Null for any other shape.
+   */
+  static Geometry tangent(Polygon poly, double delta, int n) {
+    if (poly.getNumInteriorRing() > 0) {
+      return null;
+    }
+    org.locationtech.jts.geom.Coordinate[] c = poly.getExteriorRing().getCoordinates();
+    int m = c.length - 1; // (closed ring)
+    if (m < 3) {
+      return null;
+    }
+    // drop repeated points
+    List<double[]> pts = new ArrayList<>();
+    for (int i = 0; i < m; i++) {
+      double[] q = {c[i].x, c[i].y};
+      if (pts.isEmpty() || Math.hypot(q[0] - pts.get(pts.size() - 1)[0], q[1] - pts.get(pts.size() - 1)[1]) > 1e-9) {
+        pts.add(q);
+      }
+    }
+    if (pts.size() > 1 && Math.hypot(pts.get(0)[0] - pts.get(pts.size() - 1)[0], pts.get(0)[1] - pts.get(pts.size() - 1)[1]) <= 1e-9) {
+      pts.remove(pts.size() - 1);
+    }
+    m = pts.size();
+    if (m < 3) {
+      return null;
+    }
+    double area = 0;
+    for (int i = 0; i < m; i++) {
+      double[] a = pts.get(i);
+      double[] b = pts.get((i + 1) % m);
+      area += a[0] * b[1] - b[0] * a[1];
+    }
+    if (area < 0) {
+      java.util.Collections.reverse(pts); // counter-clockwise
+    }
+    // convex: every turn to the left (or straight)
+    for (int i = 0; i < m; i++) {
+      double[] a = pts.get(i);
+      double[] b = pts.get((i + 1) % m);
+      double[] d = pts.get((i + 2) % m);
+      double cross = (b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0]);
+      if (cross < -1e-12) {
+        return null;
+      }
+    }
+    double most = Math.PI / (2 * n);
+    List<org.locationtech.jts.geom.Coordinate> out = new ArrayList<>();
+    for (int i = 0; i < m; i++) {
+      double[] p = pts.get((i - 1 + m) % m);
+      double[] v = pts.get(i);
+      double[] q = pts.get((i + 1) % m);
+      double a1 = Math.atan2(-(v[0] - p[0]), v[1] - p[1]); // outward normal of p->v (CCW: (dy, -dx))
+      double a2 = Math.atan2(-(q[0] - v[0]), q[1] - v[1]);
+      double phi = a2 - a1;
+      while (phi < 0) {
+        phi += 2 * Math.PI;
+      }
+      while (phi >= 2 * Math.PI) {
+        phi -= 2 * Math.PI;
+      }
+      out.add(new org.locationtech.jts.geom.Coordinate(v[0] + delta * Math.cos(a1), v[1] + delta * Math.sin(a1)));
+      if (phi > 1e-9) {
+        int k = Math.max(1, (int) Math.ceil(phi / most - 1e-9));
+        double step = phi / k;
+        double r = delta / Math.cos(step / 2);
+        for (int j = 0; j < k; j++) {
+          double t = a1 + step * (j + 0.5);
+          out.add(new org.locationtech.jts.geom.Coordinate(v[0] + r * Math.cos(t), v[1] + r * Math.sin(t)));
+        }
+        out.add(new org.locationtech.jts.geom.Coordinate(v[0] + delta * Math.cos(a2), v[1] + delta * Math.sin(a2)));
+      }
+    }
+    out.add(new org.locationtech.jts.geom.Coordinate(out.get(0)));
+    try {
+      Polygon g = Geo.F.createPolygon(out.toArray(new org.locationtech.jts.geom.Coordinate[0]));
+      return g.isValid() ? g : null;
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
+
+  /** With {@link #ROUND}: every item round, not only where it opens a passage ({@code -Dwe.inflateRoundAll}). */
+  static final boolean ROUND_ALL = Boolean.getBoolean("we.inflateRoundAll");
+
+  /** Measurement: round corners in {@link #inflate} (anchors, teardrops) though the map's are only where needed. */
+  static final boolean ROUND_OTHER = Boolean.getBoolean("we.inflateRoundOther");
+
+  /** Measurement: the map's items all round, {@link #inflate} limited mitres. */
+  static final boolean ROUND_MAP = Boolean.getBoolean("we.inflateRoundMap");
+
+  /**
+   * The map's inflated items: limited mitres, but with {@link #ROUND} on, round corners for each
+   * two items whose mitres meet and whose round corners do not (a passage the mitres close). Each
+   * item's round shape is made only when one of its neighbours' mitres meets its own.
+   */
+  static List<Geometry> forMap(List<Geometry> shapes, List<Double> deltas) {
+    List<Geometry> mitre = new ArrayList<>(shapes.size());
+    for (int i = 0; i < shapes.size(); i++) {
+      mitre.add(Geo.bufferMitre(shapes.get(i), deltas.get(i), MITRE_LIMIT));
+    }
+    if (ROUND <= 0) {
+      return mitre;
+    }
+    if (ROUND_ALL || ROUND_MAP) {
+      List<Geometry> all = new ArrayList<>(shapes.size());
+      for (int i = 0; i < shapes.size(); i++) {
+        all.add(round(shapes.get(i), deltas.get(i)));
+      }
+      return all;
+    }
+    Spatial.Tree tree = new Spatial.Tree(mitre);
+    Geometry[] rounded = new Geometry[shapes.size()];
+    boolean[] use = new boolean[shapes.size()];
+    for (int i = 0; i < shapes.size(); i++) {
+      for (int j : tree.query(mitre.get(i))) {
+        if (j <= i || !mitre.get(i).intersects(mitre.get(j))) {
+          continue;
+        }
+        if (rounded[i] == null) {
+          rounded[i] = round(shapes.get(i), deltas.get(i));
+        }
+        if (rounded[j] == null) {
+          rounded[j] = round(shapes.get(j), deltas.get(j));
+        }
+        if (!rounded[i].intersects(rounded[j])) {
+          use[i] = true;
+          use[j] = true;
+        }
+      }
+    }
+    List<Geometry> out = new ArrayList<>(shapes.size());
+    for (int i = 0; i < shapes.size(); i++) {
+      out.add(use[i] ? rounded[i] : mitre.get(i));
+    }
+    return out;
+  }
+
+  /**
+   * T18 experiment ({@code -Dwe.inflateRound=N}, 0 off): round corners of N segments a quarter, the
+   * corners on the true offset (inside it by at most delta (1 - cos(pi / 4N)) between them) in place
+   * of the limited mitres, which stand up to a tenth of delta outside it and close a gap that has
+   * micrometres to spare between two corners (PCBWorld 0024: 0.566 where 0.558 is needed). The map
+   * only; the drawing and the checks measure the copper itself.
+   */
+  public static final int ROUND = Integer.getInteger("we.inflateRound", 0);
+
+  /** With {@link #ROUND}: the corners round the true offset, not inside it ({@code -Dwe.inflateOutside=false}). */
+  static final boolean OUTSIDE = !"false".equals(System.getProperty("we.inflateOutside"));
 
   public static FreeSpace preprocess(Board board, int layer) {
     return preprocess(board, layer, 2.0);
@@ -49,19 +222,33 @@ public final class Inflate {
     // near it: Locals.View.)
     Locals.View view = rules.view(board.routedNets());
     Map<Integer, Geometry> inflatedPads = new LinkedHashMap<>();
-    for (Pad p : board.padsOn(layer)) {
-      inflatedPads.put(
-          p.padId,
-          view == null
-              ? inflate(p.shape, delta + rules.apart(p.netId, p.clearance) - base)
-              : here(view, rules, p.shape, p.netId, p.isVia ? Locals.VIA : Locals.PAD, p.clearance, layer));
-    }
-    List<Geometry> inflated = new ArrayList<>(inflatedPads.values());
-    for (Obstacle o : board.obstaclesOn(layer)) {
-      inflated.add(
-          view == null
-              ? inflate(o.shape, delta + rules.apart(o.netId, o.clearance) - base)
-              : here(view, rules, o.shape, o.netId, Locals.OTHER, o.clearance, layer));
+    List<Geometry> inflated = new ArrayList<>();
+    if (view == null) {
+      List<Geometry> shapes = new ArrayList<>();
+      List<Double> deltas = new ArrayList<>();
+      List<Pad> padsHere = board.padsOn(layer);
+      for (Pad p : padsHere) {
+        shapes.add(p.shape);
+        deltas.add(delta + rules.apart(p.netId, p.clearance) - base);
+      }
+      for (Obstacle o : board.obstaclesOn(layer)) {
+        shapes.add(o.shape);
+        deltas.add(delta + rules.apart(o.netId, o.clearance) - base);
+      }
+      List<Geometry> grown = forMap(shapes, deltas);
+      for (int i = 0; i < padsHere.size(); i++) {
+        inflatedPads.put(padsHere.get(i).padId, grown.get(i));
+      }
+      inflated.addAll(grown);
+    } else {
+      for (Pad p : board.padsOn(layer)) {
+        inflatedPads.put(
+            p.padId, here(view, rules, p.shape, p.netId, p.isVia ? Locals.VIA : Locals.PAD, p.clearance, layer));
+      }
+      inflated.addAll(inflatedPads.values());
+      for (Obstacle o : board.obstaclesOn(layer)) {
+        inflated.add(here(view, rules, o.shape, o.netId, Locals.OTHER, o.clearance, layer));
+      }
     }
 
     Geometry region =

@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * completion is equal.
  *
  * <pre>
- * ./gradlew perturb --args='[--boards ALU,blinkSP1] [--runs base,m0.015] [--jobs N] [--threads T]
+ * ./gradlew perturb --args='[--boards ALU,blinkSP1] [--runs base,m0.015 | --margin M] [--jobs N] [--threads T]
  *     [--heap 4g] [--timeout S] [--out DIR] [--race-all] [-- extra command-line arguments]'
  * ./gradlew perturb --args='--compare DIR_A DIR_B'
  * </pre>
@@ -129,6 +129,7 @@ public final class Perturb {
         case "--boards" -> boards = new LinkedHashSet<>(List.of(a.get(++i).split(",")));
         case "--boards-dir" -> boardsDir = Path.of(a.get(++i));
         case "--runs" -> runs = select(a.get(++i));
+        case "--margin" -> runs = around(Double.parseDouble(a.get(++i)));
         case "--threads" -> threads = Integer.parseInt(a.get(++i));
         case "--jobs" -> jobs = Integer.parseInt(a.get(++i));
         case "--heap" -> heap = a.get(++i);
@@ -282,6 +283,26 @@ public final class Perturb {
   static String boardName(Path dsn) {
     String f = dsn.getFileName().toString();
     return f.substring(0, f.length() - ".dsn".length());
+  }
+
+  /**
+   * {@link #RUNS} about another margin {@code m}: the plain run at m, the margins m - 0.0002 to m +
+   * 0.0002 (from m up to m + 0.0004 where m is under 0.0002: a margin is never negative), the others
+   * at m. (Given before {@code --runs}, which then picks from the default set.)
+   */
+  static List<Perturbation> around(double m) {
+    double[] d = m < 0.0002 ? new double[] {0.0001, 0.0002, 0.0003, 0.0004} : new double[] {-0.0002, -0.0001, 0.0001, 0.0002};
+    List<Perturbation> out = new ArrayList<>();
+    out.add(new Perturbation("base", m, H_WEIGHT, PRES_GROWTH));
+    for (double x : d) {
+      double v = Math.round((m + x) * 1e5) / 1e5;
+      out.add(new Perturbation("m" + v, v, H_WEIGHT, PRES_GROWTH));
+    }
+    out.add(new Perturbation("h0.95", m, 0.95, PRES_GROWTH));
+    out.add(new Perturbation("h1.05", m, 1.05, PRES_GROWTH));
+    out.add(new Perturbation("g1.425", m, H_WEIGHT, 1.425));
+    out.add(new Perturbation("g1.575", m, H_WEIGHT, 1.575));
+    return out;
   }
 
   static List<Perturbation> select(String names) {

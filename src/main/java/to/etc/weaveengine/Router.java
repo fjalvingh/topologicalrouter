@@ -24,6 +24,7 @@ import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
+import to.etc.weaveengine.geom.Exits;
 import to.etc.weaveengine.geom.Spatial;
 import to.etc.weaveengine.io.Kicad;
 import to.etc.weaveengine.plan.Breakout;
@@ -47,6 +48,7 @@ import to.etc.weaveengine.plan.Slide;
 import to.etc.weaveengine.plan.Stitch;
 import to.etc.weaveengine.plan.ViaBlame;
 import to.etc.weaveengine.realize.Drc;
+import to.etc.weaveengine.realize.Exact;
 import to.etc.weaveengine.realize.Relax;
 import to.etc.weaveengine.realize.Relax.Realized;
 import to.etc.weaveengine.realize.Smooth;
@@ -350,6 +352,28 @@ public final class Router {
         d = Context.decompose(board, layers);
       }
     }
+    // a pad no trace can leave, joined by a straight trace to one of its net beside it (-Dwe.bridge=false off)
+    List<Exits.Bridge> bridged = List.of();
+    if (Exits.BRIDGE && !d.buried().isEmpty()) {
+      bridged = Exits.bridges(board, d.buried());
+      if (!bridged.isEmpty()) {
+        Board bb = board.shallowCopy();
+        bb.pads = new ArrayList<>(board.pads);
+        int id = -1;
+        for (Pad p : board.pads) {
+          id = Math.max(id, p.padId);
+        }
+        for (Exits.Bridge br : bridged) {
+          Geometry g = Geo.stroke(br.line(), br.width() / 2.0);
+          org.locationtech.jts.geom.Polygon shape =
+              g instanceof org.locationtech.jts.geom.Polygon poly ? poly : (org.locationtech.jts.geom.Polygon) g.convexHull();
+          bb.pads.add(new Pad(++id, br.net(), shape, "bridge", new java.util.LinkedHashSet<>(List.of(br.layer()))));
+        }
+        board = bb;
+        layers = layers(board, workers, a.maps);
+        d = Context.decompose(board, layers);
+      }
+    }
     List<Context.NetPair> pairs = d.pairs();
     if (!branches.isEmpty()) {
       pairs = new ArrayList<>(pairs);
@@ -572,6 +596,24 @@ public final class Router {
         smoothed[1] += r.kept();
       }
     }
+    if (Exact.ON) { // T18: exact against the board's own rules, the last micrometres mended
+      List<Integer> tasks = new ArrayList<>();
+      for (Layer layer : ctx.layers) {
+        tasks.add(layer.index);
+      }
+      Map<Integer, List<double[]>> all = lines;
+      Map<Integer, Integer> nets = wireNet;
+      Map<Integer, Integer> on = wireLayer;
+      int[] mended = {0, 0, 0};
+      for (Exact.Result r :
+          Parallel.run((b, i) -> Exact.mend(b, onLayer(all, on, i), nets, i), work, tasks, workers, 2, null)) {
+        lines.putAll(r.polylines());
+        mended[0] += r.kept();
+        mended[1] += r.refused();
+        mended[2] += r.left();
+      }
+      System.err.println("exact: " + mended[0] + " pushes kept, " + mended[1] + " refused, " + mended[2] + " violations of the rules themselves left");
+    }
     Map<Integer, List<List<double[]>>> drops = new LinkedHashMap<>();
     if (options.teardrops) {
       List<Integer> tasks = new ArrayList<>();
@@ -625,6 +667,22 @@ public final class Router {
         if (b.cap() < Double.POSITIVE_INFINITY) {
           wireCap.put(w, b.cap());
         }
+        w++;
+      }
+    }
+    if (!bridged.isEmpty()) { // the bridges, as traces
+      int w = -1;
+      for (int k : ctx.conns.keySet()) {
+        w = Math.max(w, k);
+      }
+      for (int k : lines.keySet()) {
+        w = Math.max(w, k);
+      }
+      w += 1;
+      for (Exits.Bridge br : bridged) {
+        lines.put(w, br.line());
+        wireNet.put(w, br.net());
+        wireLayer.put(w, br.layer());
         w++;
       }
     }

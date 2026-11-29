@@ -166,6 +166,7 @@ public final class Stitch {
           if (fits(room, copper, planes, centres, margin, v, x, y, r, drill, keep, nlayers, foreign(vias, added, v.netId, x, y, r))) {
             Pad via = Pad.circle(nextId, x, y, r, v.netId, "via" + nextId, null, true);
             via.drill = v.drill;
+            via.clearance = v.clearance; // (as the via it stands beside: the same size)
             nextId++;
             added.add(via);
             room.addVia(via);

@@ -93,7 +93,26 @@ public final class Drc {
    * Copper of a layer: its shape and net, what it asks of its own beyond the rules ({@link
    * Rules#apart}: 0, nothing) and what it is to them.
    */
-  private record Copper(Geometry shape, int net, double own, Locals.Side side, Pad pad, Obstacle obstacle) {}
+  record Copper(Geometry shape, int net, double own, Locals.Side side, Pad pad, Obstacle obstacle) {}
+
+  /**
+   * A layer's copper with its index and reach, made once for a run of checks of one layer while the
+   * board does not change ({@link Exact#mend}).
+   */
+  public record Fixed(Board board, int layer, List<Copper> copper, Spatial.Tree tree, double far) {}
+
+  /** The copper of {@code layer} as it is now. */
+  public static Fixed fixed(Board board, int layer) {
+    Rules rules = board.rules;
+    List<Copper> copper = copper(board, layer);
+    List<Geometry> shapes = new ArrayList<>();
+    double far = rules.widestAny();
+    for (Copper c : copper) {
+      shapes.add(c.shape());
+      far = Math.max(far, rules.apart(c.net(), c.own()));
+    }
+    return new Fixed(board, layer, copper, new Spatial.Tree(shapes), far);
+  }
 
   /** The copper of a layer: pads, then obstacles. */
   private static List<Copper> copper(Board board, int layer) {
@@ -151,8 +170,33 @@ public final class Drc {
   /** Checks the traces of one layer against that layer's copper, the board edge and each other. */
   public static List<Violation> check(
       Board board, Map<Integer, List<double[]>> polylines, Map<Integer, Integer> wireNet, int layer) {
+    return check(board, polylines, wireNet, layer, Math.max(TOL, board.rules.margin * MARGIN_SLACK), 0.0, null, false, null);
+  }
+
+  /**
+   * The check against the board's own rules, exactly (T18): the safety margin taken off what is
+   * required, and no slack. {@code required} is then the rule itself.
+   */
+  public static List<Violation> checkExact(
+      Board board, Map<Integer, List<double[]>> polylines, Map<Integer, Integer> wireNet, int layer) {
+    return check(board, polylines, wireNet, layer, 0.0, board.rules.margin, null, true, null);
+  }
+
+  /** {@link #checkExact}, only the violations of the wires {@code only} (with anything). */
+  public static List<Violation> checkExactFor(
+      Board board, Map<Integer, List<double[]>> polylines, Map<Integer, Integer> wireNet, int layer,
+      java.util.Set<Integer> only, Fixed fixed) {
+    return check(board, polylines, wireNet, layer, 0.0, board.rules.margin, only, true, fixed);
+  }
+
+  /**
+   * {@code only}: just the violations of these wires (null: all); {@code circles}: a round pad
+   * measured as its circle (its centre less its radius), not as the polygon drawn round it.
+   */
+  private static List<Violation> check(
+      Board board, Map<Integer, List<double[]>> polylines, Map<Integer, Integer> wireNet, int layer,
+      double slack, double less, java.util.Set<Integer> only, boolean circles, Fixed given) {
     Rules rules = board.rules;
-    double slack = Math.max(TOL, rules.margin * MARGIN_SLACK);
     List<Violation> out = new ArrayList<>();
     List<Piece> pieces = new ArrayList<>();
     for (var e : polylines.entrySet()) {
@@ -171,23 +215,26 @@ public final class Drc {
 
     // Trace centreline to foreign copper and keepouts: at least s + t/2, s the larger of what the
     // copper asks and the trace's class (or what the local rules say for the two).
-    List<Copper> copper = copper(board, layer);
+    Fixed fixed = given != null ? given : fixed(board, layer);
+    List<Copper> copper = fixed.copper();
     if (!copper.isEmpty()) {
-      List<Geometry> shapes = new ArrayList<>();
-      double far = rules.widestAny();
-      for (Copper c : copper) {
-        shapes.add(c.shape());
-        far = Math.max(far, rules.apart(c.net(), c.own()));
-      }
-      Spatial.Tree tree = new Spatial.Tree(shapes);
+      double far = fixed.far();
+      Spatial.Tree tree = fixed.tree();
       for (Piece p : pieces) {
+        if (only != null && !only.contains(p.wire())) {
+          continue;
+        }
         for (int c : tree.dwithin(p.line(), far + widest - slack)) {
           int net = copper.get(c).net();
           if (net >= 0 && net == p.net()) {
             continue;
           }
-          double need = need(rules, p.side(), copper.get(c).side(), copper.get(c).own()) + p.half();
-          double dist = p.line().distance(copper.get(c).shape());
+          double need = need(rules, p.side(), copper.get(c).side(), copper.get(c).own()) + p.half() - less;
+          Pad round = circles ? copper.get(c).pad() : null;
+          double dist =
+              round != null && round.radius != null
+                  ? Math.max(0.0, p.line().distance(Geo.point(round.centre()[0], round.centre()[1])) - round.radius)
+                  : p.line().distance(copper.get(c).shape());
           if (dist < need - slack) {
             Violation v =
                 new Violation(
@@ -208,8 +255,11 @@ public final class Drc {
     // Trace to board edge.
     Geometry boundary = board.outline.getBoundary(); // the edge and its cutouts
     for (Piece p : pieces) {
+      if (only != null && !only.contains(p.wire())) {
+        continue;
+      }
       LineString line = p.line();
-      double need = edge + p.half();
+      double need = edge + p.half() - less;
       double dist = line.distance(boundary);
       if (dist < need - slack || !board.outline.contains(line)) {
         out.add(
@@ -226,18 +276,43 @@ public final class Drc {
     }
     Spatial.Tree tree = new Spatial.Tree(lines);
     double reach = rules.widestAny() + 2 * widest - slack;
-    for (int i = 0; i < pieces.size(); i++) {
-      Piece a = pieces.get(i);
-      for (int j : tree.dwithin(a.line(), reach)) {
-        if (i >= j) {
+    List<int[]> pairs = new ArrayList<>();
+    if (only == null) {
+      for (int i = 0; i < pieces.size(); i++) {
+        for (int j : tree.dwithin(pieces.get(i).line(), reach)) {
+          if (i < j) {
+            pairs.add(new int[] {i, j});
+          }
+        }
+      }
+    } else {
+      // only the pairs with a piece of the wires asked for, in the order the whole check gives them
+      java.util.Set<Long> seen = new java.util.HashSet<>();
+      for (int k = 0; k < pieces.size(); k++) {
+        if (!only.contains(pieces.get(k).wire())) {
           continue;
         }
-        Piece b = pieces.get(j);
+        for (int m : tree.dwithin(pieces.get(k).line(), reach)) {
+          if (m != k) {
+            int i = Math.min(k, m);
+            int j = Math.max(k, m);
+            if (seen.add(((long) i << 32) | j)) {
+              pairs.add(new int[] {i, j});
+            }
+          }
+        }
+      }
+      pairs.sort((x, y) -> x[0] != y[0] ? Integer.compare(x[0], y[0]) : Integer.compare(x[1], y[1]));
+    }
+    for (int[] ij : pairs) {
+      {
+        Piece a = pieces.get(ij[0]);
+        Piece b = pieces.get(ij[1]);
         if (a.wire() == b.wire()) {
           continue;
         }
         int[] pair = {a.wire(), b.wire()};
-        double need = rules.pair(a.side(), b.side()) + a.half() + b.half();
+        double need = rules.pair(a.side(), b.side()) + a.half() + b.half() - less;
         if (wireNet.getOrDefault(pair[0], -1).equals(wireNet.getOrDefault(pair[1], -2))) {
           continue; // one net: its traces may touch, overlap and share a trunk
         }
@@ -253,6 +328,220 @@ public final class Drc {
       }
     }
     return out;
+  }
+
+  /**
+   * {@link #checkExactFor} for a run of checks of one layer in which a few traces move at a time
+   * ({@link Exact#mend}): the same violations in the same order, but each trace's pieces are kept
+   * from one check to the next, and what lies near a moved trace is found segment by segment from
+   * indexes made once (the copper's) or once a round ({@link #rebuild}: the traces'). The caller
+   * changes {@code lines} in place or puts new lists in; a trace it changed in place must be among
+   * the {@code only} of the next check, or put back as a new list.
+   */
+  public static final class Live {
+    private final Board board;
+    private final Map<Integer, List<double[]>> lines;
+    private final Map<Integer, Integer> wireNet;
+    private final int layer;
+    private final Fixed fixed;
+    private final double less;
+    private final Map<Integer, Integer> rank = new java.util.HashMap<>();
+    private final Map<Integer, List<double[]>> seen = new java.util.HashMap<>(); // the list its pieces are of
+    private final Map<Integer, List<Piece>> pieces = new java.util.HashMap<>();
+    private final Map<Integer, List<double[]>> indexed = new java.util.HashMap<>(); // as the index has it
+    private final java.util.Set<Integer> moved = new java.util.HashSet<>(); // changed since the index
+    private org.locationtech.jts.index.strtree.STRtree segs;
+    private double widest = Double.NEGATIVE_INFINITY;
+
+    public Live(Board board, Map<Integer, List<double[]>> lines, Map<Integer, Integer> wireNet, int layer, Fixed fixed) {
+      this.board = board;
+      this.lines = lines;
+      this.wireNet = wireNet;
+      this.layer = layer;
+      this.fixed = fixed;
+      this.less = board.rules.margin;
+      int r = 0;
+      for (int w : lines.keySet()) {
+        rank.put(w, r++);
+      }
+      for (int w : lines.keySet()) {
+        for (Piece p : piecesOf(w)) {
+          widest = Math.max(widest, p.half());
+        }
+      }
+      rebuild();
+    }
+
+    /** The pieces of trace w as it is now (none for a trace of fewer than two points). */
+    private List<Piece> piecesOf(int w) {
+      List<double[]> l = lines.get(w);
+      if (l == null || l.size() < 2) {
+        return List.of();
+      }
+      if (seen.get(w) != l) {
+        pieces.put(w, Drc.pieces(board.rules, w, wireNet.getOrDefault(w, -1), l, layer));
+        seen.put(w, l);
+      }
+      return pieces.get(w);
+    }
+
+    private long key(int w, int k) {
+      return ((long) rank.get(w) << 24) | k;
+    }
+
+    /** The traces' index made again from the traces as they are now. */
+    public void rebuild() {
+      segs = new org.locationtech.jts.index.strtree.STRtree();
+      indexed.clear();
+      for (int w : lines.keySet()) {
+        List<Piece> ps = piecesOf(w);
+        indexed.put(w, lines.get(w));
+        for (int k = 0; k < ps.size(); k++) {
+          Coordinate[] c = ps.get(k).line().getCoordinates();
+          for (int i = 0; i + 1 < c.length; i++) {
+            segs.insert(new org.locationtech.jts.geom.Envelope(c[i], c[i + 1]), new int[] {w, k});
+          }
+        }
+      }
+      moved.clear();
+      segs.build();
+    }
+
+    private boolean stale(int w) {
+      return moved.contains(w) || indexed.get(w) != lines.get(w);
+    }
+
+    /** The exact violations of the traces {@code only} (with anything), as {@link #checkExactFor} gives them. */
+    public List<Violation> check(java.util.Set<Integer> only) {
+      Rules rules = board.rules;
+      List<Integer> ws = new ArrayList<>(only);
+      ws.sort((a, b) -> Integer.compare(rank.get(a), rank.get(b)));
+      moved.addAll(only);
+      for (int w : ws) {
+        seen.remove(w); // changed in place, perhaps
+      }
+      List<Violation> out = new ArrayList<>();
+      List<Copper> copper = fixed.copper();
+      double reachCopper = fixed.far() + widest;
+      for (int w : ws) {
+        for (Piece p : piecesOf(w)) {
+          if (copper.isEmpty()) {
+            break;
+          }
+          java.util.TreeSet<Integer> cand = new java.util.TreeSet<>();
+          Coordinate[] c = p.line().getCoordinates();
+          for (int i = 0; i + 1 < c.length; i++) {
+            org.locationtech.jts.geom.Envelope env = new org.locationtech.jts.geom.Envelope(c[i], c[i + 1]);
+            env.expandBy(reachCopper);
+            for (int k : fixed.tree().candidates(env)) {
+              cand.add(k);
+            }
+          }
+          for (int ci : cand) {
+            Copper cu = copper.get(ci);
+            if (!p.line().isWithinDistance(cu.shape(), reachCopper)) {
+              continue;
+            }
+            int net = cu.net();
+            if (net >= 0 && net == p.net()) {
+              continue;
+            }
+            double need = need(rules, p.side(), cu.side(), cu.own()) + p.half() - less;
+            Pad round = cu.pad();
+            double dist =
+                round != null && round.radius != null
+                    ? Math.max(0.0, p.line().distance(Geo.point(round.centre()[0], round.centre()[1])) - round.radius)
+                    : p.line().distance(cu.shape());
+            if (dist < need) {
+              Violation v = new Violation("clearance", new int[] {p.wire()}, dist, need, closest(p.line(), cu.shape()), layer);
+              v.pad = cu.pad();
+              v.obstacle = cu.obstacle();
+              out.add(v);
+            }
+          }
+        }
+      }
+      double edge = rules.outlineInset() - rules.baseWidth() / 2.0;
+      Geometry boundary = board.outline.getBoundary();
+      for (int w : ws) {
+        for (Piece p : piecesOf(w)) {
+          double need = edge + p.half() - less;
+          double dist = p.line().distance(boundary);
+          if (dist < need || !board.outline.contains(p.line())) {
+            out.add(new Violation("outline", new int[] {p.wire()}, dist, need, closest(p.line(), boundary), layer));
+          }
+        }
+      }
+      double reach = rules.widestAny() + 2 * widest;
+      // the pairs with a piece of the traces asked for: the index for the traces that did not move
+      // since it was made, the moved ones as they are now
+      List<Integer> fresh = new ArrayList<>();
+      for (int w : lines.keySet()) {
+        if (stale(w)) {
+          fresh.add(w);
+        }
+      }
+      java.util.TreeMap<Long, Piece> byKey = new java.util.TreeMap<>();
+      java.util.TreeSet<long[]> pairs = new java.util.TreeSet<>((x, y) -> x[0] != y[0] ? Long.compare(x[0], y[0]) : Long.compare(x[1], y[1]));
+      for (int w : ws) {
+        List<Piece> ps = piecesOf(w);
+        for (int k = 0; k < ps.size(); k++) {
+          Piece a = ps.get(k);
+          long ka = key(w, k);
+          byKey.put(ka, a);
+          java.util.Set<Long> cand = new java.util.HashSet<>();
+          Coordinate[] c = a.line().getCoordinates();
+          for (int i = 0; i + 1 < c.length; i++) {
+            org.locationtech.jts.geom.Envelope env = new org.locationtech.jts.geom.Envelope(c[i], c[i + 1]);
+            env.expandBy(reach);
+            for (Object o : segs.query(env)) {
+              int[] wk = (int[]) o;
+              if (!stale(wk[0])) {
+                cand.add(key(wk[0], wk[1]));
+                byKey.putIfAbsent(key(wk[0], wk[1]), pieces.get(wk[0]).get(wk[1]));
+              }
+            }
+          }
+          for (int f : fresh) {
+            List<Piece> fs = piecesOf(f);
+            for (int m = 0; m < fs.size(); m++) {
+              if (fs.get(m).line().getEnvelopeInternal().distance(a.line().getEnvelopeInternal()) <= reach) {
+                cand.add(key(f, m));
+                byKey.putIfAbsent(key(f, m), fs.get(m));
+              }
+            }
+          }
+          for (long kb : cand) {
+            if (kb == ka || !a.line().isWithinDistance(byKey.get(kb).line(), reach)) {
+              continue;
+            }
+            pairs.add(new long[] {Math.min(ka, kb), Math.max(ka, kb)});
+          }
+        }
+      }
+      for (long[] ij : pairs) {
+        Piece a = byKey.get(ij[0]);
+        Piece b = byKey.get(ij[1]);
+        if (a.wire() == b.wire()) {
+          continue;
+        }
+        int[] pair = {a.wire(), b.wire()};
+        double need = rules.pair(a.side(), b.side()) + a.half() + b.half() - less;
+        if (wireNet.getOrDefault(pair[0], -1).equals(wireNet.getOrDefault(pair[1], -2))) {
+          continue;
+        }
+        if (a.line().crosses(b.line())) {
+          Point pt = Geo.intersection(a.line(), b.line()).getInteriorPoint();
+          out.add(new Violation("crossing", pair, 0.0, need, new double[] {pt.getX(), pt.getY()}, layer));
+        } else {
+          double dist = a.line().distance(b.line());
+          if (dist < need) {
+            out.add(new Violation("spacing", pair, dist, need, closest(a.line(), b.line()), layer));
+          }
+        }
+      }
+      return out;
+    }
   }
 
   /** The middle of the shortest line between a and b (shapely ``shortest_line(a, b).interpolate(0.5, normalized=True)``). */

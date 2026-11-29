@@ -142,6 +142,38 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   `--margin 0`: D3-A 83 (4 won, 8 lost to KiCad clearance errors 0.5 to 4 um short); ulx3s 389 / 480 but violations.
   The shortfalls come from the drawing (simplification, the relaxation's tolerance, `Drc` accepting max(1 um,
   0.8 x margin)), not from the buffers (outward buffers tried: no gain).
+- **The night of 2026-11-28 to 29 (T18 on the common boards; `notes/09-stock-taking.md`, "The night of 2026-11-28"):**
+  in the tree, not committed, all off by default unless said: **`-Dwe.exact`** (the last step: every trace measured
+  against the rules themselves and pushed where it is short by up to 20 um; a local push, a chain push for a trace
+  squeezed between one that cannot move and a third, `Drc.Live` for speed: RAM Selector Tree 4643 s -> 374 s, SES
+  byte-identical), **`-Dwe.padArcs`**, **`-Dwe.exitEdge`**, **`-Dwe.severity`** (a rule the project ignores is not kept;
+  now also `solder_mask_bridge`), **`-Dwe.inflateRound=8 -Dwe.inflateRoundAll=true`** (the map's copper grown with round
+  corners, convex shapes by hand with exact sides, `Inflate.tangent`: the limited mitres stand a tenth out at every
+  corner and make every gate narrower than the copper leaves it). **On by default: `Exits` edge anchors** (a pad across
+  the board edge is joined in the middle of its copper on the board; the bench byte-identical). `Perturb --margin M`.
+  **PCBWorld: D3-A 96 / 99, D3-B 10 / 10, no DRC error** with all of them (margin 0 or 0.001; 0.001 leaves no
+  sub-micrometre shortfall on the bench boards, margin 0 does); without round corners 93 + 9. The fails: 0024 and 0203
+  have references that fail KiCad's DRC themselves (we route 0203 cleanly), 0045 (2.5 um, torn up by the repair), 0086.
+  **Later that night: `-Dwe.exact.early=true -Dwe.exact.earlyMost=0.005`** (the exact step also right after each drawing,
+  before the repair judges it, but only for what is at most 5 um short; at 20 um it trades 0045 for 0203):
+  **PCBWorld 97 / 99 + 10 / 10 on seeds 0 and 1, no DRC error** (only 0024 and 0086 fail); the bench the same on eight
+  boards, km11g-big within its spread (variant sums over two seeds 104 against 122).
+  **`-Dwe.bridge`** (off): a pad no trace can leave (its same-net neighbour so near that the map merges them) joined
+  by a straight trace at its net's width to the nearest pad of its net, where that keeps every clearance: blinkSP1
+  58 / 58 (was 58 / 59), 0086's C2-1 reached (the board still 4 open).
+  **The cost of round corners:** 2.5 times the map's triangles, the larger bench boards about twice as slow
+  (RAM Selector Tree 732 s against 505 s side by side). Only where two mitres close a passage: no gain. **For the user to
+  decide:** which become defaults (round corners perhaps not for the mainboard), margin 0.001.
+  **The morning runs:** `mainboard-t18` (the set without round corners, margin 0.001, seed 0): 311 per variant
+  against `ov0`'s 283, KiCad 28 against 25, no clearance error, a third slower: **no gain on the mainboard** (one
+  seed, within the noise, leaning worse). Perturbed, all with margin 0.001: `W-t18` (the set with round corners)
+  against `U-base` (defaults): km11g-big fewer in 4 of 5 (394 against 398), blinkSP1 fewer in 2, ulx3s more in 3;
+  `X-em5b` (W's set + early exact 5 um + bridge): against W km11g-big more in 5 of 9 and fewer in 2, blinkSP1 58 / 58
+  in all; against `U-base` ulx3s more in 3 of 5, **km11g-big still fewer in 4 of 5 (395 against 398)**, the larger
+  boards 2 to 3 times slower. Which switch costs km11g-big is not measured apart yet.
+  **Decided (the user, 2026-11-29): on by default `severity`, `bridge` and early exact at 5 um** (`=false` each the
+  old way); `exact`, `padArcs`, `exitEdge`, round corners stay off; the margin stays 0.01, PCBWorld is run with
+  `--margin 0.001` (the smaller margin decided later).
 
 ## Working rules
 

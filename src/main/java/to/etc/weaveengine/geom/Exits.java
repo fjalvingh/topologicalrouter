@@ -70,6 +70,57 @@ public final class Exits {
    * stays unreachable, as before.
    */
   public static Map<Integer, double[]> anchors(Board board, int layer) {
+    Map<Integer, double[]> out = keepoutAnchors(board, layer);
+    if (EDGE_ANCHOR) {
+      edgeAnchors(board, layer, out);
+    }
+    return out;
+  }
+
+  /**
+   * A pad that lies across the board's edge (an edge connector's contact, half off the board) has
+   * its trace end in the middle of its copper on the board, as one in a keepout does: its centre is
+   * off the board, and every stub from there crosses the edge ({@code -Dwe.edgeAnchor=false}: the
+   * centre, and such a pad unreachable, as before). A pad given an anchor for a keepout keeps it.
+   */
+  static final boolean EDGE_ANCHOR = !"false".equals(System.getProperty("we.edgeAnchor"));
+
+  private static void edgeAnchors(Board board, int layer, Map<Integer, double[]> out) {
+    Rules rules = board.rules;
+    double edge = rules.edgeClearanceOrDefault();
+    for (Pad pad : board.padsOn(layer)) {
+      if (out.containsKey(pad.padId) || board.outline.contains(pad.shape)) {
+        continue;
+      }
+      double[] c = pad.centre();
+      long here = rules.maskAt(c[0], c[1], layer);
+      double half = rules.widthIn(pad.netId, layer, here) / 2.0;
+      Geometry inside = Geo.buffer(board.outline, -(edge + half));
+      if (inside.contains(Geo.point(c[0], c[1])) || !inside.intersects(pad.shape)) {
+        continue;
+      }
+      Geometry free = Geo.intersection(Inflate.inflate(pad.shape, -half), inside);
+      if (free.isEmpty()) {
+        free = Geo.intersection(pad.shape, inside);
+      }
+      Polygon piece = null;
+      for (Polygon g : Geo.polygons(free)) {
+        if (g.getArea() > 0.0 && (piece == null || g.getArea() > piece.getArea())) {
+          piece = g;
+        }
+      }
+      if (piece == null) {
+        continue;
+      }
+      Point point = piece.getCentroid();
+      if (!piece.contains(point)) {
+        point = piece.getInteriorPoint();
+      }
+      out.put(pad.padId, new double[] {point.getX(), point.getY()});
+    }
+  }
+
+  private static Map<Integer, double[]> keepoutAnchors(Board board, int layer) {
     Map<Integer, double[]> out = new LinkedHashMap<>();
     List<Obstacle> keepouts = keepoutsOn(board, layer);
     if (keepouts.isEmpty()) {
@@ -145,6 +196,87 @@ public final class Exits {
 
   private record Copper(Geometry shape, int net, int padId, double asks, double own, Locals.Side side) {}
 
+  /** On ({@code -Dwe.bridge=false} off): a pad no trace can leave joined by a straight trace to one of its net beside it. */
+  public static final boolean BRIDGE = !"false".equals(System.getProperty("we.bridge"));
+
+  /** mm: the farthest apart (centre to centre) two pads are bridged. */
+  static final double BRIDGE_REACH = 3.0;
+
+  /** A straight trace of {@code net} on {@code layer} from pad {@code from} (no trace leaves it) to pad {@code to}. */
+  public record Bridge(int from, int to, int net, int layer, List<double[]> line, double width) {}
+
+  /**
+   * For each pad of {@code buried} (no trace can leave it: the copper of other nets stands nearer
+   * than a trace and its clearances), the nearest pad of its net within {@link #BRIDGE_REACH} that
+   * is not buried, on a layer that carries traces, where a straight trace between their anchors
+   * (centres) at the net's width keeps every clearance, the board edge's too, and the margin. (Two
+   * pads of a net so near that their grown shapes meet: the map shows no edge between them, so the
+   * buried one has none left, though a short trace joins them; 0086's C2-1 and R1-1.)
+   */
+  public static List<Bridge> bridges(Board board, java.util.Collection<Integer> buried) {
+    Rules rules = board.rules;
+    List<Bridge> out = new ArrayList<>();
+    java.util.Set<Integer> shut = new java.util.HashSet<>(buried);
+    Geometry edge = board.outline.getBoundary();
+    for (int layer = 0; layer < board.layers.size(); layer++) {
+      if (!board.traces(layer)) {
+        continue;
+      }
+      List<Pad> on = board.padsOn(layer);
+      List<Copper> copper = new ArrayList<>();
+      for (Pad p : on) {
+        copper.add(
+            new Copper(p.shape, p.netId, p.padId, rules.apart(p.netId, p.clearance), p.clearance,
+                Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, layer, rules.maskOf(p.shape, layer))));
+      }
+      for (Obstacle o : board.obstaclesOn(layer)) {
+        copper.add(
+            new Copper(o.shape, o.netId, -1, rules.apart(o.netId, o.clearance), o.clearance,
+                Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer))));
+      }
+      for (Pad p : on) {
+        if (!shut.contains(p.padId) || p.netId < 0) {
+          continue;
+        }
+        double[] a = p.centre();
+        List<Pad> near = new ArrayList<>();
+        for (Pad q : on) {
+          if (q.padId != p.padId && q.netId == p.netId && !shut.contains(q.padId) && q.terminal()
+              && Math.hypot(q.centre()[0] - a[0], q.centre()[1] - a[1]) <= BRIDGE_REACH) {
+            near.add(q);
+          }
+        }
+        near.sort(java.util.Comparator.comparingDouble((Pad q) -> Math.hypot(q.centre()[0] - a[0], q.centre()[1] - a[1]))
+            .thenComparingInt(q -> q.padId));
+        long here = rules.maskAt(a[0], a[1], layer);
+        double half = rules.widthIn(p.netId, layer, here) / 2.0;
+        Locals.Side stub = Rules.track(p.netId, layer, here);
+        for (Pad q : near) {
+          LineString line = Geo.line(a, q.centre());
+          boolean ok = line.distance(edge) >= rules.edgeClearanceOrDefault() + half + rules.margin;
+          for (Copper cu : copper) {
+            if (!ok) {
+              break;
+            }
+            if (cu.net() >= 0 && cu.net() == p.netId) {
+              continue;
+            }
+            ok = line.distance(cu.shape()) >= Drc.need(rules, stub, cu.side(), cu.own()) + half + rules.margin;
+          }
+          if (ok) {
+            out.add(new Bridge(p.padId, q.padId, p.netId, layer, List.of(a, q.centre()), 2.0 * half));
+            shut.remove(p.padId); // (once)
+            break;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /** T18 experiment ({@code -Dwe.exitEdge}): the exit windows keep the board edge too. */
+  static final boolean EXIT_EDGE = Boolean.getBoolean("we.exitEdge");
+
   public static Windows exitWindows(Board board, int layer, PlanarMap pmap) {
     Rules rules = board.rules;
     Map<Integer, Pad> pads = new LinkedHashMap<>();
@@ -197,6 +329,7 @@ public final class Exits {
       maxHalf = Math.max(maxHalf, half[n]);
     }
     double reachAll = Math.max(maxAsks, rules.widestAny()) + maxHalf;
+    Geometry edge = board.outline.getBoundary(); // (the edge and its cutouts)
     boolean[] legal = new boolean[edges.size() * SAMPLES];
     java.util.Arrays.fill(legal, true);
     for (int n = 0; n < edges.size(); n++) {
@@ -223,6 +356,11 @@ public final class Exits {
             legal[i] = false;
             break;
           }
+        }
+        // T18 ({@code -Dwe.exitEdge}): the board's edge and its cutouts too, at the stub's own width (a
+        // wide trace leaving its pad on the side facing the edge comes nearer than the edge clearance).
+        if (EXIT_EDGE && legal[i] && line.distance(edge) < rules.edgeClearanceOrDefault() + half[n] - SLACK) {
+          legal[i] = false;
         }
       }
     }

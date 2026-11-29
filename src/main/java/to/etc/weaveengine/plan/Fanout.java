@@ -475,6 +475,7 @@ public final class Fanout {
       }
       Pad via = Pad.circle(nextId, spot[0], spot[1], r, pad.netId, "via" + nextId, null, true);
       via.fanout = true;
+      via.clearance = rules.viaClearance(via); // (what the hole clearance asks of it, as a routed via)
       nextId++;
       vias.add(via);
       Geometry copper = stub(rules, local, pad.netId, layer, List.of(start, spot), half, cap);

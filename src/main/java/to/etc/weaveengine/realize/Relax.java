@@ -1996,6 +1996,9 @@ public final class Relax {
       Report report = new Report();
       report.near = NEAR > 0 && round < repairRounds;
       Map<Integer, List<double[]>> lines = board.rules.split(relax(state, board, cuts, report), pmap.layer);
+      if (Exact.EARLY) { // T18: the little the drawing falls short mended before it is judged
+        lines = new LinkedHashMap<>(Exact.mend(board, lines, wireNet, pmap.layer, Exact.EARLY_MOST).polylines());
+      }
       List<Drc.Violation> violations = Drc.check(board, lines, wireNet, pmap.layer);
       if (WITHDRAW) {
         // A wire whose violations went up since the last round loses the discs the repair gave

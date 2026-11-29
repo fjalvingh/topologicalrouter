@@ -958,7 +958,7 @@ public final class Dsn {
           for (Object d : padstacks.getOrDefault(stack, List.of())) {
             Shape g = shape(d, scale);
             if (g != null) {
-              shapes.add(g);
+              shapes.add(PAD_ARCS && g.radius() == null ? new Shape(heldArcs(g.geom()), g.layer(), null) : g);
             }
           }
           List<String> names = new ArrayList<>();
@@ -1138,6 +1138,60 @@ public final class Dsn {
 
   private static final Pattern VIA_NAME =
       Pattern.compile("_(\\d+(?:\\.\\d+)?):(\\d+(?:\\.\\d+)?)_um");
+
+  /** T18 experiment ({@code -Dwe.padArcs}): a pad polygon's arcs held ({@link #heldArcs}). */
+  static final boolean PAD_ARCS = Boolean.getBoolean("we.padArcs");
+
+  /**
+   * A pad polygon that holds the pad's true shape (T18). A DSN writes a rounded corner as points on
+   * the arc (KiCad: four a quarter, a hair inside it), so between them the polygon falls short of
+   * the copper by the sag of each chord, (L / 2) tan(t / 4) for a chord L that turns by t: 4.2 um on
+   * an 0603's corner (radius 0.22 mm). Grown by the largest sag of its arcs and 1 um more (sharp
+   * corners mitred, as they are); a polygon without arcs as it is.
+   */
+  static Geometry heldArcs(Geometry g) {
+    if (!(g instanceof org.locationtech.jts.geom.Polygon poly)) {
+      return g;
+    }
+    Coordinate[] c = poly.getExteriorRing().getCoordinates();
+    int n = c.length - 1; // (closed)
+    if (n < 5) {
+      return g;
+    }
+    double[] turn = new double[n];
+    for (int i = 0; i < n; i++) {
+      Coordinate a = c[(i - 1 + n) % n];
+      Coordinate b = c[i];
+      Coordinate d = c[(i + 1) % n];
+      double t = Math.atan2(d.y - b.y, d.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
+      while (t > Math.PI) {
+        t -= 2 * Math.PI;
+      }
+      while (t < -Math.PI) {
+        t += 2 * Math.PI;
+      }
+      turn[i] = Math.abs(t);
+    }
+    // An arc: three corners in a row that each turn a little (KiCad: 22.5 degrees); an octagon's 45
+    // degrees are its shape, not an arc. A sag of more than 10 um is no chord of an arc either.
+    double lo = Math.toRadians(0.5);
+    double hi = Math.toRadians(30);
+    double sag = 0;
+    for (int i = 0; i < n; i++) {
+      int h = (i - 1 + n) % n;
+      int j = (i + 1) % n;
+      int k = (i + 2) % n;
+      boolean arc = turn[h] > lo && turn[h] < hi && turn[i] > lo && turn[i] < hi && turn[j] > lo && turn[j] < hi;
+      boolean arc2 = turn[i] > lo && turn[i] < hi && turn[j] > lo && turn[j] < hi && turn[k] > lo && turn[k] < hi;
+      double len = c[i].distance(c[j]);
+      double near = Math.min(c[h].distance(c[i]), c[j].distance(c[k])); // (an arc's chords are alike;
+      if ((arc || arc2) && len <= 1.6 * near) { //  a straight side between two arcs is no chord)
+        double t = (turn[i] + turn[j]) / 2.0;
+        sag = Math.max(sag, len / 2.0 * Math.tan(t / 4.0));
+      }
+    }
+    return sag > 0 && sag <= 0.01 ? Geo.bufferMitre(g, sag + 1e-3, 2.0) : g;
+  }
 
   private static final Set<String> SHAPE_KINDS = Set.of("path", "polygon", "rect", "circle");
 
