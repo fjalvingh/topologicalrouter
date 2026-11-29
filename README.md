@@ -222,6 +222,15 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--heat N` | variants raced at once (default 4). Each works on one thread and holds a routing of the whole board, so a larger heat is faster on a machine with cores to spare and takes that much more memory (a large board: about 2 GB of heap per variant). A board the first heat connects completely ends there, so on such a board a larger heat lets more variants compete and the result can differ |
 | `--quiet`, `--seed N` | no progress bar; the random seed (it changes nothing by itself, see the design, section 22) |
 
+A few behaviours are set by Java system properties (`-D...`), each on or off
+by default as said: `we.severity` (on: a rule the KiCad project sets to
+"ignore" is not kept), `we.bridge` (on: a pad no trace can leave joined by a
+straight trace to the nearest pad of its net), `we.exact.early` (on: the
+drawing mended where it falls short of the rules by at most 5 um); off and
+still being judged: `we.exact`, `we.padArcs`, `we.exitEdge`,
+`we.inflateRound=8` with `we.inflateRoundAll`. Routed so, PCBWorld-Bench's
+boards pass KiCad's DRC with `--margin 0.001`.
+
 Options may be abbreviated to a unique prefix and written `--opt=value`, as
 with Python's argparse.
 
