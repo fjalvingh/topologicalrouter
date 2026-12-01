@@ -141,11 +141,22 @@ public final class Sites {
    * more: {@link Rules#viaClearance}. A trace of a class that asks more carries that itself.)
    */
   public static double keepOff(Rules rules, int net) {
-    return rules.viaDiameter(net) / 2.0 / Math.cos(Math.PI / 16.0)
-        + rules.apart(net, rules.viaClearance(net))
-        + rules.baseWidth() / 2.0
-        + SITE_RADIUS;
+    double via = rules.viaDiameter(net) / 2.0 / Math.cos(Math.PI / 16.0) + rules.apart(net, rules.viaClearance(net));
+    // (the trace that ends on the via is copper there as well: it ends in a round cap about the
+    // via's middle, and where it is wider than the via that cap is what stands out furthest)
+    double end = WIDE_END && net >= 0 ? rules.width(net) / 2.0 + rules.clearance(net) : 0.0;
+    return Math.max(via, end) + rules.baseWidth() / 2.0 + SITE_RADIUS;
   }
+
+  /**
+   * On ({@code -Dwe.viaWideEnd=false} off): a via keeps a foreign trace as far off as the trace of its net
+   * that ends on it needs, where that trace is wider than the via ({@link #keepOff}; the trial of
+   * 2026-11-21, {@code rep/a1.patch}). A 2.06 mm trace on a 0.889 mm via stands 0.59 mm out of it all
+   * round, and a trace passing the via at the via's own clearance was drawn into that (PCBWorld
+   * 0099). A trace's end at a pad is narrowed instead ({@code Router.ends}); at a via it keeps its
+   * width, for the vias that {@code plan.Stitch} sets beside it.
+   */
+  static final boolean WIDE_END = !"false".equals(System.getProperty("we.viaWideEnd"));
 
   /** Distance from {@code point} to the nearest edge of triangle {@code t} (negative outside it). */
   public static double room(PlanarMap pmap, int t, double[] point) {

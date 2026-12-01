@@ -342,6 +342,16 @@ public final class Router {
       }
       powered = "power balls each joined from outside their array, not ball to ball: " + String.join(", ", parts);
     }
+    // T7: a part whose pads no trace reaches at the default width, necked inside its courtyard
+    if (options.narrow && NECK_SHUT && !d.buried().isEmpty()) {
+      NeckedShut n = neckShut(board, layers, d.buried(), workers, a.maps);
+      if (!n.said().isEmpty()) {
+        board = n.board();
+        layers = n.layers();
+        d = Context.decompose(board, layers);
+        necked = necked.isEmpty() ? n.said() : necked + "; " + n.said();
+      }
+    }
     Map<Integer, Double> narrowed = new LinkedHashMap<>();
     if (options.narrow && options.narrowNets && !d.buried().isEmpty()) {
       Reached r = reach(board, layers, d.buried(), workers, a.maps);
@@ -1101,6 +1111,92 @@ public final class Router {
     out.rules = rules.copy();
     out.rules.locals = l;
     return new Necked(out, "traces necked down inside " + String.join(", ", parts));
+  }
+
+  /**
+   * T7, on ({@code -Dwe.neckShut=false} off): {@link #neckShut}, the neck-down inside the courtyard of a part
+   * whose pads no trace reaches at the default width.
+   */
+  static final boolean NECK_SHUT = !"false".equals(System.getProperty("we.neckShut"));
+
+  /** What {@link #neckShut} gives: the board, its layers and what was necked ("" nothing). */
+  public record NeckedShut(Board board, List<Layer> layers, String said) {}
+
+  /**
+   * Neck-downs for the parts that have a pad no trace reaches at the default width ({@code buried}:
+   * the copper beside it stands nearer than a trace and its clearances) and a courtyard: the traces
+   * of the nets that have a pad inside the courtyard are narrowed in there, halfway down to the
+   * narrowest trace the board allows if that reaches more of the part's pads, else down to it. Only
+   * those nets, and only in there: a trace that ends in a courtyard may be narrow in it, one of
+   * another net keeps its width. A part none of that helps stays as it was. (A part {@link #neck}
+   * necked already is one of these only if its pads are still shut. {@link #reach}, the option
+   * {@code --narrow-nets}, narrows such a net all along instead.) PCBWorld 0024: a microphone's four
+   * signal pads in a ring of ground pads, the ring's corner gaps 0.566 and 0.532 mm where a 0.254 mm
+   * trace with its clearances needs 0.559.
+   */
+  static NeckedShut neckShut(Board board, List<Layer> layers, List<Integer> buried, Integer workers, MapBuilder maps) {
+    Rules rules = board.rules;
+    if (rules.minWidth == 0.0 || rules.locals == null || rules.locals.courtyards.isEmpty()) {
+      return new NeckedShut(board, layers, "");
+    }
+    Set<Integer> shut = new HashSet<>(buried);
+    Board at = board;
+    List<Layer> built = layers;
+    List<String> parts = new ArrayList<>();
+    double half = Math.floor((rules.traceWidth + rules.minWidth) / 2.0 / 0.005 + 1e-9) * 0.005;
+    for (to.etc.weaveengine.board.Component c : board.components) {
+      int before = 0;
+      for (int id : c.pads) {
+        before += shut.contains(id) ? 1 : 0;
+      }
+      Geometry[] yard = rules.locals.courtyards.get(c.reference);
+      if (before == 0 || yard == null) {
+        continue;
+      }
+      Geometry shape = "back".equals(c.side) && yard[1] != null ? yard[1] : yard[0] != null ? yard[0] : yard[1];
+      if (shape == null) {
+        continue;
+      }
+      // the nets that end in there: with a pad of the part, or of a part that stands in its courtyard
+      Set<Integer> own = new java.util.TreeSet<>();
+      Set<Integer> mine = new HashSet<>(c.pads);
+      for (Pad p : board.pads) {
+        if (p.netId >= 0 && !p.isVia && p.boneOf < 0) {
+          double[] xy = p.centre();
+          if (mine.contains(p.padId) || shape.contains(Geo.point(xy[0], xy[1]))) {
+            own.add(p.netId);
+          }
+        }
+      }
+      for (double width : new double[] {Math.max(rules.minWidth, half), rules.minWidth}) {
+        if (!(width < rules.traceWidth - 1e-9) || at.rules.locals.areas.size() >= 62) {
+          continue;
+        }
+        Locals l = at.rules.locals.copy();
+        int bit = l.area("neck-down of " + c.reference + " to " + Num.g(width), shape, null);
+        l.ends.put(bit, new Locals.End(Set.copyOf(own), width));
+        l.prepare(Kicad.reach(at.rules, l));
+        Board trial = at.shallowCopy();
+        trial.rules = at.rules.copy();
+        trial.rules.locals = l;
+        List<Layer> tried = layers(trial, workers, maps);
+        Set<Integer> still = new HashSet<>(Context.decompose(trial, tried).buried());
+        int after = 0;
+        for (int id : c.pads) {
+          after += still.contains(id) ? 1 : 0;
+        }
+        if (after < before) {
+          at = trial;
+          built = tried;
+          shut = still;
+          parts.add(c.reference + " to " + Num.g(width) + " mm");
+          break;
+        }
+      }
+    }
+    return parts.isEmpty()
+        ? new NeckedShut(board, layers, "")
+        : new NeckedShut(at, built, "traces necked down inside " + String.join(", ", parts) + " to reach its pads");
   }
 
   /** What {@link #branches} gives: the board, and a connection for each pad. */

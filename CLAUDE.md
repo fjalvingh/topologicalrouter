@@ -220,6 +220,44 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   four to five times the time (`pbt/f-d4r`). Not in either: withdrawal (`Relax.WITHDRAW` is a static, to be threaded
   through), price cap 1000 with stall 40 (no gain on the mainboard, 2.5 to 4 times slower, out of memory at heat 8).
   The bench's speed and byte-identity checks in fast mode, quality judged in the default (proposed).
+- **T9 on one-second boards (2026-12-01; `notes/09-stock-taking.md`, "T9 on one-second boards"):** 15 of PCBWorld's
+  109 boards have violations after the first drawing; stop there (`-Dwe.stopAt=drawn`) and list the trace pairs too
+  near. Causes so far: the merged-pad hop (0034, the bridge above) and **a wide trace's end standing out of a
+  small pad: `Router.ends` did nothing on a board without local rules (`-Dwe.endsAlways`): 0045
+  4 -> 0 violations in every variant, 0086 one more routed; PCBWorld with the three switches 107 again, 4 open in
+  all (was 5), 13 boards with first-drawing violations (was 15).** The third cause, not fixed (0099): a 2.06 mm
+  trace ends on its own 0.889 mm via at full width to 0.13 mm from the via's middle, and a trace passing the via is
+  drawn into the 0.59 mm that stands out (`Router.ends` skips vias; kin of `rep/a1.patch`). Tool:
+  `build/eval-2026-11-17/tools/near3.py SES CLEARANCE` (the trace pairs of a session drawn too near, each at its own width).
+- **Decided (the user, 2026-12-01): a fix of a plain fault is on by default** ("fixed but … switched off by
+  default, that does not seem proper"), the switch is the way back: **`bridge.merged` and `endsAlways` are on**
+  (`=false` each the old way; 266 tests pass). A bridge gets no teardrops (`RouterTest.teardropsOnAShortTraceMeetInOneLine`
+  moved its pads apart). `wideNarrow` stays off until the night's perturbed bench (the user). Owed tonight for all
+  of the day's changes: the perturbed bench and the mainboard on three seeds.
+- **0024 (2026-12-01; `notes/09-stock-taking.md`, "0024"): it can pass, not at its class's width.** MIC1's four
+  signal pads lie in a ring of four ground pads; the ways out are the ring's corner gaps: left 0.5657 mm (a
+  0.254 mm trace with 0.1524 either side needs 0.5588: 7 um to spare), right 0.5315 (the widest legal trace 0.227;
+  the board's least is 0.1524). The reference keeps 0.254 through a right gap: KiCad's one error (0.1205 where
+  0.1524). **Needs T7 (DVDD necked through a right gap) and T18 (CLK and OUT through the left gaps; round corners
+  alone do not open them: the pads stay "unreachable", cause not found).** It stays in the count as a known fail.
+  **The width family (the order agreed by the user, 2026-12-01: the via case, then necking):** another way exists:
+  `wideNarrow`; ends on a small pad: `ends`; **ends on its own via: `-Dwe.viaWideEnd` (on; `Sites.keepOff`, the
+  trial `rep/a1.patch` again): the via keeps a foreign trace as far off as its net's wider trace needs; 0099 2 -> 0
+  violations in every variant, PCBWorld's first-drawing violations 76 -> 59;** **a part's pads shut at the default
+  width: `-Dwe.neckShut` (on; `Router.neckShut`): the nets that end in its courtyard narrowed in there, halfway to
+  the board's least width, else to it; 0024 "MIC1 to 0.2 mm", 8 / 9 routed (was 6 / 11), 1 open by KiCad (was 3);
+  no other PCBWorld board changes.** PCBWorld now 107 with 2 connections open in all (0024, 0086). **Left of the
+  family:** a wide trace through a gap on its way that only a narrower one fits, no pad shut (0086's C1-1 -> U1-4,
+  the mainboard's MPU_3V3): neck along the way, not built. **0024's last open is its ground ring:** the four bars
+  joined bar to bar across the ring's corners leave one corner for three nets; join the bars of a ring that shuts
+  other nets' pads in from outside, as an array's power balls are (`Context.powerBalls`). Not built.
+
+- **The baseline at the end of 2026-12-01 (plain defaults, `pw/d11-def`): PCBWorld 106 of 109 at margin 0.001**
+  (fails 0024, 0044, 0086, one connection open each; no DRC error; 107 with `-Dwe.wideNarrow=1`); `--fast` the
+  same; PocketBeagle 123 open per variant over three seeds. `viaWideEnd` and `neckShut` are on by default (266
+  tests pass). **The night window (the user, 2026-12-01): from about 21:30, and the whole of 2026-12-02 until
+  17:00 "if all goes as planned"; the user confirms it when the night's run starts.** Next: what the two "keepouts" beside 0086's U1 are (its last open), then necking
+  along the way, then 0024's ground ring.
 
 ## Working rules
 
@@ -492,30 +530,6 @@ and no number is used twice. Next free: **T22**.
   costs: 0054). **With `wideNarrow=1`: PCBWorld 107 of 109 at margin 0.001 on seeds 0 and 1 (fails 0024, 0086; 5
   open in all, was 11), PocketBeagle 123 open per variant over three seeds (was 150).** To judge both: the
   perturbed bench and the mainboard.
-- **T9 on one-second boards (2026-12-01; `notes/09-stock-taking.md`, "T9 on one-second boards"):** 15 of PCBWorld's
-  109 boards have violations after the first drawing; stop there (`-Dwe.stopAt=drawn`) and list the trace pairs too
-  near. Causes so far: the merged-pad hop (0034, the bridge above) and **a wide trace's end standing out of a
-  small pad: `Router.ends` did nothing on a board without local rules (`-Dwe.endsAlways`): 0045
-  4 -> 0 violations in every variant, 0086 one more routed; PCBWorld with the three switches 107 again, 4 open in
-  all (was 5), 13 boards with first-drawing violations (was 15).** The third cause, not fixed (0099): a 2.06 mm
-  trace ends on its own 0.889 mm via at full width to 0.13 mm from the via's middle, and a trace passing the via is
-  drawn into the 0.59 mm that stands out (`Router.ends` skips vias; kin of `rep/a1.patch`). Tool:
-  `build/eval-2026-11-17/tools/near3.py SES CLEARANCE` (the trace pairs of a session drawn too near, each at its own width).
-- **Decided (the user, 2026-12-01): a fix of a plain fault is on by default** ("fixed but … switched off by
-  default, that does not seem proper"), the switch is the way back: **`bridge.merged` and `endsAlways` are on**
-  (`=false` each the old way; 266 tests pass). A bridge gets no teardrops (`RouterTest.teardropsOnAShortTraceMeetInOneLine`
-  moved its pads apart). `wideNarrow` stays off until the night's perturbed bench (the user). Owed tonight for all
-  of the day's changes: the perturbed bench and the mainboard on three seeds.
-- **0024 (2026-12-01; `notes/09-stock-taking.md`, "0024"): it can pass, not at its class's width.** MIC1's four
-  signal pads lie in a ring of four ground pads; the ways out are the ring's corner gaps: left 0.5657 mm (a
-  0.254 mm trace with 0.1524 either side needs 0.5588: 7 um to spare), right 0.5315 (the widest legal trace 0.227;
-  the board's least is 0.1524). The reference keeps 0.254 through a right gap: KiCad's one error (0.1205 where
-  0.1524). **Needs T7 (DVDD necked through a right gap) and T18 (CLK and OUT through the left gaps; round corners
-  alone do not open them: the pads stay "unreachable", cause not found).** It stays in the count as a known fail.
-  **The width family (proposed to the user, not yet agreed: the via case, then necking):** another way exists:
-  `wideNarrow`; ends on a small pad: `ends`; ends on its own via: 0099, not fixed; no other way: neck (T7), by an
-  area with its own width for the net as `ends` makes, set off by the diagnosis "too narrow for its trace with
-  nothing in it"; also 0086's last open and the mainboard's MPU_3V3.
   The item as written:
 - **T21. PCBWorld 0034 and 0044 at margin 0.001** (2026-12-01): each one connection open at 0.001 on both seeds,
   none at 0.0015 or 0.003 (`pw/d1-m1p` against `d1-m15p`). 0034: D2-1 -> D2-2, "narrowed after a rule was broken

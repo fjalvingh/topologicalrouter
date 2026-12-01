@@ -879,3 +879,39 @@ and DGND's MIC1-5 -> MIC1-5@2 (two bars of the ring, joined across a corner) is 
 0.2804 is asked: the ring's bars are joined through the gaps the signals need. `Router.neck` says nothing (it
 necks inside a ball-grid part's courtyard). So: T7 for DVDD, T18 for the left gaps (what shuts them beside the
 mitres is not found), and the ring's bars joined outside the ring.
+
+**The width family, in the order agreed (2026-12-01): the via case, then necking.**
+
+**0099, the via case: `-Dwe.viaWideEnd` (off; `Sites.WIDE_END`, `Sites.keepOff`), the trial of 2026-11-21
+(`rep/a1.patch`) again.** A via keeps a foreign trace as far off as the trace of its net that ends on it needs
+(half the net's width and its clearance, where that is more than the via's copper and clearance). At a pad the
+end is narrowed (`Router.ends`); at a via it keeps its width, for the vias `plan.Stitch` sets beside it. 0099: 0
+violations after the first drawing in every variant (was 2), 18 / 18 routed, 6 vias (was 4).
+
+**0024, necking: `-Dwe.neckShut` (off; `Router.neckShut`).** `--narrow-nets` (`Router.reach`, the whole net
+narrower) routes 0024 8 / 9 with /CLK, /OUT and DVDD at 0.2032 mm all along, which the width rule does not allow.
+`neckShut`: for a part that has a pad no trace reaches at the default width and a courtyard, the nets with a pad
+in the courtyard are narrowed in there (an end area, as `Router.neck` makes for a ball grid), halfway down to the
+board's least width if that reaches more of the part's pads, else down to it. 0024: "traces necked down inside
+MIC1 to 0.2 mm to reach its pads", 8 / 9 routed (was 6 / 11 with five pads unreachable), no violation.
+**The one left, DVDD C1-1 -> MIC1-2, "no way at all": the ring.** DGND's four bars are joined bar to bar (the
+nearest pads of the net), each join across a corner of the ring, and three joins leave one corner for three nets.
+Kin of the power balls of an array joined from outside it (`Context.powerBalls`): the bars of a ring that shuts
+other nets' pads in should each be joined from outside, not bar to bar. Not built.
+
+**PCBWorld with `viaWideEnd` (`pw/d9-via`, `d9-vias1`, jar `we-d9`, with `wideNarrow=1`):** 97 / 99 + 10 / 10 on both
+seeds, the same fails (0024 3 open, 0086 1), no DRC error; violations after the first drawing summed 59 and 67
+(76 and 84 without), boards with any 12 and 11 (13 and 12), none with them in every variant on seed 0; 68 vias over
+all boards (71). PocketBeagle unchanged (`pbt/f-d9via`: 44 / 36 / 43, as `f-d7both`). Left with violations in some
+variant: 0046, 0056, 0066, 0071, 0072, 0083, 0088, 0090, 0144, 0260, 0288, 0316.
+
+**PCBWorld with `neckShut` too (`pw/d10-neck`, `d10-necks1`, jar `we-d10`):** 97 / 99 + 10 / 10 on both seeds; 0024
+one open by KiCad's count (was 3), nothing else changes (only 0024 is necked: "MIC1 to 0.2 mm"); 2 connections open
+over all boards (0024 1, 0086 1), no DRC error. **`viaWideEnd` and `neckShut` on by default from here (`=false`
+each the old way), as fixes of plain faults; the mainboard and the bench tonight.**
+
+**The plain defaults, as the tree stands at the end of 2026-12-01 (`pw/d11-def`, jar `we-d11`; `repLegal=try` is
+part of them now):** PCBWorld 96 / 99 + 10 / 10, 106 of 109; fails 0024, 0044, 0086 with one connection open each;
+no DRC error. With `--fast` (`pw/d11-fast`) the same three; on boards of a second the routing time is the same
+(144 and 149 s summed over the 109). With `-Dwe.wideNarrow=1` 0044 routes: 107. PocketBeagle with the defaults
+(`pbt/f-d11def`): 46 / 35 / 42 open per variant, 123 summed (150 this morning), KiCad open 8 / 8 / 8.
