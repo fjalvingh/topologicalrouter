@@ -141,9 +141,35 @@ public final class Pad {
     return rect(padId, x, y, w, h, netId, 0.0, "", null);
   }
 
+  /**
+   * T18: a round pad's polygon lies with the middle of a side, not a corner, on each axis and each
+   * diagonal ({@code -Dwe.roundPads=false}: a corner on each axis, the old way). There a side
+   * touches the circle, so the gap between two balls of a row, a column or a diagonal is the gap
+   * between their circles, in the polygons and in what the map grows from them. With a corner on
+   * each axis the corners of two balls of a row face each other, and each stands radius (1 /
+   * cos(pi / 16) - 1) out of its circle and (radius + growth) times that out of the grown one: 7.7
+   * um on either side of the 0.4 mm gap between 0.4 mm balls, of which ulx3s has 19 um to spare.
+   */
+  public static final boolean FLAT_ON_AXES = !"false".equals(System.getProperty("we.roundPads"));
+
   /** 16-gon circumscribing the true circle, so polygon clearance is conservative. */
   public static Polygon circlePolygon(double x, double y, double radius) {
-    return (Polygon) Geo.buffer(Geo.point(x, y), radius / Math.cos(Math.PI / 16.0), 4);
+    return circlePolygon(x, y, radius, FLAT_ON_AXES);
+  }
+
+  /** {@link #circlePolygon(double, double, double)} with the say over which way it is turned. */
+  public static Polygon circlePolygon(double x, double y, double radius, boolean flat) {
+    double reach = radius / Math.cos(Math.PI / 16.0);
+    if (!flat) {
+      return (Polygon) Geo.buffer(Geo.point(x, y), reach, 4);
+    }
+    org.locationtech.jts.geom.Coordinate[] ring = new org.locationtech.jts.geom.Coordinate[17];
+    for (int i = 0; i < 16; i++) {
+      double t = -(i + 0.5) * Math.PI / 8.0; // (clockwise from just under the x axis, as a buffer's ring runs)
+      ring[i] = new org.locationtech.jts.geom.Coordinate(x + reach * Math.cos(t), y + reach * Math.sin(t));
+    }
+    ring[16] = new org.locationtech.jts.geom.Coordinate(ring[0]);
+    return Geo.F.createPolygon(ring);
   }
 
   @Override

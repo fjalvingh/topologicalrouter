@@ -206,7 +206,7 @@ public final class Settings {
   public double viaDiameter = 0.0;
   public double viaDrill = 0.0;
   public double edgeClearance = 0.0;
-  public double margin = 0.01;
+  public double margin = 0.001;
   public boolean ignoreKeepouts = false;
   public boolean slideVias = true;
   public boolean untangle = true;

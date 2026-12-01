@@ -189,7 +189,8 @@ class LocalRulesTest {
   void aTraceNecksDownBetweenTheBallsOfAFinePitchPart() throws Exception {
     Design design = ballBoard(true);
     Router.Necked n = Router.neck(design.board);
-    assertTrue(n.said().contains("U1 to 0.14 mm"), n.said()); // (the balls are 16-gons round them)
+    // (0.14 while a ball's 16-gon had a corner on each axis: two corners faced each other across a gap)
+    assertTrue(n.said().contains("U1 to 0.15 mm"), n.said());
     // Only the nets that end on the part are necked in there: a trace of another net keeps its
     // width, so none narrows in the courtyard, passes through and widens again.
     to.etc.weaveengine.board.Pad ball = null;
@@ -205,7 +206,7 @@ class LocalRulesTest {
     assertTrue(ball != null && ball.netId >= 0);
     Rules necked = n.board().rules;
     long inside = necked.maskAt(ball.centre()[0], ball.centre()[1], 0);
-    assertEquals(0.14, necked.widthIn(ball.netId, 0, inside), 1e-9);
+    assertEquals(0.15, necked.widthIn(ball.netId, 0, inside), 1e-9);
     assertEquals(0.2, necked.widthIn(987654, 0, inside), 1e-9); // a net with no pad on U1
     RoutingResult result = Router.routeBoard(design.board);
     assertEquals(0, result.unrouted.size(), result.stats.necked);
@@ -218,7 +219,7 @@ class LocalRulesTest {
     while (m.find()) {
       widths.add(m.group(1));
     }
-    assertEquals(java.util.Set.of("1400", "2000"), widths, text); // 0.1 um units
+    assertEquals(java.util.Set.of("1500", "2000"), widths, text); // 0.1 um units
     Check.Measured measured = Check.measure(design, ses.toString());
     assertTrue(measured.ok(), measured::toString);
 

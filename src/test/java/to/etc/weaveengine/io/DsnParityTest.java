@@ -84,7 +84,8 @@ class DsnParityTest {
                     Path.of("src/test/resources/parity", name + ".board.json"),
                     StandardCharsets.UTF_8))
             .getAsJsonObject();
-    Design design = Dsn.readDsn(Path.of("boards", name + ".dsn").toString());
+    // (as the Python reads it: no arcs held, a round shape's corner on each axis)
+    Design design = Dsn.readDsn(Path.of("boards", name + ".dsn").toString(), null, false, false);
     Board board = design.board;
     Rules rules = board.rules;
 

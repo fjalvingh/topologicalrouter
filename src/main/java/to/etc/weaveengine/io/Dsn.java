@@ -258,7 +258,7 @@ public final class Dsn {
   }
 
   /** (geometry, layer, circle radius or None) for a DSN shape descriptor, in mm, or None. */
-  static Shape shape(Object descriptor, double scale) {
+  static Shape shape(Object descriptor, double scale, boolean flat) {
     List<Object> desc = asList(descriptor);
     Object kind = desc.get(0);
     Object layerAtom = desc.get(1);
@@ -270,7 +270,7 @@ public final class Dsn {
     if ("circle".equals(kind)) {
       double cx = nums.length >= 3 ? nums[1] : 0.0;
       double cy = nums.length >= 3 ? nums[2] : 0.0;
-      return new Shape(Pad.circlePolygon(cx, cy, nums[0] / 2.0), layer, nums[0] / 2.0);
+      return new Shape(Pad.circlePolygon(cx, cy, nums[0] / 2.0, flat), layer, nums[0] / 2.0);
     }
     if ("rect".equals(kind)) {
       return new Shape(
@@ -297,7 +297,7 @@ public final class Dsn {
       }
       double half = Math.max(nums[0], 1e-6) / 2.0;
       if (pts.size() == 1) { // a round pad (KiCad writes an oval of equal sides so)
-        return new Shape(Pad.circlePolygon(pts.get(0)[0], pts.get(0)[1], half), layer, half);
+        return new Shape(Pad.circlePolygon(pts.get(0)[0], pts.get(0)[1], half, flat), layer, half);
       }
       // Its round ends and corners circumscribed, as circles are (circle_polygon):
       // a polygon inside the true copper would let a trace come too close.
@@ -311,7 +311,7 @@ public final class Dsn {
               BufferParameters.JOIN_BEVEL,
               5.0));
       for (double[] p : pts) {
-        parts.add(Pad.circlePolygon(p[0], p[1], half));
+        parts.add(Pad.circlePolygon(p[0], p[1], half, flat));
       }
       return new Shape(Geo.union(parts), layer, null);
     }
@@ -415,8 +415,19 @@ public final class Dsn {
    * DSN.
    */
   public static Design readDsn(String path, List<String> layers) throws IOException {
+    return readDsn(path, layers, PAD_ARCS, Pad.FLAT_ON_AXES);
+  }
+
+  /**
+   * Reads a DSN as {@link #readDsn(String, List)} does, with the say over its pads' shapes (for the
+   * tests that compare them with the file's or the Python's): {@code heldArcs} false leaves every
+   * pad polygon as the file gives it ({@link #heldArcs}), {@code flatOnAxes} false gives a round
+   * shape's polygon a corner on each axis, as the Python's has ({@link Pad#FLAT_ON_AXES}).
+   */
+  public static Design readDsn(String path, List<String> layers, boolean heldArcs, boolean flatOnAxes)
+      throws IOException {
     try {
-      return read(path, layers);
+      return read(path, layers, heldArcs, flatOnAxes);
     } catch (IllegalArgumentException error) {
       throw error;
     } catch (IndexOutOfBoundsException
@@ -504,7 +515,7 @@ public final class Dsn {
     return new RuleOf(width, clearance);
   }
 
-  private static Design read(String path, List<String> layers) throws IOException {
+  private static Design read(String path, List<String> layers, boolean held, boolean flat) throws IOException {
     List<Object> root = parseSexpr(Dsn.readText(Path.of(path)));
     if (!str(root.get(0)).toLowerCase(java.util.Locale.ROOT).equals("pcb")) {
       throw new IllegalArgumentException("not a Specctra DSN file");
@@ -590,7 +601,7 @@ public final class Dsn {
     List<Shape> cutouts = new ArrayList<>();
     for (List<Object> k : children(structure, "keepout")) {
       for (Object desc : k.subList(1, k.size())) {
-        Shape got = desc instanceof List ? shape(desc, scale) : null;
+        Shape got = desc instanceof List ? shape(desc, scale, flat) : null;
         if (got != null) {
           (got.layer().equals("signal") || got.layer().equals("pcb") ? cutouts : keepouts)
               .add(got);
@@ -691,7 +702,7 @@ public final class Dsn {
     // layers; a via goes through every layer, so it is one area whatever the layers used.
     for (List<Object> k : children(structure, "via_keepout")) {
       for (Object desc : k.subList(1, k.size())) {
-        Shape got = desc instanceof List ? shape(desc, scale) : null;
+        Shape got = desc instanceof List ? shape(desc, scale, flat) : null;
         if (got != null
             && board.viaKeepouts.stream().noneMatch(g -> g.equalsExact(got.geom(), 1e-9))) {
           board.viaKeepouts.add(got.geom());
@@ -882,7 +893,7 @@ public final class Dsn {
       if (netName instanceof String s && design.netIds.containsKey(s)) {
         for (Object d : plane.subList(Math.min(2, plane.size()), plane.size())) {
           if (d instanceof List) {
-            Shape got = shape(d, scale);
+            Shape got = shape(d, scale, flat);
             if (got != null) {
               planes.add(new Plane(design.netIds.get(s), got));
             }
@@ -956,9 +967,9 @@ public final class Dsn {
           double pinRot = rotate != null ? Num.parse(rotate.get(1)) : 0.0;
           List<Shape> shapes = new ArrayList<>();
           for (Object d : padstacks.getOrDefault(stack, List.of())) {
-            Shape g = shape(d, scale);
+            Shape g = shape(d, scale, flat);
             if (g != null) {
-              shapes.add(PAD_ARCS && g.radius() == null ? new Shape(heldArcs(g.geom()), g.layer(), null) : g);
+              shapes.add(held && g.radius() == null ? new Shape(heldArcs(g.geom()), g.layer(), null) : g);
             }
           }
           List<String> names = new ArrayList<>();
@@ -995,7 +1006,7 @@ public final class Dsn {
         // The part's own keepouts: KiCad writes a hole without copper (NPTH) as one per layer.
         for (List<Object> k : children(image, "keepout")) {
           for (Object d : k.subList(1, k.size())) {
-            Shape got = d instanceof List ? shape(d, scale) : null;
+            Shape got = d instanceof List ? shape(d, scale, flat) : null;
             if (got == null) {
               continue;
             }
@@ -1100,7 +1111,7 @@ public final class Dsn {
       int netId = netOf(wire, design);
       for (Object d : wire.subList(1, wire.size())) {
         if (d instanceof List<?> desc && SHAPE_KINDS.contains(desc.get(0))) {
-          Shape got = shape(d, scale);
+          Shape got = shape(d, scale, flat);
           if (got != null) {
             Set<Integer> on = layerSet.of(List.of(got.layer()), false);
             if (on == null || !on.isEmpty()) {
@@ -1119,7 +1130,7 @@ public final class Dsn {
       Object stackName = v.get(1);
       for (Object d :
           stackName instanceof String s ? padstacks.getOrDefault(s, List.of()) : List.of()) {
-        Shape g = shape(d, scale);
+        Shape g = shape(d, scale, flat);
         if (g != null) {
           parts.add(g.geom());
         }
@@ -1139,8 +1150,8 @@ public final class Dsn {
   private static final Pattern VIA_NAME =
       Pattern.compile("_(\\d+(?:\\.\\d+)?):(\\d+(?:\\.\\d+)?)_um");
 
-  /** T18 experiment ({@code -Dwe.padArcs}): a pad polygon's arcs held ({@link #heldArcs}). */
-  static final boolean PAD_ARCS = Boolean.getBoolean("we.padArcs");
+  /** T18: a pad polygon's arcs held ({@link #heldArcs}); on, {@code -Dwe.padArcs=false} the old way. */
+  static final boolean PAD_ARCS = !"false".equals(System.getProperty("we.padArcs"));
 
   /**
    * A pad polygon that holds the pad's true shape (T18). A DSN writes a rounded corner as points on

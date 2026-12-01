@@ -575,3 +575,191 @@ So early exact and the bridge give back part of what the set costs km11g-big, no
 (`-Dwe.severity=false`, `-Dwe.bridge=false`, `-Dwe.exact.early=false` the old way); `exact`, `padArcs`, `exitEdge`
 and round corners stay switches. The margin stays 0.01 by default; PCBWorld runs give `--margin 0.001` (to be
 decided later whether the smaller margin is better).
+
+### 2026-11-30: the new defaults measured alone, and the switches one at a time (short runs)
+
+Jar `we-d1` = HEAD 40c16e3 (`severity`, `bridge`, early exact at 5 um on; 262 tests).
+
+**PCBWorld** (`pw/d1-*`, seed 0; clean passes; no DRC-error board unless said):
+
+| Run | Margin | Switches on top of the defaults | D3-A | D3-B | Fails |
+|---|---|---|---|---|---|
+| (before T18) | 0.01 | old defaults | 87 | 9 | |
+| `d1-m10` | 0.01 | none | **94** | **9** | 0024, 0054, 0086, 0092, 0100, 0203 |
+| `d1-m10r` | 0.01 | round corners | 94 | 10 | 0024, 0045, 0048, 0050, 0086 |
+| `d1-m10all` | 0.01 | round corners, `exact`, `padArcs`, `exitEdge` | 94 | 10 | the same five |
+| `d1-m1` | 0.001 | none | 89 | 10 | 0024, 0034, 0054, 0086, 0092 open; **clearance errors on 0044, 0074, 0084, 0093, 0094** |
+| `d1-m1x` | 0.001 | `exact` | 89 | 10 | the same ten, the same five with clearance errors |
+| `d1-m1xpe` | 0.001 | `exact`, `padArcs`, `exitEdge` | 93 | 10 | 0024, 0034, 0044, 0054, 0086, 0092 (all opens) |
+| `em5-s0` (11-29) | 0.001 | those and round corners | 97 | 10 | 0024, 0086 |
+
+The three defaults alone carry 87 -> 94 at the normal margin. At margin 0.01 round corners trade boards (win 0054,
+0092, 0100, 0203; lose 0045, 0048, 0050) and `exact` / `padArcs` / `exitEdge` change nothing. **Margin 0.001 is not
+safe with `exact` alone:** the exact step reports nothing left on 0044 while KiCad finds 4 clearance errors; with
+`padArcs` and `exitEdge` they are gone (the two not run apart; `padArcs` is the likely one: the step measures
+against the pad polygon, which lies inside the round pad). 107 of 109 needs the small margin with `padArcs` /
+`exitEdge` and round corners together; neither alone passes 104.
+
+**The perturbed bench with the new defaults** (`build/perturb/Y-def-fast`, seven boards, 987 s; `Y-def-big`, km11g-big
+and RAM Selector Tree, 2033 s) against `U-base` (old defaults): routed the same in all 81 runs; vias and copper equal
+but for km11g-big `m0.0098` (325 vias against 336, 3.5 % less copper); blinkSP1 58 / 58 (the bridge); no slower.
+**The new defaults cost nothing on the bench.** Not run: the mainboard.
+
+**What each switch costs on km11g-small** (`sw/sw.sh`, `sw/km11g-small`, one run each, all 238 / 238): defaults 65 s
+(228 vias, length ratio 1.090); old defaults, `exact`, `exitEdge` byte-identical SES (63 to 66 s); `padArcs` 60 s,
+233 vias, 1.141; `--margin 0.001` 61 s, 224 vias, 1.172; round corners **176 s**, 237 vias, 1.118; all 159 s, 237
+vias, 1.146. Only round corners cost time; `padArcs` and the margin change the routing.
+
+### The night of 2026-11-30 to 12-01 (runs only, jar `we-d1` = HEAD; no code changed)
+
+**`padArcs` and the margin on PCBWorld** (`pw/d1-*`; all with the defaults; no DRC-error board unless said):
+
+| Run | Margin | Switches | Seed | D3-A | D3-B | Fails |
+|---|---|---|---|---|---|---|
+| `d1-m1p` / `d1-m1ps1` | 0.001 | `padArcs` | 0 / 1 | 93 / 93 | 10 / 10 | 0024, 0034, 0044, 0054, 0086, 0092 (both) |
+| `d1-m1e` | 0.001 | `exitEdge` | 0 | 89 | 10 | the five clearance-error boards of `d1-m1` stay |
+| `d1-m1pe` | 0.001 | `padArcs`, `exitEdge` | 0 | 93 | 10 | as `d1-m1p` |
+| `d1-m15p` / `d1-m15ps1` | 0.0015 | `padArcs` | 0 / 1 | 95 / 95 | 9 / 9 | 0024, 0048, 0086, 0092, 0203 (both) |
+| `d1-m2p` / `d1-m2ps1` | 0.002 | `padArcs` | 0 / 1 | 96 / 96 | 9 / 9 | 0024, 0086, 0092, 0203 (both) |
+| `d1-m3p` / `d1-m3ps1` | 0.003 | `padArcs` | 0 / 1 | **95 / 95** | **10 / 10** | 0024, 0054, 0086, 0092 (both) |
+| `d1-m3xpe` | 0.003 | `exact`, `padArcs`, `exitEdge` | 0 | 95 | 10 | as `d1-m3p` |
+| `d1-m3pr` | 0.003 | `padArcs`, round corners | 0 | 96 | 9 | 0024, 0048, 0086, 0203 |
+| `d1-m5xpe` | 0.005 | `exact`, `padArcs`, `exitEdge` | 0 | 93 | 10 | 0024, 0044, 0054, 0086, 0092, 0100 |
+| `d1-m10s1` | 0.01 | none | 1 | 94 | 9 | as `d1-m10` |
+
+**`padArcs` is what makes a small margin safe** (alone it clears all five boards' clearance errors; `exitEdge` none);
+`exact` and `exitEdge` add nothing on PCBWorld beside it. **`padArcs` with margin 0.003: 105 of 109 on both seeds**
+(defaults 103), no cost in time; 0.002 gives 105 too with another board, 0.0015 104, 0.001 103, each the same on
+both seeds; round corners at 0.003 trade two for two.
+
+**ulx3s from its KiCad source** (`ulx3s/u.sh JAR NAME PROPS ARGS`, `ulx3s/d1-*`; routed of 480, KiCad's clearance
+errors and ratsnest open; the board has closed solder jumpers and the like, so KiCad's count is never 0):
+
+| Run | Margin | Switches | Routed | KiCad clearance | KiCad open | Wall |
+|---|---|---|---|---|---|---|
+| `d1-def` | 0.01 | none | 336 | 16 | 149 | 2:27 |
+| `d1-m3` | 0.003 | none | 335 | **65** | 148 | 1:44 |
+| `d1-p3` | 0.003 | `padArcs` | 336 | 20 | 149 | 2:13 |
+| `d1-p2` | 0.002 | `padArcs` | 336 | 25 | 152 | 2:12 |
+| `d1-p1` | 0.001 | `padArcs` | **387** | 18 | **103** | 43:11 |
+| `d1-p15` | 0.0015 | `padArcs` | **388** | 22 | **102** | 35:02 |
+| `d1-p1s1` | 0.001 | `padArcs`, seed 1 | **389** | 19 | **102** | 31:48 |
+| `d1-p3r` | 0.003 | `padArcs`, round corners | **389** | 25 | **97** | 2:57:57 |
+
+The ball gaps (0.400 where 0.381 + twice the margin is asked) open at 0.001 and 0.0015, not at 0.003 or 0.002, where the
+arithmetic says they fit (0.387, 0.385): about 13 um go elsewhere. **Round corners give them back** (`d1-p3r`: the
+gaps open at 0.003, 88 balls walled in against 136): the loss is in the corners of the map's grown shapes (the
+limited mitres), as on PCBWorld. With the gaps open every variant runs 8 to 22 min against one, and with round
+corners 42 to 114 min: the negotiation with some 95 open, on a map 2.5 times larger.
+
+**The mainboard with the new defaults** (`mainboard-d10`, `-d11`, `-d12`, seeds 0 / 1 / 2, `--heat 8`, two side by
+side so 2:20 each) against `r80` / `r81` / `r82`: per variant **311 / 281 / 299 against 316 / 285 / 297**, KiCad open
+29 / 27 / 28 against 30 / 27 / 34, variants fewer / same / more 2 / 6 / 0, 2 / 6 / 0, 2 / 4 / 2; DRC only
+`skew_out_of_range` 9. **The same within the noise: the three defaults do not make the mainboard worse.**
+
+**The perturbed bench with `padArcs`** (`build/perturb/Z-p3` at `--margin 0.003`, `Z-p1` at 0.001; 81 runs each, no
+violation) against the defaults (`Y-def-fast`, `Y-def-big`; the five perturbations alike by name): both the same on
+ALU, Micromouse2026PCB, RAM Selector Tree, Word of RAM, km11g-small, omnibone-bareboard; bench ulx3s 236 against 235
+in 5 of 5 (both); km11g-big at 0.003 fewer in 2, same in 3 (median 397 against 398; all nine 396 to 399), at 0.001
+more in 2, same in 1, fewer in 2 (399 against 398; all nine 397 to 399), 6 to 9 % more copper; blinkSP1 at 0.001
+fewer in 1 of 5 (57). Neutral on the bench at either margin.
+
+**The mainboard with `padArcs` and a smaller margin** (`mainboard-p30..p32` at `--margin 0.003`, `mainboard-p10..p12` at
+0.001; seeds 0 / 1 / 2, `--heat 8`, pairs side by side, 2:00 to 2:20 each) against the defaults (`d10..d12`):
+
+| Set | Per variant, seeds 0 / 1 / 2 | Mean | KiCad open | Mean | Variant pairs fewer / more of 24 |
+|---|---|---|---|---|---|
+| defaults (`d1`) | 311 / 281 / 299 | 297 | 29 / 27 / 28 | 28.0 | |
+| `padArcs`, 0.003 (`p3`) | 306 / 309 / 302 | 306 | 25 / 37 / 25 | 29.0 | 11 / 13 |
+| `padArcs`, 0.001 (`p1`) | 278 / 324 / 275 | 292 | **21** / 35 / 27 | 27.7 | 13 / 11 |
+
+No clearance error in any of the six (DRC `skew_out_of_range` 8 or 9 only; smallest gaps 0.1500 to 0.1501 at
+0.001, 0.1508 to 0.1522 at 0.003, rule 0.15). **Both the same as the defaults within the noise** (sd ~25 a run);
+seed 1 is the defaults' lucky draw (281) and both sets' worst. `p10` kept 1229 / 1252 with KiCad 21 open, the lowest
+of any run so far (one run).
+
+**PocketBeagle, full runs** (`pbt/pbfull.sh JAR NAME PROPS ARGS`, `--no-breakout`, `--heat 8`, seeds 0 / 1 / 2, about
+110 s each; `pbt/f-def`, `f-p3`, `f-p1`; KiCad: no DRC error in any):
+
+| Set | Per variant, seeds 0 / 1 / 2 | Sum | Routed | KiCad open |
+|---|---|---|---|---|
+| defaults | 74 / 72 / 69 | 215 | 185 / 183 / 184 | 11 / 13 / 13 |
+| `padArcs`, 0.003 | 66 / 52 / 52 | 170 | 186 / 186 / 187 | 10 / 11 / 9 |
+| `padArcs`, 0.0015 (`f-p15`) | 65 / 61 / 69 | 195 | 186 / 185 / 185 | 10 / 11 / 12 |
+| `padArcs`, 0.001 | 58 / 64 / 51 | 173 | 189 / 185 / 187 | 6 / 10 / 10 |
+
+A tenth to a fifth fewer open per variant, on every seed; the three margins not told apart (0.0015 between two
+better neighbours: the spread of a sum is some 20).
+
+**The perturbed bench at 0.0015** (`build/perturb/Z-p15`, `padArcs`, 81 runs, 2237 s at 7 jobs, no violation) against
+the defaults (5 alike): the same on seven boards; bench ulx3s 236 against 235 in 5 of 5; km11g-big fewer in 2, same
+in 3 (median 398 against 398; all nine 395 to 399). **On km11g-big all three small-margin sets draw 6 to 9 % more
+copper and some 15 more vias** than the defaults (km11g-small alone: length ratio 1.090 -> 1.141 with `padArcs`,
+1.172 with margin 0.001): not explained.
+
+#### Morning report, 2026-12-01
+
+Nothing running, no heap dump written, no code changed; the journal and `CLAUDE.md` are the only files touched.
+
+| | defaults | `padArcs` 0.003 | 0.002 | 0.0015 | 0.001 |
+|---|---|---|---|---|---|
+| PCBWorld clean passes of 109 (seeds 0 / 1 alike) | 103 | 105 | 105 | 104 | 103 |
+| ulx3s from its KiCad source, routed of 480 | 336 | 336 | 336 | 388 | 387 / 389 |
+| PocketBeagle, open per variant, sum of 3 seeds | 215 | 170 | | 195 | 173 |
+| mainboard, open per variant, mean of 3 seeds | 297 | 306 | | | 292 |
+| mainboard, KiCad open, mean of 3 seeds | 28.0 | 29.0 | | | 27.7 |
+| perturbed bench against the defaults | | neutral | | neutral | neutral |
+
+1. **The three defaults of 2026-11-29 are confirmed:** PCBWorld 87 -> 94 + 9, the bench the same in 81 runs, the
+   mainboard 297 against 299 over three seeds.
+2. **`padArcs` is the switch that makes a margin under 0.01 safe** (PCBWorld's clearance errors, ulx3s 65 -> 20);
+   `exact` and `exitEdge` add nothing measurable beside it.
+3. **A smaller margin with `padArcs` gains on the common boards and costs nothing on the mainboard:** PCBWorld +1 or
+   +2, PocketBeagle a tenth to a fifth fewer open, ulx3s +52 connections from 0.0015 down. 0.0015 is the largest
+   margin measured that opens ulx3s (one PCBWorld board less than 0.002 / 0.003); the mainboard at 0.0015 is not run.
+4. **ulx3s's gaps are shut at 0.002 and 0.003 by the corners of the map's grown shapes** (round corners open them at
+   0.003, at 80 times the run time): growing round pads exactly would let a larger margin do, without the cost of
+   round corners everywhere. Not built.
+5. **Open:** why the small margins draw more copper on km11g-big; why ulx3s takes 30 to 45 min once its gaps are
+   open (the negotiation with some 95 open).
+
+**Decided (the user, 2026-12-01):** `padArcs` on by default and the margin 0.001 by default. The unexplained issues
+are T19 (more copper with a smaller margin), T20 (ulx3s's run time with its gaps open) and T21 (PCBWorld 0034 and
+0044 at 0.001) in `CLAUDE.md`. Next: round pads grown exactly in the map (T18).
+
+### 2026-12-01: `padArcs` and margin 0.001 by default, and round pads turned (T18)
+
+**The defaults** (the user): `padArcs` on (`Dsn.PAD_ARCS`), the margin 0.001 (`Cli`, `Settings`, `Perturb.MARGIN`;
+`Perturb.RUNS` is `around(MARGIN)`, the names of `Z-p1`'s runs). `DsnParityTest`, `IoTest.dsnRoundTrip` and
+`sessionParity` read or build their pads the file's or the Python's way (`Dsn.readDsn(path, layers, heldArcs,
+flatOnAxes)`); `IoTest.sessionMeasuredIndependently` expects the rule + 0.0009.
+
+**Where ulx3s's 15 um went.** `Pad.circlePolygon` is a 16-gon round the circle with a corner on each axis: the
+corners of two balls of a row face each other, each radius (1 / cos(pi / 16) - 1) out of its circle, and the map's
+mitred growth puts them (radius + growth) times that out: 7.7 um a side at a 0.4 mm ball and a growth of 0.19.
+**The polygon turned by half a side (`Pad.FLAT_ON_AXES`, on; `-Dwe.roundPads=false` the old way):** a side's middle
+on each axis and diagonal, where it touches the circle; the same 17 points and area. (First built in the map alone,
+`Inflate`: the grown shape then came nearer the pad's own polygon than the growth, 21 tests failed; out.)
+Oval pads' ends and the vias the router places turn with it. **What it laid bare:** the round end of a way out's
+stub (`Geo.stroke`, already turned across its segment) and the pad on that end now have the same boundary to the
+last digit; `Inflate.preprocess` gave such a segment to the first pad by order, the stub, on which nothing ends, so
+the end had no edge, its net was "buried" and nothing was routed (0 connections, no error: `RouterTest`'s two BGA
+tests). **A segment on several pads' boundaries now goes to one a trace may end on** (`Pad.terminal`). With
+`-Dwe.roundPads=false` the nine bench boards' SES are byte-identical to `Z-p1`'s base runs (`pw/b13-off`), and
+PCBWorld gives `d1-m1p`'s 93 + 10 (`pw/d3-old`). The neck between two balls of `LocalRulesTest`'s field is 0.15 mm
+(was 0.14). 263 tests (new: `InflateTest`).
+
+**Measured** (jar `we-d4`, the tree; short runs, the user's limit of 16 GB from 11:30 on):
+
+| | old polygon, 0.001 | turned, 0.001 | old polygon, 0.003 | turned, 0.003 |
+|---|---|---|---|---|
+| PCBWorld of 109, seeds 0 / 1 | 103 / 103 | 105 / 105 (`d4-def`, `d4-s1`) | 105 / 105 | **107 / 107** (`d4-m3`, `d4-m3s1`) |
+| its fails | 0024, 0034, 0044, 0054, 0086, 0092 | 0024, 0034, 0044, 0086 | 0024, 0054, 0086, 0092 | 0024, 0086 |
+| ulx3s from its KiCad source | 387 / 480, 43 min | 387 / 479, 46 min (`d4-def`) | 336 / 480, 2 min | **392 / 479**, 31 min (`d4-m3`) |
+| PocketBeagle, open per variant, 3 seeds | 173 (58 / 64 / 51) | **150** (52 / 49 / 49, `f-d4`) | 170 | 159 (52 / 53 / 54, `f-d4m3`) |
+| PocketBeagle, KiCad open | 6 / 10 / 10 | 9 / 8 / 6 | 10 / 11 / 9 | 11 / 7 / 7 |
+
+No DRC error on PCBWorld in any run; PocketBeagle `f-d4m3` seed 0 has one `starved_thermal` (the first seen there;
+not looked at). **The turned polygon gains at either margin, and with it 0.003 is ahead of 0.001** on PCBWorld (107,
+the best so far, before only with round corners everywhere) and no worse on ulx3s. **Not run with the turned
+polygon:** the perturbed bench and the mainboard (they need more than 16 GB).

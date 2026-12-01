@@ -54,27 +54,18 @@ public final class Perturb {
   record Perturbation(String name, double margin, double hWeight, double presGrowth) {}
 
   /** The plain settings: what the command line routes with. */
-  static final double MARGIN = 0.01;
+  static final double MARGIN = 0.001;
 
   static final double H_WEIGHT = 1.0;
   static final double PRES_GROWTH = 1.5;
 
   /**
-   * The default set: the plain run, and small changes of each of the three, one at a time. The
-   * margins differ by a tenth of a micrometre (as PORTING.md measured): no change to the problem,
-   * only to where ties fall, which is what decides how a pass ends.
+   * The default set ({@link #around} the plain margin): the plain run, and small changes of each of
+   * the three, one at a time. The margins differ by a tenth of a micrometre (as PORTING.md
+   * measured): no change to the problem, only to where ties fall, which is what decides how a pass
+   * ends.
    */
-  static final List<Perturbation> RUNS =
-      List.of(
-          new Perturbation("base", MARGIN, H_WEIGHT, PRES_GROWTH),
-          new Perturbation("m0.0098", 0.0098, H_WEIGHT, PRES_GROWTH),
-          new Perturbation("m0.0099", 0.0099, H_WEIGHT, PRES_GROWTH),
-          new Perturbation("m0.0101", 0.0101, H_WEIGHT, PRES_GROWTH),
-          new Perturbation("m0.0102", 0.0102, H_WEIGHT, PRES_GROWTH),
-          new Perturbation("h0.95", MARGIN, 0.95, PRES_GROWTH),
-          new Perturbation("h1.05", MARGIN, 1.05, PRES_GROWTH),
-          new Perturbation("g1.425", MARGIN, H_WEIGHT, 1.425),
-          new Perturbation("g1.575", MARGIN, H_WEIGHT, 1.575));
+  static final List<Perturbation> RUNS = around(MARGIN);
 
   /** One run to make. */
   record Job(Path dsn, String board, Perturbation p) {

@@ -212,7 +212,7 @@ public final class Cli {
     public Double clearance;
     public double[] via;
     public boolean ignoreKeepouts;
-    public double margin = 0.01;
+    public double margin = 0.001;
     public Integer workers;
     public int portfolio = 0;
     public int heat = Router.HEAT;
@@ -308,7 +308,7 @@ public final class Cli {
           + "  --via DIAMETER DRILL  override the via size from the DSN (mm)\n"
           + "  --ignore-keepouts     drop the keepout areas of the DSN\n"
           + "  --margin MM           extra clearance to route with, so nothing sits exactly on a\n"
-          + "                        limit (default 0.01)\n"
+          + "                        limit (default 0.001)\n"
           + "  --workers N           threads to use (default: all cores; 1 = no parallelism)\n"
           + "  --portfolio N         routing variants raced per pass, best kept (default: one\n"
           + "                        per worker, at most 8; 1 = off)\n"

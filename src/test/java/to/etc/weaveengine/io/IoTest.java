@@ -188,7 +188,8 @@ class IoTest {
         null);
     String path = tmp.resolve("board.dsn").toString();
     Dsn.writeDsn(board, path);
-    Board again = Dsn.readDsn(path).board;
+    // (the pads as the file gives them: a round trip compares them with what was written)
+    Board again = Dsn.readDsn(path, null, false, Pad.FLAT_ON_AXES).board;
     assertTrue(Math.abs(again.rules.traceWidth - board.rules.traceWidth) < 1e-9);
     assertTrue(Geo.symDifference(again.outline, board.outline).getArea() < 1e-6);
     assertEquals(1, again.obstacles.size());
@@ -1073,6 +1074,13 @@ class IoTest {
     b.pads.add(Pad.circle(1, 18, 3, 0.4, 0));
     b.pads.add(Pad.circle(2, 2, 7, 0.4, 1));
     b.pads.add(Pad.rect(3, 18, 7, 0.8, 0.6, 1));
+    // (the written file is compared with the Python's: its round pads have a corner on each axis)
+    for (Pad p : b.pads) {
+      if (p.radius != null) {
+        double[] c = p.centre();
+        p.shape = Pad.circlePolygon(Math.rint(c[0]), Math.rint(c[1]), p.radius, false);
+      }
+    }
     b.addKeepout(
         List.of(
             new double[] {9, 8}, new double[] {11, 8}, new double[] {11, 9}, new double[] {9, 9}),
@@ -1322,8 +1330,8 @@ class IoTest {
     assertTrue(ran.out().contains("-> OK") && ran.out().contains("rule 0.5"), ran.out());
     m = Check.measure(design, ses, null, 0.5);
     assertTrue(m.ok());
-    assertTrue(Math.min(m.trackToPad, m.trackToTrack) >= 0.2 + 0.009);
-    assertTrue(m.trackToEdge >= 0.5 + 0.009);
+    assertTrue(Math.min(m.trackToPad, m.trackToTrack) >= 0.2 + 0.0009);
+    assertTrue(m.trackToEdge >= 0.5 + 0.0009);
   }
 
   /** References and nets may contain '-', the pin separator: write them quoted, like KiCad does. */

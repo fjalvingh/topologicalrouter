@@ -174,6 +174,38 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   **Decided (the user, 2026-11-29): on by default `severity`, `bridge` and early exact at 5 um** (`=false` each the
   old way); `exact`, `padArcs`, `exitEdge`, round corners stay off; the margin stays 0.01, PCBWorld is run with
   `--margin 0.001` (the smaller margin decided later).
+- **2026-11-30 (short runs; `notes/09-stock-taking.md`, its last section):** the new defaults alone: **PCBWorld
+  94 / 99 + 9 / 10 at margin 0.01** (was 87 + 9), no DRC error; the perturbed bench the same as `U-base` in all 81
+  runs (`Y-def-fast`, `Y-def-big`), no slower; the mainboard not run. **`--margin 0.001` needs `padArcs` /
+  `exitEdge`:** without them (with `exact` or not) five boards get KiCad clearance errors (89 + 10); with them 93 + 10,
+  with round corners too 97 + 10. At margin 0.01 round corners trade boards (94 + 10) and the other switches change
+  nothing. Only round corners cost time (km11g-small 65 s -> 176 s); `exact` and `exitEdge` leave km11g-small's SES
+  byte-identical, `padArcs` and the margin change it. Per-switch runs: `build/eval-2026-11-17/sw/sw.sh JAR OUT BOARD`.
+- **The night of 2026-11-30 to 12-01 (runs only, no code changed; `notes/09-stock-taking.md`, "Morning report,
+  2026-12-01"):** **the three defaults do not make the mainboard worse** (`mainboard-d10..d12`: 311 / 281 / 299 per
+  variant against `r80..r82`'s 316 / 285 / 297, KiCad 29 / 27 / 28 against 30 / 27 / 34). **`padArcs` is what makes a
+  smaller margin safe; `exact` and `exitEdge` add nothing beside it.** With `padArcs`, by margin: PCBWorld 105 of 109
+  at 0.003 and 0.002, 104 at 0.0015, 103 at 0.001 (defaults 103; each the same on seeds 0 and 1); ulx3s from its
+  KiCad source 336 / 480 down to 0.002 and **387 to 389 at 0.0015 and 0.001** (30 to 45 min against 2); PocketBeagle
+  170 to 195 open per variant summed over three seeds against 215; the perturbed bench neutral (`Z-p3`, `Z-p15`,
+  `Z-p1`; km11g-big 6 to 9 % more copper, not explained); **the mainboard the same within the noise** (`p30..p32` at
+  0.003: 306 / 309 / 302, KiCad 25 / 37 / 25; `p10..p12` at 0.001: 278 / 324 / 275, KiCad 21 / 35 / 27; no clearance
+  error). ulx3s's ball gaps are shut at 0.003 by the corners of the map's grown shapes (round corners open them, 389,
+  in 2:58 h): **next, grow round pads exactly.** Scripts: `ulx3s/u.sh`, `pbt/pbfull.sh`, `draw/mb2.sh`.
+  **Decided (the user, 2026-12-01): `padArcs` on by default (`-Dwe.padArcs=false` the old way) and the margin
+  0.001 by default** (`Cli`, `Settings`, `Perturb.MARGIN`; `--margin 0.01` the old way). The new baseline sets:
+  `build/perturb/Z-p1` (the perturbed bench), `mainboard-p10..p12`, `pw/d1-m1p` (PCBWorld 93 / 99 + 10 / 10).
+  The parity tests read the pads the file's or the Python's way (`Dsn.readDsn(path, layers, heldArcs, flatOnAxes)`).
+- **2026-12-01, in the tree, not committed (263 tests; `notes/09-stock-taking.md`, its last section): round pads
+  turned (`Pad.FLAT_ON_AXES`, on; `-Dwe.roundPads=false` the old way).** A round pad's 16-gon had a corner on each
+  axis, so two balls of a row faced each other corner to corner and the map measured their gap 15 um narrow (ulx3s);
+  now a side lies there. **With it a boundary segment on several pads' boundaries goes to a pad a trace may end on**
+  (`Inflate.preprocess`): a way out's stub end and the pad on it now coincide exactly, and the stub took the edge
+  (nothing routed, no error). Switch off: the bench byte-identical. Measured (short runs): PCBWorld 105 at 0.001
+  (was 103) and **107 at 0.003** (was 105; fails 0024, 0086; seeds 0 and 1); ulx3s from its KiCad source **392 / 479
+  at 0.003** (was 336; 387 at 0.001 either way); PocketBeagle 150 open per variant over three seeds at 0.001 (was
+  173), 159 at 0.003. **Not run with it: the perturbed bench and the mainboard. For the user to decide: the margin
+  0.003 instead of 0.001** (ahead on PCBWorld, no worse on ulx3s, now that the polygon is turned).
 
 ## Working rules
 
@@ -184,6 +216,9 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   A change of the routing is judged over perturbed runs (`bench.Perturb`), never on one run.
 - **Long runs:** ask before starting anything that runs for more than 30 minutes.
   That includes the mainboard and Perturb sets.
+- **Memory while the user works (the user, 2026-12-01):** all runs together "not more than about 16GB"; the browser
+  and IntelliJ need the rest. That is two 6 GB runs, or PCBWorld at 4 jobs (`pw.sh JAR RUN 4`); no perturbed set, no
+  mainboard, no `bench2.sh` (5 x 6 GB) without asking. Nights and agreed windows are as agreed then.
 - **Memory:** the machine has 60 GB, and the IDE and browsers take 30 to 42 GB.
   Every run gets at most `-Xmx8g` (the user's instruction, 2026-11-19); the subset runs do with `-Xmx4g`.
   Check `free -g` first and start a mainboard run only with about 12 GB available.
@@ -238,7 +273,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (258 on 2026-11-24, all passing) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (263 on 2026-12-01, all passing; about 12 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -344,7 +379,7 @@ general fix from geometry or capacity, never a default tuned to one board. The r
 
 Each item has a fixed number (the user, 2026-11-23: "we should start to number todo/postponed items so we can more
 easily refer to them"). A new item takes the next free number; a done or dropped item keeps its number, marked so,
-and no number is used twice. Next free: **T19**.
+and no number is used twice. Next free: **T22**.
 
 - **T1. First: results that do not jump between runs** (the user, 2026-11-23: "Lottery wise it would be ok if the run
   time would vary with the seed, but one would hope the results would be more similar."). The mainboard's kept
@@ -421,3 +456,16 @@ and no number is used twice. Next free: **T19**.
 - **T18. Exact against the rule** (2026-11-28): maps and capacity at the rule itself, the drawing aiming at rule +
   margin where there is room and at the rule where not, and a last check with no tolerance against the board's rule
   that mends what falls short. Cases: PCBWorld 0024, 0049 to 0051, 0100; ulx3s's ball gaps (`notes/09`, section 13).
+- **T19. Unexplained: a smaller margin draws more copper** (2026-12-01): on km11g-big every set with `padArcs` and
+  a margin of 0.003, 0.0015 or 0.001 has 6 to 9 % more copper and some 15 more vias than margin 0.01, with as many
+  connections routed (`build/perturb/Z-p3`, `Z-p15`, `Z-p1` against `Y-def-big`); km11g-small alone: length ratio
+  1.090 -> 1.141 with `padArcs`, 1.172 with margin 0.001 (`sw/km11g-small`). Find which variant is kept and why
+  (the key puts vias before length), and whether `padArcs` or the margin does it.
+- **T20. Unexplained: ulx3s takes 30 to 45 min once its ball gaps are open** (2026-12-01; 2 min with them shut,
+  2:58 h with round corners; `ulx3s/d1-p1`, `d1-p15`, `d1-p3r`): variants of 8 to 22 min with some 95 connections
+  open. Where the time goes (`-Dwe.stageTimes=true`, `-Dwe.negLog`), and whether the negotiation should end sooner.
+- **T21. PCBWorld 0034 and 0044 at margin 0.001** (2026-12-01): each one connection open at 0.001 on both seeds,
+  none at 0.0015 or 0.003 (`pw/d1-m1p` against `d1-m15p`). 0034: D2-1 -> D2-2, "narrowed after a rule was broken
+  there", between a keepout and pad D2-2; 0044: BT1-1 -> R1-2, "7 gaps too narrow for its trace with nothing in
+  it", the first between C1-2 and C1-1. Round corners route both. Also still failing: 0054, 0086, 0092 (and 0024,
+  whose reference fails KiCad's DRC).

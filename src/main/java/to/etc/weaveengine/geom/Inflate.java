@@ -301,6 +301,13 @@ public final class Inflate {
     for (int id : padIds) {
       padRings.add(exterior(inflatedPads.get(id)));
     }
+    // (a segment on the boundaries of several pads goes to one a trace may end on: the round end of
+    // a way out's stub and the pad that stands on it have the same boundary there, to the last
+    // digit when the stub runs along an axis or a diagonal, and the stub is no end of anything)
+    Map<Integer, Boolean> ends = new java.util.HashMap<>();
+    for (Pad p : board.padsOn(layer)) {
+      ends.put(p.padId, p.terminal());
+    }
     Spatial.Tree tree = padIds.isEmpty() ? null : new Spatial.Tree(padRings);
     List<int[]> ringOwner = new ArrayList<>();
     for (double[][] ring : rings) {
@@ -311,8 +318,13 @@ public final class Inflate {
           double mx = (ring[s][0] + ring[s + 1][0]) / 2.0;
           double my = (ring[s][1] + ring[s + 1][1]) / 2.0;
           for (int p : tree.dwithin(Geo.point(mx, my), 10 * Geo.EPS)) {
-            owner[s] = padIds.get(p); // (the first, by pad order)
-            break;
+            if (owner[s] == WALL) {
+              owner[s] = padIds.get(p); // (the first, by pad order)
+            }
+            if (ends.getOrDefault(padIds.get(p), false)) {
+              owner[s] = padIds.get(p); // (the first that is an end)
+              break;
+            }
           }
         }
       }
