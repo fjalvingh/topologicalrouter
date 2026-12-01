@@ -237,7 +237,11 @@ is measured as it is), `we.bridge.merged` (on: two pads of one net so near
 that no trace passes between them are joined by a straight trace, where that
 takes no room from anything else), `we.endsAlways` (on: a trace wider than the
 pad it ends on is narrowed there also on a board whose KiCad files hold no
-local rules); off and still being judged: `we.exact`, `we.exitEdge`,
+local rules), `we.viaWideEnd` (on: a via keeps other traces as far off as the
+trace of its net that ends on it needs, where that trace is wider than the
+via), `we.neckShut` (on: where a part's pads cannot be reached at the normal
+width, the traces that end inside its courtyard are narrowed in there, never
+below the board's minimum width); off and still being judged: `we.exact`, `we.exitEdge`,
 `we.inflateRound=8` with `we.inflateRoundAll`, `we.wideNarrow=1` (a trace wider
 than the board's normal one pays for each gap that only a normal trace fits).
 
