@@ -21,6 +21,16 @@ import to.etc.weaveengine.geom.Geo;
  * searches ({@code plan/path.py}).
  */
 public final class Search {
+  /**
+   * T21 ({@code -Dwe.wideNarrow=K}, 0 off): a wire wider than a base trace pays K times the most an
+   * over-full gate is ever charged ({@link CostParams#presCap}) for each gate that takes a base trace
+   * and not it ({@link Kernel.Query#wideNarrow}). 4 is more than two vias cost: such a gate leaves
+   * the connection open whatever is ripped, so a way round on another layer is the better one.
+   * (PCBWorld 0044: a 0.5 mm trace laid through seven such gates by the first search, which prices
+   * no room, and never moved off them: the negotiation stalls before its price reaches a detour's.)
+   */
+  static final double WIDE_NARROW = Double.parseDouble(System.getProperty("we.wideNarrow", "0"));
+
   private Search() {}
 
   /** Node id is half_edge * 16 + slot; a gate with 15 wires is full. */
@@ -509,6 +519,7 @@ public final class Search {
     q.useHist = o.congestion;
     q.crossPen = params.crossPenalty;
     q.hardCap = o.hardCap;
+    q.wideNarrow = WIDE_NARROW * params.presCap();
     q.weight = o.weight;
     q.share = pmap.shares(o.net);
     q.net = o.net;

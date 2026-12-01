@@ -134,7 +134,27 @@ public final class Options {
   /** Clearances a teardrop keeps from foreign copper, else it is left out. */
   public double teardropBreathing = 1.5;
 
-  /** Routing variants raced per pass; 0 = one per worker (at most 8), 1 = off. */
+  /**
+   * Fast, not thorough: the router leaves out what costs most time for what it gains and may leave
+   * more connections open. Without it, it does all it can. What "fast" leaves out, in one place
+   * each: variants raced beyond {@link #FAST_VARIANTS} where {@link #portfolio} is automatic, and
+   * the repair's try of a wire elsewhere before it rips ({@link #tries}).
+   */
+  public boolean fast = false;
+
+  /** The most variants an automatic {@link #portfolio} races when {@link #fast}. */
+  public static final int FAST_VARIANTS = 2;
+
+  /**
+   * Whether the repair tries each wire of an over-full gate elsewhere before legalising rips
+   * ({@code Ripup.tryLegalise}): 5 to 25 % more time on a dense board, fewer open. Not when
+   * {@link #fast}.
+   */
+  public boolean tries() {
+    return !fast;
+  }
+
+  /** Routing variants raced per pass; 0 = one per worker (at most 8, {@link #FAST_VARIANTS} when fast), 1 = off. */
   public int portfolio = 0;
 
   /**
@@ -185,6 +205,7 @@ public final class Options {
     o.teardropMaxLength = teardropMaxLength;
     o.teardropMaxWidth = teardropMaxWidth;
     o.teardropBreathing = teardropBreathing;
+    o.fast = fast;
     o.portfolio = portfolio;
     o.raceAll = raceAll;
     o.heat = heat;

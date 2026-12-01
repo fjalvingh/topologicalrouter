@@ -197,6 +197,7 @@ public final class Cli {
     public boolean noDogbone;
     public boolean noEscape;
     public boolean noBreakout;
+    public boolean fast;
     public boolean breakoutBack;
     public boolean poursAsPlanes;
     public boolean noEnds;
@@ -241,7 +242,7 @@ public final class Cli {
           + "                   [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "                   [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
           + "                   [--ignore-keepouts] [--margin MM] [--workers N] [--portfolio N]\n"
-          + "                   [--heat N] [--quiet] [--seed SEED]\n"
+          + "                   [--heat N] [--fast] [--quiet] [--seed SEED]\n"
           + "                   dsn\n";
 
   static final String HELP =
@@ -314,6 +315,10 @@ public final class Cli {
           + "                        per worker, at most 8; 1 = off)\n"
           + "  --heat N              variants raced at once (default 4); each holds a routing\n"
           + "                        of the whole board, so more at once take more memory\n"
+          + "  --fast                quicker and less thorough: what costs most time for what it\n"
+          + "                        gains is left out (at most 2 variants raced unless\n"
+          + "                        --portfolio says otherwise, a plainer repair), and more\n"
+          + "                        connections may stay open (default: all the router can do)\n"
           + "  --quiet               no progress bar\n"
           + "  --seed SEED\n";
 
@@ -332,6 +337,7 @@ public final class Cli {
           "--no-dogbone",
           "--no-escape",
           "--no-breakout",
+          "--fast",
           "--breakout-back",
           "--pours-as-planes",
           "--no-ends",
@@ -480,6 +486,7 @@ public final class Cli {
         case "--no-dogbone" -> a.noDogbone = true;
         case "--no-escape" -> a.noEscape = true;
         case "--no-breakout" -> a.noBreakout = true;
+        case "--fast" -> a.fast = true;
         case "--breakout-back" -> a.breakoutBack = true;
         case "--pours-as-planes" -> a.poursAsPlanes = true;
         case "--no-ends" -> a.noEnds = true;
@@ -735,6 +742,7 @@ public final class Cli {
     options.dogbone = !args.noDogbone;
     options.escape = !args.noEscape;
     options.breakout = !args.noBreakout;
+    options.fast = args.fast;
     options.breakoutBack = args.breakoutBack;
     options.sortPours = !args.poursAsPlanes;
     options.ends = !args.noEnds;

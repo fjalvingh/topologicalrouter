@@ -204,8 +204,22 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   (nothing routed, no error). Switch off: the bench byte-identical. Measured (short runs): PCBWorld 105 at 0.001
   (was 103) and **107 at 0.003** (was 105; fails 0024, 0086; seeds 0 and 1); ulx3s from its KiCad source **392 / 479
   at 0.003** (was 336; 387 at 0.001 either way); PocketBeagle 150 open per variant over three seeds at 0.001 (was
-  173), 159 at 0.003. **Not run with it: the perturbed bench and the mainboard. For the user to decide: the margin
-  0.003 instead of 0.001** (ahead on PCBWorld, no worse on ulx3s, now that the polygon is turned).
+  173), 159 at 0.003. **Not run with it: the perturbed bench and the mainboard.** Committed (ca7c5ac, 214da42).
+  **Decided (the user, 2026-12-01): the margin stays 0.001;** 0.003 (PCBWorld 107 against 105 with the turned
+  polygon) is revisited "with more proof": T21 first.
+- **`--fast` (the user's idea, 2026-12-01; committed the same day with only its own test run, the full test
+  run and the perturbed set still owed):** one switch for what costs most time for
+  what it gains, in place of many `-D` switches to judge one by one: "-fast disables those slow optimizations and
+  allows more traces open, while its absence indicates that the router needs to do its utmost". `Options.fast`
+  (`Cli --fast`, `Settings.fast`): an automatic portfolio races at most `Options.FAST_VARIANTS` (2), and the repair
+  does not try wires elsewhere (`Options.tries`). **So without `--fast` `repLegal=try` is now on** (`Router.repLegal`;
+  `-Dwe.t9.repLegal=rip` the old way): the default routing changes, the baselines (`Z-p1`, `mainboard-p10..p12`) are
+  of "rip". **A member of the full set must be slower but never worse.** **Round corners stay out of it (the user,
+  2026-12-01), a `-D` switch as before:** re-measured with the turned polygon at margin 0.001 they give PCBWorld 105
+  again (win 0034, 0044, lose 0048, 0092; `pw/d4-r`, `d4-rs1`) and PocketBeagle 157 open per variant against 150 in
+  four to five times the time (`pbt/f-d4r`). Not in either: withdrawal (`Relax.WITHDRAW` is a static, to be threaded
+  through), price cap 1000 with stall 40 (no gain on the mainboard, 2.5 to 4 times slower, out of memory at heat 8).
+  The bench's speed and byte-identity checks in fast mode, quality judged in the default (proposed).
 
 ## Working rules
 
@@ -464,6 +478,16 @@ and no number is used twice. Next free: **T22**.
 - **T20. Unexplained: ulx3s takes 30 to 45 min once its ball gaps are open** (2026-12-01; 2 min with them shut,
   2:58 h with round corners; `ulx3s/d1-p1`, `d1-p15`, `d1-p3r`): variants of 8 to 22 min with some 95 connections
   open. Where the time goes (`-Dwe.stageTimes=true`, `-Dwe.negLog`), and whether the negotiation should end sooner.
+- **T21, found 2026-12-01 (`notes/09-stock-taking.md`, its last section): not the margin** (each board is open at
+  some margins and not at others between 0.0005 and 0.01, on every variant alike). 0044: a 0.5 mm trace laid by the
+  first search, which prices no room, through seven gates that take only a base trace, and never moved off them:
+  **`-Dwe.wideNarrow=4` (off; `Search.WIDE_NARROW`): a wider wire pays 4 x `presCap` for each such gate; PCBWorld
+  96 / 99 + 10 / 10 on seeds 0 and 1 (was 95 + 10), only 0044 changes; PocketBeagle the same.** On the bench it
+  touches only the boards with wide nets, which stay fully routed with more vias or copper (km11g-small 219 vias
+  at 0, 230 at K = 1, 239 at K = 4; blinkSP1 length ratio 1.344 / 1.370 / 1.457): **K = 1 is the candidate** (it
+  routes 0044 as well). To judge: the perturbed bench and the mainboard. 0034: the first drawing puts two 0.7 mm
+  traces 0.1 mm too close (T9); a one-second case of the drawing's fault.
+  The item as written:
 - **T21. PCBWorld 0034 and 0044 at margin 0.001** (2026-12-01): each one connection open at 0.001 on both seeds,
   none at 0.0015 or 0.003 (`pw/d1-m1p` against `d1-m15p`). 0034: D2-1 -> D2-2, "narrowed after a rule was broken
   there", between a keepout and pad D2-2; 0044: BT1-1 -> R1-2, "7 gaps too narrow for its trace with nothing in

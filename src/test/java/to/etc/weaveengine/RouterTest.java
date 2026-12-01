@@ -1190,6 +1190,30 @@ class RouterTest {
   }
 
   /**
+   * Fast ({@link Options#fast}): where the number of variants is left to the router it races at
+   * most {@link Options#FAST_VARIANTS}; a number given is kept. And the repair does not try a wire
+   * elsewhere before it rips.
+   */
+  @Test
+  void fastRacesFewerVariants() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    Options fast = new Options();
+    fast.fast = true;
+    fast.raceAll = true;
+    assertEquals(Options.FAST_VARIANTS, route(board, fast, 8).stats.race.size());
+    Options full = new Options();
+    full.raceAll = true;
+    assertEquals(8, route(board, full, 8).stats.race.size());
+    Options given = portfolio(4);
+    given.fast = true;
+    given.raceAll = true;
+    assertEquals(4, route(board, given, 8).stats.race.size());
+    assertFalse(fast.tries());
+    assertTrue(full.tries());
+    assertTrue(fast.copy().fast);
+  }
+
+  /**
    * The variants' settings are factors on the given ones: a weight set by the caller changes the
    * raced routing (it used to be overwritten by every variant's own).
    */

@@ -54,6 +54,12 @@ public final class Settings {
         "Speed");
     d("seed", "Random seed", "Same seed and settings give the same result", "Speed");
     d(
+        "fast",
+        "Fast, not thorough",
+        "Leave out what costs most time for what it gains (fewer variants raced, a plainer "
+            + "repair): quicker, and more connections may stay open. Off: the router does all it can",
+        "Speed");
+    d(
         "drc_rounds",
         "Design-rule repair rounds",
         "Reroute attempts for traces that fail the final check",
@@ -189,6 +195,7 @@ public final class Settings {
   public int workers = 0;
   public int portfolio = 0;
   public int seed = 0;
+  public boolean fast = false;
   public int drcRounds = 8;
   public boolean useVias = true;
   public boolean globalSelection = true;
@@ -229,6 +236,7 @@ public final class Settings {
           "workers",
           "portfolio",
           "seed",
+          "fast",
           "drc_rounds",
           "use_vias",
           "global_selection",
@@ -483,6 +491,7 @@ public final class Settings {
     o.teardropMaxWidth = teardropMaxWidth;
     o.teardropBreathing = teardropBreathing;
     o.portfolio = portfolio;
+    o.fast = fast;
     return o;
   }
 

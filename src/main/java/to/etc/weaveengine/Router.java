@@ -1994,6 +1994,9 @@ public final class Router {
     if (count <= 0) {
       int workers = ctx.workers == null ? Parallel.cpuCount() : ctx.workers;
       count = Math.max(1, Math.min(VARIANTS.length, workers));
+      if (ctx.options.fast) {
+        count = Math.min(count, Options.FAST_VARIANTS);
+      }
     }
     if (count == 1 || Parallel.inside()) {
       return new Portfolio(routeOnce(ctx, drcRounds, dropViolators, resumed), List.of());
@@ -2510,7 +2513,17 @@ public final class Router {
   private static boolean repairKnows(Context ctx) {
     return "excess".equals(ctx.exp.getOrDefault("repRip", System.getProperty("we.t9.repRip", "all")))
         || "viol".equals(ctx.exp.getOrDefault("repOrder", System.getProperty("we.t9.repOrder", "as")))
-        || "try".equals(ctx.exp.getOrDefault("repLegal", System.getProperty("we.t9.repLegal", "rip")));
+        || "try".equals(repLegal(ctx));
+  }
+
+  /**
+   * How the repair legalises: "try" (each wire of an over-full gate tried elsewhere first, {@code
+   * Ripup.tryLegalise}) unless the routing is to be fast ({@link Options#tries}), "rip" then; a
+   * replay setting or {@code -Dwe.t9.repLegal} says otherwise.
+   */
+  private static String repLegal(Context ctx) {
+    return ctx.exp.getOrDefault(
+        "repLegal", System.getProperty("we.t9.repLegal", ctx.options.tries() ? "try" : "rip"));
   }
 
   /** T9 measurement (-Dwe.t9.newOpen): per repair round, what it opens and whether that was in a violation. */
@@ -2565,8 +2578,8 @@ public final class Router {
           ctx.repairOldOpen = null;
         }
       }
-      if ("try".equals(ctx.exp.getOrDefault("repLegal", System.getProperty("we.t9.repLegal", "rip")))) {
-        // T9 experiment: an over-full gate first loses a wire that fits elsewhere
+      if ("try".equals(repLegal(ctx))) {
+        // an over-full gate first loses a wire that fits elsewhere (not when fast)
         int[] moved = Ripup.tryLegalise(ctx, violators);
         ctx.stages.add("  repair " + (fix + 1) + ": " + moved[2] + " gates over-full, " + moved[1] + " tries, moved " + moved[0] + " wires where they fit before legalising");
       }

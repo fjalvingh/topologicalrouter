@@ -763,3 +763,42 @@ No DRC error on PCBWorld in any run; PocketBeagle `f-d4m3` seed 0 has one `starv
 not looked at). **The turned polygon gains at either margin, and with it 0.003 is ahead of 0.001** on PCBWorld (107,
 the best so far, before only with round corners everywhere) and no worse on ulx3s. **Not run with the turned
 polygon:** the perturbed bench and the mainboard (they need more than 16 GB).
+
+**Round corners re-measured with the turned polygon** (jar `we-d4`, `-Dwe.inflateRound=8 -Dwe.inflateRoundAll=true`,
+margin 0.001): PCBWorld 95 / 99 + 10 / 10 on seeds 0 and 1 (`pw/d4-r`, `d4-rs1`), 105 as without them, fails 0024,
+0048, 0086, 0092 (without: 0024, 0034, 0044, 0086); PocketBeagle (`pbt/f-d4r`) 47 / 53 / 57 open per variant (150
+summed without, 157 with), kept 189 / 189 / 189 routed (187 / 188 / 188), KiCad open 8 / 8 / 8 (9 / 8 / 6), 434 to
+524 s a run against about 110. **No gain left on PCBWorld, four to five times slower: they stay a switch and out of
+`--fast` / full (the user, 2026-12-01).**
+
+**`--fast` (the user's idea, 2026-12-01; in the tree):** `Options.fast` (`Cli --fast`, `Settings.fast`): an automatic
+portfolio races at most 2 variants (`Options.FAST_VARIANTS`) and the repair does not try wires elsewhere
+(`Options.tries`, `Router.repLegal`); without it `repLegal=try` is on. Test `RouterTest.fastRacesFewerVariants`.
+To do before it is committed: the full test run, and a perturbed set and the mainboard for the new default.
+
+### 2026-12-01 afternoon: T21, the two PCBWorld boards open at margin 0.001
+
+Neither is the margin. Over nine margins (0.0005 to 0.01; `scratchpad/t21`) 0044 is open at 0.0005, 0.001, 0.0012
+and 0.005, 0034 at 0.001 and 0.0025, each on every variant and seed alike: where a tie falls, by the exact margin.
+
+**0044 (BT1-1@1 -> R1-2, a 0.5 mm class on a 0.25 mm board):** the first search prices no room (`pres` 0 without
+congestion), so it lays the trace through seven gates that take a base trace and not it ("committed open 0 over
+7"); the negotiation's price rises from `presFac` by 1.5 a round and stalls after nine rounds without reaching a
+detour's price; the settle rips the wire. No rip-up can make such a gate fit. **`-Dwe.wideNarrow=K` (`Search.WIDE_NARROW`,
+`Kernel.Query.wideNarrow`, off):** a wire wider than a base trace pays K times `presCap` once for each gate that takes
+a base trace and not it (`cap >= 1`, its own weight more), whether congestion is priced or not. K = 1 or 4 routes
+0044 at all five margins tried. **PCBWorld with K = 4 (`pw/d5-wn4`, `d5-wn4s1`, jar `we-d5`, `repLegal=rip`): 96 / 99 +
+10 / 10 on both seeds (was 95 + 10); only 0044's count changes** (fails 0024, 0034, 0086). PocketBeagle the same
+per variant (`pbt/f-d5wn4`: 52 / 49 / 49). Not run: the bench perturbed, the mainboard (wide power nets).
+
+**0034 (D2-1 -> D2-2, two neighbouring pads of one net, 0.7 mm traces):** the first drawing has trace-to-trace
+spacing violations of 0.1 mm and more (`-Dwe.t1.kinds`: 2 at margin 0.001, 1 at 0.0012); the repair narrows a
+gate, and its second negotiation either moves the wire in one round (0.0012) or holds "over 1" for six rounds and
+the wire is ripped (0.001). The drawing's fault (T9), not the margin's.
+
+**`wideNarrow` on the bench, one run each (`pw/b14-k0`, `-k1`, `-k2`, `-k4`; jar `we-d5`, `repLegal=rip`):** ALU,
+Micromouse2026PCB, Word of RAM, omnibone-bareboard and ulx3s byte-identical with K = 4; the two boards with wide nets
+change and stay fully routed: km11g-small 219 vias / length ratio 1.101 at K = 0, 230 / 1.111 at K = 1 and 2,
+239 / 1.140 at K = 4; blinkSP1 37 vias / 1.344, 36 / 1.370 at K = 1, 38 / 1.457 at K = 2 and 4. (km11g-small's vias
+run 216 to 239 over perturbations, so one run does not settle it.) **K = 1 is the candidate:** it routes 0044 at
+all margins tried and moves the bench least. To judge over the perturbed bench and the mainboard.

@@ -196,6 +196,14 @@ public final class Kernel {
     public boolean useHist;
     public double crossPen;
     public boolean hardCap;
+
+    /**
+     * What a wire wider than a base trace pays, once, for a gate that takes a base trace and not
+     * it (0: nothing). No rip-up ever makes such a gate fit, so it is no matter of congestion: it
+     * is charged whether congestion is priced or not, on top of the congestion price.
+     */
+    public double wideNarrow;
+
     public double weight = 1.0;
 
     /** The wire's net, and per vertex the net of the copper it is a corner of ({@code PlanarMap.vertexNets}); null: not asked. */
@@ -338,6 +346,7 @@ public final class Kernel {
     final boolean useHist = q.useHist;
     final double crossPen = q.crossPen;
     final boolean hardCap = q.hardCap;
+    final double wideNarrow = q.wideNarrow;
     final double weight = q.weight;
     final double[] share = q.share;
     final int net = q.net;
@@ -521,6 +530,12 @@ public final class Kernel {
               continue;
             }
             c += pres * (over > 1.0 ? over : 1.0);
+            if (wideNarrow > 0.0) {
+              double mine = share == null ? weight : weight * share[mix[b]];
+              if (mine > 1.0 + 1e-9 && cap[b] >= 1.0 - 1e-9 && mine - cap[b] > 1e-9) {
+                c += wideNarrow;
+              }
+            }
           }
           if (useHist) {
             c += hist[b];
