@@ -137,8 +137,9 @@ public final class Options {
   /**
    * Fast, not thorough: the router leaves out what costs most time for what it gains and may leave
    * more connections open. Without it, it does all it can. What "fast" leaves out, in one place
-   * each: variants raced beyond {@link #FAST_VARIANTS} where {@link #portfolio} is automatic, and
-   * the repair's try of a wire elsewhere before it rips ({@link #tries}).
+   * each: variants raced beyond {@link #FAST_VARIANTS} where {@link #portfolio} is automatic, the
+   * repair's try of a wire elsewhere before it rips ({@link #tries}), and the rounds of negotiation
+   * in a repair ({@link #repairRounds}).
    */
   public boolean fast = false;
 
@@ -152,6 +153,17 @@ public final class Options {
    */
   public boolean tries() {
     return !fast;
+  }
+
+  /**
+   * The rounds of negotiation in each repair of the drawing's violations, as the replay setting
+   * {@code negRounds} has them: 5, or none when {@link #fast}. On a board that leaves connections
+   * open they are never kept (the mainboard: none of 166 and more; ulx3s: 29 % of a variant's time;
+   * PocketBeagle: 121 open without them against 123, a fifth less time after the first drawing); on
+   * a board that routes nearly in full they pay.
+   */
+  public String repairRounds() {
+    return fast ? "0" : "5";
   }
 
   /** Routing variants raced per pass; 0 = one per worker (at most 8, {@link #FAST_VARIANTS} when fast), 1 = off. */

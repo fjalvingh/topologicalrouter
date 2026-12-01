@@ -2698,11 +2698,11 @@ public final class Router {
       ctx.report("design-rule repair", fix, drcRounds);
       disturbed = true;
       // (replay negRounds=0: no negotiation, the repair is penalise + legalise)
-      if (opts.ripup && !T9_GENTLE && !"0".equals(ctx.exp.getOrDefault("negRounds", "5"))) {
+      if (opts.ripup && !T9_GENTLE && !"0".equals(ctx.exp.getOrDefault("negRounds", ctx.options.repairRounds()))) {
         ctx.repairViolators = repairKnows(ctx) ? violators : null;
         ctx.repairOldOpen = openAtDrawn;
         try {
-          Ripup.negotiate(ctx, ctx.rounds + Integer.parseInt(ctx.exp.getOrDefault("negRounds", "5")));
+          Ripup.negotiate(ctx, ctx.rounds + Integer.parseInt(ctx.exp.getOrDefault("negRounds", ctx.options.repairRounds())));
         } finally {
           ctx.repairViolators = null;
           ctx.repairOldOpen = null;

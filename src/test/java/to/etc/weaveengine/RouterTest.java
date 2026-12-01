@@ -1213,6 +1213,8 @@ class RouterTest {
     assertEquals(4, route(board, given, 8).stats.race.size());
     assertFalse(fast.tries());
     assertTrue(full.tries());
+    assertEquals("0", fast.repairRounds());
+    assertEquals("5", full.repairRounds());
     assertTrue(fast.copy().fast);
   }
 

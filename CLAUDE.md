@@ -415,7 +415,13 @@ open on signals alone, 664 on the whole board.
 - The search window (`--cost window=1`): `rep/window.patch`; a fifth faster, somewhat worse on the mainboard.
 - Searches of a batch on idle cores: `rep/share.patch`, `rep/grid-and-share.patch`; gain nothing with batches of one.
 - The search's heap in one array; no gain. Larger batches (`--cost batch=N`); no gain.
-- A via keeping off as far as the trace ending on it needs: `rep/a1.patch`; became the ends of wide traces.
+- A via keeping off as far as the trace ending on it needs: `rep/a1.patch`; became the ends of wide traces, and
+  is back as `-Dwe.viaWideEnd` (on, 2026-12-01).
+- A via's keep-off taken off the gates beyond its own spokes: `t9/viareach.patch` (2026-12-01; `notes/09`, "0086's
+  trace over the board's edge"); PocketBeagle 190 to 204 open per variant against 35 to 46, PCBWorld 105 against 106.
+  The fault it aimed at is real (0086: a via's circle reaches 0.28 mm into the channel beside it, the map counts the
+  channel's gate in full, a 0.635 mm trace is drawn over the board's edge); it needs the width of the way through
+  the triangle beside the via, which the capacity model does not have (T17).
 - An open connection made between other pads of its two pieces: `brk/retarget.patch`; no effect.
 - A plan's piece found again beside its own new vias: `brk/commit-research.patch`; loses, a crossing.
 - Plane vias that close no passage: `brk/planevias-open-passages.patch`; mixed.
@@ -527,6 +533,12 @@ and no number is used twice. Next free: **T23**.
   connections routed (`build/perturb/Z-p3`, `Z-p15`, `Z-p1` against `Y-def-big`); km11g-small alone: length ratio
   1.090 -> 1.141 with `padArcs`, 1.172 with margin 0.001 (`sw/km11g-small`). Find which variant is kept and why
   (the key puts vias before length), and whether `padArcs` or the margin does it.
+- **T20, measured 2026-12-01 (`notes/09-stock-taking.md`, "T20"):** of a variant's 972 s the main negotiation is
+  59 % (20 rounds of 28 s, stalled with 1300 to 3000 gates over-full) and the repairs' negotiation rounds 29 % (5
+  rounds each, every one thrown away: each takes up the 89 open connections again). PocketBeagle's repair
+  replayed without those rounds: 121 open against 123, a fifth less time. **`--fast` leaves them out**
+  (`Options.repairRounds`; in the tree, not committed). To try: a repair negotiation that leaves alone what was
+  open before the drawing. The item as written:
 - **T20. Unexplained: ulx3s takes 30 to 45 min once its ball gaps are open** (2026-12-01; 2 min with them shut,
   2:58 h with round corners; `ulx3s/d1-p1`, `d1-p15`, `d1-p3r`): variants of 8 to 22 min with some 95 connections
   open. Where the time goes (`-Dwe.stageTimes=true`, `-Dwe.negLog`), and whether the negotiation should end sooner.

@@ -959,3 +959,43 @@ The footprint after its turn of 90 degrees: DVDD pads at (34.38, -33.36) and (35
 
 **The cheap corner cut on PCBWorld (`pw/d13-cut`, `d13-cuts1`):** 97 / 99 + 10 / 10 on both seeds, fails 0024 and
 0086 (one open each): 0044 routes without `wideNarrow`.
+
+**0086's trace over the board's edge: a via's reach beyond its own spokes (T17; `-Dwe.viaReach`, off; `Sites.reach`,
+`around`, `beyond`).** (`Probe7`: after the first drawing, each active site's spokes and every gate a wire crosses.)
+The 0.635 mm trace of Net-(L1-Pad1) runs down the channel between the board's left edge (wall at x 15.394) and the
+grown pads; a via of Net-(C1-Pad1) stands at (16.262, -24.512) in a pocket beside the channel. All of the via's
+spokes on F.Cu go to the pocket's corners (0.36 to 0.73 mm off, capacity 0.2: nothing passes), and the trace
+crosses none of them: it crosses the gate from the pocket's corner (15.979, -24.261) to the wall, 1.034 long,
+capacity 3.04, load 1.65. The via's keep-off circle (0.659 about its centre) holds that corner and reaches into the
+channel: between the circle and the wall there is 0.209 mm for a centre line, capacity 1.41. **`capacityOf` took a
+site's keep-off off its spokes only.** With the switch a gate (no spoke) whose end lies in an active site's circle
+(a site with a spoke to that end) loses the part of it in the circle, and has no more room than between the circle
+and the boundary its far end lies on; `setNet` sets those gates too, and `fits` refuses a via that would put one of
+them over capacity. 0086 then: 0 violations after the first drawing in every variant (was 1), and 11 of 13 routed
+(was 12): the via is refused there and no other way is found. Right, and not a gain on this board by itself.
+
+**`viaReach` measured and taken out (`build/eval-2026-11-17/t9/viareach.patch`; `t9/Probe7.java`).** PCBWorld
+(`pw/d15-reach`): 95 / 99 + 10 / 10 (defaults 96 + 10), fails 0024 (3 open), 0044, 0069, 0086 (2), 7 open in all
+(3), violations after the first drawing 64 on 14 boards (60 on 11); with the corner cut (`d15-reachcut`) 97 + 9, 6
+open (2). **PocketBeagle (`pbt/f-d15reach`): 204 / 197 / 190 open per variant (46 / 35 / 42), KiCad open 28 / 25 /
+22 (8 / 8 / 8).** The rule "no more room than between the circle and the boundary the gate's far end lies on" is
+right for a wall that runs beside the way (0086's channel) and wrong for a ball: a trace through the gap between
+two balls passes the via at the gap, not along the far ball's boundary, and every via among balls shut the gaps
+round it. Without that rule (the part of the gate in the circle only) 0086's gate, a diagonal from the pocket's
+corner to a far point of the wall, keeps capacity 1.88 for a load of 1.65. **What it needs is the width of the way
+through a triangle** beside a via whose circle reaches into it (between the circle and the triangle's far side),
+not a correction of the gates at its corners: the capacity model has no such measure. For T17 / T10.
+
+**T20, where ulx3s's time goes (`ulx3s/d13-times`, `-Dwe.stageTimes=true`, the defaults; 373 / 462 routed, 38:05;
+variants 623 to 1187 s).** Variant 0, 972 s: the first commit 28 s; **the main negotiation 570 s (59 %)**: 20
+rounds of 28 s, stopped as stalled with 1324 to 3001 gates over-full in every round (89 connections cannot be
+routed: the balls walled in); the settle 49 s; the first drawing 1.3 s (8 violations); **the two repairs 278 s
+(29 %)**: each 5 rounds of negotiation of about 27 s ("12 violators, 11 of 202 to route": every round takes up the
+89 open connections again, ends with 1500 to 1800 gates over-full and is thrown away for the state after
+`penalise`); refine 36 s, the end 7 s.
+**PocketBeagle, the repair replayed on the same first drawings (`pbt/f-d16rep`, `-Dwe.t9.replay=base:;n0:negRounds=0;
+n2:negRounds=2`, 24 variants):** open summed 123 with 5 rounds, 121 with none, 123 with 2; the time after the first
+drawing 337 s, 271 s, 225 s. With the mainboard's "no repair negotiation round ever beats its round 0" (section 11)
+and `level`'s 148 against 71 the other way: the rounds pay where the board routes nearly in full, and are thrown
+away where connections stay open. **`--fast` now leaves them out (`Options.repairRounds`).** Not tried: a repair
+negotiation that leaves the connections alone that were open before the drawing.
