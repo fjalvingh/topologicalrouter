@@ -20,10 +20,10 @@ has 7 from nothing but a different choice of diagonal in a few triangles.
 So:
 
 - Run each board several times with small perturbations that should not
-  matter: the margin (`--margin 0.01`, `0.0101`, `0.0099`), the search
+  matter: the margin (`--margin 0.001`, `0.0011`, `0.0009`), the search
   weighting and the price growth (`CostParams.hWeight`, `presGrowth`).
   `bench.Perturb` does this: every board of `boards/` with nine
-  perturbations (the margin at 0.0098 to 0.0102 mm, the weighting and the
+  perturbations (the margin at 0.0008 to 0.0012 mm, the weighting and the
   growth 5 % either way), the race as the user gets it, in parallel child
   JVMs (section 2). The design used 18 runs on blinkSP1, 6 on the small
   boards, 3 on ALU, 1 on RAM Selector Tree, one variant each (`--portfolio

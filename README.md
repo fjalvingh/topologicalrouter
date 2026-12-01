@@ -216,7 +216,7 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--edge-clearance MM`, `--kicad-pro FILE` | the copper-to-edge clearance, or the KiCad project to take it from |
 | `--trace-width MM`, `--clearance MM`, `--via DIAMETER DRILL` | override the DSN's rules (`--clearance` sets one clearance for every net, its class's or not) |
 | `--ignore-keepouts` | drop the DSN's keepout areas |
-| `--margin MM` | extra clearance routed with, so nothing sits on a limit (default 0.01) |
+| `--margin MM` | extra clearance routed with, so nothing sits on a limit (default 0.001) |
 | `--workers N` | threads (default: all cores; 1 = no parallelism) |
 | `--portfolio N` | routing variants raced per pass, the best kept (default: one per worker, at most 8; 1 = off) |
 | `--heat N` | variants raced at once (default 4). Each works on one thread and holds a routing of the whole board, so a larger heat is faster on a machine with cores to spare and takes that much more memory (a large board: about 2 GB of heap per variant). A board the first heat connects completely ends there, so on such a board a larger heat lets more variants compete and the result can differ |
@@ -226,10 +226,14 @@ A few behaviours are set by Java system properties (`-D...`), each on or off
 by default as said: `we.severity` (on: a rule the KiCad project sets to
 "ignore" is not kept), `we.bridge` (on: a pad no trace can leave joined by a
 straight trace to the nearest pad of its net), `we.exact.early` (on: the
-drawing mended where it falls short of the rules by at most 5 um); off and
-still being judged: `we.exact`, `we.padArcs`, `we.exitEdge`,
-`we.inflateRound=8` with `we.inflateRoundAll`. Routed so, PCBWorld-Bench's
-boards pass KiCad's DRC with `--margin 0.001`.
+drawing mended where it falls short of the rules by at most 5 um),
+`we.padArcs` (on: a pad with rounded corners is taken as large as its copper
+is, not as the polygon the DSN gives, which lies a few um inside it; this is
+what lets a margin as small as the default pass KiCad's DRC), `we.roundPads`
+(on: a round pad's 16-sided polygon lies with a side, not a corner, towards
+its neighbours in a row, a column or a diagonal, so the gap between two balls
+is measured as it is); off and still being judged: `we.exact`, `we.exitEdge`,
+`we.inflateRound=8` with `we.inflateRoundAll`.
 
 Options may be abbreviated to a unique prefix and written `--opt=value`, as
 with Python's argparse.
