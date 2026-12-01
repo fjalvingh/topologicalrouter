@@ -705,6 +705,7 @@ public final class Context {
     List<Integer> buried = new ArrayList<>();
     Set<Integer> direct = Set.copyOf(reachable); // (the pads a trace reaches by itself)
     Map<Integer, Integer> balls = null; // (made when a power net needs it)
+    Map<Integer, Integer> shutPart = null; // (pad -> its part, for the parts of Board.shutParts)
     for (var e : new TreeMap<>(board.nets()).entrySet()) {
       int netId = e.getKey();
       // (a ball's dog-bone via stands for it, and the stub between them is neither)
@@ -783,6 +784,30 @@ public final class Context {
           for (int k = 0; k < kept.size(); k++) {
             Pad p = byId.get(kept.get(k));
             Integer a = balls.get(p.boneOf >= 0 ? p.boneOf : p.padId);
+            apart[k] = a == null ? -1 : a;
+            within += a == null ? 0 : 1;
+          }
+          if (within < 2) {
+            apart = null;
+          }
+        }
+        if (apart == null && !board.shutParts.isEmpty()) {
+          // (a part whose pads are shut in, Router.neckShut: its pads of one net each from outside it)
+          if (shutPart == null) {
+            shutPart = new HashMap<>();
+            for (int ci = 0; ci < board.components.size(); ci++) {
+              if (board.shutParts.contains(board.components.get(ci).reference)) {
+                for (int id : board.components.get(ci).pads) {
+                  shutPart.put(id, ci);
+                }
+              }
+            }
+          }
+          apart = new int[kept.size()];
+          int within = 0;
+          for (int k = 0; k < kept.size(); k++) {
+            Pad p = byId.get(kept.get(k));
+            Integer a = shutPart.get(p.boneOf >= 0 ? p.boneOf : p.padId);
             apart[k] = a == null ? -1 : a;
             within += a == null ? 0 : 1;
           }

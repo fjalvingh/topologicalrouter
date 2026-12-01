@@ -915,3 +915,47 @@ part of them now):** PCBWorld 96 / 99 + 10 / 10, 106 of 109; fails 0024, 0044, 0
 no DRC error. With `--fast` (`pw/d11-fast`) the same three; on boards of a second the routing time is the same
 (144 and 149 s summed over the 109). With `-Dwe.wideNarrow=1` 0044 routes: 107. PocketBeagle with the defaults
 (`pbt/f-d11def`): 46 / 35 / 42 open per variant, 123 summed (150 this morning), KiCad open 8 / 8 / 8.
+
+**The corner cut (T18), 2026-12-01 evening.** 0086's last open, C1-1 -> U1-4 (0.47 mm class): its one tight gate
+(`why[].tight`: at (18.340, -27.298), room 1.3188 base wires, need 1.3264) is the gap between U1-3's corner and
+C1-2's, hypot(0.700, 0.680) = 0.976 mm, where the trace needs 0.872: 0.104 to spare in truth, 4 um short on the
+map. `Inflate.MITRE_LIMIT` 1.1: a square corner is cut a tenth of the growth outside the round offset, on the
+diagonal, and two corners facing each other lose two tenths. Three ways, on five boards and then on PCBWorld
+(jars `we-d12`, `we-d13`; plain defaults otherwise):
+
+| | PCBWorld, seeds 0 / 1 | fails | triangles over 109 boards | first-drawing violations |
+|---|---|---|---|---|
+| limit 1.1 (`pw/d11-def`) | 106 | 0024, 0044, 0086 | 129 161 | 60 on 11 boards |
+| `-Dwe.mitreLimit=1.0` (`d12-ml1`, `-ml1s1`) | **108 / 108** | 0024 | 186 803 | 107 on 16, 108 on 15 |
+| `-Dwe.inflateRound=8 -Dwe.inflateRoundAll=true` (`d12-r8`, `-r8s1`) | 107 / 107 | 0048, 0092 | 346 918 | 126 on 23, 127 on 22 |
+| `-Dwe.cornerCut=true` (`d13-cut`) | 107 | 0024, 0086 | (as 1.1 on the five boards) | |
+
+A limit of 1.0 cuts every corner, a round pad's 16-gon too (32 points): the map half as large again. **`-Dwe.cornerCut`
+(off; `Inflate.cut`, `tangent(.., 2, lean)`):** a convex shape offset by hand, two steps a quarter, only the corner
+points kept: a square corner gets the one flat cut that touches the round offset on the diagonal (two points, as the
+cut at 1.1 has), a 22.5 degree corner is left whole; any other shape by a limit of 1. The map as large as now (0086
+426 triangles against 393, 0044 744 against 754). 0044 routes with either (no `wideNarrow` needed).
+**0086 with either is the drawing, not the corners:** all variants settle with nothing open; the first drawing
+then has L1-1 -> U1-3 (0.635 mm) 0.1969 mm (centre) from the board's left edge where 0.3195 is asked, just below
+L1-1, whose own left side is 0.219 from the edge; the repair rips it. One variant of eight escapes with limit 1.0
+(the 13 / 13 above). `-Dwe.exitEdge` does not change it. The corridor further down, between the edge and the
+pad Ref**_2-0, is 1.04 mm and wide enough.
+
+**The router's report on 0054** (T22): "-> VIOLATIONS" for a /SCL trace 0.1456 mm from JMP2-2, the other half of a
+solder jumper, whose pads carry a clearance of 0.05; KiCad takes that in place of the class's 0.2 and is clean.
+
+**0024's ring, tried and not solved (`-Dwe.ringApart`, off; `Board.shutParts`, `Context.decompose`).** The pads of
+one net on a part that `neckShut` necks get `spanningPairs`' `apart` (as an array's power balls): DGND's pairs become
+C1-2 -> MIC1-5, -5@1, -5@3 and MIC1-5@2, -5@3 -> P2-1, no bar to bar (`Probe6`). The routing is as before, 8 / 9
+with DVDD's C1-1 -> MIC1-2 "no way at all": (1) a pair's route still runs bar to bar, since the search rides its
+net's own copper: C1-2 -> the left bar is drawn C1-2 -> top bar -> left bar, across the corner; (2) DVDD's way out,
+between the left bar's corner (33.5, -33.13) and the top bar's (33.9, -32.78), 0.5315 mm, has 13 um to spare for a
+0.2 mm trace and is shut on the map by the corners' cut. With `-Dwe.cornerCut` too DVDD gets out and another
+connection fails: DGND's top bar -> P2-1 is drawn inside the ring, 0.2169 mm from MIC1-1 where 0.2534 is asked, in
+every variant. So the ring needs: the exact corner cut, and a route of the ring's net kept from crossing a corner
+(a ride along own copper that shuts another net's only way out), not only other pairs. Left off.
+The footprint after its turn of 90 degrees: DVDD pads at (34.38, -33.36) and (35.73, -33.36), /CLK (34.38, -34.21),
+/OUT (35.73, -34.21); bars: left (33.28, -33.78), right (36.83, -33.78), top (35.05, -32.56), bottom (35.05, -35.06).
+
+**The cheap corner cut on PCBWorld (`pw/d13-cut`, `d13-cuts1`):** 97 / 99 + 10 / 10 on both seeds, fails 0024 and
+0086 (one open each): 0044 routes without `wideNarrow`.

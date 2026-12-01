@@ -22,7 +22,16 @@ import to.etc.weaveengine.board.Rules;
  */
 public final class Inflate {
   public static final int WALL = -1;
-  public static final double MITRE_LIMIT = 1.1;
+  /**
+   * How far a grown corner may stand out, in growths: beyond it the corner is cut off flat, that far
+   * from the copper's corner ({@code -Dwe.mitreLimit}, T18 experiment; 1.1 as the Python has it). The
+   * true offset of a corner is round, a growth away; a square corner cut at 1.1 stands a tenth of the
+   * growth outside it on the diagonal, and the gap between two pads' corners is measured two tenths
+   * of the growth narrow (PCBWorld 0086: 0.108 mm of a gap of 0.976, where a 0.47 mm trace has
+   * 0.104 to spare and misses by 4 um). At 1.02 a corner of a round pad's 16-gon, which stands 1.96
+   * % out, is still left whole, and a square corner is cut 2 % out.
+   */
+  public static final double MITRE_LIMIT = Double.parseDouble(System.getProperty("we.mitreLimit", "1.1"));
 
   private Inflate() {}
 
@@ -31,7 +40,33 @@ public final class Inflate {
    * at convex corners (13.1.3), and it adds few vertices.
    */
   public static Geometry inflate(Geometry shape, double delta) {
-    return ROUND > 0 && (ROUND_ALL || ROUND_OTHER) ? round(shape, delta) : Geo.bufferMitre(shape, delta, MITRE_LIMIT);
+    if (ROUND > 0 && (ROUND_ALL || ROUND_OTHER)) {
+      return round(shape, delta);
+    }
+    return CORNER_CUT && delta > 0 ? cut(shape, delta) : Geo.bufferMitre(shape, delta, MITRE_LIMIT);
+  }
+
+  /**
+   * T18 ({@code -Dwe.cornerCut}, off): a grown corner is cut off where the true, round offset is,
+   * not a tenth of the growth further out ({@link #MITRE_LIMIT}): a square corner by one flat cut
+   * that touches the round offset on the diagonal, with as many points as the cut at 1.1 has; a
+   * shallow corner (a round pad's 16-gon, 22.5 degrees a corner) is left whole, as it is now. The
+   * grown shape still holds the true offset everywhere. A convex shape is offset by hand
+   * ({@link #tangent}, two steps a quarter, only the corner points kept); any other by a mitre
+   * limit of 1, which cuts every corner. (The gap between two pads' corners was measured two tenths
+   * of the growth narrow: PCBWorld 0086, 0044.)
+   */
+  public static final boolean CORNER_CUT = Boolean.getBoolean("we.cornerCut");
+
+  /** {@link #inflate} with the corners cut where the round offset is ({@link #CORNER_CUT}). */
+  static Geometry cut(Geometry shape, double delta) {
+    if (shape instanceof Polygon poly) {
+      Geometry g = tangent(poly, delta, 2, true);
+      if (g != null) {
+        return g;
+      }
+    }
+    return Geo.bufferMitre(shape, delta, 1.0);
   }
 
   /** {@link #inflate} with the round corners of {@link #ROUND} (N, or 8 where it is off). */
@@ -61,6 +96,15 @@ public final class Inflate {
    * at delta / cos of half the step, at most pi / 2N a step). Null for any other shape.
    */
   static Geometry tangent(Polygon poly, double delta, int n) {
+    return tangent(poly, delta, n, false);
+  }
+
+  /**
+   * {@link #tangent(Polygon, double, int)}; {@code lean}: without the two points of each corner that
+   * lie on the moved sides (they are on the line between the corner points beside them, so the
+   * shape is the same with fewer points).
+   */
+  static Geometry tangent(Polygon poly, double delta, int n, boolean lean) {
     if (poly.getNumInteriorRing() > 0) {
       return null;
     }
@@ -118,7 +162,9 @@ public final class Inflate {
       while (phi >= 2 * Math.PI) {
         phi -= 2 * Math.PI;
       }
-      out.add(new org.locationtech.jts.geom.Coordinate(v[0] + delta * Math.cos(a1), v[1] + delta * Math.sin(a1)));
+      if (!lean || !(phi > 1e-9)) {
+        out.add(new org.locationtech.jts.geom.Coordinate(v[0] + delta * Math.cos(a1), v[1] + delta * Math.sin(a1)));
+      }
       if (phi > 1e-9) {
         int k = Math.max(1, (int) Math.ceil(phi / most - 1e-9));
         double step = phi / k;
@@ -127,7 +173,9 @@ public final class Inflate {
           double t = a1 + step * (j + 0.5);
           out.add(new org.locationtech.jts.geom.Coordinate(v[0] + r * Math.cos(t), v[1] + r * Math.sin(t)));
         }
-        out.add(new org.locationtech.jts.geom.Coordinate(v[0] + delta * Math.cos(a2), v[1] + delta * Math.sin(a2)));
+        if (!lean) {
+          out.add(new org.locationtech.jts.geom.Coordinate(v[0] + delta * Math.cos(a2), v[1] + delta * Math.sin(a2)));
+        }
       }
     }
     out.add(new org.locationtech.jts.geom.Coordinate(out.get(0)));
@@ -156,7 +204,10 @@ public final class Inflate {
   static List<Geometry> forMap(List<Geometry> shapes, List<Double> deltas) {
     List<Geometry> mitre = new ArrayList<>(shapes.size());
     for (int i = 0; i < shapes.size(); i++) {
-      mitre.add(Geo.bufferMitre(shapes.get(i), deltas.get(i), MITRE_LIMIT));
+      mitre.add(
+          CORNER_CUT && deltas.get(i) > 0
+              ? cut(shapes.get(i), deltas.get(i))
+              : Geo.bufferMitre(shapes.get(i), deltas.get(i), MITRE_LIMIT));
     }
     if (ROUND <= 0) {
       return mitre;

@@ -258,6 +258,20 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   tests pass). **The night window (the user, 2026-12-01): from about 21:30, and the whole of 2026-12-02 until
   17:00 "if all goes as planned"; the user confirms it when the night's run starts.** Next: what the two "keepouts" beside 0086's U1 are (its last open), then necking
   along the way, then 0024's ground ring.
+- **2026-12-01 evening, the corners (T18; `notes/09-stock-taking.md`, "The corner cut"):** a square corner of a
+  grown shape is cut a tenth of the growth outside the round offset (`Inflate.MITRE_LIMIT` 1.1), so the gap between
+  two pads' corners is measured two tenths of the growth narrow (0086: 0.108 mm of 0.976). **`-Dwe.cornerCut` (off;
+  `Inflate.cut`): a square corner cut where the round offset is, a round pad's shallow corners left whole; the map
+  as large as now. PCBWorld 107 on seeds 0 and 1 (fails 0024, 0086), 0044 routes without `wideNarrow`.**
+  `-Dwe.mitreLimit=1.0` (every corner cut, the map half as large again) 108 with one lucky variant on 0086; round
+  corners everywhere 107 with other fails. **0086's last open is the drawing:** a 0.635 mm trace drawn 0.12 mm over
+  the board's edge just below its own pad L1-1 (`exitEdge` does not mend it). **0024's ring is not solved**
+  (`-Dwe.ringApart`, off: the pairs change, the routes still run bar to bar along the net's own copper; and DVDD's
+  way out has 13 um and needs the corner cut). T22: the report's "VIOLATIONS" on 0054 is the check, not the routing.
+- **Tonight's plan (`build/eval-2026-11-17/night2/`: `pair.sh`, `pt.sh`, `mb.sh`; controls `mainboard-p10..p12`,
+  `build/perturb/Z-p1`):** the full test run and the jar; the mainboard with the defaults on seeds 0 and 1 first;
+  the perturbed bench with the defaults and with `wideNarrow=1`; then the corner cut, the surcharge and `--fast`
+  on the mainboard and the bench; a reserve to find which fix it is if the mainboard is worse.
 
 ## Working rules
 
@@ -431,7 +445,7 @@ general fix from geometry or capacity, never a default tuned to one board. The r
 
 Each item has a fixed number (the user, 2026-11-23: "we should start to number todo/postponed items so we can more
 easily refer to them"). A new item takes the next free number; a done or dropped item keeps its number, marked so,
-and no number is used twice. Next free: **T22**.
+and no number is used twice. Next free: **T23**.
 
 - **T1. First: results that do not jump between runs** (the user, 2026-11-23: "Lottery wise it would be ok if the run
   time would vary with the seed, but one would hope the results would be more similar."). The mainboard's kept
@@ -536,3 +550,9 @@ and no number is used twice. Next free: **T22**.
   there", between a keepout and pad D2-2; 0044: BT1-1 -> R1-2, "7 gaps too narrow for its trace with nothing in
   it", the first between C1-2 and C1-1. Round corners route both. Also still failing: 0054, 0086, 0092 (and 0024,
   whose reference fails KiCad's DRC).
+- **T22. The check and a pad's own clearance that is smaller than its class's** (2026-12-01): KiCad takes a pad's
+  local clearance override in place of the class's clearance (PCBWorld 0054: a /SCL trace 0.1456 mm from JMP2-2, a
+  solder jumper's pad with an override of 0.05: KiCad's DRC is clean); `io.Check`, `Rules.apart` and `Drc.need` take
+  the larger of the two. So the router is only more careful than it need be, but its own report says
+  "-> VIOLATIONS" on such a board (0054, in every run since the turned polygon made it route). To do: carry the
+  override apart from what the hole clearance needs (`KicadPad.clearance` holds both), and measure as KiCad does.

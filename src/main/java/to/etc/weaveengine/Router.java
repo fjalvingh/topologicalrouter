@@ -1119,6 +1119,15 @@ public final class Router {
    */
   static final boolean NECK_SHUT = !"false".equals(System.getProperty("we.neckShut"));
 
+  /**
+   * T7 ({@code -Dwe.ringApart}, off): the pads of one net on a part that {@link #neckShut} necks are
+   * each joined from outside the part, not to each other ({@code Board.shutParts}, {@code
+   * Context.decompose}; as an array's power balls are). PCBWorld 0024: the four ground bars round a
+   * microphone's signal pads, joined bar to bar across the ring's corners, left one corner for the
+   * three nets inside.
+   */
+  static final boolean RING_APART = Boolean.getBoolean("we.ringApart");
+
   /** What {@link #neckShut} gives: the board, its layers and what was necked ("" nothing). */
   public record NeckedShut(Board board, List<Layer> layers, String said) {}
 
@@ -1187,6 +1196,12 @@ public final class Router {
         }
         if (after < before) {
           at = trial;
+          if (RING_APART) {
+            Set<String> refs = new java.util.TreeSet<>(at.shutParts);
+            refs.add(c.reference);
+            at.shutParts = refs;
+            // (the pairs of its nets change with it, and with them what is buried: the maps as they are)
+          }
           built = tried;
           shut = still;
           parts.add(c.reference + " to " + Num.g(width) + " mm");

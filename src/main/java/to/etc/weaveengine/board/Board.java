@@ -34,6 +34,13 @@ public final class Board {
    */
   public Set<Integer> branchNets = Set.of();
 
+  /**
+   * The references of the parts whose traces are necked in their courtyard because some of their
+   * pads cannot be reached otherwise ({@code Router.neckShut}): the pads of one net on such a part
+   * are each joined from outside it, not to each other ({@code Context.decompose}).
+   */
+  public Set<String> shutParts = Set.of();
+
   /** Each of those planes ({@code plan.Fanout}). */
   public List<Pour> pours = new ArrayList<>();
 
@@ -80,6 +87,7 @@ public final class Board {
     b.powerLayers = powerLayers;
     b.planeNets = planeNets;
     b.branchNets = branchNets;
+    b.shutParts = shutParts;
     b.pours = pours;
     b.margin = margin;
     b.viaKeepouts = viaKeepouts;
