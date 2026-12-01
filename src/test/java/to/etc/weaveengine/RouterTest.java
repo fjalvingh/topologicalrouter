@@ -844,12 +844,15 @@ class RouterTest {
    * Two pads of a net close together. Two teardrops would reach past each other; each cut to half
    * the trace by itself, their ends cross and leave a notch either side. Made together they are an
    * hourglass: they meet in one line across the trace, as wide as the trace, and nowhere overlap.
+   * (The pads are 0.7 apart, far enough for a trace to pass between them: nearer than 0.6 their
+   * grown shapes meet and they are joined by a bridge, {@code Exits.bridgesMerged}, which is a plain
+   * straight trace and gets no teardrops.)
    */
   @Test
   void teardropsOnAShortTraceMeetInOneLine() {
     Board board = Board.rectangle(12, 8, new Rules(0.2, 0.2), null);
     board.pads.add(Pad.circle(0, 5.0, 5.0, 0.5, 0));
-    board.pads.add(Pad.rect(1, 5.3, 3.75, 1.6, 1.0, 0));
+    board.pads.add(Pad.rect(1, 5.3, 3.3, 1.6, 1.0, 0));
     Options o = new Options();
     o.teardropMaxLength = 0.5;
     o.teardropMaxWidth = 1.0;

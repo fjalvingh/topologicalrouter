@@ -485,8 +485,37 @@ and no number is used twice. Next free: **T22**.
   96 / 99 + 10 / 10 on seeds 0 and 1 (was 95 + 10), only 0044 changes; PocketBeagle the same.** On the bench it
   touches only the boards with wide nets, which stay fully routed with more vias or copper (km11g-small 219 vias
   at 0, 230 at K = 1, 239 at K = 4; blinkSP1 length ratio 1.344 / 1.370 / 1.457): **K = 1 is the candidate** (it
-  routes 0044 as well). To judge: the perturbed bench and the mainboard. 0034: the first drawing puts two 0.7 mm
-  traces 0.1 mm too close (T9); a one-second case of the drawing's fault.
+  routes 0044 as well). To judge: the perturbed bench and the mainboard. 0034: two pads of one net 0.4 mm apart
+  are one obstacle in the map, so their hop is a loop out and back that the drawing cannot pull tight beside
+  another trace. **`-Dwe.bridge.merged` (`Exits.bridgesMerged`, `BridgeTest`): such a pair joined
+  before routing by a straight trace, only where it lies within what the two pads shut already** (anywhere else it
+  costs: 0054). **With `wideNarrow=1`: PCBWorld 107 of 109 at margin 0.001 on seeds 0 and 1 (fails 0024, 0086; 5
+  open in all, was 11), PocketBeagle 123 open per variant over three seeds (was 150).** To judge both: the
+  perturbed bench and the mainboard.
+- **T9 on one-second boards (2026-12-01; `notes/09-stock-taking.md`, "T9 on one-second boards"):** 15 of PCBWorld's
+  109 boards have violations after the first drawing; stop there (`-Dwe.stopAt=drawn`) and list the trace pairs too
+  near. Causes so far: the merged-pad hop (0034, the bridge above) and **a wide trace's end standing out of a
+  small pad: `Router.ends` did nothing on a board without local rules (`-Dwe.endsAlways`): 0045
+  4 -> 0 violations in every variant, 0086 one more routed; PCBWorld with the three switches 107 again, 4 open in
+  all (was 5), 13 boards with first-drawing violations (was 15).** The third cause, not fixed (0099): a 2.06 mm
+  trace ends on its own 0.889 mm via at full width to 0.13 mm from the via's middle, and a trace passing the via is
+  drawn into the 0.59 mm that stands out (`Router.ends` skips vias; kin of `rep/a1.patch`). Tool:
+  `build/eval-2026-11-17/tools/near3.py SES CLEARANCE` (the trace pairs of a session drawn too near, each at its own width).
+- **Decided (the user, 2026-12-01): a fix of a plain fault is on by default** ("fixed but … switched off by
+  default, that does not seem proper"), the switch is the way back: **`bridge.merged` and `endsAlways` are on**
+  (`=false` each the old way; 266 tests pass). A bridge gets no teardrops (`RouterTest.teardropsOnAShortTraceMeetInOneLine`
+  moved its pads apart). `wideNarrow` stays off until the night's perturbed bench (the user). Owed tonight for all
+  of the day's changes: the perturbed bench and the mainboard on three seeds.
+- **0024 (2026-12-01; `notes/09-stock-taking.md`, "0024"): it can pass, not at its class's width.** MIC1's four
+  signal pads lie in a ring of four ground pads; the ways out are the ring's corner gaps: left 0.5657 mm (a
+  0.254 mm trace with 0.1524 either side needs 0.5588: 7 um to spare), right 0.5315 (the widest legal trace 0.227;
+  the board's least is 0.1524). The reference keeps 0.254 through a right gap: KiCad's one error (0.1205 where
+  0.1524). **Needs T7 (DVDD necked through a right gap) and T18 (CLK and OUT through the left gaps; round corners
+  alone do not open them: the pads stay "unreachable", cause not found).** It stays in the count as a known fail.
+  **The width family (the user agreed to the order of work as proposed, not yet to its design):** another way exists:
+  `wideNarrow`; ends on a small pad: `ends`; ends on its own via: 0099, not fixed; no other way: neck (T7), by an
+  area with its own width for the net as `ends` makes, set off by the diagnosis "too narrow for its trace with
+  nothing in it"; also 0086's last open and the mainboard's MPU_3V3.
   The item as written:
 - **T21. PCBWorld 0034 and 0044 at margin 0.001** (2026-12-01): each one connection open at 0.001 on both seeds,
   none at 0.0015 or 0.003 (`pw/d1-m1p` against `d1-m15p`). 0034: D2-1 -> D2-2, "narrowed after a rule was broken

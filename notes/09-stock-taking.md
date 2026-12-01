@@ -802,3 +802,80 @@ change and stay fully routed: km11g-small 219 vias / length ratio 1.101 at K = 0
 239 / 1.140 at K = 4; blinkSP1 37 vias / 1.344, 36 / 1.370 at K = 1, 38 / 1.457 at K = 2 and 4. (km11g-small's vias
 run 216 to 239 over perturbations, so one run does not settle it.) **K = 1 is the candidate:** it routes 0044 at
 all margins tried and moves the bench least. To judge over the perturbed bench and the mainboard.
+
+**0034, the drawing's fault in one second, and a bridge for it (`-Dwe.bridge.merged`, off; `Exits.bridgesMerged`).**
+Stopped after the first drawing (`-Dwe.stopAt=drawn`, margin 0.001): the hop D1-5 -> D1-6 between two pads of one
+net 1.1 mm apart is drawn 4.0 mm long in 7 points, 0.537 mm (centres) from the 0.7 mm trace of another net that
+passes the pads (0.901 asked); the hop D2-1 -> D2-2 3.07 mm long, 0.851 from its neighbour. The other such hops are
+straight, 1.10 mm. **Cause: the two pads are 0.4 mm apart, their grown shapes meet, the map has no way between
+them, and the connection is a loop out of one pad, through the room beside the column and back into the other.**
+Alone the drawing pulls the loop tight into the straight hop; with a trace beside it it cannot.
+**The bridge:** two pads of a net whose grown shapes meet are joined before routing by a straight trace between
+their anchors at the net's width (the nearest pairs first, none that the others join anyway), where it keeps every
+clearance **and, grown as the pads are, lies within what the two pads shut already**. Without that last condition
+(jar `we-d6`) a bridge is laid across room a routed hop could bend out of: 0054 open at 6 of 10 margins (2 of 10
+without bridges; `pw/d6-bm`, `d6-both`: 0054 fails), PCBWorld 105 / 106. With it (jar `we-d7`):
+
+| Board, open over ten margins 0.0005 to 0.01 | before | bridge + `wideNarrow=1` |
+|---|---|---|
+| 0034 | open at 2 | 0 at all |
+| 0044 | open at 4 of 9 | 0 at all |
+| 0054 | open at 2 | open at 2 (the same two, 0.005 and 0.01) |
+| 0086 | 5 to 6 open | 2 to 4 open |
+
+**PCBWorld with both (`pw/d7-both`, `d7-boths1`, margin 0.001, `repLegal=rip`): 97 / 99 + 10 / 10 on seeds 0 and 1,
+107 of 109** (was 105); fails 0024 (3 open, was 4) and 0086 (2 open, was 5); open connections over all boards 5
+(was 11); no DRC error; bridges on 15 boards. **PocketBeagle (`pbt/f-d7both`, the same with the bridge alone,
+`f-d7bm`): 44 / 36 / 43 open per variant (150 summed before, 123 now), KiCad open 8 / 8 / 8 (9 / 8 / 6).** A
+bridged pair is no connection any more (0034 reports 5 / 5). New: `BridgeTest`. Not run: the bench, the mainboard.
+
+**0086 as it stands (2 open):** C1-1 -> U1-4 through a gate too narrow for its 0.47 mm trace; L1-1 -> U1-3 drawn
+0.5164 mm from a net-less pad where 0.5185 is asked (2 um short, 0.635 mm trace).
+
+**T9 on one-second boards.** In `pw/d7-both` 15 of the 109 boards have a variant with violations after its first
+drawing (3 in every variant; 100 violations summed over the first four variants of each board); the repair clears
+all but 0086's. They are the mainboard's fault at a size that can be read: stop after the first drawing
+(`-Dwe.stopAt=drawn`), list the pairs of traces nearer than their widths and clearance ask (`scratchpad/t9/near2.py`).
+
+**0045, the second cause: a wide trace's end stands out of a small pad (`-Dwe.endsAlways`, off; `Router.ENDS_ALWAYS`).**
+/GATE (1.07 mm class) ends on Q1-G (0.6 x 0.7 mm) and R2-1 (0.51 x 0.56): GND's traces pass 0.758 and 0.932 mm
+(centres) from those ends where 0.991 is asked. `Router.ends` narrows such an end, but returned at once: it wants
+`rules.locals`, and a board whose KiCad files give no courtyard, rule area or local clearance has none (0045, 0086:
+`minWidth` known, `locals` null). With the switch the end areas are such a board's first local rules:
+0045 0 violations after the first drawing in every variant (was 4), "2 nets end no wider than the pads they end
+on"; 0086 0 (was 1) and 12 of 13 routed (was 11); 0099 unchanged (it has local rules; another cause).
+**PCBWorld with the three switches (`pw/d8-all`, `d8-alls1`, jar `we-d8`): 97 / 99 + 10 / 10 on both seeds as with
+two, 0086 one open (was 2), 4 open over all boards (was 5), no DRC error; boards with first-drawing violations 13
+and 12 (was 15), 76 and 84 violations summed (was 100); 16 boards have narrowed ends (was 12).** Left with
+violations: 0046, 0056, 0066, 0071, 0072, 0083, 0088, 0090, 0099 (2 in every variant), 0144, 0260, 0288, 0316.
+
+**0099, the third cause, not fixed: a wide trace's end stands out of its own via.** (`scratchpad/t9/near3.py SES
+CLEARANCE` lists the pairs from the session alone, each path at its own width.) Net-(P4-Pad1), 2.06 mm wide, comes
+on F.Cu to a via of 0.889 mm at (134.30, -78.02) and goes on on B.Cu; it is drawn at 2.06 to 0.13 mm from the via's
+middle and 0.9 wide only over that last 0.13 mm. Net-(P5-Pad1), 0.254 wide, hops from the corner of Q1's tab to the
+corner of Q2's (the tabs 1.4 mm apart, the via 0.7 mm above the gap) and is drawn 0.12 mm into the wide trace's
+end. The map keeps a base trace off the via; nothing keeps it off the 0.59 mm of trace that stands out of the via
+all round. `Router.ends` skips vias (they are placed while routing). Kin: `rep/a1.patch` (a via keeping off as far
+as the trace ending on it needs), `plan.Stitch`. To do: the end of a wide trace at a via narrowed from where it
+would stand out (width / 2 - via radius from the via's middle), or the via's keep-off grown for it.
+
+**On by default from 2026-12-01 (the user: a fix that is switched off "does not seem proper"):** `-Dwe.bridge.merged`
+and `-Dwe.endsAlways` (`=false` each the old way). The full test run on that state: 266 tests, one failing by
+design, `RouterTest.teardropsOnAShortTraceMeetInOneLine`: its two pads 0.25 mm apart are bridged now, and a bridge
+is a plain straight trace without teardrops; the test's pads moved 0.7 apart. (That run is also the one owed for
+`--fast`.) `wideNarrow` stays off until the night's perturbed bench.
+
+#### 0024
+
+KiCad on the reference routing (a copy; `kicad-cli pcb drc`, errors only): one error, clearance 0.1205 mm where
+0.1524 is asked, between pad 5 (DGND) of MIC1 and a track of DVDD. The footprint (`Mic-MEMS_Top_8_pins`): signal
+pads 1 to 4, 0.45 x 0.95, at (+-0.425, +-0.675); ground pads: bars 0.45 x 2.3 at x = -1.275 and x = +1.225, bars
+1.3 x 0.45 at y = +-1.775. Between the signal pads 0.40 mm. The ways out are the ring's corners: left
+hypot(0.40, 0.40) = 0.5657, right hypot(0.35, 0.40) = 0.5315 (the right bar lies 0.05 further in). A 0.254 mm trace
+with 0.1524 either side needs 0.5588: left 6.9 um to spare, right 27 um short; the widest legal trace 0.2609 left,
+0.2267 right; `min_track_width` 0.1524. DVDD is on pads 1 and 2 (right), /CLK on 3, /OUT on 4 (left).
+With `-Dwe.inflateRound=8` (with and without `inflateRoundAll`, and 16) MIC1-1 to -4 are still "cannot be reached",
+and DGND's MIC1-5 -> MIC1-5@2 (two bars of the ring, joined across a corner) is drawn 0.2739 from MIC1-4 where
+0.2804 is asked: the ring's bars are joined through the gaps the signals need. `Router.neck` says nothing (it
+necks inside a ball-grid part's courtyard). So: T7 for DVDD, T18 for the left gaps (what shuts them beside the
+mitres is not found), and the ring's bars joined outside the ring.

@@ -274,6 +274,126 @@ public final class Exits {
     return out;
   }
 
+  /**
+   * On ({@code -Dwe.bridge.merged=false} off): two pads of one net whose grown shapes meet in the map
+   * are joined by a straight trace as well, though a trace can leave both ({@link #bridgesMerged}).
+   */
+  public static final boolean BRIDGE_MERGED = !"false".equals(System.getProperty("we.bridge.merged"));
+
+  /**
+   * The straight traces between pads of one net on {@code layer} whose grown shapes meet in the map
+   * ({@code pmap}), where the trace between their anchors at the net's width keeps every clearance,
+   * the board edge's too, and the margin; the nearest pairs first, and no pair that the others (or
+   * {@code already}) join anyway. The map shows no way between two such pads: their connection is
+   * routed as a loop out of one, through the room beside them and back into the other. Only where
+   * the trace, grown as the pads are, lies within what the two pads shut already. Alone, the
+   * drawing pulls that loop tight into this straight trace; with a trace of another net beside it
+   * it cannot, and the loop is drawn where there is no room for it (PCBWorld 0034: the hops between
+   * the pads of a 5050 LED, 1.1 mm apart, drawn 3 to 4 mm long and 0.1 mm and more into the trace
+   * beside them).
+   */
+  public static List<Bridge> bridgesMerged(Board board, int layer, PlanarMap pmap, List<Bridge> already) {
+    Rules rules = board.rules;
+    List<Pad> on = board.padsOn(layer);
+    Map<Integer, Integer> group = new LinkedHashMap<>(); // union-find over pad ids
+    for (Pad p : on) {
+      group.put(p.padId, p.padId);
+    }
+    java.util.function.IntUnaryOperator find =
+        id -> {
+          int r = id;
+          while (group.get(r) != r) {
+            r = group.get(r);
+          }
+          return r;
+        };
+    for (Bridge b : already) {
+      if (b.layer() == layer && group.containsKey(b.from()) && group.containsKey(b.to())) {
+        group.put(find.applyAsInt(b.from()), find.applyAsInt(b.to()));
+      }
+    }
+    Map<Integer, Geometry> grown = pmap.freeSpace.inflatedPads();
+    List<Pad[]> pairs = new ArrayList<>();
+    for (int i = 0; i < on.size(); i++) {
+      Pad p = on.get(i);
+      Geometry gp = grown.get(p.padId);
+      if (p.netId < 0 || p.isVia || !p.terminal() || gp == null) {
+        continue;
+      }
+      for (int k = i + 1; k < on.size(); k++) {
+        Pad q = on.get(k);
+        Geometry gq = grown.get(q.padId);
+        if (q.netId != p.netId || q.isVia || !q.terminal() || gq == null) {
+          continue;
+        }
+        double far = Math.hypot(q.centre()[0] - p.centre()[0], q.centre()[1] - p.centre()[1]);
+        if (far <= BRIDGE_REACH && far > 1e-9 && !p.shape.intersects(q.shape) && gp.intersects(gq)) {
+          pairs.add(new Pad[] {p, q});
+        }
+      }
+    }
+    pairs.sort(
+        java.util.Comparator.comparingDouble(
+                (Pad[] x) -> Math.hypot(x[1].centre()[0] - x[0].centre()[0], x[1].centre()[1] - x[0].centre()[1]))
+            .thenComparingInt(x -> x[0].padId)
+            .thenComparingInt(x -> x[1].padId));
+    List<Bridge> out = new ArrayList<>();
+    if (pairs.isEmpty()) {
+      return out;
+    }
+    Geometry edge = board.outline.getBoundary();
+    List<Copper> copper = new ArrayList<>();
+    for (Pad p : on) {
+      copper.add(
+          new Copper(p.shape, p.netId, p.padId, rules.apart(p.netId, p.clearance), p.clearance,
+              Rules.side(p.netId, p.isVia ? Locals.VIA : Locals.PAD, layer, rules.maskOf(p.shape, layer))));
+    }
+    for (Obstacle o : board.obstaclesOn(layer)) {
+      copper.add(
+          new Copper(o.shape, o.netId, -1, rules.apart(o.netId, o.clearance), o.clearance,
+              Rules.side(o.netId, Locals.OTHER, layer, rules.maskOf(o.shape, layer))));
+    }
+    for (Pad[] pair : pairs) {
+      Pad p = pair[0];
+      Pad q = pair[1];
+      int rp = find.applyAsInt(p.padId);
+      int rq = find.applyAsInt(q.padId);
+      if (rp == rq) {
+        continue;
+      }
+      double[] a = p.centre();
+      long here = rules.maskAt(a[0], a[1], layer);
+      double half = rules.widthIn(p.netId, layer, here) / 2.0;
+      Locals.Side stub = Rules.track(p.netId, layer, here);
+      LineString line = Geo.line(a, q.centre());
+      boolean ok = line.distance(edge) >= rules.edgeClearanceOrDefault() + half + rules.margin;
+      for (Copper cu : copper) {
+        if (!ok) {
+          break;
+        }
+        if (cu.net() >= 0 && cu.net() == p.netId) {
+          continue;
+        }
+        ok = line.distance(cu.shape()) >= Drc.need(rules, stub, cu.side(), cu.own()) + half + rules.margin;
+      }
+      if (ok) {
+        // (only where the trace takes no room from anything: grown as the pads are, it lies within
+        // what the two pads shut already. A bridge is rigid: across room that a routed hop could
+        // bend out of, it costs more than it gains (PCBWorld 0054).)
+        Geometry gp = grown.get(p.padId);
+        Geometry gq = grown.get(q.padId);
+        double by = Math.min(gp.getBoundary().distance(p.shape), gq.getBoundary().distance(q.shape));
+        Geometry need = Geo.buffer(Geo.stroke(List.of(a, q.centre()), half), by);
+        ok = need.difference(gp.union(gq)).getArea() <= 1e-6;
+      }
+      if (ok) {
+        out.add(new Bridge(p.padId, q.padId, p.netId, layer, List.of(a, q.centre()), 2.0 * half));
+        group.put(rp, rq);
+      }
+    }
+    return out;
+  }
+
   /** T18 experiment ({@code -Dwe.exitEdge}): the exit windows keep the board edge too. */
   static final boolean EXIT_EDGE = Boolean.getBoolean("we.exitEdge");
 

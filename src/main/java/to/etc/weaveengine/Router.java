@@ -354,8 +354,15 @@ public final class Router {
     }
     // a pad no trace can leave, joined by a straight trace to one of its net beside it (-Dwe.bridge=false off)
     List<Exits.Bridge> bridged = List.of();
-    if (Exits.BRIDGE && !d.buried().isEmpty()) {
-      bridged = Exits.bridges(board, d.buried());
+    if (Exits.BRIDGE && (!d.buried().isEmpty() || Exits.BRIDGE_MERGED)) {
+      bridged = d.buried().isEmpty() ? new ArrayList<>() : new ArrayList<>(Exits.bridges(board, d.buried()));
+      if (Exits.BRIDGE_MERGED) { // pads of a net whose grown shapes meet, though a trace can leave them
+        for (Layer l : layers) {
+          if (board.traces(l.index)) {
+            bridged.addAll(Exits.bridgesMerged(board, l.index, l.pmap, bridged));
+          }
+        }
+      }
       if (!bridged.isEmpty()) {
         Board bb = board.shallowCopy();
         bb.pads = new ArrayList<>(board.pads);
@@ -1433,6 +1440,15 @@ public final class Router {
   }
 
   /**
+   * On ({@code -Dwe.endsAlways=false} off): {@link #ends} also on a board without local rules
+   * (KiCad files with no rule area, courtyard or local clearance). There a trace wider than the pads
+   * it ends on kept its width to the pad's middle, its end standing out of the pad on both sides,
+   * and the traces that pass the pad at their clearance from it were drawn into that end (PCBWorld
+   * 0045: a 1.07 mm trace on pads of 0.6 and 0.5 mm, its neighbours 0.23 and 0.06 mm too near).
+   */
+  static final boolean ENDS_ALWAYS = !"false".equals(System.getProperty("we.endsAlways"));
+
+  /**
    * Narrower ends: a net whose trace is wider than some of its pads, or cannot leave one at its
    * width for the pads beside it ({@link #pinched}), is routed, near
    * each such pad, no wider than the narrowest of them (never under the board's own trace width,
@@ -1449,9 +1465,12 @@ public final class Router {
    */
   public static Necked ends(Board board) {
     Rules rules = board.rules;
-    if (rules.minWidth == 0.0 || rules.locals == null) {
+    if (rules.minWidth == 0.0 || (rules.locals == null && !ENDS_ALWAYS)) {
       return new Necked(board, "");
     }
+    // (a board whose KiCad files give no rule area, courtyard or local clearance has no local rules
+    // yet: the end areas are its first)
+    Locals had = rules.locals == null ? new Locals() : rules.locals;
     Map<Integer, List<Integer>> nets = board.nets();
     Map<Integer, Pad> byId = new HashMap<>();
     for (Pad p : board.pads) {
@@ -1462,7 +1481,7 @@ public final class Router {
       int c = Double.compare(rules.width(y), rules.width(x));
       return c != 0 ? c : Integer.compare(x, y);
     });
-    Locals l = rules.locals.copy();
+    Locals l = had.copy();
     int done = 0;
     for (int n : wide) {
       double width = rules.width(n);
@@ -1556,7 +1575,7 @@ public final class Router {
     out.rules.locals = l;
     Set<Integer> named = new java.util.TreeSet<>(); // (the nets given an end here: not a part's neck)
     for (var e : l.ends.entrySet()) {
-      if (!rules.locals.ends.containsKey(e.getKey())) {
+      if (!had.ends.containsKey(e.getKey())) {
         named.addAll(e.getValue().nets());
       }
     }
