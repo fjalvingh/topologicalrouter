@@ -512,7 +512,7 @@ and no number is used twice. Next free: **T22**.
   the board's least is 0.1524). The reference keeps 0.254 through a right gap: KiCad's one error (0.1205 where
   0.1524). **Needs T7 (DVDD necked through a right gap) and T18 (CLK and OUT through the left gaps; round corners
   alone do not open them: the pads stay "unreachable", cause not found).** It stays in the count as a known fail.
-  **The width family (the user agreed to the order of work as proposed, not yet to its design):** another way exists:
+  **The width family (proposed to the user, not yet agreed: the via case, then necking):** another way exists:
   `wideNarrow`; ends on a small pad: `ends`; ends on its own via: 0099, not fixed; no other way: neck (T7), by an
   area with its own width for the net as `ends` makes, set off by the diagnosis "too narrow for its trace with
   nothing in it"; also 0086's last open and the mainboard's MPU_3V3.
