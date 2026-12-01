@@ -220,6 +220,7 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--workers N` | threads (default: all cores; 1 = no parallelism) |
 | `--portfolio N` | routing variants raced per pass, the best kept (default: one per worker, at most 8; 1 = off) |
 | `--heat N` | variants raced at once (default 4). Each works on one thread and holds a routing of the whole board, so a larger heat is faster on a machine with cores to spare and takes that much more memory (a large board: about 2 GB of heap per variant). A board the first heat connects completely ends there, so on such a board a larger heat lets more variants compete and the result can differ |
+| `--fast` | quicker and less thorough: what costs most time for what it gains is left out (at most 2 variants raced unless `--portfolio` says otherwise; the repair rips a wire of an over-full gap without first trying it elsewhere), and more connections may stay open. Without it the router does all it can |
 | `--quiet`, `--seed N` | no progress bar; the random seed (it changes nothing by itself, see the design, section 22) |
 
 A few behaviours are set by Java system properties (`-D...`), each on or off
