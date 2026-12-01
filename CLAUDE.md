@@ -229,6 +229,11 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   trace ends on its own 0.889 mm via at full width to 0.13 mm from the via's middle, and a trace passing the via is
   drawn into the 0.59 mm that stands out (`Router.ends` skips vias; kin of `rep/a1.patch`). Tool:
   `build/eval-2026-11-17/tools/near3.py SES CLEARANCE` (the trace pairs of a session drawn too near, each at its own width).
+  **The fourth cause, fixed the same evening (`Relax.GUARD_ONWARD`, on; `-Dwe.t9.guardOnward=false` the old way):**
+  a wire was kept off the point where a foreign wire leaves its pad although its own way does not pass that point
+  (it ends on the pad next door), and the string wound 300 degrees round the point, through two pads (0090: 12
+  violations after the first drawing -> 0; PCBWorld 106 as before, 60 -> 48 violations; PocketBeagle the same).
+  Kin of the mainboard's "route winding round its own end" (T9). Owed: the perturbed bench and the mainboard.
 - **Decided (the user, 2026-12-01): a fix of a plain fault is on by default** ("fixed but … switched off by
   default, that does not seem proper"), the switch is the way back: **`bridge.merged` and `endsAlways` are on**
   (`=false` each the old way; 266 tests pass). A bridge gets no teardrops (`RouterTest.teardropsOnAShortTraceMeetInOneLine`
@@ -538,7 +543,10 @@ and no number is used twice. Next free: **T23**.
   rounds each, every one thrown away: each takes up the 89 open connections again). PocketBeagle's repair
   replayed without those rounds: 121 open against 123, a fifth less time. **`--fast` leaves them out**
   (`Options.repairRounds`; in the tree, not committed). To try: a repair negotiation that leaves alone what was
-  open before the drawing. The item as written:
+  open before the drawing: **tried the same evening (`repOld=skip`, off), not a candidate:** PocketBeagle 122
+  against 123 and as fast as no rounds, but `level` 29 open against 16 (no rounds: 39): the repair's rounds also
+  route what the settle opened, where that is little. No measure found that tells the two cases apart. The item
+  as written:
 - **T20. Unexplained: ulx3s takes 30 to 45 min once its ball gaps are open** (2026-12-01; 2 min with them shut,
   2:58 h with round corners; `ulx3s/d1-p1`, `d1-p15`, `d1-p3r`): variants of 8 to 22 min with some 95 connections
   open. Where the time goes (`-Dwe.stageTimes=true`, `-Dwe.negLog`), and whether the negotiation should end sooner.

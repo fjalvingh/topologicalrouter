@@ -2672,8 +2672,10 @@ public final class Router {
     int bestFix = 0;
     // T9 experiment (repBlk=new, -Dwe.t9.repBlk=new): the repair rips the blockers only of the
     // connections it opened itself, not of those the routing had left open.
+    // (and repOld=skip, -Dwe.t9.repOld=skip: it does not take them up again at all, Ripup.repSkipOld)
     Set<Integer> openAtDrawn =
         "new".equals(ctx.exp.getOrDefault("repBlk", System.getProperty("we.t9.repBlk", "all")))
+                || "skip".equals(ctx.exp.getOrDefault("repOld", System.getProperty("we.t9.repOld", "route")))
             ? new HashSet<>(ctx.unrouted)
             : null;
     for (int fix = 0; fix < drcRounds; fix++) {

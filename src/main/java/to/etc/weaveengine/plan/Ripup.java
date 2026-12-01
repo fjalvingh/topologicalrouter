@@ -165,9 +165,10 @@ public final class Ripup {
       if (NEG_LOG != null && maxRounds == null) {
         logRound(ctx, over);
       }
+      boolean skipOld = repSkipOld(ctx);
       List<Integer> openConns = new ArrayList<>();
       for (int w : ctx.unrouted) {
-        if (!ctx.conns.get(w).dead) {
+        if (!ctx.conns.get(w).dead && !(skipOld && ctx.repairOldOpen.contains(w))) {
           openConns.add(w);
         }
       }
@@ -357,7 +358,7 @@ public final class Ripup {
       // 4. Reroute: connections that were stuck go first, then the ripped ones.
       List<Integer> todo = new ArrayList<>();
       for (int w : ctx.unrouted) {
-        if (!ctx.conns.get(w).dead) {
+        if (!ctx.conns.get(w).dead && !(skipOld && ctx.repairOldOpen.contains(w))) {
           todo.add(w);
         }
       }
@@ -478,6 +479,19 @@ public final class Ripup {
    */
   static String repRip(Context ctx) {
     return ctx.exp.getOrDefault("repRip", System.getProperty("we.t9.repRip", "all"));
+  }
+
+  /**
+   * T9 experiment (the repair only; {@code repOld=skip}, a replay setting or {@code -Dwe.t9.repOld}):
+   * the repair's negotiation leaves alone the connections that were open before the drawing: it
+   * neither routes them again nor counts them as its work. (As it is, every round takes them all
+   * up again without regard to room, ends with as many gates over-full as the main negotiation
+   * left, and is thrown away: ulx3s 89 open and 1500 to 1800 gates over-full a round, the
+   * mainboard no round kept.) They stay open; the fill at the end still tries them.
+   */
+  static boolean repSkipOld(Context ctx) {
+    return ctx.repairOldOpen != null
+        && "skip".equals(ctx.exp.getOrDefault("repOld", System.getProperty("we.t9.repOld", "route")));
   }
 
   /**

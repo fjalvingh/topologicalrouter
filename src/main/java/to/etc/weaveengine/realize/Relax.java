@@ -787,6 +787,15 @@ public final class Relax {
 
     record Near(int wire, double px, double py, double[] centre) {}
 
+    /**
+     * T9 ({@code -Dwe.t9.guardOnward=false} the old way): a wire is kept off the point where a
+     * foreign wire leaves its pad only where its own way goes by that point ({@link #guarded}).
+     * (PCBWorld 0090: a trace up the channel beside a solder jumper, ending on the pad next door,
+     * was given the point where another trace leaves the jumper's top, as lying after the jumper's
+     * corner; the string wound 300 degrees round it, through the jumper's two pads.)
+     */
+    static final boolean GUARD_ONWARD = !"false".equals(System.getProperty("we.t9.guardOnward"));
+
     record Guard(int other, double px, double py) {}
 
     record Turned(double turn, Disc disc) {}
@@ -806,7 +815,8 @@ public final class Relax {
       boolean found = false;
       // per side: the points guarded since the wire came by them
       List<Set<Guard>> done = List.of(new HashSet<>(), new HashSet<>());
-      for (Disc disc : discs) {
+      for (int at = 0; at < discs.size(); at++) {
+        Disc disc = discs.get(at);
         double x = disc.x();
         double y = disc.y();
         double r = disc.r();
@@ -836,6 +846,26 @@ public final class Relax {
           double cx = p.centre()[0];
           double cy = p.centre()[1];
           double turn = (x - cx) * (p.py() - cy) - (y - cy) * (p.px() - cx);
+          if (GUARD_ONWARD) {
+            // The point lies after the vertex only for a wire that goes on round the pad, and before
+            // it only for one that came round it: the wire's next disc on this side (the one before)
+            // lies on the point's side of the vertex too, seen from the pad. A wire that turns away
+            // at the vertex (to its own pad next door) does not pass the point; given it there, in
+            // the row of what it passes, the string winds round it.
+            boolean onward = (turn > 0) == left;
+            Disc next = null;
+            for (int j = onward ? at + 1 : at - 1; j >= 0 && j < discs.size(); j += onward ? 1 : -1) {
+              Disc q = discs.get(j);
+              if (q.left() == left && (cmp(q.x(), x) != 0 || cmp(q.y(), y) != 0)) {
+                next = q;
+                break;
+              }
+            }
+            if (next != null && ((x - cx) * (next.y() - cy) - (y - cy) * (next.x() - cx)) * turn < 0) {
+              mine.remove(g);
+              continue;
+            }
+          }
           Turned item =
               new Turned(
                   Math.abs(turn),

@@ -999,3 +999,43 @@ drawing 337 s, 271 s, 225 s. With the mainboard's "no repair negotiation round e
 and `level`'s 148 against 71 the other way: the rounds pay where the board routes nearly in full, and are thrown
 away where connections stay open. **`--fast` now leaves them out (`Options.repairRounds`).** Not tried: a repair
 negotiation that leaves the connections alone that were open before the drawing.
+
+**The repair's negotiation leaving alone what was open before the drawing (`repOld=skip`, a replay setting and
+`-Dwe.t9.repOld=skip`, off; `Ripup.repSkipOld`): measured, not a candidate.** Replayed on the same first drawings,
+against the rounds as they are (base) and no rounds (n0):
+
+| | base | skip | n0 |
+|---|---|---|---|
+| PocketBeagle, 24 variants (`pbt/f-d17rep`): open summed / s after the first drawing | 123 / 289 | 122 / 221 | 121 / 220 |
+| `level`, seed 0, 8 variants (`draw/runs/d18`): open summed | 16 | 29 | 39 |
+| PCBWorld (`pw/d18-skip`, the setting on) | 106 | 106, the same fails | |
+
+On `level` the settle leaves 0 to 3 connections open a variant (17 in all; the main negotiation ended with 0 to 2
+open and 4 to 24 gates over-full) and the repair's rounds route them: base ends with 16 open, skip with 29, and the
+13 between them are those connections left alone. **So the repair's negotiation does two things: it mends what the
+drawing broke (n0 -> skip: 39 -> 29), and it finishes what the settle opened (skip -> base: 29 -> 16).** Where the
+settle opens many (ulx3s 43 -> 89, PocketBeagle 2 to 11 -> 5 to 9, the mainboard) the second is hopeless in 5 rounds
+and costs the time. No measure of the routing itself was found that tells the two cases apart: gates over-full at the
+main negotiation's end are 4 to 24 on `level`, 0 to 30 on PocketBeagle, 1200 to 1450 on ulx3s, 73 to 319 on the
+mainboard. What it points at is the settle: a negotiation after it gets back what it opened where that is little.
+
+**T9 on one-second boards, the fourth cause: a guard point given to a wire that does not pass it (0090; `Relax.guarded`,
+`GUARD_ONWARD`, on; `-Dwe.t9.guardOnward=false` the old way).** PCBWorld's boards with violations after the first
+drawing, variant 0 listed with `Probe8` (in `build/eval-2026-11-17/t9/`): 0090 has 6, all of one wire: /DS_3 drawn
+through both pads of solder jumper SJ5 and across four traces. Its route is sound (`Probe9`: round SJ5's left and
+bottom, up the channel between SJ5 and the pad next door, ending on that pad's left edge); the pull before the guard
+discs draws it right (`-Dwe.t9.discs`, a print since removed), the pull with them winds it 300 degrees round
+(92.969, -86.974), radius 1.353: the point where /DS_1 leaves SJ5-2 through its top edge. `guarded` gives a wire, at
+each vertex it has a disc at, the points near that vertex where foreign wires leave the pad, each put before or after
+the vertex by its turn round the pad's centre. /DS_3 has a disc at SJ5's top right corner (the gate there, two wires
+between) and ends on the next pad just below it; the point on SJ5's top lies "after" the corner, so it stood in the
+row of left discs between the corner and the wire's own end window, a place the wire's way never comes to, and the
+string went round it. **Now such a point is given only where the wire's next disc on that side (the one before, for a
+point before the vertex) lies on the point's side of the vertex too, seen from the pad's centre.** 0090: 6 -> 0 in
+variant 0, 12 -> 0 over the four variants. PCBWorld (`pw/d19-guard`): 106 as before, the same three fails, violations
+after the first drawing 60 -> 48 (only 0090 changes). PocketBeagle (`pbt/f-d19guard`): 46 / 35 / 42 per variant, as
+before. Kin of T9's "a route winding round its own end via" and "J1603-78 -> J1603-84 drawn through the pad between
+them" on the mainboard; not checked there yet.
+Seen and left: 0071, a 2 mm trace passing a pad 2.166 to 2.175 mm from the end of another 2 mm trace on it where
+2.201 is asked (the end's own width against its pad's; the repair mends it); 0056, 0088, 0316, 0174, 0072 spacing or
+clearance 3 to 20 % short, one to three a variant.
