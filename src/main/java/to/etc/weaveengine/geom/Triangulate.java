@@ -139,10 +139,36 @@ public final class Triangulate {
    * vertex or a segment already given.
    */
   static List<int[]> cdt(Pslg pslg) {
+    try {
+      return cdt(pslg, 0.0);
+    } catch (StackOverflowError e) {
+      // Tinfour restores the Delaunay property inside the cavity of a constraint by flipping an
+      // edge wherever its in-circle test is positive, and on four points that lie exactly on one
+      // circle (a round pad's 16-gon has such fours: its mirrored corners) rounding decides that
+      // test, both ways, for ever. It comes to that only where a ring's side is no Delaunay edge:
+      // another shape's corner a few micrometres outside it (ulx3s with the corner cut,
+      // 2026-12-02: 7 um). Then the same triangulation of the vertices moved by a ten-millionth
+      // of a millimetre, each by its index, which no four of them survive on one circle.
+      return cdt(pslg, JITTER);
+    }
+  }
+
+  /** What {@link #cdt(Pslg)} moves the vertices by, at most, where the exact ones do not end. */
+  static final double JITTER = 1e-7;
+
+  /** {@link #cdt(Pslg)} of the vertices moved by up to {@code jitter}, each by its index. */
+  static List<int[]> cdt(Pslg pslg, double jitter) {
     double[][] v = pslg.verts();
     List<Vertex> verts = new ArrayList<>(v.length);
     for (int i = 0; i < v.length; i++) {
-      verts.add(new Vertex(v[i][0], v[i][1], 0.0, i));
+      double jx = 0.0;
+      double jy = 0.0;
+      if (jitter != 0.0) {
+        int h = i * 0x9E3779B9;
+        jx = (((h >>> 4) & 0xFFF) / 4095.0 - 0.5) * 2.0 * jitter;
+        jy = (((h >>> 18) & 0xFFF) / 4095.0 - 0.5) * 2.0 * jitter;
+      }
+      verts.add(new Vertex(v[i][0] + jx, v[i][1] + jy, 0.0, i));
     }
     IncrementalTin tin = new IncrementalTin(1e-3);
     tin.add(verts, null);

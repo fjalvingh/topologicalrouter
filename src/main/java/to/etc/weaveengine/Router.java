@@ -1532,6 +1532,14 @@ public final class Router {
   }
 
   /**
+   * Experiment ({@code -Dwe.endsLeast}, off): an end is as narrow as its pad down to the board's
+   * least width, not only down to the board's own trace width. (PCBWorld 0071: every trace 2 mm, a
+   * pad of 1.9 mm; the end "no wider than its pad" stayed 2 mm, 0.05 out of the pad on each side,
+   * and the 2 mm trace passing the pad was drawn 0.026 to 0.035 mm too near it.)
+   */
+  static final boolean ENDS_LEAST = Boolean.getBoolean("we.endsLeast");
+
+  /**
    * The width of a trace's end on a pad {@code side} across: the pad's, in steps of 5 um, not under
    * the board's trace width; less where the pad is {@link #pinched} (then down to the board's
    * minimum width, a step under what fits exactly; a pad no trace of that width leaves either
@@ -1539,7 +1547,8 @@ public final class Router {
    */
   static double endWidth(Board board, Pad pad, double side) {
     Rules rules = board.rules;
-    double w = Math.max(Math.max(rules.traceWidth, rules.minWidth), Math.floor(side / 0.005 + 1e-9) * 0.005);
+    double least = ENDS_LEAST ? rules.minWidth : Math.max(rules.traceWidth, rules.minWidth);
+    double w = Math.max(least, Math.floor(side / 0.005 + 1e-9) * 0.005);
     double by = pinched(board, pad);
     if (by > 1e-9) {
       double fit = Math.floor((side - 2.0 * by) / 0.005 + 1e-9) * 0.005 - 0.005;

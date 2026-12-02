@@ -445,7 +445,19 @@ public final class Exact {
    * push measures from the trouble and not from where the two meet elsewhere; {@code g} if none.
    */
   static Geometry local(Geometry g, Drc.Violation v) {
-    Geometry part = g.intersection(Geo.point(v.at[0], v.at[1]).buffer(Math.max(v.required, 0.05), 16));
+    Geometry disc = Geo.point(v.at[0], v.at[1]).buffer(Math.max(v.required, 0.05), 16);
+    Geometry part;
+    try {
+      part = g.intersection(disc);
+    } catch (org.locationtech.jts.geom.TopologyException e) {
+      // (the classic overlay gives up on a shape with two sides a nanometre apart: the mainboard with
+      // the corner cut, 2026-12-02, which ended the whole run; the robust overlay, as Locals.parts)
+      try {
+        part = Geo.intersection(g, disc);
+      } catch (RuntimeException e2) {
+        return g;
+      }
+    }
     return part.isEmpty() ? g : part;
   }
 

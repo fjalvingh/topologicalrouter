@@ -274,6 +274,7 @@ public final class Inflate {
     Locals.View view = rules.view(board.routedNets());
     Map<Integer, Geometry> inflatedPads = new LinkedHashMap<>();
     List<Geometry> inflated = new ArrayList<>();
+    List<Grown> grownFor = view == null ? null : new ArrayList<>();
     if (view == null) {
       List<Geometry> shapes = new ArrayList<>();
       List<Double> deltas = new ArrayList<>();
@@ -294,11 +295,12 @@ public final class Inflate {
     } else {
       for (Pad p : board.padsOn(layer)) {
         inflatedPads.put(
-            p.padId, here(view, rules, p.shape, p.netId, p.isVia ? Locals.VIA : Locals.PAD, p.clearance, layer));
+            p.padId,
+            here(view, rules, p.shape, p.netId, p.isVia ? Locals.VIA : Locals.PAD, p.clearance, layer, grownFor));
       }
       inflated.addAll(inflatedPads.values());
       for (Obstacle o : board.obstaclesOn(layer)) {
-        inflated.add(here(view, rules, o.shape, o.netId, Locals.OTHER, o.clearance, layer));
+        inflated.add(here(view, rules, o.shape, o.netId, Locals.OTHER, o.clearance, layer, grownFor));
       }
     }
 
@@ -395,7 +397,8 @@ public final class Inflate {
               ? Geo.F.createLinearRing(rs.get(0).getCoordinateSequence())
               : Geo.F.createMultiLineString(rs.toArray(new LineString[0])));
     }
-    return new FreeSpace(free, rings, ringObs, ringOwner, obsGeom, inflatedPads);
+    return new FreeSpace(
+        free, rings, ringObs, ringOwner, obsGeom, inflatedPads, grownFor == null ? null : new Bases(grownFor));
   }
 
   /**
@@ -405,6 +408,52 @@ public final class Inflate {
    */
   public static Geometry here(
       Locals.View view, Rules rules, Geometry shape, int net, int kind, double own, int layer) {
+    return here(view, rules, shape, net, kind, own, layer, null);
+  }
+
+  /** A part of a fixed item as it is grown for the map: its outline, and the base width it is grown for. */
+  public record Grown(Geometry edge, double base) {}
+
+  /**
+   * The base width the copper at a point of the free space's boundary is grown for ({@link
+   * Locals.View#baseWidthNear} of the item's part there): what a gate that ends there, and a wire
+   * drawn past it, may count on ({@code PlanarMap.vBase}).
+   */
+  public static final class Bases {
+    private final Spatial.Tree tree;
+    private final double[] base;
+
+    Bases(List<Grown> grown) {
+      List<Geometry> edges = new ArrayList<>();
+      base = new double[grown.size()];
+      for (int i = 0; i < base.length; i++) {
+        edges.add(grown.get(i).edge());
+        base[i] = grown.get(i).base();
+      }
+      tree = edges.isEmpty() ? null : new Spatial.Tree(edges);
+    }
+
+    /**
+     * The narrowest base of the grown parts whose outline passes the point (several where two
+     * items' outlines cross); NaN where none does (the board's edge).
+     */
+    public double at(double x, double y) {
+      if (tree == null) {
+        return Double.NaN;
+      }
+      double least = Double.NaN;
+      for (int i : tree.dwithin(Geo.point(x, y), 10 * Geo.EPS)) {
+        if (Double.isNaN(least) || base[i] < least) {
+          least = base[i];
+        }
+      }
+      return least;
+    }
+  }
+
+  /** {@link #here} that also notes each part as it is grown ({@code into}; null: not noted). */
+  public static Geometry here(
+      Locals.View view, Rules rules, Geometry shape, int net, int kind, double own, int layer, List<Grown> into) {
     List<Geometry> grown = new ArrayList<>();
     for (var part : rules.locals.parts(shape, layer)) {
       Locals.Place place = part.getValue();
@@ -412,7 +461,12 @@ public final class Inflate {
       if (own > 0) {
         ask = Math.max(ask, own + rules.margin);
       }
-      grown.add(inflate(part.getKey(), view.baseWidthNear(place) / 2.0 + ask));
+      double base = view.baseWidthNear(place);
+      Geometry g = inflate(part.getKey(), base / 2.0 + ask);
+      grown.add(g);
+      if (into != null && !g.isEmpty()) {
+        into.add(new Grown(g.getBoundary(), base));
+      }
     }
     return grown.size() == 1 ? grown.get(0) : UnaryUnionOp.union(grown);
   }

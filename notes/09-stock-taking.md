@@ -1039,3 +1039,315 @@ them" on the mainboard; not checked there yet.
 Seen and left: 0071, a 2 mm trace passing a pad 2.166 to 2.175 mm from the end of another 2 mm trace on it where
 2.201 is asked (the end's own width against its pad's; the repair mends it); 0056, 0088, 0316, 0174, 0072 spacing or
 clearance 3 to 20 % short, one to three a variant.
+
+**The fifth cause, found, not solved: an end "no wider than its pad" that is wider (0071; `-Dwe.endsLeast`, off;
+`Router.endWidth`).** 0071: every trace 2 mm (the one class), pad D1-2 1.9 mm, least width by the rules 0.2 mm. `ends`
+makes six end areas and says "4 nets end no wider than the pads they end on", but `endWidth` does not go under the
+board's own trace width (`max(traceWidth, minWidth)`), here 2 mm: the areas change nothing, +9V's end stands 0.05 mm
+out of D1-2 on each side, and the 2 mm trace passing D1-2 at its clearance from the pad is drawn 0.026 to 0.035 mm
+too near that end (4 violations after the first drawing; `Probe11` lists the pads and the end areas). With the
+switch the bound is the board's least width: 0071 4 -> 0, routed 16 / 16, clean. **PCBWorld with it
+(`pw/d20-least`): the first-drawing violations 48 -> 39, but 0203 loses 2 connections** (105 of 109; PocketBeagle
+the same, 46 / 35 / 42). 0203: a QFN with pads of 0.254 mm at 0.5 mm, traces 0.2794, VDD and GND 0.508; twelve nets'
+ends go from 0.2794 to 0.25, and VDD's U1-13 is no longer reached in any variant ("3 gaps too narrow for its trace
+with nothing in it", the first inside the QFN's ring 0.34 mm from U1-13, room 1.17 where the trace needs 1.48: its
+full 0.508 mm, as if the gap were not in its end area); not the bridges (the same with `-Dwe.bridge=false`). Why a
+narrower end shuts that way is not found. Until it is, the switch stays off; and the report's line is wrong where
+the end keeps the board's width.
+
+**Found the same night (2026-12-01, 22:00): a gate near an area's edge is counted for the narrow base while the
+copper at its ends is grown for the wide one (`-Dwe.grownBase`, off; `PlanarMap.vBase`, `Locals.View.capacity`,
+`Relax.beside`).** `Probe12` (the gates round a pad with room, load and the place's base): without `endsLeast` VDD
+reaches U1-13 from a via just outside the QFN's corner; with it that via is never laid, and every gate round the QFN
+has 0.06 less room though no copper moved (e729: the same two vertices, 3.379 -> 3.317; the channel above the top row
+2.052 -> 1.990, one trace where two went). The cause is in how a place is read. An area's rules hold "surely" within
+its shape shrunk by the reach (clearance + 0.02 + trace width, 0.5 mm here) and "maybe" within its shape grown by it.
+A fixed item is grown for `baseWidthNear`, the WIDEST base of the places near it (so for the board's base wherever
+it is only maybe inside); a gate's room is `(width + here) / pitch` with `here` from the place's `baseWidth`, the
+NARROWEST base the gate's place may have (so the area's, wherever it is maybe inside); the drawing keeps a wire off
+a vertex by its width less that same narrowest base. Each is careful by itself; together, in the band of twice the
+reach round every area's edge, a gate is counted, and drawn, the difference of the two bases too narrow: here
+0.0294 mm of 0.478, 6 % of a trace. Before `endsLeast` no end was narrower than the board's base on a board without
+rule areas, so nothing showed there.
+
+First as an approximation (`-Dwe.capNear`, `baseWidthNear` of the gate's own place, capacity only; `pw/d21-*`):
+0203 with `endsLeast` 36 / 36, PCBWorld 106 with 39 first-drawing violations (48 without `endsLeast`), the switch
+alone no board changed; the mainboard's `level` subset over three seeds 39 open against 40 (`draw/runs/d22-*`: 13 /
+14 / 12 against 16 / 13 / 11): nothing, but `level` is not at U1's edge. The clearance has no such difference on
+the mainboard (`baseClearanceNear` equals `baseClearance` at every gate). **Then exactly:** `Inflate.here` notes
+each part it grows with the base it grows it for (`Inflate.Bases`), the map reads that once per vertex
+(`PlanarMap.vBase`; NaN at the board's edge and at via sites, which keep the place's base), a gate's capacity takes
+`here` from the mean of its two ends' bases, and `Relax.beside` keeps a wire off a vertex by its width less that
+vertex's base. With the switch off the SES is the same (0203); with it and `endsLeast` 0203 routes 36 / 36 clean.
+**On the mainboard's map** (a count at the first variant's start, scratch `Router` with `-Dprobe.capStat`): of
+42 224 gates on F.Cu 1456 get more room and none less, 129 take one more wire, 50 of those were shut (room under 1);
+on B.Cu 1359 of 29 906, 248 and 120. The shut ones are gaps between balls at the edge of U1's field (0.083 mm over
+a whole base trace, counted 0.952: the balls there are grown for 0.165 or 0.2 mm, the place may be the field's 0.1).
+Not yet run: a subset at U1 (`t1/union.nets`), the perturbed bench, the mainboard.
+
+### The night of 2026-12-01 to 02: the day's defaults on the mainboard and the perturbed bench
+
+Jar `night2/we-n.jar` (4f0a8de: `bridge.merged`, `endsAlways`, `viaWideEnd`, `neckShut`, `guardOnward`, `repLegal=try`
+on). Controls: `mainboard-p10..p12` and `build/perturb/Z-p1` (the morning of 2026-12-01: `padArcs`, margin 0.001).
+
+| Mainboard, `--heat 8` | open per variant | KiCad open | routed | time |
+|---|---|---|---|---|
+| `p10` (control, seed 0) | 278 | 21 | 1229 | |
+| `g0` (seed 0) | 280 | 27 | 1215 / 1243 | 2:19 |
+| `p11` (control, seed 1) | 324 | 35 | 1215 | |
+| `g1` (seed 1) | 248 | 23 | 1218 / 1243 | 2:17 |
+
+Per variant against the control: seed 0 fewer in 3 and more in 5 of 8, seed 1 fewer in 7 and the same in 1. No
+clearance error; KiCad's errors are the skew ones and, in g1, one `starved_thermal` (J2-1 on GND at (195, 159): one
+spoke where the zone asks two; g1 has vias 1.36 and 2.1 mm to the pad's left, g0 one 1.6 mm off, p11 none within
+2.5 mm: T23). The routed total is 1243 where it was 1252: the bridged pairs are no connections any more.
+
+The perturbed bench (`build/perturb/Z2-def`, 81 runs, 35 min at 7 jobs) against `Z-p1`, in open connections
+(`Perturb --compare` counts routed, and the totals fell by the bridged pairs: ulx3s 620 -> 588, km11g-big 399 -> 396):
+ulx3s 384 open in every run -> 383 to 385; km11g-big 9 open summed over the nine runs -> 10 (more in 2 runs, fewer in
+2); blinkSP1 one run of nine with 1 open in both; the other six boards complete in all runs of both. Vias: ALU 4 -> 6,
+km11g-small 219 -> 230 (median), RAM Selector Tree 72 -> 63. No violation in any run. **The day's defaults are
+neutral on the bench and not worse on the mainboard (two seeds; the third, `g2`, running).**
+
+**The small boards left with first-drawing violations (2026-12-02, `pw/d23-grown`, per variant):** 0056 [3, 3, 0, 2],
+0066 [0, 0, 0, 4], 0071 [4, 0, 0, 5] (`endsLeast` mends it), 0072 [1, 0, 0, 0], 0088 [2, 0, 3, 1], 0144 [0, 6, 0, 0],
+0174 [1, 0, 0, 1], 0260 [0, 2, 1, 3], 0288 [0, 2, 0, 0], 0316 [2, 0, 2, 0]. Variant 0's are single spacings 4 to
+10 % short (0088: +5V / GND 0.499 and 0.532 where 0.551; 0316: GND / +5V 0.415 where 0.458; 0174: 0.487 where
+0.5165; 0072: a clearance 0.366 where 0.382). 0174 looked at (`Probe9`, wires 27 and 21): a 0.381 mm trace leaves
+its pad through the pad's corner chamfer and a base trace rounds the vertex at that chamfer's end on its way up the
+0.548 mm channel beside the pad; the gate they share is 0.838 wide and needs 0.5165, so there is room, with the
+base trace against the far wall. The kind of 0056: a wire and the point where its neighbour leaves a pad (T9).
+**A remainder of `grownBase`, not built:** a via site keeps foreign traces off by the board's base
+(`Sites.keepOff`: `rules.baseWidth() / 2`), while a gate at it is counted, and a wire past it drawn, for the
+place's base: inside a necked area each via end is (b0 - b(p)) / 2 too careful (0.0175 mm in U1's field at 0.165,
+0.05 where pairs neck to 0.1). Giving a site's vertices the board's base as their `vBase` would mend it.
+
+**`grownBase` alone on the mainboard subset at U1 (`t1/union.nets`, heat 4, `draw/runs/d23-base|d23-grown/union-sN`;
+per variant: open after the negotiation / settled / finished):**
+
+| Seed | Base: settled | Base: finished | Base: violations at the first drawing | `grownBase`: settled | finished | violations |
+|---|---|---|---|---|---|---|
+| 0 | 28 | 47 | 385 | 29 | 26 | 294 |
+| 1 (the first four variants: the fix completes in the first heat, variant 3, so its second is not raced; the base completes in variant 7) | 18 | 16 | 132 | 17 | 14 | 84 |
+| 2 | 33 | 34 | 298 | 22 | 24 | 274 |
+| sum | 79 | 97 | 815 | 68 | 64 | 652 |
+
+Seed 0: the settle ends alike, the first drawing breaks a quarter fewer rules, and the repair then loses 0 where it
+lost 19 (fewer open at the end in 5 variants of 8, more in 2); the kept result 1 open against 3; 61 min against 68.
+**Over the three seeds: 64 open per variant at the end against 97, a fifth fewer rule breaks at the first drawing
+(652 against 815); every seed fewer.** The kept result: 1 against 3, 0 against 0, and seed 2's 2 against 3.
+
+**T23, what stands in the spoke (`mainboard-g1`):** KiCad's message is for layer GND, "zone min spoke count 2;
+actual 1". Three signal vias stand in a row on the pad's own height to its left: BUS_5V_PRESENT at 1.363 mm,
+JTAG_TDO at 2.100, JTAG_TMS at 3.000 (y 158.65 to 159.04, the pad at 159.00). The pads of J2 above and below take
+the spokes that way, so the pad has a left and a right spoke, and the nearest via's antipad on the plane joins the
+pad's thermal gap and cuts the left one. `g0` has one via 1.598 mm off at 37 degrees (between two spokes: no
+error), `p11` none within 2.7 mm. A rule that would prevent it: no via of another net in the strip of a plane
+pad's spoke, spoke width + twice the via's antipad wide, as far out as the pad's thermal gap + the antipad
+reaches; it needs the zone's thermal gap and spoke width from the `.kicad_pcb` (the DSN has neither). Not built.
+
+**The via-site remainder built (`-Dwe.grownSites`, off, with `grownBase` only; `PlanarMap.siteBase`,
+`Sites.register`):** a via site's three vertices carry the board's base as their `vBase`, so a gate at a via and a
+wire drawn past it count the half base trace the via's keep-off already holds.
+
+**The third seed of the defaults, and `endsLeast` + `grownBase` on seed 0 (`night2/step3.out`):**
+
+| Run | Per variant | KiCad open | Routed | Time |
+|---|---|---|---|---|
+| `p12` (control, seed 2) | 275 | 27 | 1224 | |
+| `g2` (defaults, seed 2) | 260 | 20 | 1222 / 1243 | 2:24 |
+| `p10` (control, seed 0) | 278 | 21 | 1229 | |
+| `g0` (defaults, seed 0) | 280 | 27 | 1215 / 1243 | 2:19 |
+| `lg0` (`endsLeast` + `grownBase`, seed 0) | 260 | 19 | 1223 / 1243 | 2:33 |
+
+g2 against p12: fewer in 4 variants, more in 4. lg0 against p10: fewer in 5, more in 3; against g0 (the same code
+but for the two switches): [40, 18, 38, 38, 29, 32, 28, 37] against [46, 34, 38, 26, 31, 31, 31, 43], fewer in 5,
+more in 2. KiCad's errors in both: the
+nine skew ones only. **The day's defaults over three seeds: 263 per variant (280 / 248 / 260) against 292 (278 /
+324 / 275), KiCad 23.3 open (27 / 23 / 20) against 27.7 (21 / 35 / 27): not worse, leaning better.**
+
+`grownSites` on PCBWorld (`pw/d24-lgsites`, with `endsLeast` + `grownBase`): all 109 sessions byte-identical to
+`d23-leastgrown` (no board there has a via in a necked area); the mainboard subsets are its test.
+
+**The perturbed bench with `endsLeast` + `grownBase` (`build/perturb/Z2-lg`, 2 jobs beside a mainboard pair, 7059 s):
+all 81 sessions byte-identical to `Z2-def`.** None of the nine bench boards has a pad narrower than the board's
+trace width under a wide trace, nor a gate in the band round an area's edge where the bases differ. So the two
+switches are judged by PCBWorld (0071 and 0203, 39 first-drawing violations against 48), the U1 subset and the
+mainboard.
+
+**`endsLeast` + `grownBase` on the mainboard, three seeds (`mainboard-lg0..lg2`, `night2/step3.out`, `step4.out`)
+against the defaults (`g0..g2`, the same code but for the two switches):**
+
+| Seed | Defaults: per variant | KiCad open | `lg`: per variant | KiCad open | `lg` fewer / more of 8 variants |
+|---|---|---|---|---|---|
+| 0 | 280 | 27 | 260 | 19 | 5 / 2 |
+| 1 | 248 | 23 | 240 | 23 | 4 / 3 |
+| 2 | 260 | 20 | 303 | 30 | 3 / 5 |
+| mean | 263 | 23.3 | 268 | 24.0 | 12 / 10 of 24 |
+
+The same within the noise; no clearance error (KiCad's errors: 8 or 9 skew ones). By stage, summed over the
+variants (open after the negotiation, after the settle, the first drawing's violations, open at the end):
+
+| Run | Negotiated | Settled | First drawing's violations | Finished |
+|---|---|---|---|---|
+| `g0` / `lg0` | 472 / 468 | 225 / 194 | 688 / 705 | 280 / 260 |
+| `g1` / `lg1` | 442 / 422 | 187 / 188 | 658 / 766 | 248 / 240 |
+| `g2` / `lg2` | 496 / 503 | 240 / 281 | 687 / 891 | 260 / 303 |
+
+**The first drawing breaks more rules with the two switches on (787 against 678 a run, more on every seed)**, where
+on the U1 subset `grownBase` alone broke a fifth fewer. Which of the two does it, and where: `gb0..` (`grownBase`
+alone) next.
+
+**`grownSites` on the U1 subset (`draw/runs/d24-sites/union-s0..2`, `grownBase` + `grownSites`): worse, out.**
+
+| Seed | `grownBase`: settled / finished / violations | With `grownSites` too |
+|---|---|---|
+| 0 | 29 / 26 / 294 | 37 / 60 / 272 |
+| 1 (first four variants) | 17 / 14 / 84 | 12 / 12 / 311 |
+| 2 | 22 / 24 / 274 | 42 / 49 / 229 |
+| sum | 68 / 64 / 652 | 91 / 121 / 812 |
+
+Worse than the base's 79 / 97 / 815 at the end as well. Why is not looked at (a guess: the half base trace is
+slack the drawing uses round a via, whose three vertices stand a `SITE_RADIUS` from its middle): the switch stays
+off, the code is kept for the record.
+
+**A crash found by `mainboard-cw0` (corner cut + `wideNarrow=1`, seed 0; 50 minutes in):** `Exact.local` cut a
+trace's shape with a disc by JTS's classic overlay, which threw `TopologyException: found non-noded intersection`
+on two sides 0.2 um apart (at (110.8416, -91.7525)), and the exception ended the whole run. **Fixed:** the robust
+overlay where the classic one throws (as `Locals.parts`), and the whole shape where that fails too. Nothing else
+changes: six bench boards byte-identical between `night2/we-n.jar` (4f0a8de) and `night2/we-n2.jar` (the tree with
+the fix, every switch off): blinkSP1, Micromouse2026PCB, Word of RAM, omnibone-bareboard, ALU, km11g-small. The
+`cw` runs use `we-n2.jar`. Not the corner cut's fault as such (any drawing can meet such a shape), but the first
+time in some forty mainboard runs.
+Some twenty other plain JTS overlay calls remain (`Router` 5, `plan.Fanout` 5, `plan.Stitch` 3, `Breakout`,
+`Dogbone`, `Inflate`, `Locals` 2 each, `Exits` 1): each could throw the same way; left as they are (the robust
+overlay everywhere may move results by a rounding), to be given the same fallback when one does.
+
+**The perturbed bench with `wideNarrow=1` (`build/perturb/Z2-wn`, 2 jobs, 6788 s) against `Z2-def`, summed over the
+nine runs of a board:** open the same (km11g-big 10 -> 9, more routed in 4 runs and fewer in 4; blinkSP1 1 -> 1;
+ulx3s 3455 -> 3455, byte-alike; the others complete); vias ALU 49 -> 47, RAM Selector Tree 583 -> 653 (+12 %),
+km11g-big 2973 -> 3000, km11g-small 2046 -> 2078, blinkSP1 331 -> 331; copper within 1.5 % either way; no
+violation in any run. **Neutral in what is routed; its price is vias on the board with the most wide nets.**
+(`build/eval-2026-11-17/tools/psum.py A B` sums two sets' JSONs; `Perturb --compare` gives medians.)
+
+**`grownBase` alone on the mainboard (`mainboard-gb0`, seed 0): byte-identical to `lg0`.** So `endsLeast` changes
+nothing on the mainboard (no pad there is narrower than the board's trace width under a wider trace), the `lg`
+runs are `grownBase`'s own three seeds, and `gb1` (stopped after 2 h 10 of nothing new), `gb2` and `el0` are not
+needed. The first drawing's extra violations (787 against 678 a run) are `grownBase`'s.
+
+**The perturbed bench with the corner cut (`build/perturb/Z2-cc`, `we-n2.jar`, 2 jobs, 6489 s) against `Z2-def`,
+summed over a board's nine runs:** km11g-big 10 open -> 6 (more routed in 5 runs, fewer in 2); blinkSP1 1 -> 1; the
+six others complete in every run; vias ALU 49 -> 36, RAM Selector Tree 583 -> 660, km11g-big 2973 -> 2952,
+km11g-small 2046 -> 2033, blinkSP1 331 -> 321; copper within 2 %; no violation. **But five of ulx3s's nine runs
+ended in a `StackOverflowError` in the triangulation** (base, h0.95, h1.05, g1.425, g1.575).
+
+**The cause (`t18/ProbeCdt.java`, a scratch `Triangulate` that bisects the rings):** a round pad's grown outline is
+a 16-gon whose corners lie on one circle, the mirrored ones exactly so. Beside it another shape's corner, which
+the cut took back out of the pad's outline (uncut the two overlapped and were one obstacle), now stands 7 um
+outside one of the 16-gon's sides. That side is then no Delaunay edge; Tinfour forces it in, and restoring the
+Delaunay property in the cavity behind it (`recursiveRestoreDelaunay`: flip while the in-circle test is positive)
+it meets four corners exactly on one circle, where rounding decides the test, both ways, for ever. No setting of
+its tolerances helps (1e-6 to 10 tried), nor the rings' order. The 16 corners with that one vertex reproduce it.
+**Fixed (`Triangulate.cdt`):** where the exact vertices do not end (the stack overflow, caught), the same
+triangulation of the vertices moved by up to 1e-7 mm, each by its index; the map keeps the exact vertices. Nothing
+changes where it ended before. ulx3s base with the corner cut: 204 / 588, measured OK, as the four runs that ran.
+Test: `TriangulationTest.aRoundOutlineWithAVertexJustOutsideASideEnds`. Jar `night2/we-n3.jar`; ulx3s's nine runs
+of `Z2-cc` run again with it. Not the corner cut's fault as such: any shape a few micrometres off a round pad's
+outline does it; the cut makes such gaps where shapes overlapped.
+ulx3s again with `we-n3.jar` (`build/perturb/Z2-cc-ulx3s.log`): all nine runs end, 204 or 205 of 588 routed
+(3453 open summed against the defaults' 3455), vias 1360 against 1378, copper +3.2 %, no violation. **So the
+corner cut on the perturbed bench: no board worse, km11g-big better (6 open against 10), once the triangulation
+ends.**
+
+**The perturbed bench with `--fast` (`build/perturb/Z2-fast`, `--fast --portfolio 2`, 2 jobs, 4093 s) against
+`Z2-def`, summed over a board's nine runs:**
+
+| Board | Open: default -> `--fast` | Runs with fewer routed | Median time: default -> `--fast` (s) |
+|---|---|---|---|
+| ALU, Micromouse2026PCB, Word of RAM, omnibone-bareboard, RAM Selector Tree | 0 -> 0 | 0 | 29 -> 25, 5.3 -> 4.1, 5.5 -> 4.0, 4.0 -> 3.1, 384 -> 335 |
+| blinkSP1 | 1 -> 11 | 7 of 9 | 14.9 -> 9.2 |
+| km11g-small | 0 -> 4 | 3 of 9 | 93 -> 84 |
+| km11g-big | 10 -> 33 | 8 of 9 (1 more) | 838 -> 369 |
+| ulx3s | 3455 -> 3459 | 3 of 9 | 128 -> 66 |
+
+No violation in any run. So `--fast` halves the time of the two boards that take longest and leaves a few
+connections open on three boards that the full router completes or nearly completes (km11g-small no longer complete
+in 3 runs of 9, blinkSP1 in 7): what the switch says it does. (The times are of 2 jobs beside two mainboard runs,
+`Z2-def`'s of 7 jobs alone.)
+
+**The corner cut + `wideNarrow=1` on the mainboard (`mainboard-cw0`, `-cw1`, `we-n2.jar`; `night2/step5c.out`,
+`step6b.out`) against the defaults on the same seeds:**
+
+| Seed | Defaults: per variant | KiCad open | `cw`: per variant | KiCad open | `cw` fewer / more of 8 | Time |
+|---|---|---|---|---|---|---|
+| 0 | 280 | 27 | 256 | 24 | 6 / 2 | 2:22 |
+| 1 | 248 | 23 | 287 | 25 | 3 / 5 | 2:22 |
+| 2 | 260 | 20 | 262 | 28 | 4 / 4 | 1:54 (alone) |
+| mean | 263 | 23.3 | 268 | 25.7 | 13 / 11 of 24 | |
+
+By stage (negotiated / settled / first drawing's violations / finished): `g0` 472 / 225 / 688 / 280, `cw0` 445 /
+227 / 771 / 256; `g1` 442 / 187 / 658 / 248, `cw1` 459 / 232 / 659 / 287. KiCad's errors: the nine skew ones.
+Seed 2 (`cw2`, `we-n3.jar`, `night2/step7a.out`, ended 13:34): `g2` 496 / 240 / 687 / 260, `cw2` 432 / 218 / 592 /
+262; KiCad's errors again the nine skew ones, no clearance error, our own check OK. **Over three seeds the corner
+cut with `wideNarrow=1` is the same as the defaults within the noise (268 against 263 per variant, KiCad 25.7
+against 23.3 open): not worse, no gain.**
+
+**Full test run on the tree (2026-12-02, 11:51): 268 tests, all passing** (with `grownBase`, `grownSites`,
+`endsLeast` off, the two fallbacks in).
+
+**Where the mainboard's first drawing breaks rules (`mainboard-dg2`: the defaults, seed 2, `-Dwe.stopAt=drawn
+-Dwe.t1.kinds=true -Dwe.t1.split=true -Dwe.t1.splitList=3000`, 75 min; `tools/diag.py RUN [RUN2]`):** the
+diagnostics change nothing (settled 240, 687 violations, as `g2`). Of the 683 listed over the eight variants (34
+to 151 a variant): **640 are not at U1** (3 inside its ball field, 40 at its rim; U1's box 139.5 to 160.5 by -158.5
+to -137.5), 524 on F.Cu and 159 on B.Cu. By the room check: 487 have room (the drawing's fault), 86 none, 69 are
+at a trace's own exit from its pad, 41 in a closed piece. By partner: trace to trace 452, trace to pad 156, at a
+via 170. Pads named most: J1603 23, U10 15, U1601 11, U301 11, R21 8, U1 8.
+
+**The same with `grownBase` (`mainboard-dlg2`, `we-lg.jar`; `diag.py dg2 dlg2`, `tools/cell.py RUN X0 X1 Y0 Y1
+[LAYER] [N]`):** as `lg2` (settled 281, 891 violations; 887 listed).
+
+| | Defaults (`dg2`) | `grownBase` (`dlg2`) |
+|---|---|---|
+| Listed | 683 | 887 |
+| U1's field and rim | 43 | 21 |
+| Elsewhere | 640 | 866 |
+| ... of them in the 20 x 10 mm box at the top of J1603 (x 100 to 120, y -90 to -80, F.Cu) | 53 | 172 |
+| ... of them anywhere else | 587 | 694 |
+| Verdict room / no room | 487 / 86 | 631 / 141 |
+| Trace to trace | 452 | 652 |
+| Crossings | 56 | 132 |
+
+At U1's rim, where the fix opens the gaps between the balls, the drawing breaks half as many rules. **119 of the
+204 more are in one place: the top of J1603 (the module's connector, pins 1 to 12 at x 108.5 and 111.5, y -83 to
+-85), which is the rule area NECK_M1_ETH (x 106.6 to 113.3, y -82.0 to -86.8: the Ethernet pairs' neck-down to
+0.1 mm).** Up to eight traces pass the gate across the 2.08 mm channel between the connector's two rows (capacity
+5.68) and come out at the area's upper edge (taken to be the four pairs, J1603-3 to -12, by the place; the
+listing names wires by number and they were not traced back to nets). The defaults break rules there too, in the
+same variant (variant 2: 48 with 7 traces through the channel's gate, against 126 with 8 and `grownBase`; variant
+4 goes that way too with `grownBase`, 40 against 3); the verdict is "room" in 46 of 53 and 139 of 172, the
+shortfalls up to 0.201 mm (two 0.1 mm traces drawn on top of each other). So the place is a fault of the drawing
+that the defaults have as well (J1603 is the pad named most in both lists), and the fix sends one more trace
+through it. (A guess, not looked at: at the area's edge the traces widen from 0.1 to 0.2 mm, and a gate there
+counted for the copper's wider base takes eight traces that fit only at the neck width.) The rest of the
+difference is scattered both ways (cells with 0 against 32 and 27, and 41 against 8, 25 against 0).
+
+**J1603's nets alone (`t1/j1603.nets`: the 36 nets of 2 to 12 pins with a pin on it; `draw/run.sh we-n3.jar j-base
+| j-grown ... t1/j1603.nets 2 8`, stopped after the first drawing, 105 s):** 48 of 49 routed either way, the
+first variant's drawing with 13 violations (defaults) and 2 (`grownBase`). So the place does not go wrong by
+itself: it needs the other traces of the board round it, and the subset is no test for it.
+
+**The last runs of the window (13:37 to 15:55, `night2/step8.out`, `we-n.jar` = 4f0a8de; all three side by side):
+the margin 0.003 and `--fast` on the mainboard.**
+
+| Run | Seed | Per variant | KiCad open (signals / planes) | Against the defaults on the seed | Time |
+|---|---|---|---|---|---|
+| `mainboard-m30` (`--margin 0.003`) | 0 | 286 | 25 (25 / 0) | `g0` 280, 27; fewer in 2, more in 5 of 8 | 2:12 |
+| `mainboard-m31` (`--margin 0.003`) | 1 | 274 | 28 (26 / 2) | `g1` 248, 23; fewer in 2, more in 6 | 2:18 |
+| `mainboard-fast0` (`--fast --portfolio 2`) | 0 | 44 + 36 (two variants) | 37 (35 / 2) | `g0`'s first two 46 + 34, its kept one 26, KiCad 27 | 1:30 (`g0` 2:19) |
+
+No clearance error in any (KiCad: skew only; our check OK). The margin 0.003 on the mainboard: 280 against 264 per
+variant over two seeds, more open in 11 of 16 variant pairs: no gain there, leaning worse, within the noise
+(as `p30..p32` against `p10..p12` on 2026-12-01). `--fast` on the mainboard: its two variants end as the full
+run's first two do (80 against 80), so what it loses is the choice among eight (the kept variant has 36 open
+against 26; KiCad 37 against 27), and it saves a third of the time, not half: the eight variants run side by
+side anyway.

@@ -13,6 +13,8 @@ import org.locationtech.jts.geom.Geometry;
  * @param ringOwner per ring segment: owning pad id, or {@link Inflate#WALL}
  * @param obsGeom obstacle id -> boundary geometry (for capacity)
  * @param inflatedPads pad id -> its inflated shape
+ * @param bases where local rules hold: the base width the copper at a point of the boundary was
+ *     grown for ({@link Inflate.Bases}); null without them, and once the map has read it
  */
 public record FreeSpace(
     Geometry free,
@@ -20,4 +22,5 @@ public record FreeSpace(
     List<Integer> ringObs,
     List<int[]> ringOwner,
     Map<Integer, Geometry> obsGeom,
-    Map<Integer, Geometry> inflatedPads) {}
+    Map<Integer, Geometry> inflatedPads,
+    Inflate.Bases bases) {}

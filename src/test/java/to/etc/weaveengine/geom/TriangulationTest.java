@@ -67,6 +67,40 @@ class TriangulationTest {
     assertEquals(pmap.padObs.get(0), pmap.padObs.get(1));
   }
 
+  /**
+   * A round pad's grown outline (its sixteen corners on one circle, mirrored pairs exactly so)
+   * with a vertex 7 um outside one side, as ulx3s has with the corner cut: the side is no Delaunay
+   * edge, and Tinfour, restoring the Delaunay property behind it, flips for ever between corners
+   * that lie exactly on one circle. The triangulation ends all the same, with every side in it.
+   */
+  @Test
+  void aRoundOutlineWithAVertexJustOutsideASideEnds() {
+    double[][] ring = {
+      {181.695003, -103.370561}, {181.525939, -103.201497}, {181.305046, -103.110000}, {181.065954, -103.110000},
+      {180.845061, -103.201497}, {180.675997, -103.370561}, {180.584500, -103.591454}, {180.584500, -103.830546},
+      {180.675997, -104.051439}, {180.845061, -104.220503}, {181.065954, -104.312000}, {181.305046, -104.312000},
+      {181.525939, -104.220503}, {181.695003, -104.051439}, {181.786500, -103.830546}, {181.786500, -103.591454}};
+    double[][] verts = new double[17][];
+    int[] ids = new int[16];
+    for (int i = 0; i < 16; i++) {
+      verts[i] = ring[i];
+      ids[i] = i;
+    }
+    verts[16] = new double[] {180.634, -103.454678};
+    Triangulate.Pslg pslg =
+        new Triangulate.Pslg(verts, new int[17], new java.util.HashMap<>(), new java.util.HashMap<>(), List.of(ids));
+    List<int[]> tris = Triangulate.cdt(pslg);
+    Set<Long> edges = new HashSet<>();
+    for (int[] t : tris) {
+      for (int i = 0; i < 3; i++) {
+        edges.add(Triangulate.key(t[i], t[(i + 1) % 3]));
+      }
+    }
+    for (int i = 0; i < 16; i++) {
+      assertTrue(edges.contains(Triangulate.key(i, (i + 1) % 16)), "side " + i);
+    }
+  }
+
   /** cap = floor(w / (t + s)) + 1, walls 0, with the slanted-edge distance terms. */
   @Test
   void capacityFormula() {

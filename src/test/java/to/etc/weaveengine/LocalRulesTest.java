@@ -481,6 +481,50 @@ class LocalRulesTest {
   }
 
   /**
+   * The map notes, per vertex, the base width the copper it stands on was grown for ({@code
+   * PlanarMap.vBase}): a pad just outside a neck's area is grown for the board's base, though a
+   * point of its grown outline may be in the area, where the place's own base is the neck's; a
+   * pad deep in the area is grown for the neck's.
+   */
+  @Test
+  void theMapKnowsTheBaseItsCopperWasGrownFor() throws Exception {
+    Design design = endsBoard();
+    to.etc.weaveengine.board.Board board = design.board;
+    to.etc.weaveengine.board.Locals l = new to.etc.weaveengine.board.Locals();
+    int bit =
+        l.area(
+            "neck",
+            to.etc.weaveengine.geom.Geo.F.toGeometry(new org.locationtech.jts.geom.Envelope(4.3, 19.0, -8.0, -2.0)),
+            null);
+    l.necks.put(bit, 0.1);
+    l.prepare(to.etc.weaveengine.io.Kicad.reach(board.rules, l));
+    board.rules.locals = l;
+    to.etc.weaveengine.topo.PlanarMap m = to.etc.weaveengine.topo.PlanarMap.build(board, 0);
+    assertTrue(m.vBase != null);
+    int outside = 0;
+    int maybe = 0;
+    int inside = 0;
+    for (int v = 0; v < m.numVertices; v++) {
+      if (Math.hypot(m.vx[v] - 4.0, m.vy[v] + 5.0) < 0.75) { // on P1, 0.1 mm outside the area
+        assertEquals(0.2, m.vBase[v], 1e-12);
+        outside++;
+        if (m.view.baseWidth(l.placeAt(m.vx[v], m.vy[v], 0)) < 0.15) {
+          maybe++;
+        }
+      } else if (Math.hypot(m.vx[v] - 16.0, m.vy[v] + 5.0) < 0.75) { // on P2, 2.8 mm inside it
+        assertEquals(0.1, m.vBase[v], 1e-12);
+        inside++;
+      }
+    }
+    assertTrue(outside >= 4, "vertices on P1: " + outside);
+    assertTrue(maybe >= 1, "a vertex of P1's grown outline whose place may be the neck's");
+    assertTrue(inside >= 4, "vertices on P2: " + inside);
+    // a gate's capacity with no base known for its ends is the place's own
+    to.etc.weaveengine.board.Locals.Place p = l.placeAt(4.6, -5.0, 0);
+    assertEquals(m.view.capacity(0.3, p, m.pitch), m.view.capacity(0.3, p, m.pitch, Double.NaN, Double.NaN), 0.0);
+  }
+
+  /**
    * 20 x 10 mm, one layer; a net W of a class 1.0 mm wide between 0.4 mm pads at (4, -5) and (16,
    * -5); pads of a net B at (4, -4.2) and (4, -5.8), 0.4 mm from the first pad of W. With a KiCad
    * board beside it (for the minimum width).

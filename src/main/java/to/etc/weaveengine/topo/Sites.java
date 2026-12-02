@@ -475,6 +475,10 @@ public final class Sites {
       pmap.vNbr.put(p[i], new int[] {p[(i + 2) % 3], p[(i + 1) % 3]});
       pmap.vertexTerminals.put(p[i], new ArrayList<>(List.of(hole[(i + 2) % 3], hole[i])));
       pmap.siteOfVertex.put(p[i], site);
+      if (pmap.vBase != null) {
+        // (a via keeps foreign traces off by half the board's base trace: keepOff)
+        pmap.vBase[p[i]] = pmap.siteBase;
+      }
     }
     if (pmap.freeSpace != null) {
       pmap.freeSpace.obsGeom().put(site.obstacle, ringOf(holeXy));

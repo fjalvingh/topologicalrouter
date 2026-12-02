@@ -61,6 +61,18 @@ public final class PlanarMap {
   /** [V] obstacle id (0 = outline, -1 = free). */
   public int[] vObs;
 
+  /**
+   * Per vertex, the base width the fixed copper it stands on was grown for ({@code Inflate.Bases});
+   * NaN: not known (a vertex of the board's edge, of a via site). Null without local rules.
+   */
+  public double[] vBase;
+
+  /**
+   * The base a via site's vertices are grown for: the board's base width ({@code
+   * Locals.View.GROWN_SITES}); NaN: not known, the place's own base counts.
+   */
+  public double siteBase = Double.NaN;
+
   /** [E][2] endpoints (u, v), u &lt; v. */
   public int[] edgeV;
 
@@ -238,6 +250,8 @@ public final class PlanarMap {
     m.vx = vx.clone();
     m.vy = vy.clone();
     m.vObs = vObs.clone();
+    m.vBase = vBase == null ? null : vBase.clone();
+    m.siteBase = siteBase;
     m.edgeV = edgeV.clone();
     m.edgeT = edgeT.clone();
     m.edgeLen = edgeLen.clone();
@@ -265,7 +279,7 @@ public final class PlanarMap {
     if (freeSpace != null) {
       m.freeSpace =
           new FreeSpace(freeSpace.free(), freeSpace.rings(), freeSpace.ringObs(), freeSpace.ringOwner(),
-              new LinkedHashMap<>(freeSpace.obsGeom()), freeSpace.inflatedPads());
+              new LinkedHashMap<>(freeSpace.obsGeom()), freeSpace.inflatedPads(), null);
     }
     m.pitch = pitch;
     m.layer = layer;
@@ -403,6 +417,19 @@ public final class PlanarMap {
             tri.verts(), tri.tris(), tri.vObs(), tri.segs(), board.rules.pitch(), fs.obsGeom(),
             centres, nets, layer, tri.vNbr(), fs);
     pmap.view = board.rules.view(board.routedNets());
+    if (pmap.view != null && fs.bases() != null) {
+      pmap.vBase = new double[pmap.vx.length];
+      for (int v = 0; v < pmap.vBase.length; v++) {
+        pmap.vBase[v] = fs.bases().at(pmap.vx[v], pmap.vy[v]);
+      }
+      if (Locals.View.GROWN_SITES) {
+        pmap.siteBase = board.rules.baseWidth();
+      }
+      if (pmap.freeSpace == fs) { // (read; the grown parts are not kept with the map)
+        pmap.freeSpace =
+            new FreeSpace(fs.free(), fs.rings(), fs.ringObs(), fs.ringOwner(), fs.obsGeom(), fs.inflatedPads(), null);
+      }
+    }
     if (pmap.view != null) {
       pmap.edgeMix = new int[pmap.edgeLen.length];
       pmap.mixes.add(null);
@@ -725,6 +752,9 @@ public final class PlanarMap {
       vx = Arrays.copyOf(vx, cap);
       vy = Arrays.copyOf(vy, cap);
       vObs = Arrays.copyOf(vObs, cap);
+      if (vBase != null) {
+        vBase = Arrays.copyOf(vBase, cap);
+      }
     }
     if (e0 + ne > edgeLen.length) {
       int cap = Math.max(e0 + ne, edgeLen.length + edgeLen.length / 4 + 256);
@@ -755,6 +785,9 @@ public final class PlanarMap {
       vx[v] = 0.0;
       vy[v] = 0.0;
       vObs[v] = -1;
+      if (vBase != null) {
+        vBase[v] = Double.NaN;
+      }
     }
     for (int e = e0; e < e0 + ne; e++) {
       edgeV[2 * e] = 0;
@@ -801,7 +834,10 @@ public final class PlanarMap {
     }
     double[] u = {vx[edgeV[2 * e]], vy[edgeV[2 * e]]};
     double[] v = {vx[edgeV[2 * e + 1]], vy[edgeV[2 * e + 1]]};
-    return view.capacity(width, view.gate(u, v, layer), pitch);
+    if (vBase == null) {
+      return view.capacity(width, view.gate(u, v, layer), pitch);
+    }
+    return view.capacity(width, view.gate(u, v, layer), pitch, vBase[edgeV[2 * e]], vBase[edgeV[2 * e + 1]]);
   }
 
   /**

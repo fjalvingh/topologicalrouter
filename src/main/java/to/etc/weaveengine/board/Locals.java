@@ -976,13 +976,49 @@ public final class Locals {
      * arithmetic where the rules change nothing.
      */
     public double capacity(double width, Place p, double pitch) {
+      return capacity(width, p, pitch, Double.NaN, Double.NaN);
+    }
+
+    /**
+     * {@link #capacity(double, Place, double)} of a gate whose ends stand on copper grown for the
+     * base widths {@code baseU} and {@code baseV} (NaN: not known, the place's own; {@link
+     * #GROWN_BASE}).
+     */
+    public double capacity(double width, Place p, double pitch, double baseU, double baseV) {
       double here = pitch(p);
+      if (GROWN_BASE && !(Double.isNaN(baseU) && Double.isNaN(baseV))) {
+        double b = baseWidth(p);
+        here += ((Double.isNaN(baseU) ? b : baseU) + (Double.isNaN(baseV) ? b : baseV)) / 2.0 - b;
+      }
       double k = scale(p);
       if (k == 1.0 && here == pitch) {
         return width / pitch + 1.0;
       }
       return (width + here) / (k * pitch);
     }
+
+    /**
+     * Experiment ({@code -Dwe.grownBase}, off): a gate's capacity, and what a drawn wire keeps from
+     * a vertex, count the copper there as grown for the base width it is in fact grown for ({@code
+     * PlanarMap.vBase}, from {@link #baseWidthNear}: the widest base of the places near the item),
+     * not for the narrowest base the gate's or the vertex's own place may have ({@link
+     * #baseWidth}). In the band of twice the reach round an area's edge, where a point is only
+     * "maybe" inside, the copper is grown for the wide base and the gate was counted, and drawn,
+     * as if for the narrow one: each gate there the difference of the two too narrow. (PCBWorld
+     * 0203 with {@code -Dwe.endsLeast}: 0.029 mm, 6 % of a trace, round every pad of the QFN. The
+     * mainboard: 2559 gates, 155 of them between balls at the edge of U1's field shut to every
+     * trace with room for a whole one.)
+     */
+    public static final boolean GROWN_BASE = Boolean.getBoolean("we.grownBase");
+
+    /**
+     * Experiment ({@code -Dwe.grownSites}, off; with {@link #GROWN_BASE} only): a via site's
+     * vertices carry the board's base width as the base they were grown for. A via keeps foreign
+     * traces off by half the board's base trace ({@code Sites.keepOff}), whatever the place, and a
+     * gate at it was counted, and a wire past it drawn, for the place's own base: inside a necked
+     * area each via end half the difference too careful.
+     */
+    public static final boolean GROWN_SITES = GROWN_BASE && Boolean.getBoolean("we.grownSites");
 
     /** The base pitch at {@code p}: the narrowest trace and the smallest clearance there. */
     public double pitch(Place p) {

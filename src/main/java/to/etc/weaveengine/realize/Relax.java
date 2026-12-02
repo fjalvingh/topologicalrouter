@@ -395,13 +395,24 @@ public final class Relax {
      * clearance, which may be the base).
      */
     double beside(int w, Locals.Place p) {
+      return beside(w, p, -1);
+    }
+
+    /**
+     * {@link #beside(int, Locals.Place)} from {@code vertex} (-1: no vertex of the map): the base
+     * trace there is the one the vertex's copper was grown for, where the map knows it ({@code
+     * PlanarMap.vBase}, {@code Locals.View.GROWN_BASE}), as a gate's capacity counts it.
+     */
+    double beside(int w, Locals.Place p, int vertex) {
       if (view == null) {
         return half.get(w) + more.get(w);
       }
       int n = wireNet.get(w);
-      return (view.width(n, p, true) - view.baseWidth(p)) / 2.0
-          + view.ask(n, Locals.TRACK, p)
-          - view.baseClearance(p);
+      double base = view.baseWidth(p);
+      if (Locals.View.GROWN_BASE && vertex >= 0 && pmap.vBase != null && !Double.isNaN(pmap.vBase[vertex])) {
+        base = pmap.vBase[vertex];
+      }
+      return (view.width(n, p, true) - base) / 2.0 + view.ask(n, Locals.TRACK, p) - view.baseClearance(p);
     }
 
     /**
@@ -460,7 +471,7 @@ public final class Relax {
 
     /** {@link #keep(int, int)} for the wires of a gate, listed from the vertex on, at a place. */
     private double[] keep(int[] row, int vertex, double via, int net, Locals.Place p, boolean free) {
-      double total = free || own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0], p);
+      double total = free || own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0], p, vertex);
       double[] out = new double[row.length];
       for (int i = 0; i < row.length; i++) {
         int w = row[i];
@@ -468,7 +479,7 @@ public final class Relax {
           total += spacing(row[i - 1], w, p);
         }
         if (via != 0.0 && wireNet.get(w) != net && !own.get(w).contains(vertex)) {
-          total = pyMax(total, via + beside(w, p));
+          total = pyMax(total, via + beside(w, p, vertex));
         }
         out[i] = total;
       }
@@ -725,7 +736,7 @@ public final class Relax {
       IntList gate = order.get(e);
       int fromC = c == pmap.edgeV[2 * e] ? k : gate.size() - 1 - k;
       int outer = Math.max(0, state.corner[3 * t + kc] - 1 - fromC);
-      double r = beside(w, p);
+      double r = beside(w, p, apex);
       for (int j = 1; j <= outer; j++) {
         int x = c == pmap.edgeV[2 * e] ? gate.get(k + j) : gate.get(k - j);
         r += spacing(x, w, p);
@@ -736,7 +747,7 @@ public final class Relax {
         at = site.centre;
         Sites.Keep vk = viaKeep.get(apex);
         if (vk != null) {
-          r = pyMax(r, vk.keep() + beside(w, p));
+          r = pyMax(r, vk.keep() + beside(w, p, apex));
         }
       }
       return new Making(at, r, left, -1, e, k, 1.5 * Math.PI, false);
@@ -1174,10 +1185,10 @@ public final class Relax {
           between.sort((a, b) -> Double.compare(a[0], b[0]));
           double r;
           if (between.isEmpty()) {
-            r = site != null ? 0.0 : beside(w, p);
+            r = site != null ? 0.0 : beside(w, p, v);
           } else {
             int first = (int) between.get(0)[1];
-            r = site != null ? 0.0 : beside(first, p);
+            r = site != null ? 0.0 : beside(first, p, v);
             for (int i = 1; i < between.size(); i++) {
               r += spacing((int) between.get(i - 1)[1], (int) between.get(i)[1], p);
             }
@@ -1186,7 +1197,7 @@ public final class Relax {
           if (site != null) {
             Sites.Keep vk = viaKeep.get(v);
             if (vk != null) {
-              r = pyMax(r, vk.keep() + beside(w, p));
+              r = pyMax(r, vk.keep() + beside(w, p, v));
             }
           }
           if (dist >= r - 1e-4) {

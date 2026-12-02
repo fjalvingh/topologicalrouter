@@ -204,7 +204,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   (nothing routed, no error). Switch off: the bench byte-identical. Measured (short runs): PCBWorld 105 at 0.001
   (was 103) and **107 at 0.003** (was 105; fails 0024, 0086; seeds 0 and 1); ulx3s from its KiCad source **392 / 479
   at 0.003** (was 336; 387 at 0.001 either way); PocketBeagle 150 open per variant over three seeds at 0.001 (was
-  173), 159 at 0.003. **Not run with it: the perturbed bench and the mainboard.** Committed (ca7c5ac, 214da42).
+  173), 159 at 0.003. **Not run with it: the perturbed bench and the mainboard.** (Run in the night of 2026-12-01 to 02 with all of the day's defaults.) Committed (ca7c5ac, 214da42).
   **Decided (the user, 2026-12-01): the margin stays 0.001;** 0.003 (PCBWorld 107 against 105 with the turned
   polygon) is revisited "with more proof": T21 first.
 - **`--fast` (the user's idea, 2026-12-01; committed the same day with only its own test run, the full test
@@ -233,12 +233,26 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   a wire was kept off the point where a foreign wire leaves its pad although its own way does not pass that point
   (it ends on the pad next door), and the string wound 300 degrees round the point, through two pads (0090: 12
   violations after the first drawing -> 0; PCBWorld 106 as before, 60 -> 48 violations; PocketBeagle the same).
-  Kin of the mainboard's "route winding round its own end" (T9). Owed: the perturbed bench and the mainboard.
+  Kin of the mainboard's "route winding round its own end" (T9). Owed: the perturbed bench and the mainboard. (Run in the night after: see below.)
+  **A fifth cause, found and not solved (`-Dwe.endsLeast`, off, in the tree, not committed):** an end "no wider
+  than its pad" stays at the board's own trace width where the pad is narrower than that (0071: 2 mm traces, a
+  1.9 mm pad; `Router.endWidth`). With the bound at the board's least width 0071 is clean and PCBWorld's
+  first-drawing violations go 48 -> 39, but 0203 loses 2 connections (a QFN, ends 0.2794 -> 0.25, VDD's pad no
+  longer reached). **Explained and mended the same night (`-Dwe.grownBase`, off, in the tree, not committed;
+  `PlanarMap.vBase`, `Inflate.Bases`, `Locals.View.capacity`, `Relax.beside`; `notes/09`, "Found the same night"):**
+  near an area's edge (within the reach, "maybe" inside) the fixed copper is grown for the widest base width near
+  it and a gate's room, and what a drawn wire keeps from a vertex, were counted for the narrowest base of the
+  place: each gate there the difference too narrow (0203: 6 % of a trace round the whole QFN). Now the map keeps,
+  per vertex, the base its copper was grown for. `endsLeast` + `grownBase`: 0203 36 / 36, PCBWorld 106 with 39
+  first-drawing violations (`pw/d23-leastgrown`), PocketBeagle the same (46 / 35 / 42, `pbt/f-d23lg`);
+  `grownBase` alone changes no PCBWorld board. **On the mainboard's map 2815 gates get more room (none less), 377
+  take one more wire, 170 of them were shut: gaps between balls at the edge of U1's field.** 267 tests
+  (`LocalRulesTest.theMapKnowsTheBaseItsCopperWasGrownFor`). Owed: the perturbed bench and the mainboard. (Run in the night after: see below.)
 - **Decided (the user, 2026-12-01): a fix of a plain fault is on by default** ("fixed but … switched off by
   default, that does not seem proper"), the switch is the way back: **`bridge.merged` and `endsAlways` are on**
   (`=false` each the old way; 266 tests pass). A bridge gets no teardrops (`RouterTest.teardropsOnAShortTraceMeetInOneLine`
   moved its pads apart). `wideNarrow` stays off until the night's perturbed bench (the user). Owed tonight for all
-  of the day's changes: the perturbed bench and the mainboard on three seeds.
+  of the day's changes: the perturbed bench and the mainboard on three seeds. (Done: see below.)
 - **0024 (2026-12-01; `notes/09-stock-taking.md`, "0024"): it can pass, not at its class's width.** MIC1's four
   signal pads lie in a ring of four ground pads; the ways out are the ring's corner gaps: left 0.5657 mm (a
   0.254 mm trace with 0.1524 either side needs 0.5588: 7 um to spare), right 0.5315 (the widest legal trace 0.227;
@@ -261,7 +275,9 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   (fails 0024, 0044, 0086, one connection open each; no DRC error; 107 with `-Dwe.wideNarrow=1`); `--fast` the
   same; PocketBeagle 123 open per variant over three seeds. `viaWideEnd` and `neckShut` are on by default (266
   tests pass). **The night window (the user, 2026-12-01): from about 21:30, and the whole of 2026-12-02 until
-  17:00 "if all goes as planned"; the user confirms it when the night's run starts.** Next: what the two "keepouts" beside 0086's U1 are (its last open), then necking
+  17:00 "if all goes as planned"; the user confirms it when the night's run starts.** **Confirmed and started
+  2026-12-01 21:55 ("Start the night run, you can continue until 17:00 tomorrow"): step 1 is `mainboard-g0`, `-g1`
+  (the defaults at 4f0a8de, seeds 0 and 1; `night2/step1.out`).** Next: what the two "keepouts" beside 0086's U1 are (its last open), then necking
   along the way, then 0024's ground ring.
 - **2026-12-01 evening, the corners (T18; `notes/09-stock-taking.md`, "The corner cut"):** a square corner of a
   grown shape is cut a tenth of the growth outside the round offset (`Inflate.MITRE_LIMIT` 1.1), so the gap between
@@ -273,10 +289,59 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   the board's edge just below its own pad L1-1 (`exitEdge` does not mend it). **0024's ring is not solved**
   (`-Dwe.ringApart`, off: the pairs change, the routes still run bar to bar along the net's own copper; and DVDD's
   way out has 13 um and needs the corner cut). T22: the report's "VIOLATIONS" on 0054 is the check, not the routing.
-- **Tonight's plan (`build/eval-2026-11-17/night2/`: `pair.sh`, `pt.sh`, `mb.sh`; controls `mainboard-p10..p12`,
-  `build/perturb/Z-p1`):** the full test run and the jar; the mainboard with the defaults on seeds 0 and 1 first;
-  the perturbed bench with the defaults and with `wideNarrow=1`; then the corner cut, the surcharge and `--fast`
-  on the mainboard and the bench; a reserve to find which fix it is if the mainboard is worse.
+- **The night of 2026-12-01 to 02 and the day after (the window to 17:00; runs only, but for two crash fixes;
+  `notes/09-stock-taking.md`, from "The night of 2026-12-01 to 02" to its end). Nothing of it is committed and no
+  default changed: the decisions are the user's.** Per variant = open connections summed over the eight variants.
+  - **The day's defaults (4f0a8de) do not make the mainboard worse:** `mainboard-g0..g2` 280 / 248 / 260 per variant
+    against the controls `p10..p12` 278 / 324 / 275 (mean 263 against 292), KiCad 27 / 23 / 20 open against 21 / 35 /
+    27; no clearance error. One `starved_thermal` in g1 (T23). The perturbed bench (`build/perturb/Z2-def`) neutral
+    against `Z-p1`. **The new baselines: `mainboard-g0..g2` and `Z2-def`.**
+  - **`endsLeast` + `grownBase` (off): the mainboard the same within the noise** (`lg0..lg2` 260 / 240 / 303, mean
+    268; KiCad 19 / 23 / 30, mean 24.0 against 23.3; fewer in 12 and more in 10 of 24 variant pairs), **but its first
+    drawing breaks more rules on every seed (787 against 678 a run).** `endsLeast` changes nothing there (`gb0`,
+    `grownBase` alone, is byte-identical to `lg0`). The perturbed bench byte-identical in all 81 sessions (`Z2-lg`).
+    The U1 subset (`t1/union.nets`, three seeds) with `grownBase`: 64 open per variant at the end against 97.
+    **Where the extra violations are (seed 2 stopped after the first drawing, `mainboard-dg2` and `-dlg2`,
+    `tools/diag.py dg2 dlg2`): at U1's rim half as many (21 against 43); 119 of the 204 more at one place, the top
+    of J1603 in the rule area NECK_M1_ETH, where the defaults break rules too (53 against 172, one variant each
+    time, verdict "room": the drawing's fault).** J1603's nets alone draw cleanly (`t1/j1603.nets`): no small test
+    for that place yet.
+  - **Of the defaults' first-drawing violations on the mainboard, 640 of 683 are not at U1** (`dg2`): 487 have
+    room, 452 are trace against trace, 524 on F.Cu, 34 to 151 a variant. T9 on the mainboard is a whole-board
+    matter, not a BGA one.
+  - **`-Dwe.grownSites` (new, off; a via site's vertices given the board's base): out.** PCBWorld byte-identical,
+    the U1 subset worse (121 open per variant against 64). The code stays behind its switch.
+  - **`wideNarrow=1` on the perturbed bench (`Z2-wn`): nothing more or less routed** (km11g-big 10 -> 9 open over
+    nine runs); RAM Selector Tree 12 % more vias (583 -> 653), the rest within 2 %; no violation.
+  - **The corner cut (`Z2-cc`): km11g-big 10 -> 6 open over nine runs (more routed in 5, fewer in 2),** ulx3s 3453
+    against 3455 with 3 % more copper, ALU 49 -> 36 vias, RAM Selector Tree 583 -> 660; no violation.
+  - **The corner cut + `wideNarrow=1` on the mainboard (`cw0..cw2`): 256 / 287 / 262 per variant against 280 / 248 /
+    260 (mean 268 against 263), KiCad 24 / 25 / 28 against 27 / 23 / 20; fewer in 13 and more in 11 of 24: not
+    worse, no gain;** no clearance error.
+  - **`--fast` on the perturbed bench (`Z2-fast`): what it says.** km11g-big in 369 s against 838 with 33 open
+    over nine runs against 10; ulx3s 66 s against 128; blinkSP1 1 -> 11 open, km11g-small 0 -> 4; the other five
+    boards complete either way; no violation. **On the mainboard (`mainboard-fast0`, seed 0): KiCad 37 open
+    against `g0`'s 27 in 1:30 against 2:19;** its two variants end as the full run's first two (44 + 36 against
+    46 + 34): it loses the choice among eight, and saves a third of the time since the eight run side by side.
+  - **Two crashes found by the corner cut and mended (in the tree, on, no switch; a run that ended before cannot
+    change by either):** `Exact.local` falls back to the robust overlay where the classic one throws
+    (`mainboard-cw0` ended after 50 min in a `TopologyException`); `Triangulate.cdt` runs again with its vertices
+    moved by at most 0.1 nm where Tinfour's Delaunay restore does not end (five of nine ulx3s runs ended in a
+    `StackOverflowError`: a round pad's 16 corners lie exactly on one circle and a cut corner stood 7 um outside one
+    side; `TriangulationTest.aRoundOutlineWithAVertexJustOutsideASideEnds`). Some twenty other plain JTS overlay
+    calls can throw the same way (`Router`, `plan.Fanout`, `plan.Stitch`, `Breakout`, `Dogbone`, `Inflate`,
+    `Locals`, `Exits`): left as they are.
+  - **268 tests pass on the tree** (11:51). Jars: `night2/we-n.jar` (4f0a8de), `we-lg.jar` (the tree with
+    `grownBase`, before the fixes), `we-n2.jar` (+ the `Exact` fix), `we-n3.jar` (+ the triangulation fallback).
+    Tools: `night2/pair2.sh "NAME|SEED|PROPS|ARGS|JAR" ...` (mainboard runs side by side; two at `--heat 8` take up
+    to 18 GB each), `night2/pt.sh NAME "PROPS"` (`W=JAR`, `JOBS=N`), `tools/psum.py A B` (two perturbed sets
+    summed per board), `tools/diag.py RUN [RUN2]` and `tools/cell.py` (a diagnostic run's violations by kind, place
+    and verdict; the run: `-Dwe.stopAt=drawn -Dwe.t1.kinds=true -Dwe.t1.split=true -Dwe.t1.splitList=3000`, 75 min).
+  - **The margin 0.003 on the mainboard with today's defaults (`mainboard-m30`, `-m31`): 286 / 274 per variant
+    against `g0`, `g1`'s 280 / 248, KiCad 25 / 28 against 27 / 23; more open in 11 of 16 variant pairs:** no gain
+    there, leaning worse, within the noise. The perturbed bench at 0.003 was not run again.
+  - **For the user to decide:** `endsLeast` + `grownBase`, the corner cut and `wideNarrow=1` as defaults; the
+    margin (0.003 gains two PCBWorld boards and ulx3s's ball gaps, nothing on the mainboard).
 
 ## Working rules
 
@@ -344,7 +409,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (263 on 2026-12-01, all passing; about 12 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (268 on 2026-12-02, all passing; about 12 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -456,7 +521,7 @@ general fix from geometry or capacity, never a default tuned to one board. The r
 
 Each item has a fixed number (the user, 2026-11-23: "we should start to number todo/postponed items so we can more
 easily refer to them"). A new item takes the next free number; a done or dropped item keeps its number, marked so,
-and no number is used twice. Next free: **T23**.
+and no number is used twice. Next free: **T24**.
 
 - **T1. First: results that do not jump between runs** (the user, 2026-11-23: "Lottery wise it would be ok if the run
   time would vary with the seed, but one would hope the results would be more similar."). The mainboard's kept
@@ -576,3 +641,7 @@ and no number is used twice. Next free: **T23**.
   the larger of the two. So the router is only more careful than it need be, but its own report says
   "-> VIOLATIONS" on such a board (0054, in every run since the turned polygon made it route). To do: carry the
   override apart from what the hole clearance needs (`KicadPad.clearance` holds both), and measure as KiCad does.
+- **T23. A via beside a plane's through-hole pad starves its thermal relief** (2026-12-02, `mainboard-g1`): KiCad's
+  `starved_thermal`, J2-1 on GND at (195, 159) with one spoke where the zone asks two. The first time in some
+  thirty mainboard runs. Find what stands in the spokes (a via's antipad on the plane layer, most likely) and keep
+  vias off a plane pad's spokes, or count it as KiCad does.
