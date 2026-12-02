@@ -340,8 +340,37 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   - **The margin 0.003 on the mainboard with today's defaults (`mainboard-m30`, `-m31`): 286 / 274 per variant
     against `g0`, `g1`'s 280 / 248, KiCad 25 / 28 against 27 / 23; more open in 11 of 16 variant pairs:** no gain
     there, leaning worse, within the noise. The perturbed bench at 0.003 was not run again.
-  - **For the user to decide:** `endsLeast` + `grownBase`, the corner cut and `wideNarrow=1` as defaults; the
-    margin (0.003 gains two PCBWorld boards and ulx3s's ball gaps, nothing on the mainboard).
+- **Decided (the user, 2026-12-02 evening): `grownBase`, `endsLeast` and `cornerCut` on by default** (`=false` each
+  the old way; 268 tests pass; jar `night2/we-d3.jar`; not committed yet); **the margin stays 0.001;** `wideNarrow`
+  to be discussed. **The user's principle: a change that is more precise should give better results; where it does
+  not, "either the change is wrong or the change exposes another problem. It is better to know what."** Open under
+  it: why 0.003 routed more than 0.001 on PCBWorld and ulx3s (PCBWorld's two boards were 0034 and 0044, T21: faults
+  of their own that any small change flips, mended since; **with the new defaults PCBWorld is 107 at 0.001 and 105 at 0.003 on seeds 0 and 1**, `pw/d30-*`:
+  the smaller margin routes more, as it should; ulx3s 392 against 387 is one run each, three seeds of both
+  running, `ulx3s/d30-*`), T19 (more copper at a smaller margin), the first drawing at
+  J1603 with `grownBase`.
+  - **`SitesTest.randomOperationsKeepTheInvariants` failed with the cut on; the fault was the test's** (a sleeping
+    via site made within a pitch of another with a wire between them leaves the wire no room; `Sites.create` does
+    not look, the router's commit does; the test passed by the luck of its sequence). It now takes such a site
+    away and checks for over-full gates after every operation.
+  - **RAM Selector Tree's "13 % more vias" with the cut (12 % with `wideNarrow`) is not shown by the data:** the
+    kept result is the fewest-vias variant of four that differ widely (62, 95, 62, 132 in one run), and `Z2-def`
+    is the lowest of the seven sets on disk (583 kept vias; the others 636 to 681; over all complete variants 84
+    against 89 and 87, one standard error). Compare perturbed sets over all variants, not the kept ones. What it
+    shows: T2 (needless vias).
+  - **Next (the user, 2026-12-02): ulx3s** (from its KiCad source, `boards-large/ulx3s.*`; 387 / 479, all 92 open
+    at U1, the drawing clean). **First cause found the same evening: the FPGA was not taken for an array**
+    (`Dogbone.fields` wants every pad of the part on one lattice; the footprint has eight net-less corner marks),
+    so it had no dog-bones, no ways out and no power balls. **Fixed, on (`Dogbone.withoutMarks`,
+    `-Dwe.arrayMarks=false` the old way): 138 of 162 dog-bones**; of the other boards only the bench's ulx3s
+    changes. 269 tests; jar `night2/we-d4.jar`; not committed. The designers route 3339 mm on In2.Cu (their main
+    signal layer) and stand 167 dog-bone vias under U1. Running: `ulx3s/d40-m1s0..2`, `d40-m3s0..2` (both margins,
+    three seeds), then PocketBeagle with and without `wideNarrow=1` (`pbt/f-d40`, `f-d40wn`). `wideNarrow=1` on
+    PCBWorld with the new defaults: 107, as without.
+  - **Running from 20:07: the mainboard with the new defaults, seeds 0, 1, 2 one after another within the daytime
+    memory limit** (`night2/mb4.sh JAR NAME SEEDS...`: `--heat 4`, `-Xmx8g`; `mainboard-d30..d32`, `night2/step9.out`;
+    to compare with `g0..g2` 280 / 248 / 260, `lg0..lg2`, `cw0..cw2`). Owed after it: the perturbed bench with the
+    three on (`grownBase` and the cut were only measured apart there).
 
 ## Working rules
 

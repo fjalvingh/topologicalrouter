@@ -110,6 +110,42 @@ public class DogboneTest {
     assertNull(Dogbone.lattice(pads));
   }
 
+  /**
+   * A footprint's corner marks (copper without a net, off the lattice, two to a place: ulx3s's
+   * BGA-381) do not keep the part from being an array; a ball without a net on the lattice stays a
+   * ball; a pad with a net off the lattice still makes it none.
+   */
+  @Test
+  void cornerMarksWithoutANetDoNotKeepAPartFromBeingAnArray() {
+    int n = 8;
+    Board board = bga(n, Set.of());
+    Component u1 = board.components.get(0);
+    Map<Integer, Pad> pads = byId(board);
+    pads.get(18).netId = -1; // a ball of ring 3 nothing is joined to
+    double c = 20.0;
+    double out = (n - 1) / 2.0 * PITCH + 0.75;
+    int id = 5000;
+    for (int sx = -1; sx <= 1; sx += 2) {
+      for (int sy = -1; sy <= 1; sy += 2) {
+        for (int k = 0; k < 2; k++) {
+          board.pads.add(
+              Pad.rect(id, c + sx * out, c + sy * out, k == 0 ? 0.127 : 0.508, k == 0 ? 0.508 : 0.127, -1, 0, "U1-X" + id, Set.of(0)));
+          u1.pads.add(id++);
+        }
+      }
+    }
+    List<Dogbone.Field> fields = Dogbone.fields(board);
+    assertEquals(1, fields.size());
+    assertEquals(n * n, fields.get(0).balls().size());
+    assertEquals(0, fields.get(0).imin());
+    assertEquals(n - 1, fields.get(0).imax() - fields.get(0).imin());
+    Dogbone.Result r = Dogbone.place(board, Dogbone.DEPTH);
+    assertEquals(15, r.bones().size()); // rings 3 and 4 of an 8 x 8: 16 balls, one of them without a net
+    // a mark with a net is a pad of the part that is no ball: no array, as before
+    byId(board).get(5000).netId = 3;
+    assertEquals(0, Dogbone.fields(board).size());
+  }
+
   @Test
   void theAssignmentGivesAsManyAsCanHaveOneTheCheapest() {
     // a greedy first choice would give want 0 gap 0 and leave want 1 with none

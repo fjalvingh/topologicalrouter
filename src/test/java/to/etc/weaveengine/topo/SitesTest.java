@@ -448,6 +448,7 @@ class SitesTest {
           "sleep",
           "delete",
           "delete refused",
+          "site refused",
           "move",
           "move refused"
         }) {
@@ -573,6 +574,18 @@ class SitesTest {
         } catch (IllegalArgumentException ex) {
           continue;
         }
+        // A sleeping site keeps half a pitch on each spoke: put within a pitch of another one with
+        // a wire between them, it leaves that wire no room. The router refuses such a plan (the
+        // commit's check); so does the test, by taking the site away again.
+        boolean shut = false;
+        for (int e : site.spokes) {
+          shut |= state.load[e] > state.cap[e] + 1e-9;
+        }
+        if (shut) {
+          assertTrue(Sites.delete(pmap, state, site));
+          count.merge("site refused", 1, Integer::sum);
+          continue;
+        }
         made.add(site);
         flips += site.spokes.size() - 6;
         for (int e : site.spokes) {
@@ -602,6 +615,7 @@ class SitesTest {
       }
       ops++;
       assertEquals(List.of(), state.invariantErrors(), "after " + ops + " operations");
+      assertEquals(List.of(), state.overflowedGates(), "after " + ops + " operations");
       if (ops % 250 == 0) {
         assertEquals(List.of(), mapErrors(pmap), "after " + ops + " operations");
       }

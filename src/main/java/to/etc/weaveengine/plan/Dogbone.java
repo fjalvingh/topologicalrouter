@@ -3,6 +3,7 @@ package to.etc.weaveengine.plan;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +144,61 @@ public final class Dogbone {
     return new Lattice(pitch, cos, sin, c[0][0], c[0][1], at);
   }
 
+  /**
+   * On ({@code -Dwe.arrayMarks=false} off): an array part's pads without a net that are not on the
+   * lattice of its other pads are no balls, and do not keep the part from being an array ({@link
+   * #withoutMarks}).
+   */
+  static final boolean MARKS = !"false".equals(System.getProperty("we.arrayMarks"));
+
+  /**
+   * The balls among the pads of a part that are not all on one lattice: the pads with a net, where
+   * those are an array on a lattice, and the pads without one that lie on a free place of it (a
+   * ball nothing is joined to). What is left out is copper of the footprint that is no ball; it
+   * stays a pad of the board, kept clear of as any other. Null if the pads with a net are no
+   * lattice either (a staggered array), or all have a net. (ulx3s, 2026-12-02: its BGA-381
+   * footprint has eight thin copper strokes without a net at its four corners, two to a place;
+   * they kept the whole part from being an array, so it got no dog-bone, no way out and no power
+   * balls, and 92 of the board's 479 connections stayed open at it.)
+   */
+  static List<Pad> withoutMarks(List<Pad> pads) {
+    List<Pad> netted = new ArrayList<>();
+    for (Pad p : pads) {
+      if (p.netId >= 0) {
+        netted.add(p);
+      }
+    }
+    if (netted.size() < LEAST || netted.size() == pads.size() || !Router.array(netted)) {
+      return null;
+    }
+    Lattice lat = lattice(netted);
+    if (lat == null) {
+      return null;
+    }
+    Set<Long> taken = new HashSet<>();
+    for (int[] ij : lat.at()) {
+      taken.add(key(ij[0], ij[1]));
+    }
+    List<Pad> out = new ArrayList<>();
+    for (Pad p : pads) {
+      if (p.netId >= 0) {
+        out.add(p);
+        continue;
+      }
+      double[] c = p.centre();
+      double dx = c[0] - lat.x0();
+      double dy = c[1] - lat.y0();
+      double u = (dx * lat.cos() + dy * lat.sin()) / lat.pitch();
+      double v = (-dx * lat.sin() + dy * lat.cos()) / lat.pitch();
+      long i = Math.round(u);
+      long j = Math.round(v);
+      if (Math.abs(u - i) <= OFF_LATTICE && Math.abs(v - j) <= OFF_LATTICE && taken.add(key((int) i, (int) j))) {
+        out.add(p);
+      }
+    }
+    return out;
+  }
+
   private static long key(int i, int j) {
     return ((long) i << 32) ^ (j & 0xffffffffL);
   }
@@ -163,7 +219,8 @@ public final class Dogbone {
 
   /**
    * The area arrays of the board: the parts whose pads are all on one layer, at least {@link
-   * #LEAST} of them, an array ({@code Router.array}) and on a lattice.
+   * #LEAST} of them, an array ({@code Router.array}) and on a lattice. Pads without a net that
+   * are not on the lattice of the others are left out ({@link #withoutMarks}).
    */
   static List<Field> fields(Board board) {
     Map<Integer, Pad> byId = new HashMap<>();
@@ -188,6 +245,13 @@ public final class Dogbone {
         oneLayer &= p.layers.contains(layer);
       }
       Lattice lat = oneLayer ? lattice(balls) : null;
+      if (lat == null && oneLayer && MARKS) {
+        List<Pad> kept = withoutMarks(balls);
+        if (kept != null) {
+          balls = kept;
+          lat = lattice(balls);
+        }
+      }
       if (lat == null) {
         continue;
       }

@@ -998,7 +998,7 @@ public final class Locals {
     }
 
     /**
-     * Experiment ({@code -Dwe.grownBase}, off): a gate's capacity, and what a drawn wire keeps from
+     * On ({@code -Dwe.grownBase=false} off; the user, 2026-12-02): a gate's capacity, and what a drawn wire keeps from
      * a vertex, count the copper there as grown for the base width it is in fact grown for ({@code
      * PlanarMap.vBase}, from {@link #baseWidthNear}: the widest base of the places near the item),
      * not for the narrowest base the gate's or the vertex's own place may have ({@link
@@ -1009,7 +1009,7 @@ public final class Locals {
      * mainboard: 2559 gates, 155 of them between balls at the edge of U1's field shut to every
      * trace with room for a whole one.)
      */
-    public static final boolean GROWN_BASE = Boolean.getBoolean("we.grownBase");
+    public static final boolean GROWN_BASE = !"false".equals(System.getProperty("we.grownBase"));
 
     /**
      * Experiment ({@code -Dwe.grownSites}, off; with {@link #GROWN_BASE} only): a via site's

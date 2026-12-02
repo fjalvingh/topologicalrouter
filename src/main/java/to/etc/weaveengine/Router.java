@@ -1532,12 +1532,12 @@ public final class Router {
   }
 
   /**
-   * Experiment ({@code -Dwe.endsLeast}, off): an end is as narrow as its pad down to the board's
+   * On ({@code -Dwe.endsLeast=false} off; the user, 2026-12-02): an end is as narrow as its pad down to the board's
    * least width, not only down to the board's own trace width. (PCBWorld 0071: every trace 2 mm, a
    * pad of 1.9 mm; the end "no wider than its pad" stayed 2 mm, 0.05 out of the pad on each side,
    * and the 2 mm trace passing the pad was drawn 0.026 to 0.035 mm too near it.)
    */
-  static final boolean ENDS_LEAST = Boolean.getBoolean("we.endsLeast");
+  static final boolean ENDS_LEAST = !"false".equals(System.getProperty("we.endsLeast"));
 
   /**
    * The width of a trace's end on a pad {@code side} across: the pad's, in steps of 5 um, not under

@@ -1351,3 +1351,86 @@ variant over two seeds, more open in 11 of 16 variant pairs: no gain there, lean
 run's first two do (80 against 80), so what it loses is the choice among eight (the kept variant has 36 open
 against 26; KiCad 37 against 27), and it saves a third of the time, not half: the eight variants run side by
 side anyway.
+
+## 2026-12-02, evening: three more defaults, and two things the night's tables got wrong
+
+**Decided (the user, 2026-12-02): `grownBase`, `endsLeast` and `cornerCut` on by default** (`=false` each the old
+way); the margin stays 0.001; `wideNarrow` to be discussed. And a principle: "if we make a change that _should_
+work better because it is more precise then the results should be better; if not then I think either the change
+is wrong or the change exposes another problem. It is better to know what."
+
+**The full test run with the three on: one test failed, `SitesTest.randomOperationsKeepTheInvariants`, and the
+fault is the test's.** At its end four gates were over-full. A sleeping via site keeps half a pitch on each of
+its spokes (`Sites.asleepKeep`), so a new sleeping site within a pitch of another one, with a wire between the
+two, leaves that wire no room: `Sites.create` does not look at that (it refuses only a point too near the
+triangle's sides), the router's commit does (it makes the site a via at once and refuses the plan if a gate is
+over-full). The test made such sites all along: with the check moved to every operation it fails with the cut off
+too, on seed 11 after 1664 operations and on seeds 12 to 16 alike; it passed because at the end no such wire
+happened to be left, and with the corner cut the grid board's map, and so the sequence, is another. **The test
+now takes such a site away again (4 to 9 of some 270 in a run) and checks for over-full gates after every
+operation**; it passes with the cut on and off on seeds 11 and 12, and with the cut off on 13. (Seed 13 with the
+cut on ends with one crossing in the drawing of its random wires: seen, not looked at; the test runs seed 11.)
+268 tests pass with the three on (`night2/we-d3.jar`).
+
+**RAM Selector Tree's vias: the 13 % more with the corner cut (and 12 % with `wideNarrow=1`) is not shown by the
+data; the night's table compared the luckiest set.** The board's kept result is the variant with the fewest vias
+of four that complete, and within one run the four differ widely (the first run of `Z2-def`: 62, 95, 62, 132).
+Over the perturbed sets on disk, the same nine runs each:
+
+| Set | What | Kept vias, nine runs summed | Vias of every complete variant, mean (sd) |
+|---|---|---|---|
+| `U-base` = `Y-def-big` | margin 0.01 | 681 | 95.6 (20.6) |
+| `Z-p3` | `padArcs`, margin 0.003 | 656 | 87.7 (16.2) |
+| `Z-p15` | `padArcs`, margin 0.0015 | 673 | 88.4 (15.2) |
+| `Z-p1` | `padArcs`, margin 0.001 | 636 | 85.0 (15.4) |
+| `Z2-def` | 4f0a8de's defaults | **583** | 84.1 (19.5) |
+| `Z2-cc` | + corner cut | 660 | 88.6 (15.5) |
+| `Z2-wn` | + `wideNarrow=1` | 653 | 86.9 (15.8) |
+
+`Z2-def` is the lowest of all; the two switches' sets lie where every other set lies. Over all complete variants
+(31 to 36 a set) the cut has 88.6 against 84.1, a difference of one standard error. Run by run (kept, cut less
+defaults): 0, +20, -4, -5, -5, +2, +25, +35, +9. So no more than "perhaps 5 % more, not shown". What it does
+show: one board, complete either way, with 52 to 132 vias by variant: T2 (vias a trace does not need taken out)
+is where that is to be had. `tools/psum.py` sums the kept results only; a set should be compared over all its
+variants, as the mainboard is.
+
+**PCBWorld with the three new defaults at both margins (`pw/d30-def`, `d30-defs1`, `d30-m3`, `d30-m3s1`;
+`night2/we-d3.jar`, two jobs at a time):**
+
+| Margin | Seed 0 | Seed 1 | Fails (one connection open each, no DRC error) |
+|---|---|---|---|
+| 0.001 (default) | 107 (97 + 10) | 107 | 0024, 0086 |
+| 0.003 | 105 (96 + 9) | 105 | 0024, 0086, 0048, 0203 |
+
+So with the faults of 0034 and 0044 mended the smaller margin routes more, as it should: yesterday morning's
+"107 at 0.003 against 105 at 0.001" was those two boards, not the margin. The new baseline for PCBWorld: 107.
+
+**`wideNarrow=1` on top of the three new defaults, PCBWorld (`pw/d30-wn`, `d30-wns1`):** 107 on seeds 0 and 1,
+as without it.
+
+## ulx3s: why 92 of its 479 connections stay open at U1 (2026-12-02, evening)
+
+The user's choice of the next thing. The state before (`ulx3s/d4-def`, 2026-12-01): 387 / 479; per variant the
+negotiation ends with 37 to 66 open, the settle with 92 to 98, the first drawing has 0 to 9 violations and the end
+is 92 to 97: nothing of it is the drawing. All 92 at U1, 85 "no room in a gap".
+
+**The designers' routing (`cap/ulx3s.csv`, from `cap/tracks.py`):** track length F.Cu 3032 mm, In1.Cu 659,
+**In2.Cu 3339 (98 nets, 39 mm of it plane nets: their main signal layer, under a GND zone)**, B.Cu 1780; 554 vias,
+192 of them inside U1's field, **167 at the middle of four balls (dog-bones), all 0.419 / 0.2**. Ours: 452 pieces
+on F.Cu, 353 on B.Cu, 26 and 20 on the inner layers, 318 vias, and **no dog-bone at all**.
+
+**Cause: the part was not taken for an array.** The footprint `BGA-381_pitch0.8mm_dia0.4mm` has, besides its 381
+balls, eight thin copper strokes without a net (0.127 x 0.508 mm, pin "X", two to a place) at its four corners,
+8.5 mm out. `Dogbone.fields` asks that every pad of the part lies on one lattice, each place once; so U1 was no
+field: no dog-bones, no ways out (`Breakout` uses `fields`), no power balls (`Context.powerBalls`). That is also
+why "without dog-bones, ways out, ...: the same" on 2026-11-28: there were none to leave out. (`Escape` has its own
+test, without the lattice, and worked.)
+
+**Fixed (`Dogbone.withoutMarks`, on; `-Dwe.arrayMarks=false` the old way;
+`DogboneTest.cornerMarksWithoutANetDoNotKeepAPartFromBeingAnArray`):** where a part's pads are not one lattice,
+its balls are the pads with a net, if those are an array on a lattice, and the pads without a net on a free
+place of it; a pad without a net off the lattice is no ball (it stays a pad of the board, kept clear of). A
+staggered array, or a pad with a net off the lattice, is no field as before. Probe
+(`ulx3s/probe/.../ProbeBones.java`): ulx3s from its KiCad source 0 -> 1 field, **138 of 162 dog-bones**; the bench's
+`boards/ulx3s.dsn` 0 -> 1 field (no dog-bone there); the mainboard (225 of 227), PocketBeagle (52 of 54), Glasgow
+(144), CPArti (94) unchanged. 269 tests pass. Jar `night2/we-d4.jar`. So of the bench boards only ulx3s changes.

@@ -47,7 +47,7 @@ public final class Inflate {
   }
 
   /**
-   * T18 ({@code -Dwe.cornerCut}, off): a grown corner is cut off where the true, round offset is,
+   * T18, on ({@code -Dwe.cornerCut=false} off; the user, 2026-12-02): a grown corner is cut off where the true, round offset is,
    * not a tenth of the growth further out ({@link #MITRE_LIMIT}): a square corner by one flat cut
    * that touches the round offset on the diagonal, with as many points as the cut at 1.1 has; a
    * shallow corner (a round pad's 16-gon, 22.5 degrees a corner) is left whole, as it is now. The
@@ -56,7 +56,7 @@ public final class Inflate {
    * limit of 1, which cuts every corner. (The gap between two pads' corners was measured two tenths
    * of the growth narrow: PCBWorld 0086, 0044.)
    */
-  public static final boolean CORNER_CUT = Boolean.getBoolean("we.cornerCut");
+  public static final boolean CORNER_CUT = !"false".equals(System.getProperty("we.cornerCut"));
 
   /** {@link #inflate} with the corners cut where the round offset is ({@link #CORNER_CUT}). */
   static Geometry cut(Geometry shape, double delta) {
