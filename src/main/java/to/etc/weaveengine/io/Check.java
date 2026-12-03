@@ -218,12 +218,16 @@ public final class Check {
     // Copper of no net (text, a logo) is held to the clearance like a pad. What an item
     // asks beyond the rule (a local clearance, a hole's, its net's class) counts against the gap to
     // it, and a trace of a class that asks more than both keeps that: every gap is given as against
-    // the default class's rule.
+    // the default class's rule. What two items keep is the larger of their classes' clearances,
+    // which may be less than the default class's (two nets of a class with a smaller one); and a
+    // pad with a clearance of its own in its file is held to that in place of the classes', also
+    // where it is less (as KiCad holds it; T22).
     java.util.function.IntToDoubleFunction classWant =
         net -> rules.netClearance.containsKey(net) ? rules.netClearance.get(net) - rules.margin : cl;
     List<Layered> pads = new ArrayList<>();
     List<String> padNet = new ArrayList<>();
     List<Double> beyond = new ArrayList<>();
+    List<Double> given = new ArrayList<>(); // (a pad's own clearance from its file where it replaces the classes': else NaN)
     for (Pad p : board.pads) {
       Geometry g =
           p.radius != null && p.radius != 0.0
@@ -231,7 +235,9 @@ public final class Check {
               : p.shape;
       pads.add(new Layered(g, p.layers, false, Set.of()));
       padNet.add(p.netId >= 0 ? netNames.getOrDefault(p.netId, "") : null);
-      beyond.add(Math.max(0.0, Math.max(p.clearance, classWant.applyAsDouble(p.netId)) - cl));
+      beyond.add(Math.max(p.clearance, classWant.applyAsDouble(p.netId)) - cl);
+      // (with a clearance of its own: that, or what its hole or its mask opening needs if more)
+      given.add(p.override > 0 ? Math.max(p.override, p.clearance > p.override + 1e-9 ? p.clearance : 0.0) - cl : Double.NaN);
     }
     List<Obstacle> keepouts = new ArrayList<>();
     for (Obstacle o : board.obstacles) {
@@ -242,7 +248,8 @@ public final class Check {
         }
         pads.add(new Layered(o.shape, o.layers, false, tied));
         padNet.add(o.netId >= 0 ? netNames.getOrDefault(o.netId, "") : null);
-        beyond.add(Math.max(0.0, Math.max(o.clearance, classWant.applyAsDouble(o.netId)) - cl));
+        beyond.add(Math.max(o.clearance, classWant.applyAsDouble(o.netId)) - cl);
+        given.add(Double.NaN);
       } else {
         keepouts.add(o);
       }
@@ -252,10 +259,9 @@ public final class Check {
       pads.add(new Layered(circle, null, true, Set.of()));
       padNet.add(v.net());
       beyond.add(
-          Math.max(
-              0.0,
-              Math.max(rules.viaClearanceFor(v.diameterOr(rules), v.drillOr(rules)), classWant.applyAsDouble(design.netIds.getOrDefault(v.net(), -1)))
-                  - cl));
+          Math.max(rules.viaClearanceFor(v.diameterOr(rules), v.drillOr(rules)), classWant.applyAsDouble(design.netIds.getOrDefault(v.net(), -1)))
+              - cl);
+      given.add(Double.NaN);
     }
     List<Geometry> geoms = new ArrayList<>();
     for (Layered l : pads) {
@@ -279,18 +285,16 @@ public final class Check {
         if (!rules.local() && !Objects.equals(v.net(), u.net())) { // (with local rules: measureLocal)
           double beyondBoth =
               Math.max(
-                  0.0,
-                  Math.max(
-                          classWant.applyAsDouble(design.netIds.getOrDefault(v.net(), -1)),
-                          classWant.applyAsDouble(design.netIds.getOrDefault(u.net(), -1)))
-                      - cl);
+                      classWant.applyAsDouble(design.netIds.getOrDefault(v.net(), -1)),
+                      classWant.applyAsDouble(design.netIds.getOrDefault(u.net(), -1)))
+                  - cl;
           out.viaToVia =
               Math.min(out.viaToVia, apart - (v.diameterOr(rules) + u.diameterOr(rules)) / 2.0 - beyondBoth);
         }
       }
     }
     if (rules.local()) {
-      measureLocal(design, session, out, cl, outline, layerIndex, pads, padNet, keepouts, tree);
+      measureLocal(design, session, out, cl, outline, layerIndex, pads, padNet, keepouts, tree, given);
       return out;
     }
     record Item(String net, double width, LineString line, double beyond) {}
@@ -309,7 +313,7 @@ public final class Check {
         out.wrongWidth.add(net);
       }
       LineString line = Geo.line(w.points());
-      double mine = Math.max(0.0, classWant.applyAsDouble(design.netIds.getOrDefault(net, -1)) - cl);
+      double mine = classWant.applyAsDouble(design.netIds.getOrDefault(net, -1)) - cl;
       byLayer.computeIfAbsent(w.layer(), k -> new ArrayList<>()).add(new Item(net, width, line, mine));
       out.trackToEdge = Math.min(out.trackToEdge, line.distance(outline) - width / 2.0);
       for (Obstacle o : keepouts) {
@@ -319,10 +323,8 @@ public final class Check {
       }
       for (int i : tree.dwithin(line, rules.widestClearance() + width / 2.0 + 1.0)) {
         if (!Objects.equals(padNet.get(i), net) && pads.get(i).on(layer) && !pads.get(i).tied().contains(net)) {
-          out.trackToPad =
-              Math.min(
-                  out.trackToPad,
-                  line.distance(pads.get(i).shape()) - width / 2.0 - Math.max(beyond.get(i), mine));
+          double asks = Double.isNaN(given.get(i)) ? Math.max(beyond.get(i), mine) : given.get(i);
+          out.trackToPad = Math.min(out.trackToPad, line.distance(pads.get(i).shape()) - width / 2.0 - asks);
         }
       }
     }
@@ -366,7 +368,8 @@ public final class Check {
       List<Layered> pads,
       List<String> padNet,
       List<Obstacle> keepouts,
-      Spatial.Tree tree) {
+      Spatial.Tree tree,
+      List<Double> given) {
     Board board = design.board;
     Rules rules = board.rules;
     // The rules' side of each pad, obstacle and via (in the order of pads), per layer.
@@ -451,6 +454,9 @@ public final class Check {
           if (!Objects.equals(padNet.get(i), name) && pads.get(i).on(layer) && !pads.get(i).tied().contains(name)) {
             double pair = rules.pair(side, sideOf.apply(i, layer)) - rules.margin;
             double asks = own.get(i) > 0 ? Math.max(pair, own.get(i)) : pair;
+            if (!Double.isNaN(given.get(i))) {
+              asks = given.get(i) + cl; // (the pad's own clearance from its file, in place of the classes')
+            }
             out.trackToPad =
                 Math.min(out.trackToPad, seg.distance(pads.get(i).shape()) - width / 2.0 - (asks - cl));
           }

@@ -2301,3 +2301,54 @@ All complete and clean where they were. At a via's plain worth a board with no n
 hours (the night: `glasgow-r0`).** Whether a via for 30 pitches of trace is a good trade is the user's to say
 (T2 is about vias a trace does not need; this is the other side of it). Switch off: blinkSP1, ALU and
 km11g-small byte-identical.
+
+### T22 done: the session check holds a pair to what KiCad holds it to (2026-12-03, afternoon)
+
+`io.Check` gave every gap "as against the default class's rule" and never let what a pair asks be less than
+the default's. Two cases said "VIOLATIONS" on routings KiCad passes:
+
+- **Two nets of a class whose clearance is under the default's** (CPArti: SRAM and 50_ohm_narrow 0.1, default
+  0.127; traces drawn 0.1005 apart, as their class allows). Now a pair is held to the larger of its two
+  classes' clearances, also where that is less than the default's (the clamps at 0 are gone, in the plain
+  check and for vias; the check under local rules had none).
+- **A pad with a clearance of its own in its file** (PCBWorld 0054: a solder jumper's pad with 0.05, a trace
+  of a class of 0.2 ending on the pad beside it, 0.146 away). KiCad holds foreign copper at such a pad to the
+  pad's own figure in place of the classes', also where it is less. `Pad.override` now carries it apart from
+  `Pad.clearance` (which has the largest of it, the hole's need and the mask opening, and is what the router
+  keeps); the check uses the override, or the hole's or mask's need where that is more. The router itself is
+  unchanged: it stays more careful there than it need be.
+
+| Result (`t26/src/.../Measure.java BOARD.dsn SESSION.ses`) | Before | Now |
+|---|---|---|
+| `cparti-d60` | trace-pad 0.1015, trace-trace 0.1005 at 0.127: VIOLATIONS | 0.1273, 0.1272: OK |
+| PCBWorld 0054 | trace-pad 0.1456 at 0.2: VIOLATIONS | 0.2010: OK |
+| ulx3s, Glasgow, mainboard | OK | the same figures, OK |
+
+Tests: `ClassClearanceTest.theMeasureHoldsTwoNetsOfASmallerClassToTheirOwnClearance`,
+`theMeasureHoldsAPadToItsOwnClearance`.
+
+### The plane joins made stronger (2026-12-03, afternoon; `t26/we-s4.jar`)
+
+Three additions to step two, all under `-Dwe.planes.join`:
+
+- **More joins wait:** beside the spanning tree, each pad and via of the net has a waiting join to its three
+  nearest (`Router.JOIN_NEAR`, `-Dwe.planes.joinNear`). The tree often has one join between two groups, and
+  where that one found no place or drew badly there was nothing else to try.
+- **The rounds go on while there is another to try** (up to six, `-Dwe.planes.joinRounds`): a round that
+  placed nothing no longer ends it; a join tried in vain is passed over for another between the same groups.
+- **A join with no way is given one** (`Router.joinRescue`, `-Dwe.planes.joinRescue=false` off): `Ripup.rescue`,
+  as the settle does for an open connection: what of the router's own is in its way is taken out, the join goes
+  in, the others are put back where they fit; kept only if the board then draws clean, fewer are open and
+  nothing is open that was not. On km11g-small it is asked 2 to 3 times a variant and kept once in eight.
+
+**km11g-small (with `giveBack.drawn`): 247 of 247 connections, 238 signals and 9 joins, GND joined, clean, in
+70 s** (it is complete in the first heat of four; all four variants end with no group cut off, two of them
+with every signal routed). Before these three: 243 / 244 with a signal open, and a variant with every signal
+routed had a join open. What was stopping the joins there was mostly the drawing ("drawn, broke a rule":
+spacing, clearance, a crossing) of the one join the tree had.
+
+**ulx3s with the stronger joins (`ulx3s/t26-s4-p4`, seed 0, four variants, 13:29): 489 of 490 connections, every
+plane net joined by our count; KiCad 4 open of 831** (5 before): the one open signal (/flash/FLASH_nCS), and
+the three that are KiCad's fill at LCD1 (J4-2 and C46-1 of +3V3, LCD1-1 of GND). The join of 2V5_3V3 that had no
+room for its via is placed. No clearance error of ours (26, the jumpers). 279 tests pass; switches off,
+blinkSP1, ALU and km11g-small byte-identical.

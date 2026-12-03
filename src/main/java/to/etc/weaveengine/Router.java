@@ -2561,7 +2561,7 @@ public final class Router {
   }
 
   /** Rounds of counting and placing ({@code -Dwe.planes.joinRounds}). */
-  static final int JOIN_ROUNDS = Integer.getInteger("we.planes.joinRounds", 3);
+  static final int JOIN_ROUNDS = Integer.getInteger("we.planes.joinRounds", 6);
 
   /**
    * T24, step two ({@code Options.planeJoin}, {@code -Dwe.planes.join}, off): what the routing has
@@ -2570,8 +2570,9 @@ public final class Router {
    * spanning tree over the net's pads and vias) between that group and another is made a
    * connection, the shortest that bridges two groups first; they are placed where they fit with
    * nothing else moved and the drawing clean ({@link #fillLast}); and the count is made again,
-   * since a new trace may cut another net's fill. A join that could not be placed stays a
-   * connection, open: it stands for a group that is cut off. Each variant does this for itself, so
+   * since a new trace may cut another net's fill, and since a join that found no place, or drew
+   * badly, is passed over for another between the same two groups while there is one. A join that
+   * could not be placed stays a connection, open: it stands for a group that is cut off. Each variant does this for itself, so
    * the routing kept is the one with fewest open, these among them.
    */
   private static Realized joinPlanes(Context ctx, Realized now) {
@@ -2614,6 +2615,7 @@ public final class Router {
       int open = ctx.unrouted.size();
       now = fillLast(ctx, now);
       stage(ctx, "joined " + (round + 1), now);
+      now = joinRescue(ctx, now, round + 1);
       int waiting = 0;
       Map<String, Integer> why = new java.util.TreeMap<>();
       for (int id : ctx.joined) {
@@ -2624,16 +2626,59 @@ public final class Router {
         }
       }
       ctx.stages.add("  plane joins " + (round + 1) + ": placed " + (open - ctx.unrouted.size()) + ", not placed " + waiting + " " + why);
-      if (ctx.unrouted.size() == open) {
-        // nothing went in: what waits stands for the groups cut off
-        for (int id : ctx.joined) {
-          if (ctx.unrouted.contains(id)) {
-            failed.add(id);
-          }
-        }
-        break;
+    }
+    return now;
+  }
+
+  /**
+   * {@code -Dwe.planes.joinRescue=false}: off. A join the last fill found no way for (every way
+   * has a gate with no room) is given one as an open connection is in the settle ({@code
+   * Ripup.rescue}): the wires and vias of the router's own in its way are taken out, it goes in,
+   * and they are put back where they then fit. Kept only if the board then draws clean, fewer are
+   * open, and nothing is open that was not; otherwise everything is put back as it was.
+   */
+  static final boolean JOIN_RESCUE = !"false".equals(System.getProperty("we.planes.joinRescue"));
+
+  private static Realized joinRescue(Context ctx, Realized now, int round) {
+    if (!JOIN_RESCUE || !ctx.options.rescue || !now.violations().isEmpty()) {
+      return now;
+    }
+    int waiting = 0;
+    for (int id : ctx.joined) {
+      waiting += ctx.unrouted.contains(id) && !ctx.broke.containsKey(id) ? 1 : 0;
+    }
+    if (waiting == 0) {
+      return now;
+    }
+    Context.Snapshot before = ctx.snapshot();
+    Map<Integer, Drc.Violation> brokeBefore = new LinkedHashMap<>(ctx.broke);
+    Set<Integer> openBefore = new HashSet<>(ctx.unrouted);
+    // (the signals that are open stay as they are: only the joins are asked for)
+    Set<Integer> hold = new HashSet<>();
+    for (int w : ctx.unrouted) {
+      if (!ctx.joined.contains(w)) {
+        hold.add(w);
       }
     }
+    int got = Ripup.rescue(ctx, hold, Ripup.RESCUE_SWEEPS);
+    String said = "  plane joins " + round + ": " + waiting + " without a way, " + got + " given one by moving what was in it";
+    if (got == 0) {
+      ctx.stages.add(said);
+      return now;
+    }
+    Ripup.refine(ctx, 2, hold);
+    Ripup.fill(ctx, hold);
+    Realized again = realize(ctx);
+    boolean kept =
+        again.violations().isEmpty() && ctx.unrouted.size() < openBefore.size() && openBefore.containsAll(ctx.unrouted);
+    ctx.stages.add(
+        said + (kept ? ": kept, " + ctx.unrouted.size() + " open" : ": put back (" + again.violations().size()
+            + " violations then, " + ctx.unrouted.size() + " open against " + openBefore.size() + ")"));
+    if (kept) {
+      return again;
+    }
+    ctx.restore(before);
+    ctx.broke = brokeBefore;
     return now;
   }
 
@@ -2696,7 +2741,8 @@ public final class Router {
 
   /**
    * The joins that may be wanted for the plane nets that have a pour ({@link #joinPlanes}): for
-   * each such net the spanning tree over its pads and vias that a trace may end on.
+   * each such net the spanning tree over its pads and vias that a trace may end on, and from each
+   * of those to its {@link #JOIN_NEAR} nearest.
    */
   static List<Context.NetPair> planeJoins(Board board, Board given) {
     Set<Integer> poured = new HashSet<>();
@@ -2719,12 +2765,35 @@ public final class Router {
       if (ids.size() < 2) {
         continue;
       }
+      Set<Long> have = new HashSet<>();
       for (Context.PadPair pp : Context.spanningPairs(ids, centre, List.of())) {
         out.add(new Context.NetPair(net, pp.a(), pp.b()));
+        have.add(((long) Math.min(pp.a(), pp.b()) << 32) | Math.max(pp.a(), pp.b()));
+      }
+      // and each one's nearest few besides: where the tree's one join between two groups finds no
+      // place, or draws badly, another between the same two may do
+      for (int a : ids) {
+        double[] at = centre.get(a);
+        List<Integer> near = new ArrayList<>(ids);
+        near.remove((Integer) a);
+        near.sort(
+            (p, q) -> {
+              int c = Double.compare(Geo.hypot(centre.get(p)[0] - at[0], centre.get(p)[1] - at[1]), Geo.hypot(centre.get(q)[0] - at[0], centre.get(q)[1] - at[1]));
+              return c != 0 ? c : Integer.compare(p, q);
+            });
+        for (int k = 0; k < Math.min(JOIN_NEAR, near.size()); k++) {
+          int b = near.get(k);
+          if (have.add(((long) Math.min(a, b) << 32) | Math.max(a, b))) {
+            out.add(new Context.NetPair(net, a, b));
+          }
+        }
       }
     }
     return out;
   }
+
+  /** The nearest pads of its net each pad has a waiting join to, beside the spanning tree's ({@code -Dwe.planes.joinNear}). */
+  static final int JOIN_NEAR = Integer.getInteger("we.planes.joinNear", 3);
 
   /**
    * T9 tool ({@code -Dwe.t9.replay=NAME:KEY=VALUE,...;NAME:...}): after the first drawing each

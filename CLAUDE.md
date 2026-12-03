@@ -511,6 +511,17 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   drawn again at six points and compared with the drawing in hand). 277 tests; switches off byte-identical
   (blinkSP1, ALU, km11g-small). Jar `t24/we-j5.jar`. Owed: the perturbed bench and the large boards for both
   switches (`giveBack.drawn` changes the routing of signals too).
+- **2026-12-03, afternoon, in the tree, not committed (`notes/09-stock-taking.md`, "T22 done", "The plane joins
+  made stronger"):** **T22 done:** `io.Check` holds a pair to the larger of its two classes' clearances also
+  where that is under the default's, and a pad with a clearance of its own in its file to that (`Pad.override`,
+  set by `io.Kicad`; the router unchanged): CPArti and PCBWorld 0054 are "OK" now, the other boards' figures the
+  same. **The plane joins stronger (under `-Dwe.planes.join`):** each pad also has waiting joins to its three
+  nearest (`Router.JOIN_NEAR`); the rounds go on (six at most) while another join between two groups is left
+  to try; a join with no way is given one by `Ripup.rescue` if the board then draws clean
+  (`Router.joinRescue`). **km11g-small with `giveBack.drawn`: 247 of 247 (238 signals, 9 joins), GND joined,
+  clean, 70 s. ulx3s seed 0 with `atRule` too: 489 of 490, every plane net joined by our count, KiCad 4 open
+  (one signal, and the three at LCD1 that are KiCad's fill).** 279 tests; switches off byte-identical. Jars
+  `t26/we-s5.jar` = `night3/we-f.jar`.
 - **2026-12-03, afternoon, the long ways round (T26; in the tree, not committed; `notes/09-stock-taking.md`,
   "Glasgow's long ways round"):** on Glasgow 24 nets are 1.5 times the designers' length or more
   (`tools/detour.py REF RUN.json NAMES OUTDIR` lists and draws them; the designers' boards are in
@@ -599,7 +610,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (277 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (279 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -828,6 +839,7 @@ and no number is used twice. Next free: **T27**.
   there", between a keepout and pad D2-2; 0044: BT1-1 -> R1-2, "7 gaps too narrow for its trace with nothing in
   it", the first between C1-2 and C1-1. Round corners route both. Also still failing: 0054, 0086, 0092 (and 0024,
   whose reference fails KiCad's DRC).
+- **T22 (done 2026-12-03, in the check: `io.Check`, `Pad.override`; the router still keeps the larger).** As written:
 - **T22. The check and a pad's own clearance that is smaller than its class's** (2026-12-01): KiCad takes a pad's
   local clearance override in place of the class's clearance (PCBWorld 0054: a /SCL trace 0.1456 mm from JMP2-2, a
   solder jumper's pad with an override of 0.05: KiCad's DRC is clean); `io.Check`, `Rules.apart` and `Drc.need` take

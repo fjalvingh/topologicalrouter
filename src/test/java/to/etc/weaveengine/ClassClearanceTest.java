@@ -116,7 +116,58 @@ class ClassClearanceTest {
     assertFalse(measure("C", 30000, 70000, y, "B", 30000, 70000, y + 3800).ok()); // B beside C
   }
 
+  /**
+   * T22: two nets of a class whose clearance is under the default's keep their class's between
+   * them, and the measure of the written file holds them to that, not to the default (CPArti: two
+   * traces of a class of 0.1 drawn 0.1005 apart were "VIOLATIONS" at the default's 0.127). Against
+   * a net or a pad of the default class the default still holds.
+   */
+  @Test
+  void theMeasureHoldsTwoNetsOfASmallerClassToTheirOwnClearance() throws Exception {
+    Path dsn = tmp.resolve("classes.dsn");
+    Files.writeString(dsn, CLASSES_DSN, StandardCharsets.UTF_8);
+    Design design = Dsn.readDsn(dsn.toString());
+    assertEquals(0.1, design.board.rules.clearance(design.netIds.get("D")), 1e-9);
+    assertEquals(0.15, design.board.rules.clearance, 1e-9);
+    int y = 80000; // (2.4 mm above the pads)
+    assertTrue(measure("D", 30000, 70000, y, "E", 30000, 70000, y + 3200).ok()); // 0.12 apart: their class asks 0.1
+    assertFalse(measure("D", 30000, 70000, y, "E", 30000, 70000, y + 2900).ok()); // 0.09 apart
+    assertFalse(measure("D", 30000, 70000, y, "C", 30000, 70000, y + 3200).ok()); // C is of the default: 0.15
+    // beside A's pad, of the default class, 0.12 from its edge: the default's 0.15 holds
+    assertFalse(measure("D", 30000, 70000, 55000 + 1000 + 1200, null, 0, 0, 0).ok());
+  }
+
+  /**
+   * T22: a pad with a clearance of its own in its file is held to that in place of the classes',
+   * also where it is less, as KiCad holds it (PCBWorld 0054: a solder jumper's pad with 0.05, a
+   * trace of a class of 0.2 drawn 0.146 from it, KiCad's check clean and ours "VIOLATIONS").
+   */
+  @Test
+  void theMeasureHoldsAPadToItsOwnClearance() throws Exception {
+    Path dsn = tmp.resolve("classes.dsn");
+    Files.writeString(dsn, CLASSES_DSN, StandardCharsets.UTF_8);
+    int near = 55000 + 1000 + 800; // 0.08 from the top of A's pad
+    assertFalse(measure("C", 30000, 70000, near, null, 0, 0, 0).ok()); // the default's 0.15
+    java.util.function.Consumer<Design> own =
+        design -> {
+          for (Pad p : design.board.pads) {
+            if (p.netId == design.netIds.get("A")) {
+              p.clearance = 0.05; // (as io.Kicad sets the two for a pad with a local clearance)
+              p.override = 0.05;
+            }
+          }
+        };
+    assertTrue(measure(own, "C", 30000, 70000, near, null, 0, 0, 0).ok());
+    assertFalse(measure(own, "C", 30000, 70000, 55000 + 1000 + 300, null, 0, 0, 0).ok()); // 0.03: under its own
+  }
+
   private Check.Measured measure(String n1, int x1, int x2, int y1, String n2, int u1, int u2, int y2)
+      throws Exception {
+    return measure(design -> {}, n1, x1, x2, y1, n2, u1, u2, y2);
+  }
+
+  private Check.Measured measure(
+      java.util.function.Consumer<Design> change, String n1, int x1, int x2, int y1, String n2, int u1, int u2, int y2)
       throws Exception {
     StringBuilder nets = new StringBuilder();
     nets.append(wire(n1, x1, x2, y1));
@@ -132,6 +183,7 @@ class ClassClearanceTest {
             + "    )\n  )\n)\n",
         StandardCharsets.UTF_8);
     Design design = Dsn.readDsn(tmp.resolve("classes.dsn").toString());
+    change.accept(design);
     return Check.measure(design, ses.toString());
   }
 
@@ -164,8 +216,11 @@ class ClassClearanceTest {
           (net A (pins PA-1))
           (net B (pins PB-1))
           (net C)
+          (net D)
+          (net E)
           (class kicad_default A C (rule (width 200) (clearance 150)))
           (class Power B (rule (width 200) (clearance 200)))
+          (class Fine D E (rule (width 200) (clearance 100)))
         )
         (wiring)
       )

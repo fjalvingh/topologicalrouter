@@ -1508,6 +1508,7 @@ public final class Kicad {
         need = Math.max(need, hole - (kp.size - kp.drill) / 2.0);
       }
       pad.clearance = Math.max(pad.clearance, need);
+      pad.override = kp.clearance; // (as given: where it is less than the class asks, the check goes by it)
     }
     if (local > 0) {
       said.add("local clearances on " + local + " pads");

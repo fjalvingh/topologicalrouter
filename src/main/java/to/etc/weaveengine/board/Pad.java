@@ -31,6 +31,14 @@ public final class Pad {
   /** What it asks of foreign copper beyond the rule ({@link Rules#apart}). */
   public double clearance = 0.0;
 
+  /**
+   * The clearance the pad's own file gives it (a local clearance of the pad or its part; 0: none).
+   * The CAD tool holds foreign copper at the pad to this in place of the classes' clearance, also
+   * where it is less. The router does not use it for less ({@link #clearance} has it where it is
+   * more); the check of a session does, as the CAD tool will ({@code io.Check}).
+   */
+  public double override = 0.0;
+
   /** A via put beside a pad to join it to its net's plane ({@code plan.Fanout}). */
   public boolean fanout;
 
@@ -74,6 +82,7 @@ public final class Pad {
     p.isVia = isVia;
     p.drill = drill;
     p.clearance = clearance;
+    p.override = override;
     p.fanout = fanout;
     p.anchor = anchor == null ? null : anchor.clone();
     p.boned = boned;
