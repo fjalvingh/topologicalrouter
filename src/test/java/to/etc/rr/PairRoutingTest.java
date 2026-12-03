@@ -138,9 +138,9 @@ class PairRoutingTest {
 
   /**
    * At x = 25 N is where P would arrive: going straight the two would cross. Each end faces the side
-   * that keeps P on the left (no swap of P and N), so with no vias the wide route turns round its own
-   * end, tighter than the pair's pitch: its sides cannot be laid. The pair is left open, both nets,
-   * and said why.
+   * that keeps P on the left (no swap of P and N), so with no vias the wide route must turn round
+   * its own end, tighter than the pair's pitch, or arrive from the wrong side: its sides cannot be
+   * laid. The pair is left open, both nets, and said why.
    */
   @Test
   void aPairWhoseNetsWouldCrossIsLeftOpen() {
@@ -151,7 +151,7 @@ class PairRoutingTest {
     RoutingResult r = RouterTest.route(board, o);
     Pairs.Report rep = r.pairs.get(0);
     assertFalse(rep.routed());
-    assertTrue(rep.how().startsWith("routed as a pair, but ") && rep.how().endsWith(": left open"), rep.how());
+    assertTrue(rep.how().endsWith(": left open"), rep.how());
     assertEquals(3, r.stats.connections);
     assertEquals(1, r.stats.routed); // (the single net S)
     for (int net : r.wireNet.values()) {
@@ -174,5 +174,36 @@ class PairRoutingTest {
     PairNets.Joined loose = PairNets.join(board, true);
     assertTrue(loose.fats().isEmpty() && loose.left().size() == 1);
     assertTrue(loose.board() == board); // (nothing to change: the two nets routed as any two)
+  }
+
+  /**
+   * At x = 5 the pair's two pins have a third between them, of net G (a connector's ground pin,
+   * pitch 0.5 mm): no straight way out of the two. The end is fanned in: each net leaves its pin by
+   * a short lead of its own to a place where the pair meets at its pitch. The pair is laid, the
+   * ground pin keeps its clearance and is routed too.
+   */
+  @Test
+  void aPairWithAPinBetweenItsPadsIsFannedIn() {
+    Set<Integer> front = Set.of(0);
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+    board.netNames.put(0, "D_P");
+    board.netNames.put(1, "D_N");
+    board.netNames.put(2, "G");
+    board.pads.add(Pad.rect(0, 5, 9.5, 1.9, 0.3, 0, 0.0, "J1-1", front));
+    board.pads.add(Pad.rect(1, 5, 10.0, 1.9, 0.3, 2, 0.0, "J1-2", front));
+    board.pads.add(Pad.rect(2, 5, 10.5, 1.9, 0.3, 1, 0.0, "J1-3", front));
+    board.pads.add(Pad.rect(3, 25, 9.6, 0.6, 0.4, 0, 0.0, "U1-1", front));
+    board.pads.add(Pad.rect(4, 25, 10.4, 0.6, 0.4, 1, 0.0, "U1-2", front));
+    board.pads.add(Pad.rect(5, 2, 16, 0.6, 0.4, 2, 0.0, "J2-1", front));
+    board.pairs = new ArrayList<>(List.of(new Pair("D", 0, 1, 0.2, 0.2, Double.NaN, Map.of())));
+    PairNets.Joined j = PairNets.join(board);
+    assertEquals(1, j.fats().size());
+    assertTrue(j.fats().get(0).a().fanned() != j.fats().get(0).b().fanned(), "one end fanned");
+    RoutingResult r = route(board);
+    Pairs.Report rep = r.pairs.get(0);
+    assertTrue(rep.routed(), rep.how());
+    assertTrue(rep.differ() < 0.05, () -> "skew " + rep.differ());
+    assertTrue(r.unrouted.isEmpty(), () -> "open " + r.unrouted);
+    assertApart(board, r);
   }
 }

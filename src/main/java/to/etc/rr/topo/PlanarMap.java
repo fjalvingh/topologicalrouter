@@ -507,17 +507,20 @@ public final class PlanarMap {
       pmap.derive();
     }
     pmap.exitWindow = w.windows();
-    // A pad that faces one way (the end of a pair routed as one): its edges behind are walls.
+    // A pad that faces one way (the end of a pair routed as one): only its front, where its anchor
+    // is, stays open; its other edges are walls (a route leaving by a side would turn tighter than
+    // the pair's pitch allows).
     boolean faced = false;
     for (Pad p : board.padsOn(layer)) {
       if (p.facing == null) {
         continue;
       }
-      double[] c = p.centre();
+      double[] c = p.anchor != null ? p.anchor : p.centre();
+      double tol = p.anchor != null ? -0.01 : 1e-9;
       for (int e : new ArrayList<>(pmap.padEdges.getOrDefault(p.padId, List.of()))) {
         double dx = pmap.edgeMid[2 * e] - c[0];
         double dy = pmap.edgeMid[2 * e + 1] - c[1];
-        if (dx * p.facing[0] + dy * p.facing[1] <= 1e-9) {
+        if (dx * p.facing[0] + dy * p.facing[1] <= tol) {
           pmap.edgeKind[e] = WALL_EDGE;
           pmap.edgeOwner[e] = -1;
           pmap.edgeCap[e] = 0;

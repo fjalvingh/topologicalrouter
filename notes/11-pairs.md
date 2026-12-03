@@ -143,3 +143,29 @@ switch is read in `Options`; `Pad.facing` is null on every other board).
 Not done: P/N swap at a connector (the user wants it as an option; it changes the netlist, which a SES cannot
 say: the KiCad plugin's work, or a report of the swap to make by hand); skew tuning (step 5); fan-in at BGA
 (step 3); priority of a pair in the negotiation (the wide net is now one net among others).
+
+### 2026-12-04, night: step 3 begun, fanned-in ends
+
+ulx3s from its KiCad source with `pairs` (whole board, b0d93bb, `-Xmx5g`, 2 workers, 37 min): 346/463, only 3
+pairs qualified and 2 laid. The pairs' own subset (`RouteSome` with the 26 pair nets, now in
+`tools/src/to/etc/rr/bench/`, 8 to 70 s) shows why: the HDMI pins have a ground pin between P and N, the
+FTDI end has a series resistor's other pad ahead, the FPGA balls have balls ahead, two USB nets have 3 and 6
+pads. (The whole-board loss is being compared with a run of the same jar without pairs.)
+
+**Fanned-in ends** (`PairNets.fanIn`, `-Dwe.pairs.fan`, on): where the straight way out fails, the pair meets
+at a free place up to 4 mm from the pads (16 directions, 0.25 mm steps, past the front of both pads), at its
+pitch, each net reaching it by a lead of its own (straight, or along then across, or across then along); the
+end pad is the pads, the leads and the start of the pair (a union, not the hull). The cheapest place: the
+leads short and alike, facing the other end. Which side P is on is now chosen for the whole pair over both
+orientations, the one with fewer fanned ends. Bugs on the way: a meeting place inside the two pads' own
+footprint ("buried", no edge a trace reaches); a route leaving the meeting place by its side (now only the
+front edge, at the anchor, is open in the map); the side line's start exactly at `settled` missed by rounding;
+the leads not counted as the pair's room.
+
+ulx3s pairs alone: **7 of 13 laid** (FPDI_D2, the four HDMI pairs at 46 to 58 % coupled, skew at most 0.004 mm,
+USB_FTDI_D 97 % coupled but skew 1.485 mm), KiCad no error from any of their traces. Left: FPDI_D1, D0, CLK
+(balls A14/C14 and the like: a ball ahead, no place within reach: the BGA escape, a layer change at the
+ball); USB_FPGA_D and USB_FPGA_PULL_D (3 and 6 pads); /usb/FTD and /usb/FPD (the wide route goes down a via
+and straight back: at a U-turn P and N would swap, no two vias let them; left open as it should).
+
+Test `PairRoutingTest.aPairWithAPinBetweenItsPadsIsFannedIn` (a ground pin between, pitch 0.5).
