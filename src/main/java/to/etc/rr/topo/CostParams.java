@@ -76,7 +76,7 @@ public final class CostParams {
    * Ripup.viaWorth}). At 1, the measure the rest of settle uses, almost nothing is kept: the wires
    * moved for a via typically come back 10 to 20 mm longer. At 10, over perturbed runs, ALU 7 to 4
    * vias, RAM Selector Tree 99 to 77, blinkSP1 6 fewer per run, ulx3s 3, with copper within half a
-   * percent (improvement-plan-1.md, 2.3).
+   * percent (measured 2026-11-08).
    */
   public double unviaTrade = 10.0;
 

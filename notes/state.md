@@ -1,0 +1,66 @@
+# Where the work stands
+
+Rewritten when something changes; not a diary (the journal is). State of 2026-12-03, evening. Run directories are
+under `build/eval-2026-11-17/` unless they start with `build/perturb/`; they survive a reset, not `./gradlew clean`.
+"Per variant" is the sum of open connections over the eight raced variants, the fairer comparison; "KiCad" is
+KiCad's count of open connections with the zones filled.
+
+## The phase
+
+The common boards route fully first; the mainboard is the next phase and must not get worse (`decisions.md`). The
+work of the last days: exactness against the rule (T18, `-Dwe.atRule`), planes cut by traces (T24,
+`-Dwe.planes.join`), long ways round (T26). After the planes the choice is between pairs (T8) and the mainboard.
+
+## The baselines, with today's defaults
+
+| Board | Run | Result |
+|---|---|---|
+| The perturbed bench (`boards/`, 9 boards x 9 perturbations) | `build/perturb/Z3-def` (byte-identical to `Z2-cc`) | complete but km11g-big (301 open over all variants), every SES clean. Compare over all variants (`tools/pall.py`), not the kept results |
+| PCBWorld-Bench (109 small real boards) | `pw/d30-*`, margin 0.001, seeds 0 and 1 | 107 of 109 (0024, 0086 one connection each); 108 with `-Dwe.atRule` |
+| The mainboard | `mainboard-d30`, `-d31`, `-d32` (`night2/mb4.sh`: `--heat 4`, `-Xmx8g`, 3:43 a seed) | 251 / 248 / 258 per variant, KiCad 25 / 25 / 27 of 2358, no clearance error |
+| ulx3s from its KiCad source (`boards-large/ulx3s.*`) | `ulx3s/d41-*` | 423 to 425 of 463 signals; with `atRule` 462 or 463, KiCad still 23 to 35 open (the planes, T24); with `atRule` + `planes.join` + `giveBack.drawn` KiCad 1 to 5 |
+| Glasgow | `glasgow-d40` (seed 0, heat 4, 5:23) | 1300 of 1330, KiCad 31 open of 1959, 39 open a variant; 90 starved thermal reliefs (T23) |
+| CPArti (not in git) | `cparti-d60` (54 min) | 424 of 488, 471 per variant, KiCad 79 open of 1097; 49 starved thermal reliefs |
+| PocketBeagle | `pbt/f-d40` (`pbt/pbfull.sh`, three seeds) | 115 open per variant |
+
+Not a board of its own but known: km11g-small is complete and clean, yet leaves its GND pour in 11 groups (joined
+with `planes.join` + `giveBack.drawn`: 247 of 247 in 70 s).
+
+## The defaults
+
+What is on, with its switch to go back, is in `docs/switches/` (a page a group): the margin 0.001, `padArcs`,
+round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWideEnd`, `neckShut`, `bridge`,
+`bridge.merged`, `severity`, early exact at 5 um, the corridor cap, `penLoad`, 8 repair rounds, `repLegal=try`
+(not with `--fast`), `guardOnward`, `ownVias`, `arrayMarks`, `planes.count`.
+
+## Candidates: off, waiting to be judged
+
+| Switch | What it does | Measured | Owed |
+|---|---|---|---|
+| `-Dwe.atRule` | a passage exactly as wide as the rules ask takes its trace; routed vias at the rule | ulx3s 462 to 463 of 463; PCBWorld 108 (0054, 0099 lose at other openings); one PCBWorld board six times slower | the perturbed bench, the mainboard |
+| `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | ulx3s KiCad 1 to 5 open (was 25 to 27); km11g-small GND joined | the perturbed bench, the large boards |
+| `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | km11g-small: the last fill could keep nothing in 3 variants of 8 without it | the perturbed bench, the large boards (it changes signal routing too) |
+| `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | km11g-small 220 vias, length ratio 1.079 (223, 1.118); ALU 33 vias, 1.088 (2, 1.156) | whether the trade is wanted (the user); Glasgow |
+| `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard not worse, no gain | the user's decision |
+
+With `planes.join` the count of open connections has the plane groups in it and the controls' has not: compare
+signals and KiCad's count.
+
+## Waiting for the user
+
+- **The night's runs, prepared, not started** (`night3/night.sh [UNTIL]`, jar `night3/we-f.jar`, the tree of
+  2026-12-03 before the rename): sets A = `atRule` (names `-e`), G = `giveBack.drawn` (`-g`), J = `atRule` +
+  `planes.join` + `giveBack.drawn` (`-j`). In order: PCBWorld, PocketBeagle and ulx3s (eight variants, three
+  seeds; ulx3s also with `planes.dear`, `t26-k-p8s*`); the perturbed bench (`Z4-atrule`, `Z4-giveback`,
+  `Z4-join`, `Z4-replan` against `Z3-def`); the mainboard (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`,
+  then `-r0`, `-r1` with `replan.more=2`); Glasgow and CPArti (`-j0`, `-r0`, `-e0`); then `giveBack.drawn`
+  alone on the mainboard. About 37 hours in that order; no step starts after UNTIL (default Saturday 08:30). **To
+  start only when the user confirms the window** (said: about 0:00, to Saturday 2026-12-05 10:00).
+- **After the night:** which of `atRule`, `planes.join`, `giveBack.drawn`, `replan.more` become defaults;
+  `wideNarrow`; whether pairs (T8) are the next phase after the planes.
+- **To ask on Saturday 2026-12-05** (the user: "Can you store that question and ask me Saturday?"): how would they
+  route MEM-START-L by hand on the mainboard (ours goes round the whole board, 597 mm for 183, crossed by 69 and
+  80 traces on the two layers)? The mainboard's routed source (`ref/mainboard-designers.*`) routes it in 213 mm
+  with 5 vias and gives its layers directions (F.Cu 57 % across, B.Cu 38 % up and down; ours runs every way on
+  both). So the question is: should the router give each layer a preferred direction, for boards like this one?
+  ("The mainboard as its source routes it", `notes/09-stock-taking.md`.)

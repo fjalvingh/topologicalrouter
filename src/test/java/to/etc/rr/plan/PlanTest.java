@@ -90,7 +90,7 @@ class PlanTest {
       Ripup.checkUndo = was;
     }
     // (these boards' vias are all needed: two nets that must cross. That vias do go where a wire
-    // was in the way is measured on the bench boards, improvement-plan-1.md 2.3.)
+    // was in the way was measured on the bench boards, 2026-11-08.)
     assertTrue(gone >= 0);
   }
 

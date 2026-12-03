@@ -32,9 +32,8 @@ different choice of diagonal in a few triangles. So:
   copper only between runs of equal completion.
 - Every result must be clean: the command line's "measured from" line says
   OK; what is judged is the written file, not the state.
-- Record the measurement in the journal (`notes/`) and the conclusion where
-  the work stands (`CLAUDE.md`; for the real boards `improvement-plan-1.md`,
-  section 5).
+- Record the measurement in the journal (`notes/`) and the conclusion in
+  `notes/state.md` (or `todo.md`, `tried.md`), replacing what it overrides.
 - A board no perturbed set can hold (omnibone-mainboard, below) is judged
   over several seeds (`--seed N`) against control runs of the code before
   with the same seeds, variant by variant: the eight raced variants are eight
@@ -253,8 +252,7 @@ The rules that make the same input give the same routing:
 
 ## 6. Where the work is
 
-`CLAUDE.md` says where the work stands and holds the numbered to-do list;
-`notes/` is the journal with every measurement. `improvement-plan-1.md` holds
-the assessment of route quality and vias and what is not worth trying again;
-its section 5 is the record of the real boards. The aim after that is a KiCad
-plugin.
+`notes/state.md` says where the work stands, `notes/todo.md` holds the
+numbered to-do list, `notes/tried.md` what is not worth trying again, and the
+rest of `notes/` is the journal with every measurement. The aim after the
+routing work is a KiCad plugin.

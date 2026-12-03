@@ -35,7 +35,7 @@ For working on the router:
 | Document | What it is for |
 |---|---|
 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | how to change the router: measuring, parity tests, fixtures, style |
-| [`improvement-plan-1.md`](improvement-plan-1.md) | an assessment of route quality and vias, and the planned work |
+| [`notes/state.md`](notes/state.md) | where the work stands: each board's baseline, the candidate switches; with `todo.md`, `decisions.md`, `tried.md`, `boards.md` beside it |
 | [`notes/`](notes/README.md) | the journal: every measurement, night by night |
 
 ## Building
@@ -81,8 +81,8 @@ vias and time (`--experiments` runs the design's E1 to E5 comparisons);
 board and writes what came out as JSON beside the SES, the tool behind every
 measurement; `Perturb` routes every board over nine small perturbations in
 parallel and compares two such sets, which is how a change of the routing is
-judged (`DEVELOPMENT.md`). The results of the route-quality work are in
-`improvement-plan-1.md`, and every measurement in the journal, `notes/`.
+judged (`DEVELOPMENT.md`). Where each board stands is in
+`notes/state.md`, and every measurement in the journal, `notes/`.
 
 ## Using it as a library
 

@@ -1,0 +1,77 @@
+# The user's decisions
+
+What the user decided or laid down, newest last within each part, with the date; quoted where the words were
+written down. A later decision replaces an earlier one: change the line, do not add a second. The journal entry of
+the day has the reasons and the measurements.
+
+## The goal and the way of working
+
+- **The goal is a router that can route boards like the mainboard, not the mainboard itself.** A mainboard problem
+  gets a general fix from geometry or capacity, never a default tuned to one board. The router itself recognises
+  what is open (`plan.Diagnosis`) and acts on it.
+- **The router stays deterministic**, with no cut-off that depends on timing (2026-11-08). A change meant only for
+  speed gives byte-identical SES on every bench board; a change of the routing is judged over perturbed runs.
+- **Results should not jump between runs** (2026-11-23, T1): "Lottery wise it would be ok if the run time would
+  vary with the seed, but one would hope the results would be more similar." One mainboard run moves by about 25
+  per variant between seeds: compare over several seeds.
+- **Step by step** (2026-11-25): a step that gets better is kept; then the next step is studied for why it does not
+  do better with the better input.
+- **Faster tests first** (2026-11-27): tests of minutes before more fixes (`-Dwe.stopAt=drawn`, subsets,
+  PocketBeagle).
+- **The common boards route fully first** (2026-11-28); what is known to make the mainboard (a lot) worse goes
+  behind a switch; the mainboard is the next phase and must not get worse. A board routed in full is a gain even
+  without a gain on the mainboard.
+- **A fix of a plain fault is on by default** (2026-12-01): "fixed but … switched off by default, that does not
+  seem proper"; the switch is the way back.
+- **A change that is more precise should give better results** (2026-12-02); where it does not, "either the change
+  is wrong or the change exposes another problem. It is better to know what."
+- **History is git's, not files'** (2026-12-03): documents of the past (the port, its comparisons) are deleted.
+- **To-do items are numbered** (2026-11-23): "we should start to number todo/postponed items so we can more easily
+  refer to them"; a number is never used twice.
+
+## Rules for runs and files
+
+- **Ask before anything that runs more than 30 minutes** (the mainboard, perturbed sets), and before nights; a
+  night or a window is used as agreed then.
+- **Memory**: every run at most `-Xmx8g` (2026-11-19); a mainboard at `--heat 8` may have `-Xmx16g` when memory is
+  free (2026-11-21). **While the user works, all runs together "not more than about 16GB"** (2026-12-01).
+- **Every test and routing run has `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=DIR`** (2026-11-19).
+- **KiCad files are never edited by hand**, only copies with the `.kicad_pro` beside them; **the omnibone source
+  repository is never written to** (a copy is in `build/eval-2026-11-17/ref/`).
+- **Commit only when asked.**
+- **ulx3s's hole clearance is 0.2** in `boards-large/ulx3s.kicad_pro` (2026-12-02, set through pcbnew): the copy's
+  0.25 was KiCad's default, not the designers' rule.
+- **The CPArti copies stay out of git** (its repository states no licence; ignored since 2026-12-03).
+
+## The router's behaviour
+
+- **Widths** (2026-11-22): "Trace widths cannot be reduced except as defined earlier, as a single trace to a single
+  component, or as part of a rule." "Narrowing inside a courtyard is fine, as long as it ends in there; a 2mm trace
+  should not narrow there, pass through, and widen to 2mm." The trunk keeps its width; a branch to one component
+  necks along its own way (T7).
+- **Every signal ball of a ball-grid part leaves its footprint** (2026-11-21, T6). The ways out are for finishing
+  open connections by hand, not for the count (2026-11-23): on by default, `--no-breakout` per board, not adaptive.
+- **A power net's balls of an array are each joined from outside it** (2026-11-22, option (a)).
+- **An end is narrowed only where something is near only if a needless narrowing shows** (2026-11-23, T16).
+- **Withdrawal stays off** (2026-11-25): "its effect seems to be marginal"; the work goes to the drawing itself.
+- **On by default** (2026-11-29): `severity`, `bridge`, early exact at 5 um. **Off**: `exact`, `exitEdge`, round
+  corners.
+- **`padArcs` on, the margin 0.001** (2026-12-01); the margin stays 0.001 (0.003 is revisited "with more proof",
+  2026-12-01 and 12-02).
+- **`--fast`** (2026-12-01): "-fast disables those slow optimizations and allows more traces open, while its absence
+  indicates that the router needs to do its utmost". A member of the full set must be slower but never worse. Round
+  corners stay out of both, a `-D` switch.
+- **On by default** (2026-12-01): `bridge.merged`, `endsAlways`, `viaWideEnd`, `neckShut`; (2026-12-02):
+  `grownBase`, `endsLeast`, `cornerCut`, and a ball-grid part with corner marks taken for an array (`arrayMarks`).
+- **The order of the width family** (2026-12-01): the via case, then necking.
+- **After the exact passage, the routed via at the rule** (2026-12-03), done the same day.
+
+## The project
+
+- **The name is RubberRouter, `rr` for short** (2026-12-03); WeaveEngine is the Python project it came from.
+- **The aim is a KiCad plugin**, not Freerouting (2026-12-03).
+- **The documentation in `docs/` is published on the user's website** (2026-12-03), by a local include for now:
+  "We are not ready to make this completely public." Only how the router is used and how it works goes there;
+  plans, notes and build documents stay where they are. Menu order by front matter, each level from 10 by 10.
+- **Pairs routed as pairs are postponed** (T8); the measurement of 2026-12-03 is to decide whether they are the
+  next phase after the planes (T24), ahead of the mainboard.

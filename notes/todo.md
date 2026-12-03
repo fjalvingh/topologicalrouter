@@ -1,0 +1,78 @@
+# To do
+
+The numbered list, agreed with the user; the only copy. A new item takes the next free number; a done or dropped
+item keeps its number, marked so, and no number is used twice. **Next free: T27.** Each item says what it is,
+where it stands and what is next; the journal has the evidence (the first full write-ups of T6, T7, T8 and T12 to
+T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
+
+## Open
+
+- **T1. Results that do not jump between runs.** The mainboard's kept result moves 27 to 42 open (KiCad) and the
+  variant sum by about 25 between seeds. First cause found and fixed (6167085, `TopoState.ownPadEdge`); six
+  further changes to the negotiation and repair were out (`tried.md`). The drawing and its repair add a quarter of
+  the final open and as much spread: **T1 now goes through T9.** Judge negotiation changes by the settled count
+  (`stats.race[i].stages`).
+- **T2. A cleanup pass** (2026-11-23): straighten traces that meander where a straight line would do, and take out
+  vias a trace no longer needs. See what `Slide` and `redundant` do first. Kin of T26.
+- **T3. Later: `Stitch`'s count by equal copper cross-section**: trace width x thickness against pi x drill x
+  plating, from the stackup.
+- **T4. Later: a stitching pass for planes**: a pad of a wide class joined to its plane by as many vias as its width
+  asks.
+- **T5. C54 and the power FETs (EXT_5V)** on the mainboard: a copper plane there looks out of place, the
+  high-current line is narrow in places. Not looked at.
+- **T6. Every signal ball of a ball-grid part leaves its footprint.** Escape (3b6cbcf) and the ways out (0d8b3b0)
+  done; rings 1 to 3 of U1 all leave. Open for other boards: ulx3s's balls once the channels opened.
+- **T7. Width gives way on branches, not on the trunk.** Narrow ends done (`Router.ends`, `pinched`, `squeezed`,
+  `endZone`, rows and end groups, `endsAlways`, `viaWideEnd`, `neckShut`). **Not built: a connection to one
+  component necked along its way** where its class's width does not fit (0086's C1-1 -> U1-4, the mainboard's
+  MPU_3V3). Next in the width family.
+- **T8. Differential pairs routed as pairs.** Recognised and reported (0946b42). Measured 2026-12-03 against the
+  designers' boards (`tools/pairs.py`): the share at the pair gap ulx3s 5 % (theirs 44 %), Glasgow 19 % (78 %),
+  CPArti 47 % (77 %), the mainboard 10 %. Postponed; whether it is the next phase is the user's.
+- **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
+  640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
+  `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends
+  round), a route winding round its own end via, J1603's top in NECK_M1_ETH (no small test for it yet), a specimen
+  of the repair making a loop (km11g-big wire 11083 at U3-5).
+- **T10. The router's own vias give way** (plane vias, dog-bones): prove first that a via with a stub can be carried
+  as routed vias are (`topo.Sites`).
+- **T11. Bus nets** with 10 to 30 traces across their only way (SB*, DBG*); the mainboard's long ways round
+  (MEM-START-L, 597 mm for 183) are a matter of order: the question for the user on 2026-12-05 (`state.md`).
+- **T12. Later: a trace takes the long way round a pad beside its line** (the search costs gate middles).
+- **T13. A real second BGA board**: Glasgow, PocketBeagle, CPArti and ulx3s from source are in `boards-large/`;
+  measured with the mainboard. Not bench boards.
+- **T14. Later: `RouteSome` and the KiCad count as bench tools.**
+- **T15. Later: junction replan**: lift every connection with a piece on a via, delete the via, plan them as a group.
+- **T16. Only if needed: an end not narrowed where nothing is near** (220eda2 done right): test the trace's real
+  shape leaving the pad against the pads beside it.
+- **T17. The via-site cases**: on Glasgow 22 of 54 open were "the via it needs does not fit", 7 of them "no room for
+  a via site at this point of the triangle" (`topo.Sites`). Also 0086: a via's circle reaching into the channel
+  beside it, which the capacity model cannot see (`tried.md`, viareach).
+- **T18. Exact against the rule.** Done: `exact.early`, `padArcs`, the margin 0.001, round pads turned, the corner
+  cut, `grownBase`; **`-Dwe.atRule` (off)** for a passage exactly the rule and routed vias at the rule (ulx3s 462 to
+  463 of 463, PCBWorld 108). Left: gates of several wires at the rule, 0086, the perturbed bench and the mainboard
+  for `atRule`.
+- **T19. Unexplained: a smaller margin draws more copper** (km11g-big 6 to 9 % more with `padArcs` at 0.003 to
+  0.001). Find which variant is kept and why, and whether `padArcs` or the margin does it.
+- **T20. Unexplained: ulx3s takes 30 to 45 min once its ball gaps are open** (8 to 22 min variants). Where the time
+  goes (`-Dwe.stageTimes=true`, `-Dwe.negLog`). `--fast` leaves out the repair's negotiation rounds.
+- **T21. Boards that flip on any small change**: 0034 (`bridge.merged`, done), 0044 (`wideNarrow`, off; K = 1 the
+  candidate), 0086 (routes 10 to 12 of 13 by any sub-micrometre change, cause not found). `wideNarrow` is the
+  user's to decide.
+- **T23. A via or trace in a plane pad's spokes starves its thermal relief** (KiCad's `starved_thermal`): Glasgow
+  90 against the designers' 18, CPArti 49 against 4, ulx3s 40 to 48. Keep traces off a plane pad's spokes, or
+  count them as KiCad does (`tools/starved.py`). Part of T24 where the pours share the routed layers.
+- **T24. A plane that shares its layer with traces is cut by them.** Step one done: `plan.Planes` counts the groups
+  as KiCad does. Step two: `-Dwe.planes.join` (off) routes each group cut off as a connection (ulx3s 1 to 5 open
+  by KiCad). The layer rule (`planes.dear`) tried, no gain. Left: the count's misses (LCD1's spokes), the large
+  boards, the judgment of the switch.
+- **T25. An area that forbids traces and not vias, taken exactly**: the DSN's `wire_keepout` is read as a keepout,
+  which keeps vias out too (CPArti's crystal, 7 x 6 mm).
+- **T26. Long ways round where a straight line with a via at each end would do** (Glasgow: 24 nets at 1.5 times
+  the designers' length or more). `-Dwe.replan.more=N` (off) is a first try, not judged. On the mainboard the big
+  detours are not for want of a via (T11).
+
+## Done or dropped
+
+- **T22. The check and a pad's or class's own clearance under the default's** (done 2026-12-03, `io.Check`,
+  `Pad.override`).

@@ -942,7 +942,7 @@ public final class Ripup {
   }
 
   /**
-   * Vias that wires in the way keep in place (improvement-plan-1.md, 2.3): {@link #untangle}'s
+   * Vias that wires in the way keep in place: {@link #untangle}'s
    * moves with fewer vias as the goal.
    *
    * <p>{@link #replan} plans a connection through vias again with every other wire where it is, so a
