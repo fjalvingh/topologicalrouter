@@ -133,6 +133,22 @@ public final class PlanarMap {
   /** Base trace width + clearance. */
   public double pitch = 1.0;
 
+  /**
+   * mm: how far inside the rule the map's grown copper stands ({@code Rules.mapOpen}; 0 unless
+   * {@code Rules.AT_RULE}). A gate's capacity is counted without it ({@link #atRule}).
+   */
+  public double open = 0.0;
+
+  /** mm: how much less than the clearance, the margin in it, the map's copper is grown ({@code Rules.mapShift}). */
+  public double shift = 0.0;
+
+  /**
+   * mm: what a gate may be short of the rule and still count as at it. The map's vertices are
+   * snapped to a nanometre, so a passage that is exactly the rule measures a few nanometres more or
+   * less.
+   */
+  public static final double SNAP = 1e-5;
+
   public int layer;
 
   // ---- derived (the Python's __post_init__) ----
@@ -282,6 +298,8 @@ public final class PlanarMap {
               new LinkedHashMap<>(freeSpace.obsGeom()), freeSpace.inflatedPads(), null);
     }
     m.pitch = pitch;
+    m.open = open;
+    m.shift = shift;
     m.layer = layer;
     m.padEdges = copyLists(padEdges);
     m.padRadius = new LinkedHashMap<>(padRadius);
@@ -417,6 +435,8 @@ public final class PlanarMap {
             tri.verts(), tri.tris(), tri.vObs(), tri.segs(), board.rules.pitch(), fs.obsGeom(),
             centres, nets, layer, tri.vNbr(), fs);
     pmap.view = board.rules.view(board.routedNets());
+    pmap.open = board.rules.mapOpen();
+    pmap.shift = board.rules.mapShift();
     if (pmap.view != null && fs.bases() != null) {
       pmap.vBase = new double[pmap.vx.length];
       for (int v = 0; v < pmap.vBase.length; v++) {
@@ -829,6 +849,7 @@ public final class PlanarMap {
    * ({@link Locals.View#capacity}).
    */
   public double capacity(int e, double width) {
+    width = atRule(e, width);
     if (view == null) {
       return width / pitch + 1.0;
     }
@@ -929,10 +950,36 @@ public final class PlanarMap {
     return s == null ? w : w * s[edgeMix[e]];
   }
 
+  /**
+   * The width of gate e as the rule itself leaves it (T18, {@code Rules.AT_RULE}): the map's copper
+   * is grown {@link #open} less than the rule, so each end of the gate that stands on grown copper
+   * (or the board's edge) has that much of the gate's width that no trace may use. A gate that is
+   * exactly the rule then has the width 0, one trace, give or take {@link #SNAP}. A gate with a via
+   * site at an end is counted with the margin as before (the drawing keeps the margin whole there:
+   * a via's keep-off is not at the rule yet).
+   */
+  public double atRule(int e, double width) {
+    if (open == 0.0) {
+      return width;
+    }
+    int u = edgeV[2 * e];
+    int v = edgeV[2 * e + 1];
+    int ends = (onCopper(u) ? 1 : 0) + (onCopper(v) ? 1 : 0);
+    if (ends == 0) {
+      return width;
+    }
+    return ends == 2 ? width - 2 * open + SNAP : width - shift;
+  }
+
+  /** Whether vertex v stands on the map's grown copper or the board's edge (and is no via site's). */
+  public boolean onCopper(int v) {
+    return v >= 0 && v < vObs.length && vObs[v] >= 0 && !siteOfVertex.containsKey(v);
+  }
+
   /** {@link #capacity} whole: {@code floor(width / pitch) + 1} without local rules. */
   public int capInt(int e, double width) {
     if (view == null) {
-      return (int) Math.floor(width / pitch + 1e-9) + 1;
+      return (int) Math.floor(atRule(e, width) / pitch + 1e-9) + 1;
     }
     return (int) Math.floor(capacity(e, width) - 1.0 + 1e-9) + 1;
   }

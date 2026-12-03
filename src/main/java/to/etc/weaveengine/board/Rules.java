@@ -97,6 +97,7 @@ public final class Rules {
     r.holeClearance = holeClearance;
     r.holeToHole = holeToHole;
     r.margin = margin;
+    r.atRule = atRule;
     r.minWidth = minWidth;
     r.netDrawn = new LinkedHashMap<>(netDrawn);
     r.netClass = new LinkedHashMap<>(netClass);
@@ -391,6 +392,35 @@ public final class Rules {
   /** The clearance a trace of {@code netId} keeps from an item that asks {@code apart} of it. */
   public double against(int netId, double apart) {
     return Math.max(clearance(netId), apart);
+  }
+
+  /**
+   * T18, a passage that is exactly the rule ({@code -Dwe.atRule}, off): the copper of the map is
+   * grown by the rule itself less {@link #OPEN}, not by the rule and the margin, so that two items
+   * that leave exactly the room of one trace between them (ulx3s: two dog-bone vias at 0.8 mm, a
+   * 0.127 mm trace with 0.127 either side) are two shapes with a gate between them and not one
+   * shape. A gate's capacity counts the map's width less what the growth is short of the rule
+   * ({@code PlanarMap.capacity}), and the drawing keeps a wire off a vertex of grown copper by
+   * that much and, where the gates at the vertex have the room, by the margin too ({@code
+   * Relax.keep}). The clearances themselves, and so every check and all copper the router lays
+   * itself, stay the rule and the margin.
+   */
+  public static final boolean AT_RULE = Boolean.getBoolean("we.atRule");
+
+  /** mm: how much less than the rule the map's copper is grown by with {@link #AT_RULE}. */
+  public static final double OPEN = Double.parseDouble(System.getProperty("we.atRule.open", "0.0005"));
+
+  /** {@link #AT_RULE} for these rules (a test sets it). */
+  public boolean atRule = AT_RULE;
+
+  /** How much less than its clearance (the margin in it) the map's copper is grown by. */
+  public double mapShift() {
+    return atRule ? margin + OPEN : 0.0;
+  }
+
+  /** How far inside the rule a vertex of the map's grown copper stands (0 without {@link #AT_RULE}). */
+  public double mapOpen() {
+    return atRule ? OPEN : 0.0;
   }
 
   /** Every clearance {@code by} more (the safety margin, which they then include). */

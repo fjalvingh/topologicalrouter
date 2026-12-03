@@ -1193,6 +1193,44 @@ class RouterTest {
   }
 
   /**
+   * T18 ({@code Rules.atRule}): a gap between two pieces of copper that is exactly one trace and its
+   * two clearances takes that trace. With the routing margin in every clearance the map's grown
+   * copper closes the gap; at the rule the gap is a gate of exactly one trace, the trace is drawn
+   * through its middle, and stands the rule from either side to the last tenth of a micrometre.
+   */
+  @Test
+  void aGapThatIsExactlyTheRuleTakesATrace() {
+    for (boolean atRule : new boolean[] {false, true}) {
+      Rules rules = new Rules(0.2, 0.2);
+      rules.addMargin(0.001);
+      rules.atRule = atRule;
+      Board board = Board.rectangle(30, 20, rules, null);
+      board.pads.add(Pad.circle(0, 5, 10, 0.5, 0));
+      board.pads.add(Pad.circle(1, 25, 10, 0.5, 0));
+      // two bars of other nets with 0.6 mm between them: 0.2 of trace and 0.2 either side
+      board.pads.add(Pad.rect(2, 15, 4.85, 1.0, 9.7, 1));
+      board.pads.add(Pad.rect(3, 15, 15.15, 1.0, 9.7, 2));
+      RoutingResult result = route(board);
+      if (!atRule) {
+        assertEquals(1, result.unrouted.size(), "with the margin in the map the gap is shut");
+        continue;
+      }
+      assertTrue(result.unrouted.isEmpty(), () -> "open: " + result.why);
+      assertTrue(result.violations.isEmpty(), () -> "violations: " + result.violations);
+      double least = Double.POSITIVE_INFINITY;
+      for (List<double[]> line : result.polylines.values()) {
+        LineString trace = Geo.line(line);
+        for (Pad p : board.pads) {
+          if (p.netId != 0) {
+            least = Math.min(least, trace.distance(p.shape) - 0.1);
+          }
+        }
+      }
+      assertTrue(least > 0.2 - 1e-4, "the trace's copper is " + least + " from a bar, the rule is 0.2");
+    }
+  }
+
+  /**
    * Fast ({@link Options#fast}): where the number of variants is left to the router it races at
    * most {@link Options#FAST_VARIANTS}; a number given is kept. And the repair does not try a wire
    * elsewhere before it rips.

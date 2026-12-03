@@ -1846,3 +1846,117 @@ with a clearance under the default's, T22).
   an ordinary connection; keep traces off a plane's only layer where they can go elsewhere.
 - `wideNarrow`: no measured gain left since the corner cut; leaving it off costs nothing found so far.
 - Commit: the two fixes, `boards-large/ulx3s.kicad_pro` (hole clearance 0.2) and the night's notes.
+
+## T18: a passage that is exactly the rule (2026-12-03, `-Dwe.atRule`, off; in the tree, not committed)
+
+Asked by the user after the morning report ("proceed with t18"). Jars in `build/eval-2026-11-17/t18/`
+(`we-a1.jar` the map and the drawing, `we-a2.jar` + the check's slack, `we-a3.jar` + the board's edge);
+scripts there: `drawn.sh JAR NAME "PROPS"` (ulx3s, two variants, stopped after the first drawing, each
+violation listed), `one.sh JAR BOARD "PROPS"` (one PCBWorld board), `pwcmp.py BASE RUN` (two PCBWorld runs
+board by board).
+
+### Why an exact passage was shut, and what the switch does
+
+The margin is one number added into every clearance (`Rules.addMargin`), and the map's copper is grown by
+clearance + half a trace. Two dog-bone vias of ulx3s leave 0.381 mm, a trace with its two clearances is 0.381:
+grown by the rule alone the two shapes touch, grown by the rule and the margin they overlap by 2 um and are one
+shape in the map. No gate, so no capacity to count and nothing for the search to cross. Three places decide it,
+and the switch changes those three and nothing else (`Rules.atRule`, `mapShift()`, `mapOpen()`):
+
+1. **The map (`Inflate.preprocess`):** the copper, and the board's edge, grown by the rule less a small opening
+   (`Rules.OPEN`, 0.5 um, `-Dwe.atRule.open`), not by the rule and the margin. Two items exactly a trace apart are
+   then two shapes 1 um apart with a gate between them.
+2. **The capacity (`PlanarMap.atRule`):** a gate between two vertices of grown copper is counted with the opening
+   taken off again at each end, so a gate that is exactly the rule has the width 0: one trace, as the capacity
+   formula has always had it (width / pitch + 1). `PlanarMap.SNAP` (10 nm) covers the map's vertices being
+   snapped to a nanometre. A gate with a via site or a free vertex at one end is counted with the margin, as
+   before (a via's keep-off is not at the rule; below).
+3. **The drawing (`Relax.keep`, `marginAt`, `roomOf`):** a wire keeps from a vertex of grown copper the opening
+   (that puts it at the rule) and on top of it the margin the vertex has room for: the whole margin where every
+   gate that ends at the vertex has room for its wires at rule + margin, else what the tightest of those gates
+   can give each of its gaps, down to nothing in a gate that is exactly the rule. One figure for all the wires
+   at a vertex, and the spacing between two wires there gets the same figure in place of the whole margin, so
+   wires that go round a vertex together stay at least the rule apart.
+
+The clearances themselves are not touched: every check, and all copper the router lays itself (dog-bones, ways
+out, plane vias, bridges, via sites), is at rule + margin as before. `Legal` (where a via may stand) takes the
+map's shift off its region. **The check's slack (`Drc.slack`):** with the switch a trace may come the whole
+margin and 0.1 um (`Drc.GRID`, the session file's resolution) inside rule + margin before the router's own
+check objects: what counts is the rule, and a trace in a passage with no slack is where it is to a rounding.
+Without the switch the slack is what it was (at the default margin 1 um, which is the margin: the rule itself).
+
+### What went wrong on the way
+
+With the map and the drawing alone (`we-a1.jar`) ulx3s settled with 5 and 4 of 463 open in two variants but its
+first drawing had 234 and 190 violations (the diagnostic at margin -0.0005: 49 and 30). 220 of the 234 were
+clearances "short" by exactly the margin: a wire in an exact channel stands at the rule to a float's last digit,
+and the check's slack was exactly the margin, so half of them fell on the wrong side. And the drawing's own
+repair made those worse: for a clearance violation beside a via it holds the wire off the via by the via's
+corner radius (radius / cos(pi/16), 4 um more than the circle) plus rule + margin, which in a channel with no
+slack pushes the wire 5 um into the via opposite (68 violations of 5 to 6 um in one variant, all in channels).
+With the slack as above (`we-a2.jar`) the first drawing has **9 and 5 violations**.
+
+### Measured (the default margin 0.001 throughout)
+
+**ulx3s from its KiCad source, four variants (`ulx3s/u.sh ... --portfolio 4`, 6 GB):**
+
+| Run | Seed | Routed | Open per variant | KiCad's clearance errors | Our check | Time |
+|---|---|---|---|---|---|---|
+| `ulx3s/t18-a2-p4` | 0 | **461 / 463** | 5, 2, 3, 3 | 22, all the board's solder jumpers | OK, smallest gap 0.1270 | 15:04 |
+| `ulx3s/t18-a3-p4s1` | 1 | **463 / 463** | 2, 0, 0, 2 | 21, all the jumpers | OK, 0.1270 | 10:18 |
+| `ulx3s/t18-a3-p4s2` | 2 | **463 / 463** | 2, 0, 3, 0 | 28, all the jumpers | OK, 0.1270 | 7:35 |
+| last night, the defaults (`d41-m1s0`, `d40-m1s1`, `-s2`; 8 variants) | 0 / 1 / 2 | 423 / 424 / 423 | 39 to 47 | 20 to 28, the jumpers | OK | 36 to 49 min |
+| last night, margin -0.0005 (`d41-n05s*`; 8 variants) | 0 / 1 / 2 | 461 / 461 / 462 of 462 | | 499 a run | | 31 to 65 min |
+
+So the signals of ulx3s route in full at the normal margin, with no clearance error of ours by KiCad's count,
+in a quarter of the time the shut board took to leave 40 open (four variants against eight, so the times are
+not like for like). KiCad still counts 31 to 38 open: the plane nets cut by our traces (T24), as in the
+diagnostic. One `shorting_items` more than before in two of the runs: a trace ending on a pad under RP1's
+net-less jumper polygon, the same family as the jumper clearance errors.
+
+**PCBWorld (`pw/t18-a2`, `t18-a2s1`, `t18-a3-o01` against `pw/d30-def`, `d30-defs1`): 107 of 109 either way,
+no DRC error, about 5 % more time; not the same boards.**
+
+| Run | Clean | 0024 | 0054 | 0086 | 0099 |
+|---|---|---|---|---|---|
+| The defaults, seeds 0 and 1 | 107, 107 | 8 / 9 | 15 / 15 | 12 / 13 | 18 / 18 |
+| The switch, opening 0.5 um, seeds 0 and 1 | 107, 107 | **9 / 9** | 14 / 15 | 11 / 13 | 18 / 18 |
+| The switch, opening 0.1 um, seed 0 | 107 | **9 / 9** | 15 / 15 | 12 / 13 | 17 / 18 |
+
+- **0024 routes in full for the first time, in every run with the switch** (the board whose ways out have 7 um
+  to spare; its ground ring, thought to be the last obstacle, was not).
+- **The losses move with the size of the opening** (0054 routes in full at 0.1 um and at 1 um and not at 0.5;
+  0086 loses its connection at a plain `--margin 0` without the switch as well; 0099 loses one at 0.1 um only).
+  All three say the same: "its way has room, but the via it needs does not fit (no room beside the via)", and
+  in each the negotiation already ends worse than without the switch in every variant (0054: 1 open or 1 gate
+  over-full where it had none; 0099: 20 gates over-full). The switch gives no gate between two pieces of
+  copper less room than it had (a slanted gate could lose up to a micrometre; not looked for), so a routing
+  that fitted before still fits: **the search does not find it.** That is T21's finding again (each of these
+  small boards is open at some margins and not at others) and T17's (the via-site cases). Not explained
+  further: which gate or which choice of the first search turns each of the three is not found.
+
+**Six bench boards, one run each with the switch off and on (`t18/bench/`):** blinkSP1, ALU, Micromouse2026PCB,
+Word of RAM, omnibone-bareboard and km11g-small all complete and clean either way (km11g-small 233 vias against
+223, 61 s against 49; blinkSP1 36 against 31). Switch off: blinkSP1, ALU and km11g-small byte-identical to
+`we-d6.jar`. 272 tests pass (new: `RouterTest.aGapThatIsExactlyTheRuleTakesATrace`: two bars 0.6 mm apart, a
+0.2 mm trace with 0.2 clearance: shut without the switch, routed with it, no violation, 0.2 from either bar).
+**Not run: the perturbed bench and the mainboard** (long runs, to be agreed).
+
+### What it does not do yet
+
+- **A gate with two or more wires is not counted at the rule.** The pitch a second wire is counted with still
+  has the margin in it, so n wires need (n - 1) margins more than the rule asks. Safe (never too many), and
+  the drawing gives the margin up there already; to be exact the capacity and the wires' weights must both be
+  counted with the pitch at the rule (`PlanarMap.pitch`, `Context` weight, `Locals.View.capacity`).
+- **A passage between a routed via and copper, or between two routed vias, is at rule + margin as before**
+  (`Sites.keepOff`, `Room`): ulx3s's channels are between dog-bone vias, which are fixed copper in the map.
+  A routed via's keep-off also counts the via as the 16-sided polygon it is checked as, by its corner radius
+  (radius / cos(pi/16): 4.1 um more than the circle for a 0.419 mm via), in every direction. **The two
+  connections ulx3s leaves open on seed 0 are of this kind** (FPDI_D0- at U1-B16 and SDRAM_nRAS at U1-R20: a gap
+  on F.Cu between a way out and a routed via of another net, "too narrow for its trace with nothing in it").
+  The next step if this is wanted: a routed via kept off, and checked, as its circle (`Drc.check` has the
+  `circles` way for the exact check already), then its passages at the rule as copper's are.
+- **The drawing's repair still holds a wire off a via by the via's corner radius** (4 um more than its circle):
+  in an exact channel a real violation cannot be mended by it.
+- The router's own check accepts 0.1 um under the rule with the switch. KiCad's own DRC lets 0.5 um pass
+  (its `m_DRCEpsilon`, from memory of its source, not checked here); in the three ulx3s runs it reports none of ours.

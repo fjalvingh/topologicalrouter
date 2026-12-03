@@ -313,6 +313,8 @@ public final class Relax {
       this.cuts = cuts;
       this.pmap = state.map;
       this.d = board.rules.pitch();
+      this.open = board.rules.mapOpen();
+      this.wish = Math.max(0.0, board.rules.margin);
       this.view = board.rules.view(board.routedNets());
       this.order = state.gateOrder;
       // Where each trace ends on its pad: the centre, or the anchor of a pad whose centre lies in a
@@ -424,6 +426,79 @@ public final class Relax {
       long key = ((long) e << 32) | (vertex & 0xffffffffL);
       double[] got = kept.get(key);
       if (got == null) {
+        got = keepWith(e, vertex, open == 0.0 ? 0.0 : marginAt(vertex));
+        kept.put(key, got);
+      }
+      return got;
+    }
+
+    /**
+     * T18 ({@code Rules.AT_RULE}; 0 without): how far inside the rule a vertex of the map's grown
+     * copper stands, which a wire keeps from it before anything else.
+     */
+    final double open;
+
+    /** With {@link #open}: the routing margin, which the wires keep where the gates have the room. */
+    final double wish;
+
+    /** With {@link #open}: per vertex, the margin its gates have room for ({@link #marginAt}). */
+    double[] vMargin;
+
+    /**
+     * The margin the wires at {@code vertex} keep, from its copper and from each other: the routing
+     * margin where every gate that ends there has the room for it, else what the gate with the
+     * least room has for each of its gaps, down to none where a gate is exactly the rule. One figure
+     * for all wires at a vertex, so that those that go round it together stay the rule apart. A
+     * gate with a via site at an end keeps the margin whole (its capacity counts it so, {@code
+     * PlanarMap.atRule}).
+     */
+    double marginAt(int vertex) {
+      if (vMargin == null) {
+        double[] m = new double[pmap.numVertices];
+        java.util.Arrays.fill(m, wish);
+        for (int e = 0; e < pmap.numEdges; e++) {
+          if (pmap.edgeKind[e] != PlanarMap.GATE || e >= order.size() || order.get(e).size() == 0) {
+            continue;
+          }
+          int u = pmap.edgeV[2 * e];
+          int v = pmap.edgeV[2 * e + 1];
+          if (!pmap.onCopper(u) || !pmap.onCopper(v)) {
+            continue;
+          }
+          double room = roomOf(e, u, v);
+          m[u] = Math.min(m[u], room);
+          m[v] = Math.min(m[v], room);
+        }
+        vMargin = m;
+      }
+      return vertex >= 0 && vertex < vMargin.length ? vMargin[vertex] : wish;
+    }
+
+    /** The margin gate e (from u to v, both on copper) has room for in each of its gaps, at most {@link #wish}. */
+    private double roomOf(int e, int u, int v) {
+      double width = pmap.edgeWidth[e];
+      double[] ku = keepWith(e, u, wish);
+      double[] kv = keepWith(e, v, wish);
+      double worst = 0.0;
+      for (int k = 0; k < ku.length; k++) {
+        worst = Math.max(worst, ku[k] + kv[k] - width);
+      }
+      if (worst <= 1e-9) {
+        return wish;
+      }
+      ku = keepWith(e, u, 0.0);
+      kv = keepWith(e, v, 0.0);
+      double slack = Double.POSITIVE_INFINITY;
+      for (int k = 0; k < ku.length; k++) {
+        slack = Math.min(slack, width - ku[k] - kv[k]);
+      }
+      return slack <= 0.0 ? 0.0 : Math.min(wish, slack / (ku.length + 1));
+    }
+
+    /** {@link #keep(int, int)} with the margin {@code mu} at the vertex (not remembered). */
+    double[] keepWith(int e, int vertex, double mu) {
+      double[] got;
+      {
         IntList gate = order.get(e);
         int n = gate.size();
         boolean forward = vertex == pmap.edgeV[2 * e];
@@ -437,7 +512,7 @@ public final class Relax {
         Locals.Place p = view == null ? null : place(vertex);
         // (between two pads of its net a wire keeps nothing from either: PlanarMap.gapNet)
         boolean free = n > 0 && pmap.gapNet(e) >= 0 && pmap.gapNet(e) == wireNet.get(row[0]);
-        double[] out = keep(row, vertex, via, net, p, free);
+        double[] out = keep(row, vertex, via, net, p, free, mu);
         if (view != null) {
           // A wire that keeps r from the vertex runs up to r away from it, and other rules may hold
           // there than at the vertex (a via at the edge of a part's courtyard, the wires round its
@@ -453,7 +528,7 @@ public final class Relax {
               break;
             }
             p = q;
-            out = keep(row, vertex, via, net, p, free);
+            out = keep(row, vertex, via, net, p, free, mu);
           }
         }
         if (!forward) {
@@ -464,19 +539,24 @@ public final class Relax {
           }
         }
         got = out;
-        kept.put(key, got);
       }
       return got;
     }
 
     /** {@link #keep(int, int)} for the wires of a gate, listed from the vertex on, at a place. */
-    private double[] keep(int[] row, int vertex, double via, int net, Locals.Place p, boolean free) {
+    private double[] keep(int[] row, int vertex, double via, int net, Locals.Place p, boolean free, double mu) {
       double total = free || own.get(row[0]).contains(vertex) ? 0.0 : beside(row[0], p, vertex);
+      if (open != 0.0 && !(free || own.get(row[0]).contains(vertex)) && pmap.onCopper(vertex)) {
+        // (the copper here is grown `open` less than the rule: that first, then the margin there is room for)
+        total += open + mu;
+      }
       double[] out = new double[row.length];
       for (int i = 0; i < row.length; i++) {
         int w = row[i];
         if (i != 0) {
-          total += spacing(row[i - 1], w, p);
+          double s = spacing(row[i - 1], w, p);
+          // (a spacing has the whole margin in it: with AT_RULE only what there is room for)
+          total += open != 0.0 && s > 0.0 ? s - (wish - mu) : s;
         }
         if (via != 0.0 && wireNet.get(w) != net && !own.get(w).contains(vertex)) {
           total = pyMax(total, via + beside(w, p, vertex));

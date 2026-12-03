@@ -264,7 +264,9 @@ public final class Inflate {
 
   public static FreeSpace preprocess(Board board, int layer, double maxSegment) {
     Rules rules = board.rules;
-    double delta = rules.inflation();
+    // (T18, Rules.AT_RULE: the map's copper grown by the rule less a little, not the rule and the margin)
+    double shift = rules.mapShift();
+    double delta = rules.inflation() - shift;
 
     // (An item that asks more than the base clearance of foreign copper, by its class or its own,
     // is inflated by that much more.)
@@ -296,18 +298,18 @@ public final class Inflate {
       for (Pad p : board.padsOn(layer)) {
         inflatedPads.put(
             p.padId,
-            here(view, rules, p.shape, p.netId, p.isVia ? Locals.VIA : Locals.PAD, p.clearance, layer, grownFor));
+            here(view, rules, p.shape, p.netId, p.isVia ? Locals.VIA : Locals.PAD, p.clearance, layer, grownFor, shift));
       }
       inflated.addAll(inflatedPads.values());
       for (Obstacle o : board.obstaclesOn(layer)) {
-        inflated.add(here(view, rules, o.shape, o.netId, Locals.OTHER, o.clearance, layer, grownFor));
+        inflated.add(here(view, rules, o.shape, o.netId, Locals.OTHER, o.clearance, layer, grownFor, shift));
       }
     }
 
     Geometry region =
         Geo.buffer(
             board.outline,
-            -rules.outlineInset(),
+            -(rules.outlineInset() - shift), // (the edge clearance has the margin in it as well)
             Geo.QUAD_SEGS,
             org.locationtech.jts.operation.buffer.BufferParameters.CAP_ROUND,
             org.locationtech.jts.operation.buffer.BufferParameters.JOIN_MITRE,
@@ -454,6 +456,13 @@ public final class Inflate {
   /** {@link #here} that also notes each part as it is grown ({@code into}; null: not noted). */
   public static Geometry here(
       Locals.View view, Rules rules, Geometry shape, int net, int kind, double own, int layer, List<Grown> into) {
+    return here(view, rules, shape, net, kind, own, layer, into, 0.0);
+  }
+
+  /** {@link #here} grown {@code shift} less (the map's copper with {@code Rules.AT_RULE}). */
+  static Geometry here(
+      Locals.View view, Rules rules, Geometry shape, int net, int kind, double own, int layer, List<Grown> into,
+      double shift) {
     List<Geometry> grown = new ArrayList<>();
     for (var part : rules.locals.parts(shape, layer)) {
       Locals.Place place = part.getValue();
@@ -462,7 +471,7 @@ public final class Inflate {
         ask = Math.max(ask, own + rules.margin);
       }
       double base = view.baseWidthNear(place);
-      Geometry g = inflate(part.getKey(), base / 2.0 + ask);
+      Geometry g = inflate(part.getKey(), base / 2.0 + ask - shift);
       grown.add(g);
       if (into != null && !g.isEmpty()) {
         into.add(new Grown(g.getBoundary(), base));

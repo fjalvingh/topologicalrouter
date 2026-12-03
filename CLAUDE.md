@@ -423,6 +423,31 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
     check says "VIOLATIONS" there (classes with a clearance under the default's: T22), and KiCad counts 49
     `starved_thermal` against the designers' 4 (pads in the pours on F.Cu whose spokes our traces take: T23, T24).
 
+- **2026-12-03, T18, a passage exactly at the rule (`-Dwe.atRule`, off; in the tree, not committed;
+  `notes/09-stock-taking.md`, "T18: a passage that is exactly the rule").** Committed first: 6779b2b (the two
+  fixes, ulx3s's hole clearance, the night's notes). The switch (`Rules.atRule`, a field, so a test can set it):
+  **the map's copper and the board's edge grown by the rule less 0.5 um (`Rules.OPEN`), not by the rule and the
+  margin** (`Inflate.preprocess`), so two items exactly a trace apart are two shapes with a gate between them;
+  **a gate's capacity counted with that opening taken off** (`PlanarMap.atRule`: exactly the rule = width 0 = one
+  trace); **the drawing keeps the opening from a vertex of grown copper, and the margin where the gates at that
+  vertex have room for it** (`Relax.keep`, `marginAt`: one figure per vertex, 0 in a gate with no slack);
+  **the router's check accepts a trace at the rule itself to 0.1 um** (`Drc.slack`, `Drc.GRID`). Clearances, the
+  checks' rules and all copper the router lays itself stay at rule + margin.
+  **ulx3s at the default margin, four variants: 461 / 463, 463 / 463, 463 / 463 on seeds 0 / 1 / 2 in 8 to 15 min,
+  our check OK, KiCad's clearance errors only the board's own solder jumpers** (was 423 to 424 with 39 to 47 open
+  a variant; KiCad still counts 31 to 38 open: the planes, T24). **PCBWorld 107 either way, no DRC error: 0024
+  routes in full for the first time (both seeds); 0054 and 0086 each lose a connection at the opening 0.5 um,
+  0099 at 0.1 um** (all "the via it needs does not fit"; the losses move with the opening's size, the search
+  does not find a routing that still fits: T21's and T17's kind, not explained further). Six small bench boards
+  complete and clean either way; switch off byte-identical (blinkSP1, ALU, km11g-small). 272 tests
+  (`RouterTest.aGapThatIsExactlyTheRuleTakesATrace`). **Owed before it can be a default: the perturbed bench and
+  the mainboard.** Not done: a gate with two or more wires counted at the rule (the second wire's pitch still
+  has the margin), passages at a routed via (`Sites.keepOff` is at rule + margin), the drawing's repair holding
+  a wire off a via by its corner radius. **Next (agreed by the user, 2026-12-03): the routed-via case.**
+  **The long runs (the user, 2026-12-03): the night "will start late, estimated 0:00", then probably until
+  Saturday 2026-12-05 10:00; the user confirms it that day before anything long starts.**
+  Tools: `t18/drawn.sh`, `t18/one.sh`, `t18/pwcmp.py`; jars `t18/we-a3.jar`, `we-a4.jar` (the tree, tested).
+
 ## Working rules
 
 - **Commits:** commit only when asked. Put a blank line after the subject.
@@ -489,7 +514,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (271 on 2026-12-03, all passing; about 12 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (272 on 2026-12-03, all passing; about 12 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -678,6 +703,9 @@ and no number is used twice. Next free: **T26**.
 - **T18. Exact against the rule** (2026-11-28): maps and capacity at the rule itself, the drawing aiming at rule +
   margin where there is room and at the rule where not, and a last check with no tolerance against the board's rule
   that mends what falls short. Cases: PCBWorld 0024, 0049 to 0051, 0100; ulx3s's ball gaps (`notes/09`, section 13).
+  **2026-12-03: `-Dwe.atRule` (off) does the map, the capacity of a one-trace gate and the drawing** (see "Start
+  here"; ulx3s 461 to 463 of 463, 0024 9 / 9). Left: gates of several wires, routed vias, the perturbed bench
+  and the mainboard.
 - **T19. Unexplained: a smaller margin draws more copper** (2026-12-01): on km11g-big every set with `padArcs` and
   a margin of 0.003, 0.0015 or 0.001 has 6 to 9 % more copper and some 15 more vias than margin 0.01, with as many
   connections routed (`build/perturb/Z-p3`, `Z-p15`, `Z-p1` against `Y-def-big`); km11g-small alone: length ratio

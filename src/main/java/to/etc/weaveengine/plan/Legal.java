@@ -53,7 +53,8 @@ public final class Legal {
             - rules.baseWidth() / 2.0
             + 0.01
             + Math.max(rules.widestClearance(), strictest)
-            - rules.baseClearance();
+            - rules.baseClearance()
+            + rules.mapShift(); // (T18: the free space of the map is that much larger)
     for (Layer layer : ctx.layers) {
       Geometry region = Geo.buffer(layer.pmap.freeSpace.free(), -margin);
       regions.add(region);
