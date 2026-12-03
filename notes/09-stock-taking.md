@@ -2479,3 +2479,26 @@ the board, where a few vias to change layer at each bundle would make it about a
 again may take more vias where that saves much trace); on the mainboard it has not been run. The night now
 has it there too (`mainboard-r0`, `-r1`), with the count of wound traces beside the runs without.
 A 597 mm trace also takes a channel along three edges of the board from everything else.
+
+### Could more vias have made the long detours straight? (2026-12-03, evening; `tools/hops.py RUN.json NAMES LAYERS [-v]`)
+
+For each trace more than twice the straight line between its ends: the traces of other nets that cross that
+straight line on each routed layer, and the fewest changes of layer a trace would need to follow the line
+without ever being on a layer where it is crossed. Rough (a real way may leave the line), but it tells the
+cases apart:
+
+| | Detours | 0 to 2 changes | 3 to 6 | 7 to 20 | More than 20 |
+|---|---|---|---|---|---|
+| mainboard (two routed layers), traces | 47 | 12 | 11 | 20 | 4 |
+| mm beyond their straight lines | 2054 | 198 | 287 | 672 | 898 |
+| Glasgow (four routed layers), traces | 16 | 8 | 6 | 2 | 0 |
+| mm beyond their straight lines | 456 | 175 | 169 | 112 | 0 |
+
+- **The mainboard's monsters are not for want of a via.** The straight line of MEM-START-L is crossed by 69
+  traces on F.Cu and 80 on B.Cu, in turn: 56 changes of layer to follow it. FPGA_MODE_SLAVE 32,
+  /mpu/MPU_SPI0_MOSI 45. With two routed layers and what is routed already, round the board is the way there
+  is. So the guess written above (a few vias at each bundle) was wrong for these: it would take dozens.
+  They are the last to find a way on a board that is full; what would help is the order (a long net given
+  its channel before the bus traces close every one), which is T11's subject, not T26's switch.
+- **What `-Dwe.replan.more=2` can reach at best, by this measure:** on the mainboard 12 of the 47 (a tenth of
+  the excess length), on Glasgow 8 of the 16 (two fifths). The night's runs will say what it does reach.

@@ -552,8 +552,11 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   CPArti 5 (40, 14, 6, 4, 5 without the micrometre curls at trace ends). **They are ways round fields of
   parts, not small loops (`tools/round.py`): 47 traces of the mainboard are more than twice the straight line
   between their ends, 2054 mm beyond it, 6 % of all its trace; MEM-START-L goes round the whole board, 597 mm
-  for 183 (`t27/mb/long3.png`). Each stays on one layer: `-Dwe.replan.more` is for this, and the night runs it
-  on the mainboard (`mainboard-r0`, `-r1`).** km11g-big with `atRule` + joins + `giveBack.drawn`, one run: 394 of 396 in 891 s against 396 in
+  for 183 (`t27/mb/long3.png`). Each stays on one layer.** **But the big ones are not for want of a via
+  (`tools/hops.py`): MEM-START-L's straight line is crossed by 69 traces on F.Cu and 80 on B.Cu, 56 changes of
+  layer to follow it; by that measure `-Dwe.replan.more=2` can reach 12 of the mainboard's 47 detours (a tenth
+  of their excess) and 8 of Glasgow's 16. The mainboard's are a matter of order (T11), the night runs the
+  switch there all the same (`mainboard-r0`, `-r1`).** km11g-big with `atRule` + joins + `giveBack.drawn`, one run: 394 of 396 in 891 s against 396 in
   435 s (the night's bench judges). `tools/look.py` draws a window of a routed board to scale.
 - **The night's runs are prepared, not started (`build/eval-2026-11-17/night3/night.sh [UNTIL]`, jar
   `night3/we-f.jar` = the tree of 2026-12-03):** three sets of switches: A = `atRule` (names `-e`), G =
