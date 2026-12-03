@@ -253,7 +253,7 @@ public final class Ses {
       }
       for (List<Object> desc : shapes) {
         long size = Num.roundToLong(Num.parse(desc.get(2)) * design.resolution);
-        out.add("        (shape (circle " + Dsn.str(desc.get(1)) + " " + size + " 0 0))");
+        out.add("        (shape (circle " + layerName(Dsn.str(desc.get(1))) + " " + size + " 0 0))");
       }
       out.add("        (attach off)");
       out.add("      )");
@@ -285,7 +285,7 @@ public final class Ses {
       out.add("      (padstack " + q(e.getKey()));
       for (String layer : board.layers) {
         long size = Num.roundToLong(e.getValue() / unitMm * design.resolution);
-        out.add("        (shape (circle " + layer + " " + size + " 0 0))");
+        out.add("        (shape (circle " + layerName(layer) + " " + size + " 0 0))");
       }
       out.add("        (attach off)");
       out.add("      )");
@@ -312,7 +312,7 @@ public final class Ses {
       wires.sort(null);
       for (int wire : wires) {
         int index = result.wireLayer().getOrDefault(wire, 0);
-        String layer = board.layers.get(index);
+        String layer = layerName(board.layers.get(index));
         // A trace as one path, or where local rules hold, one path for each run of one width.
         List<double[]> line = result.polylines().get(wire);
         List<List<double[]>> runs = new ArrayList<>();
@@ -411,5 +411,20 @@ public final class Ses {
    */
   private static String q(String name) {
     return "\"" + name.replace("\"", "") + "\"";
+  }
+
+  /**
+   * A layer's name as a token: bare as KiCad writes it, quoted where it holds a parenthesis, a
+   * quote or white space (KiCad lets the user name a layer "In1(GND).Cu": bare, its parentheses
+   * open a list and the session cannot be read, by KiCad or by {@link Check}).
+   */
+  static String layerName(String name) {
+    for (int i = 0; i < name.length(); i++) {
+      char ch = name.charAt(i);
+      if (ch == '(' || ch == ')' || ch == '"' || Character.isWhitespace(ch)) {
+        return q(name);
+      }
+    }
+    return name.isEmpty() ? q(name) : name;
   }
 }

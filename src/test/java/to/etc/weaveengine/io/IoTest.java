@@ -180,6 +180,39 @@ class IoTest {
     assertEquals(6.6 * 2.6, board.noVias(0.3).getEnvelopeInternal().getArea(), 1e-9);
   }
 
+  /**
+   * An area that forbids traces and not vias (KiCad 10's {@code wire_keepout}; CPArti has one under
+   * its crystal) was not read at all, and traces were routed through it. On a layer traces are
+   * routed on it is a keepout; on a power-plane layer, where no trace is routed, it is kept apart
+   * and keeps no via out.
+   */
+  @Test
+  void wireKeepoutsAreRead() throws Exception {
+    Board plain = load("plain.dsn", KICAD_STYLE).board;
+    String area = "(polygon B.Cu 0  2000 -1000  8000 -1000  8000 -3000  2000 -3000  2000 -1000))\n";
+    String with =
+        KICAD_STYLE.replace(
+            "(via \"Via[0-1]_800:400_um\")",
+            "(wire_keepout \"\" " + area + "(via \"Via[0-1]_800:400_um\")");
+    assertTrue(with.contains("wire_keepout"));
+    Board board = load("notraces.dsn", with).board;
+    assertEquals(plain.obstacles.size() + 1, board.obstacles.size());
+    Obstacle got = board.obstacles.get(board.obstacles.size() - 1);
+    assertEquals(-1, got.netId);
+    assertEquals(Set.of(1), got.layers);
+    assertArrayEquals(new double[] {2, -3, 8, -1}, Geo.bounds(got.shape), 1e-9);
+    assertEquals(1, board.traceKeepouts);
+    assertTrue(board.planeTraceKeepouts.isEmpty());
+    // the same area on a power-plane layer: no obstacle, kept apart
+    Board planes =
+        load("planes.dsn", with.replace("(layer B.Cu (type signal)", "(layer B.Cu (type power)")).board;
+    assertEquals(Set.of(1), planes.powerLayers);
+    assertEquals(plain.obstacles.size(), planes.obstacles.size());
+    assertEquals(0, planes.traceKeepouts);
+    assertEquals(1, planes.planeTraceKeepouts.size());
+    assertEquals(Set.of(1), planes.planeTraceKeepouts.get(0).layers);
+  }
+
   @Test
   void dsnRoundTrip() throws Exception {
     Board board = Generators.channel(6, 8);
@@ -247,6 +280,39 @@ class IoTest {
     Path ses = tmp.resolve("b.ses");
     Ses.writeSes(design, routing, ses.toString());
     assertTrue(Files.readString(ses, StandardCharsets.UTF_8).contains("I_5µA→Ω"));
+  }
+
+  /**
+   * KiCad lets a layer be renamed ("In1(GND).Cu", as on CPArti). Written bare, the parentheses
+   * open a list: the session's via padstack could not be read back, nor imported by KiCad. Such a
+   * name is quoted; a plain name stays bare, as KiCad writes it.
+   */
+  @Test
+  void aLayerNameWithParentheses() throws Exception {
+    Design design = load("b.dsn", KICAD_STYLE.replace("B.Cu", "\"B(GND).Cu\""));
+    assertEquals(List.of("F.Cu", "B(GND).Cu"), design.board.layers);
+    Map<String, Pad> pads = byName(design.board);
+    int net = design.netIds.get("Net-(R1-Pad2)");
+    Routing routing =
+        new Routing(
+            design.board,
+            Map.of(
+                0, List.of(pads.get("R1-2").centre(), pads.get("R2-1").centre()),
+                1, List.of(pads.get("R1-2").centre(), pads.get("R2-1").centre())),
+            Map.of(0, net, 1, net),
+            Map.of(0, 0, 1, 1),
+            List.of(Pad.circle(900, 10.0, -5.0, 0.4, net)),
+            Map.of());
+    Path ses = tmp.resolve("b.ses");
+    Ses.writeSes(design, routing, ses.toString());
+    String text = Files.readString(ses, StandardCharsets.UTF_8);
+    assertTrue(text.contains("(circle F.Cu ") && text.contains("(circle \"B(GND).Cu\" "), text);
+    Check.Session read = Check.readSession(ses.toString());
+    assertEquals(
+        java.util.Set.of("F.Cu", "B(GND).Cu"),
+        read.wires().stream().map(Check.Wire::layer).collect(java.util.stream.Collectors.toSet()));
+    assertEquals(1, read.vias().size());
+    assertTrue(read.vias().get(0).diameter() > 0.0); // read from the padstack's circles
   }
 
   /**

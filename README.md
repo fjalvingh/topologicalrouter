@@ -119,7 +119,11 @@ another net's zone lies over it, and no via is put there for it. The
 priorities are in the `.kicad_pcb`, not in the DSN.
 
 A rule area that forbids vias and allows tracks (a `via_keepout` in the DSN)
-takes no via of any kind; traces pass through it.
+takes no via of any kind; traces pass through it. A rule area that forbids
+tracks and allows vias (a `wire_keepout`) is a keepout on the layers traces
+are routed on: no trace enters it, and no via is put in it either, which is
+more than it asks. On a power-plane layer, where no trace is routed, it is
+left out.
 
 The known limitations are the Python's, listed in
 [`../WeaveEngine/README.md`](../WeaveEngine/README.md): keep the KiCad files

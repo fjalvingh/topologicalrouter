@@ -53,6 +53,20 @@ public final class Board {
    */
   public List<Geometry> viaKeepouts = new ArrayList<>();
 
+  /**
+   * How many areas that keep traces out and let vias through (a DSN's {@code wire_keepout}; in
+   * KiCad a rule area that forbids tracks and not vias) are among the {@link #obstacles}: on a
+   * layer traces are routed on such an area is a keepout, which keeps vias out of it too (more
+   * than it asks).
+   */
+  public int traceKeepouts;
+
+  /**
+   * Those areas on power-plane layers: no trace is routed there, and as obstacles they would only
+   * keep vias out. Not among the {@link #obstacles} unless the power layers are routed on.
+   */
+  public List<Obstacle> planeTraceKeepouts = new ArrayList<>();
+
   public List<Component> components = new ArrayList<>();
 
   /**
@@ -91,6 +105,8 @@ public final class Board {
     b.pours = pours;
     b.margin = margin;
     b.viaKeepouts = viaKeepouts;
+    b.traceKeepouts = traceKeepouts;
+    b.planeTraceKeepouts = planeTraceKeepouts;
     b.components = components;
     b.pairs = pairs;
     return b;

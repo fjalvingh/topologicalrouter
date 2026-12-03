@@ -740,6 +740,38 @@ public final class Dsn {
         addObstacle(board, k.geom(), -1, on, 0.0, false);
       }
     }
+    // An area that keeps traces out and lets vias through (KiCad 10 writes a rule area that forbids
+    // tracks and not vias so, once for each of its layers). On a layer traces are routed on it is a
+    // keepout: vias are kept out of it as well, more than it asks. On a power-plane layer no trace
+    // is routed and an obstacle would only keep vias out: kept apart, for --route-power-layers.
+    for (List<Object> k : children(structure, "wire_keepout")) {
+      for (Object desc : k.subList(1, k.size())) {
+        Shape got = desc instanceof List ? shape(desc, scale, flat) : null;
+        if (got == null) {
+          continue;
+        }
+        Set<Integer> on = layerSet.of(List.of(got.layer()), false);
+        if (on != null && on.isEmpty()) {
+          continue;
+        }
+        Set<Integer> routed = new TreeSet<>();
+        Set<Integer> planes = new TreeSet<>();
+        for (int i = 0; i < use.size(); i++) {
+          if (on == null || on.contains(i)) {
+            (board.powerLayers.contains(i) ? planes : routed).add(i);
+          }
+        }
+        if (!routed.isEmpty()) {
+          addObstacle(board, got.geom(), -1, routed, 0.0, false);
+          board.traceKeepouts++;
+        }
+        if (!planes.isEmpty()) {
+          for (Polygon p : Geo.polygons(got.geom())) {
+            board.planeTraceKeepouts.add(new Obstacle(p, -1, planes));
+          }
+        }
+      }
+    }
 
     List<Object> library = child(root, "library");
     if (library == null) {

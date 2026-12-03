@@ -364,13 +364,64 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
     so it had no dog-bones, no ways out and no power balls. **Fixed, on (`Dogbone.withoutMarks`,
     `-Dwe.arrayMarks=false` the old way): 138 of 162 dog-bones**; of the other boards only the bench's ulx3s
     changes. 269 tests; jar `night2/we-d4.jar`; not committed. The designers route 3339 mm on In2.Cu (their main
-    signal layer) and stand 167 dog-bone vias under U1. Running: `ulx3s/d40-m1s0..2`, `d40-m3s0..2` (both margins,
+    signal layer) and stand 167 dog-bone vias under U1. **A second blocker, found before any run: the copy's
+    hole clearance of 0.25 (KiCad's default, written by pcbnew; the board came with a KiCad 5 `.pro`) is not the
+    designers' rule: their traces pass 0.2365 from the hole at 191 vias, and with it no trace fits between two
+    dog-bone vias (0.1 mm left). Without it the channel is exact (0.419 + 0.127 + 2 x 0.127 = 0.8, the pitch): no
+    slack, any margin shuts it (T18: capacity at the rule itself).** **Decided (the user, 2026-12-02):
+    `boards-large/ulx3s.kicad_pro` says hole clearance 0.2** (set through pcbnew; not committed yet; every ulx3s
+    run before 21:20 on 2026-12-02 read 0.25, `d40-m1s0` among them). Running: `ulx3s/d40-m1s0..2`, `d40-m3s0..2` (both margins,
     three seeds), then PocketBeagle with and without `wideNarrow=1` (`pbt/f-d40`, `f-d40wn`). `wideNarrow=1` on
     PCBWorld with the new defaults: 107, as without.
-  - **Running from 20:07: the mainboard with the new defaults, seeds 0, 1, 2 one after another within the daytime
-    memory limit** (`night2/mb4.sh JAR NAME SEEDS...`: `--heat 4`, `-Xmx8g`; `mainboard-d30..d32`, `night2/step9.out`;
-    to compare with `g0..g2` 280 / 248 / 260, `lg0..lg2`, `cw0..cw2`). Owed after it: the perturbed bench with the
-    three on (`grownBase` and the cut were only measured apart there).
+- **The night of 2026-12-02 to 03 (runs only; `notes/09-stock-taking.md`, "The night of 2026-12-02 to 03").**
+  - **ulx3s: with the via channels open every signal routes.** Margin -0.0005 (a diagnostic: the copper is drawn
+    against a rule half a micrometre too small): **461, 461 and 462 of 462** on seeds 0 to 2 (`ulx3s/d41-n05s*`),
+    against 423 to 425 of 463 at the default margin with both fixes; the hole clearance alone gains nothing (the
+    channel is then exactly the rule and the margin shuts it); 0.003 against 0.001: 427 / 426 / 427 against 423 /
+    424 / 423 on seeds 0 / 1 / 2 (three or four more at 0.003 each time; KiCad's count the same). So the exact
+    channel (T18) is what keeps ulx3s's signals open. Of the diagnostic's clearance shortfalls (most 0.5 to 1 um) nine in
+    ten are not at U1: a negative margin puts the whole board under the rule.
+  - **ulx3s after the channel: the planes are cut by our traces (T24).** KiCad still counts 27 to 34 open in
+    those runs, nearly all plane nets in pieces: In1.Cu carries the +3V3 pour, KiCad calls the layer "signal",
+    and we route 2684 mm of signals over it (the designers 659 mm, mostly power): 21 to 27 pieces against their 3.
+    With In1.Cu declared a power layer (a scratch DSN, `ulx3s/pl1/`, `ulx3s/u2.sh`; `d42-pl-n05s0`) **all 462
+    signals route on three layers and +3V3 is whole, but then GND, poured on the three routing layers only, is in
+    23 unjoined groups** (22 connections open by KiCad's count; the designers' board: 0 open; its GND is cut up too, half as much, and joined by 144 vias).
+    Seeds 1 and 2: 458 of 462 each, +3V3 whole, GND in 16 and 18 groups. **Every unjoined GND group but one has a
+    via** (`tools/grp.py BOARD NET`): the via ends in a piece of the pour that reaches nothing else; the same balls
+    of U1 on every seed (G4, C19, H19, J2, M2, D4), and the board in two to four large parts. Where their pour does
+    not reach, the designers draw GND as a trace from the ball's via (J2, B14: `tools/ball.py`).
+    PocketBeagle with the defaults: 115 open per variant over three seeds (was 123); `wideNarrow=1` changes
+    nothing on it (`pbt/f-d40`, `f-d40wn`).
+    **Of the five BGA boards only ulx3s has via channels exactly at the rule** (`ViaChannel -Dpitch=P`: Glasgow
+    capacity 1.30, CPArti 1.13, the mainboard 1.12 to 1.22, PocketBeagle 1.57).
+  - **The perturbed bench with today's defaults (`build/perturb/Z3-def`) is byte-identical to `Z2-cc` in all 81
+    sessions:** nothing new; over all variants (`tools/pall.py SET...`) km11g-big better (301 open against 334,
+    6 complete variants against 3), km11g-small 23 complete variants of 36 against 29 (every kept result
+    complete), RAM Selector Tree's vias 89 against 84 (1.5 standard errors).
+  - **The mainboard with the three new defaults (`mainboard-d30..d32`, `night2/mb4.sh`: `--heat 4`, `-Xmx8g`,
+    3:43 a seed): seed 0 251 per variant against `g0`'s 280, KiCad 25 against 27, fewer in 6 of 8 variants;
+    seed 1 248 against `g1`'s 248, KiCad 25 against 23, fewer in 3 and more in 4.** The first drawing breaks fewer
+    rules with them on every seed (612 against 688, 585 against 658, 668 against 687 violations:
+    `tools/stages.py RUN...`). **Seed 2: 258 against `g2`'s 260, KiCad 27 against 20. Over three seeds 252 per
+    variant against 263, KiCad 25.7 against 23.3, fewer in 13 and more in 9 of 24 variant pairs: not worse, no
+    gain out of the noise.**
+  - **Glasgow with the defaults (`glasgow-d40`, seed 0, heat 4, 5:23; `night2/brd2.sh JAR NAME BOARD SEED XMX
+    "PROPS"`): 1300 of 1330 routed, KiCad 31 open of 1959** (2026-11-22: 1282 of 1336, 54 open); 39 open a variant
+    against 57, every variant under the old run's best; no clearance error. One run each. KiCad counts 90
+    `starved_thermal` (the designers' board 18: T23).
+  - **A crash found and mended (in the tree, on, no switch; 270 tests; jar `night2/we-d5.jar`):** CPArti's run
+    ended after 66 min in `Check.readSession`: its layers are named `In1(GND).Cu` and `In2(VCC).Cu`, and the
+    session file wrote a layer's name bare (`Ses.layerName` now quotes a name with a parenthesis, a quote or white
+    space; any other name is written as before: blinkSP1 and ALU byte-identical).
+  - **CPArti routed in full for the first time (`cparti-d60`, 54 min): 424 of 488, 471 per variant, KiCad 79 open
+    of 1097 in 59 nets; no clearance error.** Found by it and **mended (in the tree, on, no switch; 271 tests; jar
+    `night2/we-d6.jar`): the DSN's `wire_keepout` was not read** (KiCad 10 writes a rule area that forbids tracks
+    and not vias so; 15 of our tracks ran under CPArti's crystal, KiCad's `items_not_allowed`). On a layer traces
+    are routed on it is now a keepout (vias kept out too: T25); on a power-plane layer it is left out
+    (`Board.planeTraceKeepouts`; `--route-power-layers` takes it in). No other board has one. Not mended: our
+    check says "VIOLATIONS" there (classes with a clearance under the default's: T22), and KiCad counts 49
+    `starved_thermal` against the designers' 4 (pads in the pours on F.Cu whose spokes our traces take: T23, T24).
 
 ## Working rules
 
@@ -438,7 +489,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (268 on 2026-12-02, all passing; about 12 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (271 on 2026-12-03, all passing; about 12 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -550,7 +601,7 @@ general fix from geometry or capacity, never a default tuned to one board. The r
 
 Each item has a fixed number (the user, 2026-11-23: "we should start to number todo/postponed items so we can more
 easily refer to them"). A new item takes the next free number; a done or dropped item keeps its number, marked so,
-and no number is used twice. Next free: **T24**.
+and no number is used twice. Next free: **T26**.
 
 - **T1. First: results that do not jump between runs** (the user, 2026-11-23: "Lottery wise it would be ok if the run
   time would vary with the seed, but one would hope the results would be more similar."). The mainboard's kept
@@ -670,7 +721,30 @@ and no number is used twice. Next free: **T24**.
   the larger of the two. So the router is only more careful than it need be, but its own report says
   "-> VIOLATIONS" on such a board (0054, in every run since the turned polygon made it route). To do: carry the
   override apart from what the hole clearance needs (`KicadPad.clearance` holds both), and measure as KiCad does.
+  **The same with a net class whose clearance is under the default class's** (2026-12-03, CPArti: SRAM and
+  50_ohm_narrow 0.1, default 0.127): `io.Check` counts only what a class asks beyond the default
+  (`Math.max(0.0, classWant - cl)`), so two SRAM traces 0.1005 apart are "VIOLATIONS" where KiCad has no error.
 - **T23. A via beside a plane's through-hole pad starves its thermal relief** (2026-12-02, `mainboard-g1`): KiCad's
   `starved_thermal`, J2-1 on GND at (195, 159) with one spoke where the zone asks two. The first time in some
   thirty mainboard runs. Find what stands in the spokes (a via's antipad on the plane layer, most likely) and keep
-  vias off a plane pad's spokes, or count it as KiCad does.
+  vias off a plane pad's spokes, or count it as KiCad does. **Common on a board with pours on the routed layers**
+  (2026-12-03, CPArti: 49 against the designers' 4, surface pads of GND, GNDA and +5V in the F.Cu pours, our
+  traces in their spokes; Glasgow 90 against 18, GND pads on B.Cu; ulx3s 40 to 48): there it is part of T24. The
+  pads are joined (by the router's stub and via); another net's trace passes where a spoke would be
+  (`tools/starved.py RUNDIR/kicad BOARD`: 89 of Glasgow's 90 have one within 0.6 mm).
+- **T24. A plane that shares its layer with traces is cut by them, and the router does not see it** (2026-12-03,
+  ulx3s; `notes/09-stock-taking.md`, "ulx3s after the channel"): a pad of a plane net counts as joined once it
+  has its via or lies in the pour, and other nets' traces are routed through the pour as if it were not there.
+  ulx3s with every signal routed: +3V3 (In1.Cu) in 21 to 27 pieces, or, with In1.Cu kept free, GND (pours on
+  F.Cu, In2.Cu, B.Cu) in 23 unjoined groups; the designers' board has 0 open. Boards whose planes have layers of
+  their own are not touched by it. To design with the user: count as KiCad does first (the pieces of a plane's
+  fill given our traces, each piece's pads), then keep the plane whole: a plane's only layer as a last resort for
+  traces, and the pieces joined at the end by vias (the designers' 144 GND vias; kin of T4) or, as the designers
+  do at U1's balls J2 and B14, by a trace of the plane's net: what is in more than one group is an ordinary
+  connection to route. Having its via does not make a pad joined: on ulx3s every unjoined GND group has one.
+- **T25. An area that forbids traces and not vias, taken exactly** (2026-12-03, CPArti; `notes/09-stock-taking.md`,
+  "CPArti routed in full"): the DSN's `wire_keepout` is read as a keepout on the layers traces are routed on,
+  which keeps vias out of it too. KiCad lets a via stand there. Needs an obstacle that holds traces and not vias
+  (`plan.Room`, `topo.Sites` and the checks take every obstacle of a layer for both). Small: CPArti's one such
+  area is 7 x 6 mm under a crystal.
+

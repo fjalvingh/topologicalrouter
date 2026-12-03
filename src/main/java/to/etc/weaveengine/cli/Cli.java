@@ -609,6 +609,8 @@ public final class Cli {
               + " keepout areas");
       design.board.obstacles = kept;
       design.board.viaKeepouts = new ArrayList<>();
+      design.board.planeTraceKeepouts = new ArrayList<>();
+      design.board.traceKeepouts = 0;
     }
     if (args.traceWidth != null && args.traceWidth != 0.0) {
       rules.traceWidth = args.traceWidth;
@@ -723,6 +725,23 @@ public final class Cli {
       int n = design.board.viaKeepouts.size();
       out.println(
           n + (n == 1 ? " area forbids" : " areas forbid") + " vias and lets traces through");
+    }
+    if (args.routePowerLayers && !design.board.planeTraceKeepouts.isEmpty()) {
+      // traces are routed on the power layers: the areas that keep traces out of them count
+      design.board.obstacles.addAll(design.board.planeTraceKeepouts);
+      design.board.traceKeepouts += design.board.planeTraceKeepouts.size();
+      design.board.planeTraceKeepouts = new ArrayList<>();
+    }
+    if (design.board.traceKeepouts > 0 || !design.board.planeTraceKeepouts.isEmpty()) {
+      int n = design.board.traceKeepouts;
+      int m = design.board.planeTraceKeepouts.size();
+      out.println(
+          (n + m)
+              + (n + m == 1 ? " area forbids" : " areas forbid")
+              + " traces and not vias: "
+              + (n > 0 ? n + " taken as a keepout (vias kept out of it too)" : "")
+              + (n > 0 && m > 0 ? ", " : "")
+              + (m > 0 ? m + " on power-plane layers, where no trace is routed, left out" : ""));
     }
     // Route slightly wider than the rules; report against the rules themselves.
     double wantClearance = rules.clearance;
