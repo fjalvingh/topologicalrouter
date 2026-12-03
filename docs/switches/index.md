@@ -49,6 +49,9 @@ measured with the switches of its own command line.
 | off by default | `=true` only | anything else | **`-Dwe.atRule` without `=true` does nothing**: Java reads it as the empty string |
 | a number or a word | `=N`, `=word` | the default value | e.g. `we.wideNarrow=1`, `we.t9.repLegal=rip` |
 
+!w `-Dwe.NAME` with no value is the empty string, not `true`: for a switch that is off by default it does
+!w nothing, silently. Write `-Dwe.NAME=true`.
+
 Two switches are on by default but read their value another way: `we.t1.corridor` and `we.t1.penLoad` are on
 when unset or `=true`, and off for anything else, the empty value included (`-Dwe.t1.corridor` alone turns it
 off).

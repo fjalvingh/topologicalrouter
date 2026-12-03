@@ -26,11 +26,31 @@ name that package.** The aim after the routing work is a KiCad plugin.
 not appended to. When a switch is added, becomes a default or is taken out, change its line in `docs/switches/`
 too. Read the part you need, not all of it.
 
-**The documentation is published** as part of the user's website (sigeto, `~/git/fjalvingh.github.io`, its
-section `software/rubberrouter/` holds an `include.txt` with this repository's `docs/`; not to be pushed while it
-is a local path). So `docs/` has one directory with an `index.md` a page, the pictures beside it, menu order by
-front matter (`menu: sort:` from 10 by 10), and links that stay inside `docs/`. Only how the router is used and
-how it works goes there. Check with `tools/docs-check.sh [OUTDIR]`.
+**The documentation is published** at https://etc.to/software/rubberrouter/, the user's website. It is made by
+sigeto from `~/git/fjalvingh.github.io`, whose `site/content/software/rubberrouter/include.txt` fetches `docs/`
+from this repository's `main` on GitHub. **The site is built only when its own repository gets a push** (GitHub
+Actions, "Build and publish site"), not when this one does. So after pushing a change to `docs/`, rebuild it:
+`cd ~/git/fjalvingh.github.io && gh run rerun $(gh run list -L 1 --json databaseId -q '.[0].databaseId')`,
+then check the page on etc.to. Never push the site repository; that is the user's.
+
+`docs/` has one directory with an `index.md` a page, the pictures beside it, menu order by front matter (`menu:
+sort:` from 10 by 10), and links that stay inside `docs/`. Only how the router is used and how it works goes there.
+Check with `tools/docs-check.sh [OUTDIR]` (it fails on a dangling link, image or `#anchor` and on a PlantUML
+error; with OUTDIR, look at `OUTDIR/rubberrouter/.../index.html` in a browser). sigeto's Markdown, beyond
+GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markdown features"):
+
+- **Callouts**: a block whose every line starts `!w ` (warning), `!i ` (note), `!v ` (good), `!x ` (error); a
+  line `!i ` with nothing after it is a paragraph break inside the box. Use them for what a reader must not miss:
+  a result to check by KiCad, a switch that is off, a known limit.
+- **Diagrams**: a ` ```plantuml title="What it shows" ` fence becomes an SVG beside the page (Graphviz is
+  installed; `@startuml` may be left out; any PlantUML warning stops the build). For stages, flows, the packages.
+- **Figures**: an image alone in its paragraph is a figure, its alt text the visible caption: write it as a
+  sentence. Images on consecutive lines are one figure with one caption.
+- `[TOC hierarchy]` for a contents list (h2 and below); `H~2~O`, `2^16^` (one word between the markers);
+  `${name}` variables of the site (`\${` for a literal one); `:emoji:`.
+
+On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
+site is where the documentation is read.
 
 ## Now (2026-12-03, evening)
 

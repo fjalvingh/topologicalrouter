@@ -15,9 +15,9 @@ whether everything fits is judged by counting how many traces each narrow place 
 geometry worked out: each trace pulled taut like a rubber band, at the design rules' clearances, with rounded
 corners and teardrops. That is where its name comes from.
 
-**Not ready for production use.** RubberRouter is work in progress: it changes from day to day, its
-options and switches may change or go without notice, and its results are still being measured against
-real boards. Check whatever it gives you with KiCad's design rules check before you have a board made.
+!w **Not ready for production use.** RubberRouter is work in progress: it changes from day to day, its
+!w options and switches may change or go without notice, and its results are still being measured against
+!w real boards. Check whatever it gives you with KiCad's design rules check before you have a board made.
 
 ![The router's steps, from the board to the session file.](routing-explained/pipeline.svg)
 
@@ -46,8 +46,7 @@ How the router is built, tested and measured, and the journal of the work, are i
 
 Most of RubberRouter was written by large language models (Anthropic's Claude, in Claude Code), directed,
 reviewed and tested by the project's author. Every change was checked against real boards and KiCad's own
-design rules check, but you should know how it was made when you decide how far to trust it: run KiCad's DRC
-before you send a board to be made.
+design rules check, but you should know how it was made when you decide how far to trust it.
 
 RubberRouter is free software under the GNU General Public License, version 3 or (at your option) any later
 version.

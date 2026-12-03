@@ -204,7 +204,30 @@ not in the price.
 
 ## 9. The phases of one variant
 
-All of these use the search of section 7, with different prices.
+All of these use the search of section 7, with different prices. One variant, from the empty map to the
+traces it hands to the race:
+
+```plantuml title="One variant: the phases of section 9, then the drawing and repair of section 10."
+start
+:Candidates: six routes for every connection,
+each searched on the empty map;
+:Selection: one candidate per connection,
+chosen for all together;
+:Commit: put in one by one,
+those that lose most by waiting first;
+repeat
+  :prices of over-full gates go up;
+  :rip the wires on over-full gates
+  and those in the way of open connections;
+  :search them again;
+repeat while (something open or over-full, and a better key in the last 8 rounds?) is (yes) not (no)
+:restore the best state;
+:Settle: legalise, then fill, refine, untangle,
+unvia, replan, rescue (each kept only if better);
+:Draw each wire, check against the rules;
+:Repair what breaks a rule;
+stop
+```
 
 ![The negotiation round by round, and one variant's open count by stage](negotiation.svg)
 
@@ -298,8 +321,9 @@ narrows the gates near them, rips the wires there, re-legalises and draws again.
 taken out and left open. Afterwards anything open that now fits and draws clean is put in, and vias are slid to
 straighten the traces.
 
-A wire only gets discs at the corners of its own triangles. When a neighbour bends round a corner outside them,
-the drawing does not know, and the traces come out too close: see `notes/08-drawing.md`.
+!i **A known limit.** A wire only gets discs at the corners of its own triangles. When a neighbour bends round a
+!i corner outside them, the drawing does not know, and the traces come out too close; the repair then has to
+!i undo it, and what it cannot undo is left open.
 
 ## 11. The race
 
@@ -307,8 +331,11 @@ the drawing does not know, and the traces come out too close: see `notes/08-draw
 numbers: how strongly the search heads for its target, and how fast prices grow. Each runs on its own copy of
 the maps. The best result by `Key` (fewest open, then fewest violations, vias, copper) is kept. Variants run in
 heats (four at a time unless `--heat` says otherwise); after a heat in which a variant connects everything, no
-more are run. The result does not depend on the number of threads: nothing is decided by which variant finishes
-first.
+more are run.
+
+!v **Deterministic.** The result does not depend on the number of threads or the speed of the machine: nothing
+!v is decided by which variant finishes first, and nothing is cut off by time. The same board and settings give
+!v the same session file.
 
 ## 12. Finishing
 

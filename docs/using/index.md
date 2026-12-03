@@ -47,8 +47,10 @@ which only a change of the board moves.
 
 ### Differential pairs
 
-Differential pairs are recognised and reported on, but not yet routed as
-pairs: each of the two nets is routed by itself, like any other net. Two nets
+!i Differential pairs are recognised and reported on, but not yet routed as
+!i pairs: each of the two nets is routed by itself, like any other net.
+
+Two nets
 whose names differ only in a trailing `_P`/`_N` or `+`/`-` are a pair. With the
 KiCad files beside the DSN, the pair's gap and width come from its net class
 (`diff_pair_gap`, `diff_pair_width` in the `.kicad_pro`), and from the custom
@@ -100,33 +102,45 @@ the CAD tool will count it once it fills the zones: each zone's fill is its
 outline less the clearance round every trace, via and pad of another net,
 less what is narrower than the zone's least width; a pad joined through a
 thermal relief is joined by the spokes that are left; and the net's pads then
-fall into groups, all but one of them open. A zone on a layer that carries
-traces is cut by the traces routed through it, and by default the router does
-not act on that: this is a report ("the plane nets as the routing leaves them",
-and `planes` in the JSON of `DumpRoute`). With `-Dwe.planes.join=true` (still
-being judged) a group that is cut off is routed to the rest as a connection: see
-[planes](../switches/planes/index.md). The zone's clearance, least width and
+fall into groups, all but one of them open. The zone's clearance, least width and
 thermal relief are read from the `.kicad_pcb`; without it the nets' own
 clearance is used and every pad counts as joined solid. An estimate: on four
 boards it is within a few connections of KiCad's own count.
+
+!w A zone on a layer that carries traces is cut by the traces routed through it,
+!w and by default the router does not act on that: it only reports it ("the plane
+!w nets as the routing leaves them", and `planes` in the JSON of `DumpRoute`).
+!w Check such a pour in KiCad after the import. With `-Dwe.planes.join=true`
+!w (still being judged) a group that is cut off is routed to the rest as a
+!w connection: see [planes](../switches/planes/index.md).
 
 ### Rule areas
 
 A rule area that forbids vias and allows tracks (a `via_keepout` in the DSN)
 takes no via of any kind; traces pass through it. A rule area that forbids
 tracks and allows vias (a `wire_keepout`) is a keepout on the layers traces
-are routed on: no trace enters it, and no via is put in it either, which is
-more than it asks. On a power-plane layer, where no trace is routed, it is
-left out.
+are routed on: no trace enters it. On a power-plane layer, where no trace is
+routed, it is left out.
+
+!i A `wire_keepout` also keeps the router's vias out, which is more than it
+!i asks: a via that would fit there is put elsewhere.
 
 ### Design rules and limitations
 
-The known limitations are the Python's, listed in
-the Python's README (`../WeaveEngine/README.md` in the source tree): keep the KiCad files
-beside the DSN; one via size for the whole board; drawings on the Margin
-layer are not board edge; always run KiCad's design rules check before
-ordering. Unlike the Python, which routes every net at the largest clearance
-of any class, this one keeps each net class's clearance (the larger of two
+!w **Before you have a board made**, import the session into KiCad, refill the
+!w zones and run KiCad's design rules check. The router measures its own result,
+!w but KiCad's check is the one that counts.
+
+The known limitations:
+
+- Keep the KiCad files beside the DSN. Without them the router does not know
+  the hole clearances, local clearances, copper text or the custom rules, and
+  may route closer than KiCad's check allows.
+- Drawings on the Margin layer are not taken as board edge: many boards draw
+  there what is not an edge, closer to their own pads than the edge clearance.
+  Only the vias and traces that join pads to planes keep clear of them.
+
+The router keeps each net class's clearance (the larger of two
 where two classes meet, as KiCad checks it), and reads the custom design rules
 (`.kicad_dru`) beside the board: their clearance and track width rules, with
 conditions on rule areas, courtyards, net classes, net names, the kind of

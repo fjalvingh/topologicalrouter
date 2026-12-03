@@ -37,8 +37,9 @@ with the figures, on [the examples page](docs/examples/index.md).
 ## Documentation
 
 The documentation of the router, how it is used and how it works, is in
-[`docs/`](docs/index.md); it is also published as part of a website, which is
-why each page is a directory with an `index.md`:
+[`docs/`](docs/index.md). It is best read on the website it is published on,
+[etc.to/software/rubberrouter](https://etc.to/software/rubberrouter/), which shows its diagrams and notes; that
+is also why each page is a directory with an `index.md`:
 
 | Document | What it is for |
 |---|---|

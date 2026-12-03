@@ -70,8 +70,9 @@ the day has the reasons and the measurements.
 
 - **The name is RubberRouter, `rr` for short** (2026-12-03); WeaveEngine is the Python project it came from.
 - **The aim is a KiCad plugin**, not Freerouting (2026-12-03).
-- **The documentation in `docs/` is published on the user's website** (2026-12-03), by a local include for now:
-  "We are not ready to make this completely public." Only how the router is used and how it works goes there;
+- **The documentation in `docs/` is published on the user's website** (2026-12-03), https://etc.to/software/rubberrouter/,
+  included from GitHub once the repository was made public ("there is no secret there"); "so that it will be
+  updated when needed", it is rebuilt after a push that changes `docs/` (`CLAUDE.md`). Only how the router is used and how it works goes there;
   plans, notes and build documents stay where they are. Menu order by front matter, each level from 10 by 10.
 - **Pairs routed as pairs are postponed** (T8); the measurement of 2026-12-03 is to decide whether they are the
   next phase after the planes (T24), ahead of the mainboard.
