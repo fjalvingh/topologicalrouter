@@ -542,6 +542,15 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   pitches of trace; connections without a via over 1.25 times their straight line are planned again too.**
   One run each: km11g-small 220 vias and length ratio 1.079 (223, 1.118), ALU 33 vias and 1.088 (2, 1.156),
   PocketBeagle the same; Glasgow not run (the night, `glasgow-r0`). Whether that trade is wanted is the user's.
+- **2026-12-03, late afternoon, investigations, no code (`notes/09-stock-taking.md`, "Investigations, late
+  afternoon"):** km11g-big's first drawing breaks 34 to 44 rules a variant, four in five by more than 30 um;
+  **a specimen of the drawing's repair making a loop** (wire 11083 at U3-5: clean without the repair, wound 300
+  degrees with it; `-Dwe.t1.withdraw` removes it, first drawing 32 / 33 / 41 / 41 violations against 34 / 37 /
+  44 / 43); its "no room" violations are a narrowest place that is no gate (5 traces in room for 4.81).
+  **`tools/wound.py RUN.json...`: a trace's swing (largest less smallest of the running sum of its turns) finds
+  wound traces:** in finished results the mainboard has 47 over 270 degrees, Glasgow 23, km11g-big 8, ulx3s 6,
+  CPArti 5. km11g-big with `atRule` + joins + `giveBack.drawn`, one run: 394 of 396 in 891 s against 396 in
+  435 s (the night's bench judges). `tools/look.py` draws a window of a routed board to scale.
 - **The night's runs are prepared, not started (`build/eval-2026-11-17/night3/night.sh [UNTIL]`, jar
   `night3/we-f.jar` = the tree of 2026-12-03):** three sets of switches: A = `atRule` (names `-e`), G =
   `giveBack.drawn` (`-g`), J = `atRule` + `planes.join` + `giveBack.drawn` (`-j`). In this order: PCBWorld,

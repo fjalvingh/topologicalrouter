@@ -2388,3 +2388,61 @@ from the run's own lines; "cut off" = the groups counted before the joins, summe
   night with the normal eight variants (`ulx3s/t26-k-p8s*`).
 
 Test: `RouterTest.aPlanesOnlyLayerIsDearForOtherNets`.
+
+## Investigations, late afternoon of 2026-12-03 (no code changed)
+
+Tools made for them (all in `build/eval-2026-11-17/`): `tools/look.py RUN.json PADS.txt OUT.png X0 Y0 X1 Y1 [LAYER]
+[x,y ...]` (a window of a routed board to scale: pads, traces at their widths with wire ids, vias, marked
+points; PADS.txt from `t27/src/.../PadsOf.java BOARD.dsn`), `tools/wound.py RUN.json...` (the traces that go
+round something more than they need, below).
+
+### km11g-big, the bench board that often does not complete (`t27/kb/`)
+
+- This seed, the defaults: 396 of 396 in 435 s (one variant of the first four complete). **With today's
+  switches (`atRule`, the joins, `giveBack.drawn`): 394 of 396 in 891 s.** One run each, and this board moves
+  between runs more than that; the perturbed bench in the night is what judges it. It has no plane net with
+  a pour (its ground pours are floods, routed as traces), so the joins do nothing on it.
+- **Its first drawing breaks 34 to 44 rules a variant** (`-Dwe.stopAt=drawn` with the listing; 158 over the
+  four): clearance with room 57, spacing where a trace leaves its pad 36, spacing with no room 22, crossings
+  22, spacing with room 10. Four in five are more than 30 um short: not rounding. Most at the ICs (U3 12,
+  U5 11, U2 9, U4 7). The settled states have 0 to 4 open; the finished 0 to 5: the drawing and its repair
+  are where this board's connections go, as on the mainboard (T9).
+- **A specimen of the drawing's repair making a loop (`t27/kb/u3.png` with, `u3-0.png` without):** the trace
+  from U3-5 (wire 11083 of the variant with nothing open) must pass under the corner of another trace that
+  runs between pads 4 and 5. Drawn with no repair of the drawing (`-Dwe.t1.relaxRounds=0`) it goes right
+  and up beside that trace, 15.9 mm, and overlaps it a little at the corner. With the repair it is 18.4 mm
+  and winds 300 degrees round the corner, across the other trace twice: the repair gave it a disc at the
+  corner (306.066, -266.360, radius 0.451) that lies on the only way it has, and the pull went round the
+  disc (`-Dwe.t1.relaxWhy`: "ignored clearance wire 11083 disc ... gap 0.060"). **With `-Dwe.t1.withdraw` (a
+  wire a repair round made worse loses that round's discs; off since 2026-11-25) the loop is gone**, and the
+  first drawing breaks 32 / 33 / 41 / 41 rules against 34 / 37 / 44 / 43 (with no repair at all 49 / 42 / 60 /
+  59). Small again, as on the mainboard, and the same way.
+- **The "no room" ones are real:** at U3 the cut the tool measures holds 5 traces in room for 4.81
+  ("cut 3852 len 1.718 cap 4.81 load 5.00"), with every gate of the map within its capacity: a narrowest
+  place that is no gate (the width of the way through a triangle, as at 0086 and T17).
+
+### A measure for wound traces (`tools/wound.py`)
+
+For each trace the running sum of its turns, left positive and right negative; its **swing** is the largest
+less the smallest of that sum. A trace that curls 300 degrees and comes back swings 300; one that weaves past
+a row of vias stays small. (The plain sum of all turns does not work: weaving and repeated points inflate it.)
+
+| Result | Traces | Swing over 270 | Over 360 | The most |
+|---|---|---|---|---|
+| km11g-big, first drawing, no repair of the drawing | 716 | 7 | 1 | 366 |
+| the same with the repair | 716 | 9 | 3 | 499 (wire 11083, the loop above, and 218) |
+| the same with `withdraw` | 716 | 7 | 1 | 366 |
+| km11g-big finished (`t27/kb/def`) | 707 | 8 | 1 | 369 |
+| km11g-small finished, with the joins | 492 | 2 | 0 | 316 |
+| ulx3s (`t18-b3-p8`) | 1177 | 6 | 1 | 408 (66 mm); one of 5 mm swings 306 |
+| Glasgow (`glasgow-d40`) | 2738 | 23 | 5 | 503 (wire 21019, 12 mm) |
+| CPArti (`cparti-d60`) | 1258 | 5 | 2 | 385 |
+| mainboard (`mainboard-d30`) | 3465 | 47 | 14 | 521 |
+
+- It finds the loop the repair makes, and nothing else changes with or without the repair: a cheap check on
+  the drawing in any run.
+- **In finished results there are wound traces on every board, most on the mainboard (47) and Glasgow (23).**
+  Glasgow's worst (`t27/gl/w21019.png`): a trace on In2.Cu leaves its via, runs 9 mm up beside a row of vias
+  that stand too close for it to pass between, goes round the via at the top, which is of its own net, and
+  comes all the way back down on the other side: 18 mm of trace to get past a fence 1 mm away. Of T26's
+  kind (and T9's "round its own end via").
