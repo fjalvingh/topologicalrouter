@@ -383,7 +383,8 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
     ten are not at U1: a negative margin puts the whole board under the rule.
   - **ulx3s after the channel: the planes are cut by our traces (T24).** KiCad still counts 27 to 34 open in
     those runs, nearly all plane nets in pieces: In1.Cu carries the +3V3 pour, KiCad calls the layer "signal",
-    and we route 2684 mm of signals over it (the designers 659 mm, mostly power): 21 to 27 pieces against their 3.
+    and we route 1811 mm of signals over it (the designers 659 mm, mostly power): 21 to 27 pieces against their 3.
+    (1811 from the router's own lines; "2684", written first, had the teardrops' tracks in it.)
     With In1.Cu declared a power layer (a scratch DSN, `ulx3s/pl1/`, `ulx3s/u2.sh`; `d42-pl-n05s0`) **all 462
     signals route on three layers and +3V3 is whole, but then GND, poured on the three routing layers only, is in
     23 unjoined groups** (22 connections open by KiCad's count; the designers' board: 0 open; its GND is cut up too, half as much, and joined by 144 vias).
@@ -464,9 +465,13 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 - **2026-12-03, pairs (T8), measured, not built (`notes/09-stock-taking.md`, "How far our routing is from routing
   pairs as pairs"; `tools/pairs.py BOARD.kicad_pcb [-v]`, a line of it in every `kicad_check.sh` run):** the share
-  of the pairs' length that runs at the pair gap: **ulx3s 5 % (the designers 44 %), Glasgow 14 % (78 %), CPArti
-  38 % (77 %), the mainboard 8 %; our pair nets are nearly twice as long as the designers'** (ulx3s 348 mm
-  against 193, Glasgow 1138 against 594; why is not looked at). Every count of ours has a pair as two free
+  of the pairs' length that runs at the pair gap: **ulx3s 5 % (the designers 44 %), Glasgow 19 % (78 %), CPArti
+  47 % (77 %), the mainboard 10 %.** **Our pair nets are as long as the designers', not longer** (ulx3s 179 mm a
+  net against 193, Glasgow 587 against 594): "nearly twice as long", written first, was a measuring error: a
+  board of ours read through pcbnew has every teardrop as a fan of tracks. **For our runs measure lengths from
+  the run's JSON** (`pairs.py RUN.json tools/names/BOARD.txt BOARD.kicad_pcb`; `tools/lens.py REF RUN.json NAMES`:
+  net by net against the designers: ulx3s 0.91 times theirs in all, Glasgow 1.13 with a tail of detours).
+  Every count of ours has a pair as two free
   signals: boards with pairs are easier for us than they are. **The user agreed to this measurement
   (2026-12-03); whether pairs become the next phase after T24, ahead of the mainboard, is still to be decided,
   on these figures.** The day's plan after it (the user: "proceed with the day's plan as you see fit"): 0086,
@@ -495,7 +500,9 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   place stays open. The routed count has them in it. **ulx3s with `atRule` + `planes.join` + `giveBack.drawn`,
   four variants: KiCad 5 open on seed 0 and 1 on seed 1 (of 831; 25 to 27 with `atRule` alone, 50 yesterday),
   488 / 490 and 488 / 488 routed (463 signals and the joins), no clearance error of ours.** Three of those six
-  are pads our count calls joined (J4-2 / C46-1 of +3V3, LCD1-1 of GND). km11g-small: GND joined (was 11
+  are pads our count calls joined (J4-2 / C46-1 of +3V3, LCD1-1 of GND): one cause, KiCad's fill stops the
+  spokes of LCD1-1 and LCD1-2 0.2 mm short of the pad, on the designers' board too (they draw a track to each);
+  why is not found, the count is left as it is (`tools/thermals.py BOARD`). km11g-small: GND joined (was 11
   groups). PCBWorld unchanged (no plane net with a pour there).
   **Found by it: after `Router.giveBack` (narrowed gates get their room back before the last fill) nothing was
   drawn, and in some variants the state then draws with a violation the drawing in hand does not have, so the
@@ -504,13 +511,25 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   drawn again at six points and compared with the drawing in hand). 277 tests; switches off byte-identical
   (blinkSP1, ALU, km11g-small). Jar `t24/we-j5.jar`. Owed: the perturbed bench and the large boards for both
   switches (`giveBack.drawn` changes the routing of signals too).
+- **2026-12-03, afternoon, the long ways round (T26; in the tree, not committed; `notes/09-stock-taking.md`,
+  "Glasgow's long ways round"):** on Glasgow 24 nets are 1.5 times the designers' length or more
+  (`tools/detour.py REF RUN.json NAMES OUTDIR` lists and draws them; the designers' boards are in
+  `build/eval-2026-11-17/ref/`). Where the designers go straight, with a via at each end if need be, ours stays
+  on its layer and goes round a field of parts, or loops on an inner layer round another trace's end.
+  `Ripup.replan` gave a connection no more vias than it had and skipped those with none.
+  **`-Dwe.replan.more=N` (off; `-Dwe.replan.worth=P`, 30): N more vias allowed, each only where it saves P
+  pitches of trace; connections without a via over 1.25 times their straight line are planned again too.**
+  One run each: km11g-small 220 vias and length ratio 1.079 (223, 1.118), ALU 33 vias and 1.088 (2, 1.156),
+  PocketBeagle the same; Glasgow not run (the night, `glasgow-r0`). Whether that trade is wanted is the user's.
 - **The night's runs are prepared, not started (`build/eval-2026-11-17/night3/night.sh [UNTIL]`, jar
   `night3/we-f.jar` = the tree of 2026-12-03):** three sets of switches: A = `atRule` (names `-e`), G =
   `giveBack.drawn` (`-g`), J = `atRule` + `planes.join` + `giveBack.drawn` (`-j`). In this order: PCBWorld,
   PocketBeagle and ulx3s (eight variants, three seeds); the perturbed bench three times (`Z4-atrule`,
-  `Z4-giveback`, `Z4-join` against `Z3-def`); the mainboard (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`);
-  Glasgow and CPArti (`-j0`, `-e0` against `glasgow-d40`, `cparti-d60`); then `giveBack.drawn` alone on the
-  mainboard. No step starts after UNTIL (default Saturday 08:30). About 30 hours in all. With the joins the
+  `Z4-giveback`, `Z4-join`, and `Z4-replan` for `replan.more=2` alone, against `Z3-def`); the mainboard
+  (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`); Glasgow and CPArti (`-j0`, `-r0` = J with
+  `replan.more=2`, `-e0`, against `glasgow-d40`, `cparti-d60`, with the lengths against the designers'); then
+  `giveBack.drawn` alone on the mainboard. No step starts after UNTIL (default Saturday 08:30): about 37 hours
+  of work in that order, so the last steps fall off. With the joins the
   count of open connections has the plane groups in it, the controls' has not: compare signals and KiCad's
   count. **To start only when the user confirms the window** (said 2026-12-03: about 0:00, to Saturday 10:00).
 
@@ -692,7 +711,7 @@ general fix from geometry or capacity, never a default tuned to one board. The r
 
 Each item has a fixed number (the user, 2026-11-23: "we should start to number todo/postponed items so we can more
 easily refer to them"). A new item takes the next free number; a done or dropped item keeps its number, marked so,
-and no number is used twice. Next free: **T26**.
+and no number is used twice. Next free: **T27**.
 
 - **T1. First: results that do not jump between runs** (the user, 2026-11-23: "Lottery wise it would be ok if the run
   time would vary with the seed, but one would hope the results would be more similar."). The mainboard's kept
@@ -839,6 +858,12 @@ and no number is used twice. Next free: **T26**.
   **Step one done 2026-12-03: `plan.Planes` counts it; step two the same day: `-Dwe.planes.join` (off) routes
   each group cut off as a connection** (see "Start here"; ulx3s 1 and 5 open by KiCad). Left: the layer rule
   (other nets' traces last on a plane's only layer), the estimate's misses, the large boards.
+- **T26. Long ways round where a straight line with a via at each end would do** (2026-12-03, Glasgow;
+  `notes/09-stock-taking.md`, "Glasgow's long ways round"): 24 nets at 1.5 times the designers' length or more,
+  a tenth of all nets over 1.6 times; ulx3s has no such tail (0.91 times the designers' in all). Kinds seen: a
+  trace kept on its layer round a field of parts; a loop on an inner layer round the end of another trace of
+  ours; out and back beside itself. `-Dwe.replan.more` (off) is a first try at the first kind, not judged yet.
+  Kin of T2 (needless vias and meanders) and T12.
 - **T25. An area that forbids traces and not vias, taken exactly** (2026-12-03, CPArti; `notes/09-stock-taking.md`,
   "CPArti routed in full"): the DSN's `wire_keepout` is read as a keepout on the layers traces are routed on,
   which keeps vias out of it too. KiCad lets a via stand there. Needs an obstacle that holds traces and not vias

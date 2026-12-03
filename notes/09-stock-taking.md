@@ -1549,15 +1549,18 @@ channel; the others have 11 % of a pitch or more. T18's other cases stay the sma
 The board's stackup: GND is poured on F.Cu, In2.Cu and B.Cu; **In1.Cu carries the power: one +3V3 pour over the
 whole board, and smaller pours of +1V1, +2V5 and 2V5_3V3.** KiCad calls both inner layers "signal", so the DSN
 does too, and the router routes on In1.Cu as on any layer, while it counts every +3V3 pad as joined by its plane.
-Trace length per layer (pcbnew on the designers' board and on our runs; U1 = inside the FPGA's field):
+Trace length per layer (the designers' board through pcbnew; ours from the router's own lines in each run's
+JSON. **Corrected 2026-12-03:** the first table had our figures from pcbnew too, 4672 / 1546 / 1742 / 5545 and
+4491 / 2684 / 2579 / 5804, which counted every teardrop's fan of tracks as trace: up to twice too long):
 
 | | F.Cu | In1.Cu | In2.Cu | B.Cu | Nets on In1.Cu | +3V3 fill, pieces |
 |---|---|---|---|---|---|---|
-| The designers | 3032 mm | **659 mm** (63 in U1) | 3339 (163 in U1) | 1781 | 27, the longest +5V, +2V5, +3V3, 2V5_3V3: power | 3 |
-| Ours, default margin (`d41-m1s0`) | 4672 | 1546 (194 in U1) | 1742 | 5545 | 44, signals | 11 |
-| Ours, channels open (`d41-n05s2`) | 4491 | **2684** (290 in U1) | 2579 | 5804 | 64, signals | **27** |
+| The designers | 3032 mm | **659 mm** | 3339 | 1781 | 27, the longest +5V, +2V5, +3V3, 2V5_3V3: power | 3 |
+| Ours, default margin (`d41-m1s0`) | 2605 | 1123 | 1198 | 1839 | 44, signals | 11 |
+| Ours, channels open (`d41-n05s2`) | 2423 | **1811** | 1916 | 2009 | 64, signals | **27** |
 
-So the designers keep In1.Cu for power and take a few traces over it; we put as much there as on In2.Cu, and
+So the designers keep In1.Cu for power and take a few traces over it; we put as much there as on In2.Cu (where
+they route most of theirs), and
 a trace that crosses the pour from edge to edge, or runs between two rows of vias, cuts it (which traces do
 the cutting was not listed). KiCad's open count of the channels-open runs (27 to 34) is nearly all this. (The zone's least width is 0.126 mm, a hair
 under the 0.127 mm left between two dog-bone vias' clearances: the plane itself passes those channels only
@@ -1764,6 +1767,11 @@ always 1 where 2 are asked). By zone net, layer and pad, and what of the routing
 | Glasgow, ours (`glasgow-d40`) | 90 | 86 GND surface pads on B.Cu, 3 of BOOST_OUT15V, 1 through-hole | 89 | 88 (51 with a via) |
 | CPArti, the designers | 4 | | | |
 | CPArti, ours (`cparti-d60`) | 49 | 44 GND on F.Cu (8 through-hole), 2 GNDA, 2 +5V, 1 GND on B.Cu | 48 | 41 (39 with a via) |
+
+(**A caution added 2026-12-03, afternoon:** this table read our boards through pcbnew, where each teardrop of
+ours is a fan of tracks. "Another net's track within 0.6 mm" may then be a neighbour's teardrop and not a trace
+passing; the count of our errors (90, 49) is KiCad's own and stands, the reading of what causes them is not
+checked again.)
 
 So it is not T23's guess (a via's antipad on a plane layer): **these are surface pads lying in a pour on a layer
 we route on, joined to their net by the router's own stub and via, with another net's trace drawn close past
@@ -2057,18 +2065,21 @@ class's pair gap of copper between them, **together** when within 5 gaps (side b
 | Board | Pairs | | Coupled, of the length | Together | Pairs coupled 80 % or more | Length a net, all pairs | Skew, median | Same layers and via count |
 |---|---|---|---|---|---|---|---|---|
 | ulx3s | 13 | the designers | 44 % | 81 % | 0 | 193 mm | 0.39 mm | 11 |
-| | | ours (`ulx3s/t18-b3-p8`) | **5 %** | 59 % | 0 | **348 mm** | 1.65 | 10 |
+| | | ours (`ulx3s/t18-b3-p8`) | **5 %** | 42 % | 0 | 179 mm | 0.45 | 10 |
 | Glasgow | 29 | the designers | 78 % | 87 % | 22 | 594 mm | 1.32 | 24 |
-| | | ours (`glasgow-d40`) | **14 %** | 33 % | 1 | **1138 mm** | 8.07 | 18 |
+| | | ours (`glasgow-d40`) | **19 %** | 36 % | 3 | 587 mm | 1.88 | 18 |
 | CPArti | 2 | the designers | 77 % | 89 % | 1 | 30 mm | 0.02 | 2 |
-| | | ours (`cparti-d60`) | 38 % | 58 % | 0 | 25 mm | 2.45 | 2 |
-| mainboard | 9 | ours (`mainboard-d30`) | 8 % | 21 % | 0 | 522 mm | 3.81 | 7 |
+| | | ours (`cparti-d60`) | 47 % | 72 % | 0 | 19 mm | 1.65 | 2 |
+| mainboard | 9 | ours (`mainboard-d30`) | 10 % | 22 % | 0 | 497 mm | 3.81 | 7 |
 
-- **Our pairs are not pairs:** 5 to 14 % of their length at the gap, by chance, against 44 to 78 % for the
+- **Our pairs are not pairs:** 5 to 19 % of their length at the gap, by chance, against 44 to 78 % for the
   designers (ulx3s's designers run their short GPDI pairs 0.5 to 1 mm apart: together, not at the gap).
-- **Our pair nets are nearly twice as long as the designers'** (ulx3s 348 mm against 193, Glasgow 1138 against
-  594): not looked at why (a guess: they are routed late, round what is already there; the designers lay them
-  first and straight). That is a finding about single nets as much as about pairs.
+- **Corrected the same afternoon: our pair nets are not longer than the designers'** (ulx3s 179 mm a net against
+  193, Glasgow 587 against 594). The first version of this table said "nearly twice as long" (348 and 1138 mm)
+  and skews of 1.65 and 8.07 mm: it read our boards through pcbnew, where every teardrop is a fan of tracks of
+  the trace's own width, and counted those as trace. The tool now takes a run's JSON (the router's own lines:
+  `pairs.py RUN.json tools/names/BOARD.txt BOARD.kicad_pcb`), and `kicad_check.sh` gives it that. The coupled
+  share was little touched by it (5 and 14 % before).
 - The mainboard's own routing by its designer is not in `boards-large/`, so there is no reference figure for it.
 
 ## T24, step one: the plane nets counted as KiCad counts them (2026-12-03; `plan.Planes`, a report only)
@@ -2201,3 +2212,92 @@ in two variants, with no violation: `straighten` is not at rest after one drawin
 Tests: `PlanesTest.aGroupCutOffIsJoinedByATrace` (a signal across a pour cuts its two pads apart: without the
 switch 2 groups and 1 connection, with it 1 group and 2 connections routed). 277 tests pass. Switches off:
 blinkSP1, ALU and km11g-small byte-identical.
+
+### The three pads the count misses on ulx3s are one cause, and it is KiCad's (2026-12-03, afternoon)
+
+J4-2 with C46-1 on +3V3 and LCD1-1 on GND are cut off by KiCad's count and joined by ours, on both seeds of
+`ulx3s/t24-j5-p4*`. Our pieces of the +3V3 fill are KiCad's (areas 508.9 / 507.9, 482.0 / 481.6, 435.5 / 436.0;
+the piece in question 72.8 / 71.2 mm2, the same bounds). The difference is one pad: **LCD1-2** (+3V3, a
+through-hole pad 1.73 x 2.03 mm in a row at 2.54 mm). Our count lays a spoke from it into that piece, which makes
+the piece, C46-1's via in it and J4-2 (joined to C46-1 by a join trace) part of the net. **KiCad's fill has the
+spokes too, but they stop about 0.2 mm short of the pad** (the fill begins 1.10 mm from the pad's middle along
+x and 1.21 along y; at a pad it does join, the fill runs to the hole's edge, 0.51). The same at LCD1-1 (GND) on
+F.Cu and In2.Cu. `tools/thermals.py BOARD [-v]` lists, by the pad's kind and shape, which pads lying in a zone
+of their net KiCad's fill touches.
+
+- **It is so on the designers' own board, filled by the same KiCad 10:** LCD1-1 and LCD1-2 are not joined by
+  the fill there either, and the designers join each by a 0.5 mm track on B.Cu.
+- **Why KiCad stops the spokes there is not found.** Not the pad's shape (CPArti's 12, Glasgow's 12 and the
+  mainboard's 4 through-hole pads that are longer one way are all joined by their fills, CPArti's through
+  thermal reliefs like these); no local clearance and no zone-connection override on LCD1 or its pads; the pad
+  keeps its copper on every layer.
+- So the count is left as it is: a rule made to fit two pads would be a guess. What it costs: on ulx3s these
+  two pads, and what hangs on them, are open in KiCad's count and joined in ours (3 of the 6 KiCad still counts).
+
+## Our trace lengths against the designers', net by net (2026-12-03; `tools/lens.py REF.kicad_pcb RUN.json NAMES.txt [-v]`)
+
+Asked because the pair table seemed to show our nets twice as long; that was the teardrops (above). Measured
+properly, from the router's own lines (no teardrops; the dog-bone stubs and ways out, some 0.6 mm a ball, are
+not in them either) against the tracks of the designers' boards:
+
+| Board | Nets routed by both | Theirs | Ours | Ours / theirs, all | By net: a quarter under / median / a quarter over / a tenth over | Longer in ours | Shorter |
+|---|---|---|---|---|---|---|---|
+| ulx3s (`t18-b3-p8`) | 287 | 8810 mm | 7997 mm | **0.91** | 0.87 / 0.95 / 1.00 / 1.24 | 61 nets, by 380 mm | 195 nets, by 1193 mm |
+| Glasgow (`glasgow-d40`) | 553 | 11266 mm | 12763 mm | **1.13** | 0.94 / 1.03 / 1.18 / 1.60 | 302 nets, by 2297 mm | 213 nets, by 800 mm |
+
+- **ulx3s: our routing has less trace than the designers'**, net for net (the median net 5 % shorter). Per
+  layer, theirs / ours: F.Cu 3032 / 2818, In1.Cu 659 / 1219, In2.Cu 3339 / 1853, B.Cu 1780 / 2107: the same
+  copper spread otherwise (twice theirs on the +3V3 plane's layer, little over half on their signal layer).
+  The nets with most more: /power/PWREN 160 mm against 115, BTN_F1 75 against 35, SD_D1 71 against 39.
+- **Glasgow: 13 % more, and it is a tail:** the median net is 3 % longer, a tenth of the nets are over 1.6 times
+  theirs. A fifth of the excess is one net, +3V3 (1012 mm against 492: our branches to its plane), then
+  /FPGA_~{RESET} 251 against 123, GND 518 against 422, /SDA 350 against 279. The worst by ratio are short nets
+  made long (/FPGA/RAM + LVDS/DQ9 40 mm against 8, /IO Banks/B.Q0 46 against 14, /ADC/SWCLK 79 against 27):
+  detours, T2's kind. Not looked at one by one.
+- So there is no general habit of long routes; on the harder board there is a tail of detours.
+
+### Glasgow's long ways round, looked at (2026-12-03, afternoon; `tools/detour.py REF RUN.json NAMES OUTDIR [N]`)
+
+24 nets of `glasgow-d40` are at least 1.5 times the designers' length and 15 mm more. The tool lists them with
+the pads' spanning-tree length, both routings' layers and vias, and draws each (`t24/detour/*.png`: the
+designers' wide and pale, ours thin, by layer). The designers' boards are kept in `build/eval-2026-11-17/ref/`.
+
+| Net | Pads | Tree | The designers | Ours |
+|---|---|---|---|---|
+| /FPGA/RAM + LVDS/DQ9 | 2 | 7.7 mm | 8.2: F.Cu straight, no via | 40.5: F 6, In3 35, 2 vias |
+| /IO Banks/B.Q0 | 2 | 13.9 | 14.2: In3 13 straight under the BGA, 2 vias | 45.9: F 7, In3 32, B 7, 2 vias |
+| /FPGA/RAM + LVDS/DQ5 | 2 | 9.5 | 10.5: F.Cu, no via | 33.7: In3 32, 2 vias |
+| /ADC/SWCLK | 4 | 19.8 | 27.0: F 12, In3 11, B 4, 2 vias | 78.7: B 72, F 7, 1 via |
+| /SCLK | 2 | 22.5 | 23.0: In2 21 straight, 2 vias | 47.6: F 42, B 6, 1 via |
+| /NAFE_~{CS} | 2 | 23.7 | 24.2: In2, 2 vias | 49.4: B 43, 2 vias |
+| /FPGA_~{RESET} | 6 | 89.7 | 122.5 | 251.3 |
+
+What the pictures show, the same in each of the five looked at (DQ9, B.Q0, SWCLK, SCLK and their tables):
+**where the designers go straight, on the layer the pads are on or down to an inner layer with a via at each
+end, ours stays where it is and goes round a field of parts (/SCLK: 42 mm on F.Cu round a block of
+components, for a 21 mm line on In2), or runs a loop on an inner layer round the end of another trace of ours
+that lies across its way (DQ9: 35 mm on In3 between two vias 4 mm apart), or out and back beside itself
+(SWCLK on B.Cu).** These are not drawing faults: the wire's way through the map is that long.
+
+**One cause that can be named:** the negotiation prices a via high (a layer is what the connections bid for),
+and the pass that puts that right afterwards, `Ripup.replan`, plans a connection again with at most as many
+vias as it has, and only connections that have one. /SCLK, with one via, is never offered the two-via line.
+
+**`-Dwe.replan.more=N` (off; `-Dwe.replan.worth=P`, default 30): a connection planned again may take N more
+vias, each only where it saves P pitches of trace beyond a via's plain worth; and a connection without a via
+that is more than 1.25 times its straight line is planned again too.** One run each (the kept variant; the
+key puts vias before length, so this is what the board would get):
+
+| Board | Without | more=2, worth 0 | more=2, worth 10 | more=2, worth 30 |
+|---|---|---|---|---|
+| ALU: vias, length ratio | 2, 1.156 | 72, 1.062 | 49, 1.074 | 33, 1.088 |
+| km11g-small | 223, 1.118 | 232, 1.087 | 231, 1.163 | **220, 1.079** |
+| blinkSP1 | 31, 1.372 | 44, 1.370 | 38, 1.498 | 40, 1.317 |
+| PocketBeagle, seeds 0 / 1 / 2 (`pbt/f-r2`) | routed 187 / 187 / 187, per variant 40 / 35 / 40, ratio 1.247 / 1.247 / 1.289 | | | 186 / 186 / 188, 42 / 35 / 41, 1.243 / 1.243 / 1.268 |
+
+All complete and clean where they were. At a via's plain worth a board with no need of vias gets dozens (ALU
+2 -> 72 for 8 % less copper): hence the worth. At 30 pitches km11g-small is shorter with fewer vias, ALU trades
+31 vias for 6 % of its copper, PocketBeagle is the same. **Not measured where it was meant for: Glasgow takes
+hours (the night: `glasgow-r0`).** Whether a via for 30 pitches of trace is a good trade is the user's to say
+(T2 is about vias a trace does not need; this is the other side of it). Switch off: blinkSP1, ALU and
+km11g-small byte-identical.

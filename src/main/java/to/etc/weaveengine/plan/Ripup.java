@@ -1525,6 +1525,25 @@ public final class Ripup {
   }
 
   /**
+   * Experiment ({@code -Dwe.replan.more=N}, 0: off): a connection planned again may have N more
+   * vias than it has, and one without a via that is more than {@link #DETOUR} times its straight
+   * line is planned again too. A plan is kept only if it has less copper, each via counted at
+   * {@link #viaWorth}, so a via comes only where it saves more trace than it is worth. (Glasgow,
+   * 2026-12-03: where the designers drop to an inner layer and go straight, with two vias, a
+   * connection of ours stays on its layer and goes round a field of parts, 48 mm for 23: the
+   * negotiation prices a via high, and this pass, which puts that right, gave a connection no
+   * more vias than it had.)
+   */
+  static final int REPLAN_MORE = Integer.getInteger("we.replan.more", 0);
+
+  /**
+   * With {@link #REPLAN_MORE}: what a via more than the connection had must save, in pitches of
+   * trace ({@code -Dwe.replan.worth}). At a via's plain worth (0) a board with no need of vias
+   * gets dozens, each for a millimetre or two (ALU: 2 vias -> 55 for 8 % less copper).
+   */
+  static final double REPLAN_WORTH = Double.parseDouble(System.getProperty("we.replan.worth", "30"));
+
+  /**
    * Plans each connection through vias again as a whole, vias and all, longest detours first: where
    * it changes layer was decided under the prices of the moment it was routed, often long before
    * the board looked as it does now. One that moves leaves room for another, so this is done again
@@ -1532,11 +1551,15 @@ public final class Ripup {
    */
   public static int replan(Context ctx, int passes, Set<Integer> hold) {
     int moved = 0;
+    double pitch = ctx.layers.get(0).pmap.pitch;
     for (int pass = 0; pass < passes; pass++) {
       Map<Integer, Double> was = ctx.copper();
       List<Integer> through = new ArrayList<>();
       for (int w : was.keySet()) {
-        if (ctx.conns.get(w).sites.length > 0 && !hold.contains(w)) {
+        Connection c = ctx.conns.get(w);
+        // (REPLAN_MORE: also one without a via that is a long way round)
+        boolean round = REPLAN_MORE > 0 && c.sites.length == 0 && was.get(w) > DETOUR * c.airLen + 2.0 * pitch;
+        if ((c.sites.length > 0 || round) && !hold.contains(w)) {
           through.add(w);
         }
       }
@@ -1548,7 +1571,7 @@ public final class Ripup {
       for (int w : through) {
         // better by a pitch at least: less is not worth moving a via for
         Connection c = ctx.conns.get(w);
-        if (replan(ctx, c, was.get(w), c.sites.length, ctx.layers.get(0).pmap.pitch)) {
+        if (replan(ctx, c, was.get(w), c.sites.length + REPLAN_MORE, pitch)) {
           changed++;
         }
       }
@@ -1650,6 +1673,9 @@ public final class Ripup {
       return false;
     }
     final double bar = was;
+    // (REPLAN_MORE: a via more than it had must save REPLAN_WORTH pitches of trace, not only its worth)
+    final int had = ownVias(ctx, current);
+    final double dear = REPLAN_MORE > 0 ? REPLAN_WORTH * ctx.layers.get(0).pmap.pitch : 0.0;
     // Asked by commit with the plan in: is it what it promised, and is no gate over-full?
     java.util.function.Predicate<List<Connection>> better =
         pieces -> {
@@ -1657,7 +1683,8 @@ public final class Ripup {
           for (Connection piece : pieces) {
             copper += Context.wireCopper(ctx.layers.get(piece.layer), piece.wireId);
           }
-          if (!(copper + worth * ownVias(ctx, pieces) < bar)) {
+          int own = ownVias(ctx, pieces);
+          if (!(copper + worth * own + dear * Math.max(0, own - had) < bar)) {
             return false;
           }
           for (Layer layer : ctx.layers) {
@@ -1689,7 +1716,8 @@ public final class Ripup {
                     .maxVias(vias)
                     .viaCost(worth)
                     .through(through));
-        if (plan == null || !(planned(ctx, plan, worth) + worth * plan.vias().size() < was)) {
+        if (plan == null
+            || !(planned(ctx, plan, worth) + worth * plan.vias().size() + dear * Math.max(0, plan.vias().size() - had) < was)) {
           break; // (a search's cost is never more than the copper it stands for, so the bound loses
                  // nothing)
         }

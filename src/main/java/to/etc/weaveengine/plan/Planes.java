@@ -301,6 +301,16 @@ public final class Planes {
               int i = (Integer) j;
               if (prep.intersects(own.get(i))) {
                 join(parent, me, ownNode.get(i));
+                if (DEBUG != null && DEBUG.equals(given.netNames.get(net))) {
+                  String what = "?";
+                  for (var e : node.entrySet()) {
+                    if (e.getValue().equals(ownNode.get(i))) {
+                      what = String.valueOf(e.getKey());
+                    }
+                  }
+                  double[] c = Geo.centroid(own.get(i));
+                  System.err.printf("planes-debug   piece %d touches %s at %.2f,%.2f%n", n - 1, what, c[0], c[1]);
+                }
               }
             }
             // (two pours of the net on one layer whose fills touch are one copper)
