@@ -451,14 +451,47 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   two pieces of copper more than 0.1 um under the rule is a wall (`PlanarMap.build`; `PlanarMap.SNAP` = 0.1 um =
   `Drc.GRID`, the resolution of the files: four gaps on ulx3s's B.Cu are 0.1 um short of the rule by rounding
   and count as at it). **PCBWorld 108 of 109 on both seeds, no DRC error (the defaults 107): 0024 and 0054 in
-  full, 0086 with 2 open against 1 (not explained: it turns with the opening's size and with a plain
-  `--margin 0`; no gate under one trace is involved).** **ulx3s, `t18/we-b3.jar` (= the tree): the normal eight variants 463 of 463 on seeds 0 and 2 in 23 min; four
+  full, 0086 with 2 open against 1.** **0086 does not judge the switch:** it routes 10 to 12 of 13 by any
+  sub-micrometre change; without the switch it is 11 at any margin under 0.001 and 12 from 0.001 on, with the
+  switch 11 up to 0.001 and 12 from 0.0012 on (what turns it is not found; the places: the gap between the two
+  keepouts beside U1, a via between a GND trace and a keepout, the trace over the edge at L1-1: T17, T21). **ulx3s, `t18/we-b3.jar` (= the tree): the normal eight variants 463 of 463 on seeds 0 and 2 in 23 min; four
   variants 462 / 463 / 462 on seeds 0 / 1 / 2 (before the walls 463 on all three: one connection, inside the
   noise); KiCad's clearance errors only the jumpers; KiCad still counts 23 to 35 open, the planes (T24).** One PCBWorld board six times slower (0316, a variant with 37
   violations to repair), the rest 8 % slower. 273 tests (`RouterTest.aRoundPadIsCheckedAsItsCircleAtTheRule`).
   **The long runs (the user, 2026-12-03): the night "will start late, estimated 0:00", then probably until
   Saturday 2026-12-05 10:00; the user confirms it that day before anything long starts.**
   Tools: `t18/drawn.sh`, `t18/one.sh`, `t18/pwcmp.py`; jars `t18/we-a3.jar`, `we-a4.jar` (the tree, tested).
+
+- **2026-12-03, pairs (T8), measured, not built (`notes/09-stock-taking.md`, "How far our routing is from routing
+  pairs as pairs"; `tools/pairs.py BOARD.kicad_pcb [-v]`, a line of it in every `kicad_check.sh` run):** the share
+  of the pairs' length that runs at the pair gap: **ulx3s 5 % (the designers 44 %), Glasgow 14 % (78 %), CPArti
+  38 % (77 %), the mainboard 8 %; our pair nets are nearly twice as long as the designers'** (ulx3s 348 mm
+  against 193, Glasgow 1138 against 594; why is not looked at). Every count of ours has a pair as two free
+  signals: boards with pairs are easier for us than they are. **The user agreed to this measurement
+  (2026-12-03); whether pairs become the next phase after T24, ahead of the mainboard, is still to be decided,
+  on these figures.** The day's plan after it (the user: "proceed with the day's plan as you see fit"): 0086,
+  T24's count of plane groups, the night's runs with `-Dwe.atRule`.
+
+- **2026-12-03, T24 step one, in the tree, not committed (`notes/09-stock-taking.md`, "T24, step one"):
+  `plan.Planes`, a report at the end of every run of what the routing leaves of each plane net that has a pour,
+  counted as KiCad counts it** (on by default, `-Dwe.planes.count=false` off; the routing byte-identical:
+  blinkSP1, ALU, km11g-small). A pour's fill = its outline less every other net's copper grown by the clearance,
+  less what is narrower than the zone's least width; a pad joined through a thermal relief by the spokes that
+  are left; the pads then in groups. **The zone's settings come with the pour (`Pour.Fill`, read by `io.Kicad`:
+  clearance, least width, thermal gap and spoke, how pads are joined); a keepout cuts no fill; a rule of the
+  board's own goes before the zone's clearance (`Locals.ruled`: the mainboard's U1 escape rule).** **Against
+  KiCad's count of the same routings: Glasgow, CPArti and the mainboard the same on every net (seven runs),
+  ulx3s within one to four connections (eleven runs).** It names the pads cut off. **km11g-small, "complete"
+  on the bench, leaves its GND in 11 groups (10 open) by this count.** 276 tests (`PlanesTest`). Tools:
+  `t24/planes.sh RUNDIR BOARD JAR | python3 t24/cmp.py` (the count of an existing session beside KiCad's),
+  `tools/zoneclr.py BOARD` (the clearance a KiCad fill really keeps), `t24/we-c4.jar` (the tree).
+  **Step two is to design with the user:** what is in more than one group routed as an ordinary connection of
+  the net; other nets' traces kept off a plane's only layer where they can go elsewhere.
+- **The night's runs are prepared, not started (`build/eval-2026-11-17/night3/night.sh`, jar `night3/we-e.jar` =
+  the tree of 2026-12-03):** all with `-Dwe.atRule=true`, in this order: PCBWorld on two seeds, PocketBeagle,
+  ulx3s (eight variants, three seeds), the perturbed bench (`Z4-atrule` against `Z3-def`), the mainboard on three
+  seeds (`mainboard-e0..e2` against `d30..d32`), Glasgow and CPArti (`glasgow-e0`, `cparti-e0` against `-d40`,
+  `-d60`). **To start only when the user confirms the window** (said 2026-12-03: about 0:00, to Saturday 10:00).
 
 ## Working rules
 
@@ -526,7 +559,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (273 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (276 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -782,6 +815,7 @@ and no number is used twice. Next free: **T26**.
   traces, and the pieces joined at the end by vias (the designers' 144 GND vias; kin of T4) or, as the designers
   do at U1's balls J2 and B14, by a trace of the plane's net: what is in more than one group is an ordinary
   connection to route. Having its via does not make a pad joined: on ulx3s every unjoined GND group has one.
+  **Step one done 2026-12-03: `plan.Planes` counts it** (see "Start here"); step two not designed yet.
 - **T25. An area that forbids traces and not vias, taken exactly** (2026-12-03, CPArti; `notes/09-stock-taking.md`,
   "CPArti routed in full"): the DSN's `wire_keepout` is read as a keepout on the layers traces are routed on,
   which keeps vias out of it too. KiCad lets a via stand there. Needs an obstacle that holds traces and not vias

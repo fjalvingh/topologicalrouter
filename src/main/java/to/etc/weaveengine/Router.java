@@ -256,6 +256,9 @@ public final class Router {
     return routeBoard(board, new Args());
   }
 
+  /** T24: the count of the plane nets' groups after the routing (on; {@code -Dwe.planes.count=false} off). */
+  static final boolean PLANES = !"false".equals(System.getProperty("we.planes.count"));
+
   /**
    * Routes the board.
    *
@@ -274,6 +277,7 @@ public final class Router {
    */
   public static RoutingResult routeBoard(Board board, Args a) {
     long t0 = System.nanoTime();
+    final Board given = board; // (as read: every pour, also those the routing does not count on)
     Options options = a.options != null ? a.options : new Options();
     Integer workers = a.workers;
     if (!options.planes && !board.powerLayers.isEmpty()) {
@@ -976,6 +980,11 @@ public final class Router {
     // What became of the differential pairs (plan.Pairs): read from what was drawn, as the above.
     result.pairs =
         List.copyOf(Pairs.report(work, ctx.conns, open, buried, lines, wireNet, wireLayer, vias));
+    // What the routing leaves of the plane nets, as the CAD tool will count it (T24, plan.Planes).
+    if (PLANES) {
+      result.planes =
+          List.copyOf(to.etc.weaveengine.plan.Planes.count(given, work, lines, wireNet, wireLayer, wireCap));
+    }
     return result;
   }
 

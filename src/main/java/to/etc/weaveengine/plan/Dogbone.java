@@ -314,7 +314,7 @@ public final class Dogbone {
     Map<Integer, List<Pour>> inner = new TreeMap<>();
     for (Pour pour : board.pours) {
       inner.computeIfAbsent(pour.net(), k -> new ArrayList<>())
-          .add(new Pour(pour.net(), pour.layer(), Geo.buffer(pour.outline(), -r)));
+          .add(pour.within(Geo.buffer(pour.outline(), -r)));
     }
     Room room = new Room(board);
     room.measure();

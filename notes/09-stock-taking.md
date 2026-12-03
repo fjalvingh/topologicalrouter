@@ -2010,13 +2010,23 @@ all the jumpers; KiCad counts 26 open each (the planes).
 no DRC error** (the defaults 107; the best count so far). 0024 and 0054 route in full; 0086 has 2 open where
 the defaults leave 1.
 
-**0086 is not explained.** It routes 12 of 13 with the opening at 0.1 or 0.2 um and 11 at 0.5 or 1 um, and 11
-with a plain `--margin 0` and no switch. None of its gates is under one trace at either opening and none is a
-wall. Between the two openings 70 of its 376 gates lie elsewhere (the vertices that long walls are cut up
-with move with a wall's length), and three gates in the same place count a micrometre more or less room,
-which the opening alone does not explain: a guess is that a gate with both ends on one merged shape, whose
-width is its own length and no distance between two shapes, is where the count moves. In every variant the
-negotiation already ends with 2 open or 13 gates over-full. Not looked at further.
+**0086: the defaults' 12 of 13 is one side of a threshold that lies at the default margin itself** (looked at
+again the same day, `t18/one.sh`, `we-b3.jar`; one run each):
+
+| | Margin 0.0005 | 0.0008 | 0.001 (default) | 0.0012 | 0.0015 | 0.002 | 0.003 |
+|---|---|---|---|---|---|---|---|
+| No switch | 11 | 11 | **12** | 12 | 12 | 12 | 12 |
+| The switch | 11 | 11 | 11 | **12** | 12 | 12 | |
+
+And with the switch at the default margin, by the opening: 0.1 and 0.2 um 12 (with `we-b1.jar`); with the
+final jar 0.25 to 0.4 um 11, 10 or 11, 0.45 and 0.7 um 10, 0.5 and 1 um 11, 2 and 5 um 11. So the board routes
+10 to 12 of its 13 by any sub-micrometre change, with or without the switch, and without it a margin a fifth
+smaller already loses the same connection. What turns it is not found, but the places are named by the runs: a gap
+on F.Cu between the two keepouts beside U1 that is "too narrow for its trace with nothing in it" (a 0.635 mm
+trace; at the default margin and no switch the two keepouts' grown shapes may be one, a guess), a via that must
+stand between a GND trace and a keepout, and the trace over the board's edge at L1-1 (the known open; a via's
+reach into the channel beside it, T17). None of its gates is under one trace and none is a wall. **So 0086
+does not judge the switch;** it is a case for T17 and T21's kind of fault, as it was.
 
 **One board takes six times as long (0316: 41 s against 7):** one of its four variants ends its negotiation
 another way and has 37 violations to repair after the first drawing (the defaults have 19 and 16 in two
@@ -2029,3 +2039,104 @@ run each and the kept variant only, so no finding; a routed via now takes 7 um l
 and whether that makes the router use more of them is for the perturbed bench to say (over all variants).
 Switch off, the final jar: blinkSP1, ALU and km11g-small byte-identical to before. 273 tests pass
 (`RouterTest.aRoundPadIsCheckedAsItsCircleAtTheRule` new; the gap test has three gaps now).
+
+## How far our routing is from routing pairs as pairs (2026-12-03; `tools/pairs.py BOARD.kicad_pcb [-v]`)
+
+Asked by the user: "we postponed the differential pairs routing. Are we not running risks with postponing that
+while we improve core routing?" The risk named: every count of ours has a pair as two free signals, so boards
+with pairs are easier for us than they are; the via, escape and end code is built for single wires; the first
+stage's patch (`pairs2/pairs2.patch`, 2026-11-21) is stale. Agreed by the user: the distance is measured now.
+Whether pairs become the next phase after T24 is to be decided on the figures.
+
+The tool reads a routed board with pcbnew (ours after the session's import, or the designers'), takes as a pair
+two nets that differ in a trailing `_P`/`_N`, `P`/`N` after a digit, or `+`/`-`, and samples each net's tracks
+every 0.05 mm. A point is **coupled** when the other net's track is on the same layer with at most 1.5 x the
+class's pair gap of copper between them, **together** when within 5 gaps (side by side, not at the gap).
+`kicad_check.sh` now prints its summary line for every run.
+
+| Board | Pairs | | Coupled, of the length | Together | Pairs coupled 80 % or more | Length a net, all pairs | Skew, median | Same layers and via count |
+|---|---|---|---|---|---|---|---|---|
+| ulx3s | 13 | the designers | 44 % | 81 % | 0 | 193 mm | 0.39 mm | 11 |
+| | | ours (`ulx3s/t18-b3-p8`) | **5 %** | 59 % | 0 | **348 mm** | 1.65 | 10 |
+| Glasgow | 29 | the designers | 78 % | 87 % | 22 | 594 mm | 1.32 | 24 |
+| | | ours (`glasgow-d40`) | **14 %** | 33 % | 1 | **1138 mm** | 8.07 | 18 |
+| CPArti | 2 | the designers | 77 % | 89 % | 1 | 30 mm | 0.02 | 2 |
+| | | ours (`cparti-d60`) | 38 % | 58 % | 0 | 25 mm | 2.45 | 2 |
+| mainboard | 9 | ours (`mainboard-d30`) | 8 % | 21 % | 0 | 522 mm | 3.81 | 7 |
+
+- **Our pairs are not pairs:** 5 to 14 % of their length at the gap, by chance, against 44 to 78 % for the
+  designers (ulx3s's designers run their short GPDI pairs 0.5 to 1 mm apart: together, not at the gap).
+- **Our pair nets are nearly twice as long as the designers'** (ulx3s 348 mm against 193, Glasgow 1138 against
+  594): not looked at why (a guess: they are routed late, round what is already there; the designers lay them
+  first and straight). That is a finding about single nets as much as about pairs.
+- The mainboard's own routing by its designer is not in `boards-large/`, so there is no reference figure for it.
+
+## T24, step one: the plane nets counted as KiCad counts them (2026-12-03; `plan.Planes`, a report only)
+
+The router now says, at the end of every run, what its routing leaves of each plane net that has a pour:
+"the plane nets as the routing leaves them, by an estimate of the fill: N connections open", a line a net (its
+pads, the groups they fall into, the pads cut off by name, the pieces of its fill per layer), and `planes` in
+`DumpRoute`'s JSON. `-Dwe.planes.count=false` leaves it out; it takes 3 to 7 s on the large boards and changes
+nothing of the routing.
+
+**How it counts** (from the board as read, with every pour of the net, also the floods the routing does not
+count on, and the copper as routed):
+
+1. A pour's fill on a layer = its outline inside the board's edge clearance, less every pad, via, trace and
+   piece of fixed copper of another net there, each grown by the clearance the fill keeps from it, less what
+   is narrower than the zone's least width (grown and shrunk by half of it, as KiCad does).
+2. A pad the zone joins through a thermal relief has the relief's gap cut round it, and a spoke from its middle
+   along each direction of its sides wherever the spoke's far end lands in the fill; another net's copper
+   across a spoke still cuts it. A via, a stub and a trace of the net are joined solid.
+3. A piece of fill joins what of its net touches it; a through-hole pad or via joins what it touches on every
+   layer; then the net's pads fall into groups, all but one of them open.
+
+**What had to be right for it to agree with KiCad** (each found by a net that did not agree):
+
+- **The zone's own settings** (`Pour.Fill`, read by `io.Kicad` from the `.kicad_pcb` with the zone a pour was
+  read from: `connect_pads` clearance and mode, `min_thickness`, `thermal_gap`, `thermal_bridge_width`). ulx3s's
+  GND on B.Cu keeps 0.254 where the nets ask 0.127, its fills have a least width of 0.254, and its pads are
+  joined by spokes 0.508 wide across a 0.508 gap: without these the count had GND whole where KiCad has 8 open.
+- **A keepout is no copper:** it holds traces and vias off, a fill only if its rule area says so (not in the
+  input). Copper of no net (text) and holes do cut.
+- **A rule of the board's own goes before the zone's clearance** (`Locals.ruled`): the mainboard's "U1 escape
+  area clearance" (0.15 for everything in U1_ESCAPE) holds for a zone and a via there, where the zone itself
+  says 0.2. KiCad's fill stands 0.375 from those vias' middles (`tools/zoneclr.py BOARD` measures what clearance
+  a fill really keeps); with 0.2 the count cut the "+1V0 core island and strip to L1" at the row of vias at its
+  mouth, which KiCad does not.
+
+**Against KiCad's own count of the same routings** (`t24/planes.sh RUNDIR BOARD JAR | python3 t24/cmp.py`: the
+count made from a session file by `t24/src/.../PlanesOf.java`, beside `kicad/conn.txt`; open connections of the
+plane nets, ours / KiCad's):
+
+| Run | Ours | KiCad | By net |
+|---|---|---|---|
+| `ulx3s/t18-b3-p8` | 23 | 26 | GND 6 / 8, 2V5_3V3 4 / 4, +3V3 12 / 13, +1V1 1 / 1 |
+| `ulx3s/t18-b3-p8s2` | 25 | 26 | GND 7 / 7, 2V5_3V3 4 / 4, +3V3 14 / 15 |
+| `ulx3s/t18-b3-p4s1` | 24 | 25 | GND 3 / 3, 2V5_3V3 4 / 4, +3V3 16 / 17, +1V1 1 / 1 |
+| `ulx3s/d41-n05s0`, `-s1`, `-s2` | 23, 24, 33 | 26, 28, 34 | GND 5 / 6, 3 / 6, 7 / 7; +3V3 14 / 16, 17 / 18, 20 / 21 |
+| `ulx3s/d41-m1s0`, `d40-m1s1` | 11, 15 | 12, 15 | +3V3 9 / 9, 12 / 12; 2V5_3V3 2 / 2, 3 / 3 |
+| `ulx3s/d42-pl-n05s0`, `-s1`, `-s2` (In1.Cu a power layer) | 24, 20, 18 | 23, 17, 18 | GND 23 / 22, 19 / 15, 17 / 17 |
+| `glasgow-d40` | 4 | 4 | +3V3 3 / 3, -15V 1 / 1 |
+| `cparti-d60`, `cparti-d50` | 25, 26 | 25, 26 | every net the same (+3V3 8, +1V8 4 and 3, +1V0 1, +5V 4 and 6, +3.3VA 8) |
+| `mainboard-d30`, `-d31`, `-d32`, `-g1` | 1, 1, 0, 0 | 1, 1, 0, 0 | +3V3 1 / 1; +1V0 1 / 1 |
+
+Glasgow, CPArti and the mainboard: the same on every net in seven runs. ulx3s: within one to four connections
+in eleven runs, mostly one or two under (a pad or two of GND and one group of +3V3 that KiCad has apart; on
+`t18-b3-p8` the pads named cut off are KiCad's own list but for U1-V19/V20 and LCD1-1). What KiCad's fill does
+that this does not follow: islands it removes, spokes at other angles, hatching; not looked for further.
+
+**What the count shows that the "KiCad open" figure hid:** it is by net and by pad, in the router, before any
+CAD tool runs. On CPArti 25 of the 79 open are plane pads cut off (+3.3VA: none of its 9 pads is joined to
+its one pour, on In2(VCC).Cu); on ulx3s all 23 to 35. Step two (to design with the user): route what
+is in more than one group as an ordinary connection of the net, and keep other nets' traces off a plane's only
+layer where they can go elsewhere.
+
+**A bench board we count as complete is not, by this count:** km11g-small (238 of 238 routed, two layers, GND
+poured on both) leaves GND in 11 groups, 10 connections open (J1-AT1, U3-8, RN1-1, RN4-1, RN4-6, C7-2 and
+others cut off). No KiCad board of it is at hand to check, and without one every pad counts as joined solid,
+so KiCad would count no fewer. The five small bench boards without a plane net on a routed layer are not touched.
+
+Tests: `PlanesTest` (a trace across a pour cuts its pads apart, one that stops halfway does not; a gap narrower
+than the least width joins nothing, and the zone's own clearance counts; a pad whose four spokes are cut is cut
+off, joined solid it is not).

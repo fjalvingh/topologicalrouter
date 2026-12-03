@@ -118,6 +118,19 @@ priority has the copper, as KiCad fills them: a plane does not count where
 another net's zone lies over it, and no via is put there for it. The
 priorities are in the `.kicad_pcb`, not in the DSN.
 
+After the routing the result says what is left of each plane net, counted as
+the CAD tool will count it once it fills the zones: each zone's fill is its
+outline less the clearance round every trace, via and pad of another net,
+less what is narrower than the zone's least width; a pad joined through a
+thermal relief is joined by the spokes that are left; and the net's pads then
+fall into groups, all but one of them open. A zone on a layer that carries
+traces is cut by the traces routed through it, and the router does not act on
+that yet: this is a report ("the plane nets as the routing leaves them", and
+`planes` in the JSON of `DumpRoute`). The zone's clearance, least width and
+thermal relief are read from the `.kicad_pcb`; without it the nets' own
+clearance is used and every pad counts as joined solid. An estimate: on four
+boards it is within a few connections of KiCad's own count.
+
 A rule area that forbids vias and allows tracks (a `via_keepout` in the DSN)
 takes no via of any kind; traces pass through it. A rule area that forbids
 tracks and allows vias (a `wire_keepout`) is a keepout on the layers traces

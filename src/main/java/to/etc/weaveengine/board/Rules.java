@@ -141,6 +141,11 @@ public final class Rules {
     return local() ? locals.pair(this, a, b) : between(a.net(), b.net());
   }
 
+  /** {@link Locals#ruled}: NaN without local rules. */
+  public double ruled(Locals.Side a, Locals.Side b) {
+    return local() ? locals.ruled(this, a, b) : Double.NaN;
+  }
+
   /** A net's trace width in the areas of {@code mask} on {@code layer}. */
   public double widthIn(int netId, int layer, long mask) {
     return local() ? locals.width(this, netId, layer, mask) : width(netId);

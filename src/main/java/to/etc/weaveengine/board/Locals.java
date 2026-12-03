@@ -588,6 +588,26 @@ public final class Locals {
     return Math.max(acc, Math.max(classClearance(r, a.net), classClearance(r, b.net)));
   }
 
+  /**
+   * The clearance a rule of the board's own gives two items for certain (the margin in it), or NaN
+   * where none holds for them. A zone's own clearance counts only there: a rule goes before it
+   * ({@code plan.Planes}).
+   */
+  public double ruled(Rules r, Side a, Side b) {
+    if (clearances) {
+      for (int i = rules.size() - 1; i >= 0; i--) {
+        Rule rule = rules.get(i);
+        if (Double.isNaN(rule.clearance) || !rule.on(a.layer)) {
+          continue;
+        }
+        if (or(rule.cond.eval(a, b), rule.cond.eval(b, a)) == T) {
+          return Math.max(rule.clearance, floor) + r.margin;
+        }
+      }
+    }
+    return Double.NaN;
+  }
+
   static double classClearance(Rules r, int net) {
     return net == NEUTRAL ? r.clearance : r.clearance(net);
   }

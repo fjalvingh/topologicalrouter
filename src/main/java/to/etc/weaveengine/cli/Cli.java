@@ -1292,6 +1292,18 @@ public final class Cli {
         out.println("    " + pairNote(r, result.board));
       }
     }
+    if (!result.planes.isEmpty()) {
+      int open = 0;
+      for (var c : result.planes) {
+        open += c.open();
+      }
+      out.println(
+          "  the plane nets as the routing leaves them, by an estimate of the fill"
+              + (open == 0 ? ": all joined" : ": " + open + (open == 1 ? " connection" : " connections") + " open"));
+      for (String line : to.etc.weaveengine.plan.Planes.said(result.planes, result.board)) {
+        out.println("    " + line);
+      }
+    }
     Check.Measured m = Check.measure(design, output, wantClearance, wantEdge);
     out.println(
         "measured from "

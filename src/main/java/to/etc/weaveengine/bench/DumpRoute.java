@@ -222,6 +222,23 @@ public final class DumpRoute {
     if (!result.viaBlame.isEmpty()) { // (T1 experiment, -Dwe.t1.viaBlame)
       dump.put("via_blame", result.viaBlame);
     }
+    // the plane nets as the routing leaves them (plan.Planes, T24)
+    List<Object> planes = new ArrayList<>();
+    for (var c : result.planes) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("net", c.name());
+      m.put("pads", c.pads());
+      m.put("groups", c.groups());
+      m.put("largest", c.largest());
+      m.put("alone", c.alone());
+      Map<String, Object> pieces = new LinkedHashMap<>();
+      for (var e : c.pieces().entrySet()) {
+        pieces.put(result.board.layers.get(e.getKey()), e.getValue());
+      }
+      m.put("pieces", pieces);
+      planes.add(m);
+    }
+    dump.put("planes", planes);
     // the differential pairs: what the input asks of each, and how its two nets came out
     // (plan.Pairs)
     List<Object> pairs = new ArrayList<>();

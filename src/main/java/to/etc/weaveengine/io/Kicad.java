@@ -181,7 +181,7 @@ public final class Kicad {
    * it keeps, and whether it is a teardrop.
    */
   public record Zone(
-      String net, String layer, Geometry outline, int priority, double clearance, boolean teardrop) {}
+      String net, String layer, Geometry outline, int priority, double clearance, boolean teardrop, Pour.Fill fill) {}
 
   /** What the KiCad board and project give. */
   public static final class KicadBoard {
@@ -441,6 +441,11 @@ public final class Kicad {
     return out;
   }
 
+  /** The number a list such as {@code (min_thickness 0.25)} gives, or {@code or} where it is none. */
+  private static double number(List<Object> item, double or) {
+    return item != null && item.size() > 1 && isNumber(item.get(1)) ? Num.parse(item.get(1)) : or;
+  }
+
   /**
    * A copper zone: what a DSN leaves out of it. Its priority and clearance ({@link Zone}), and
    * whether its fill has its corners rounded or cut ({@code smoothing}): the DSN gives only its
@@ -474,6 +479,26 @@ public final class Kicad {
         kept != null && kept.size() > 1 && isNumber(kept.get(1)) ? Num.parse(kept.get(1)) : 0.0;
     List<Object> attr = child(item, "attr");
     boolean teardrop = attr != null && child(attr, "teardrop") != null;
+    // how the fill is made (plan.Planes counts what the routing leaves of it): the least width,
+    // the thermal relief's gap and spokes, how a pad is joined ((connect_pads yes ...): solid;
+    // no: not; thru_hole_only: spokes for through-hole pads only; nothing said: spokes)
+    Pour.Join join = Pour.Join.SPOKES;
+    if (joins != null && joins.size() > 1 && joins.get(1) instanceof String how) {
+      join =
+          switch (how) {
+            case "yes" -> Pour.Join.SOLID;
+            case "no" -> Pour.Join.NONE;
+            case "thru_hole_only" -> Pour.Join.SPOKES_THROUGH;
+            default -> Pour.Join.SPOKES;
+          };
+    }
+    Pour.Fill how =
+        new Pour.Fill(
+            clearance,
+            number(child(item, "min_thickness"), 0.0),
+            number(fill != null ? child(fill, "thermal_gap") : null, 0.0),
+            number(fill != null ? child(fill, "thermal_bridge_width") : null, 0.0),
+            join);
     for (List<Object> polygon : children(item, "polygon")) {
       List<double[]> pts = new ArrayList<>();
       for (List<Object> xy : children(child(polygon, "pts"), "xy")) {
@@ -483,7 +508,7 @@ public final class Kicad {
         Geometry outline = Geo.buffer(Geo.polygon(pts), 0);
         for (String layer : layers(item)) {
           if (layer.endsWith(".Cu")) {
-            out.zones.add(new Zone(name, layer, outline, priority, clearance, teardrop));
+            out.zones.add(new Zone(name, layer, outline, priority, clearance, teardrop, how));
             if (smooth) {
               out.rounded.add(
                   new Rounded(
@@ -1637,8 +1662,13 @@ public final class Kicad {
       said.add(paired);
     }
     List<Zone> own = new ArrayList<>();
-    for (Pour pour : board.pours) {
-      own.add(zoneOf(pour, design, kicad, on));
+    for (int k = 0; k < board.pours.size(); k++) {
+      Pour pour = board.pours.get(k);
+      Zone zone = zoneOf(pour, design, kicad, on);
+      own.add(zone);
+      if (zone != null && zone.fill() != null) {
+        board.pours.set(k, new Pour(pour.net(), pour.layer(), pour.outline(), zone.fill()));
+      }
     }
     // A pour whose fill has rounded corners has no copper in the corners of its outline
     // (plan.Fanout).
@@ -1655,7 +1685,7 @@ public final class Kicad {
                 < 0.01 * pour.outline().getArea()) {
           Geometry smooth = smoothed(pour.outline(), rd.radius(), rd.chamfered());
           if (!smooth.isEmpty()) {
-            board.pours.set(k, new Pour(pour.net(), pour.layer(), smooth));
+            board.pours.set(k, pour.within(smooth));
           }
           break;
         }
@@ -1735,7 +1765,7 @@ public final class Kicad {
       changed++;
       Geometry left = Geo.difference(pour.outline(), Geo.union(over));
       if (!left.isEmpty()) {
-        pours.add(new Pour(pour.net(), pour.layer(), left));
+        pours.add(pour.within(left));
       }
     }
     if (changed > 0) {
