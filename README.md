@@ -20,6 +20,24 @@ each trace pulled taut like a rubber band (hence the name), with the design
 rules' clearances, rounded corners and teardrops. In detail:
 [how the router routes](docs/routing-explained/index.md).
 
+## What it routes
+
+Three boards of `boards/` as the router leaves them, drawn by its own `--svg` (`rr board.dsn --svg out.svg`; the
+top layer red, the bottom blue). Each connection is routed and the session file checks clean against the board's
+rules; the figures are one run of the defaults on 2026-12-03.
+
+![km11g-big: 396 of 396 connections, 308 vias, 4.5 minutes](screenshots/km11g-big.png)
+
+*km11g-big*, a dense two-layer board of the km11-2 project: 396 of 396 connections, 308 vias, 4.5 minutes.
+
+![ALU: 409 of 409 connections, 2 vias](screenshots/ALU.png)
+
+*ALU*, a large through-hole board: 409 of 409 connections, 2 vias, 18 seconds.
+
+![blinkSP1: 58 of 58 connections, 31 vias](screenshots/blinkSP1.png)
+
+*blinkSP1*, surface-mount parts at fine pitch: 58 of 58 connections, 31 vias, 15 seconds.
+
 ## Documentation
 
 The documentation of the router, how it is used and how it works, is in
