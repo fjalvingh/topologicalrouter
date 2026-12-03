@@ -487,11 +487,32 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   `tools/zoneclr.py BOARD` (the clearance a KiCad fill really keeps), `t24/we-c4.jar` (the tree).
   **Step two is to design with the user:** what is in more than one group routed as an ordinary connection of
   the net; other nets' traces kept off a plane's only layer where they can go elsewhere.
-- **The night's runs are prepared, not started (`build/eval-2026-11-17/night3/night.sh`, jar `night3/we-e.jar` =
-  the tree of 2026-12-03):** all with `-Dwe.atRule=true`, in this order: PCBWorld on two seeds, PocketBeagle,
-  ulx3s (eight variants, three seeds), the perturbed bench (`Z4-atrule` against `Z3-def`), the mainboard on three
-  seeds (`mainboard-e0..e2` against `d30..d32`), Glasgow and CPArti (`glasgow-e0`, `cparti-e0` against `-d40`,
-  `-d60`). **To start only when the user confirms the window** (said 2026-12-03: about 0:00, to Saturday 10:00).
+- **2026-12-03, T24 step two, in the tree, not committed (`notes/09-stock-taking.md`, "T24, step two"):
+  `-Dwe.planes.join` (`Options.planeJoin`, off): a group of a plane net's pads that the routing has cut off is a
+  connection to route.** Joins wait (`Context.joins`: the spanning tree over the net's pads and vias, ids set
+  aside); at the end of each variant (`Router.joinPlanes`) the planes are counted, the joins that bridge two
+  groups are made connections and placed by `fillLast`, and it is counted again (three rounds); one without a
+  place stays open. The routed count has them in it. **ulx3s with `atRule` + `planes.join` + `giveBack.drawn`,
+  four variants: KiCad 5 open on seed 0 and 1 on seed 1 (of 831; 25 to 27 with `atRule` alone, 50 yesterday),
+  488 / 490 and 488 / 488 routed (463 signals and the joins), no clearance error of ours.** Three of those six
+  are pads our count calls joined (J4-2 / C46-1 of +3V3, LCD1-1 of GND). km11g-small: GND joined (was 11
+  groups). PCBWorld unchanged (no plane net with a pour there).
+  **Found by it: after `Router.giveBack` (narrowed gates get their room back before the last fill) nothing was
+  drawn, and in some variants the state then draws with a violation the drawing in hand does not have, so the
+  last fill could keep nothing, signals or joins (km11g-small, 3 variants of 8). `-Dwe.giveBack.drawn` (off):
+  drawn then, and the room stays given back only if the drawing is clean.** Debug: `-Dwe.asDrawn` (the state
+  drawn again at six points and compared with the drawing in hand). 277 tests; switches off byte-identical
+  (blinkSP1, ALU, km11g-small). Jar `t24/we-j5.jar`. Owed: the perturbed bench and the large boards for both
+  switches (`giveBack.drawn` changes the routing of signals too).
+- **The night's runs are prepared, not started (`build/eval-2026-11-17/night3/night.sh [UNTIL]`, jar
+  `night3/we-f.jar` = the tree of 2026-12-03):** three sets of switches: A = `atRule` (names `-e`), G =
+  `giveBack.drawn` (`-g`), J = `atRule` + `planes.join` + `giveBack.drawn` (`-j`). In this order: PCBWorld,
+  PocketBeagle and ulx3s (eight variants, three seeds); the perturbed bench three times (`Z4-atrule`,
+  `Z4-giveback`, `Z4-join` against `Z3-def`); the mainboard (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`);
+  Glasgow and CPArti (`-j0`, `-e0` against `glasgow-d40`, `cparti-d60`); then `giveBack.drawn` alone on the
+  mainboard. No step starts after UNTIL (default Saturday 08:30). About 30 hours in all. With the joins the
+  count of open connections has the plane groups in it, the controls' has not: compare signals and KiCad's
+  count. **To start only when the user confirms the window** (said 2026-12-03: about 0:00, to Saturday 10:00).
 
 ## Working rules
 
@@ -559,7 +580,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (276 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (277 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -815,7 +836,9 @@ and no number is used twice. Next free: **T26**.
   traces, and the pieces joined at the end by vias (the designers' 144 GND vias; kin of T4) or, as the designers
   do at U1's balls J2 and B14, by a trace of the plane's net: what is in more than one group is an ordinary
   connection to route. Having its via does not make a pad joined: on ulx3s every unjoined GND group has one.
-  **Step one done 2026-12-03: `plan.Planes` counts it** (see "Start here"); step two not designed yet.
+  **Step one done 2026-12-03: `plan.Planes` counts it; step two the same day: `-Dwe.planes.join` (off) routes
+  each group cut off as a connection** (see "Start here"; ulx3s 1 and 5 open by KiCad). Left: the layer rule
+  (other nets' traces last on a plane's only layer), the estimate's misses, the large boards.
 - **T25. An area that forbids traces and not vias, taken exactly** (2026-12-03, CPArti; `notes/09-stock-taking.md`,
   "CPArti routed in full"): the DSN's `wire_keepout` is read as a keepout on the layers traces are routed on,
   which keeps vias out of it too. KiCad lets a via stand there. Needs an obstacle that holds traces and not vias

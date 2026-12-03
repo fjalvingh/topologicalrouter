@@ -105,6 +105,12 @@ public final class Options {
   public boolean sortPours = true;
 
   /**
+   * T24, step two (off; {@code -Dwe.planes.join}): a group of a plane net's pads that the routing
+   * has cut off from the rest of the net is a connection to route ({@code Router.joinPlanes}).
+   */
+  public boolean planeJoin = Boolean.getBoolean("we.planes.join");
+
+  /**
    * A gate narrowed after a rule was broken beside it ({@code Router.penalise}) has its room back
    * before the last fill, which keeps only what is drawn clean.
    */
@@ -209,6 +215,7 @@ public final class Options {
     o.escape = escape;
     o.breakoutBack = breakoutBack;
     o.sortPours = sortPours;
+    o.planeJoin = planeJoin;
     o.giveBack = giveBack;
     o.breakout = breakout;
     o.dogboneDepth = dogboneDepth;

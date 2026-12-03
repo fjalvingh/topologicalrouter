@@ -87,6 +87,39 @@ class PlanesTest {
   }
 
   /**
+   * Step two ({@code Options.planeJoin}): a signal routed across a plane net's pour cuts the net's
+   * two pads apart; with the switch the group cut off is a connection, routed on the other layer,
+   * and the net is whole again. Without it the routing calls itself complete and the count says
+   * one open.
+   */
+  @Test
+  void aGroupCutOffIsJoinedByATrace() {
+    for (boolean join : new boolean[] {false, true}) {
+      Board b = Board.rectangle(30, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+      b.netNames = Map.of(PLANE, "PLANE", OTHER, "OTHER");
+      // the plane net's two pads go through the board; its pour is on the front only
+      b.pads.add(Pad.rect(0, 5, 10, 1, 1, PLANE, 0, "A", null));
+      b.pads.add(Pad.rect(1, 25, 10, 1, 1, PLANE, 0, "B", null));
+      // a signal from the lower edge to the upper, on the front only: its trace cuts the pour
+      b.pads.add(Pad.rect(2, 15, 1.5, 1, 2.6, OTHER, 0, "S1", Set.of(0)));
+      b.pads.add(Pad.rect(3, 15, 18.5, 1, 2.6, OTHER, 0, "S2", Set.of(0)));
+      b.pours = new ArrayList<>(List.of(new Pour(PLANE, 0, Geo.box(1, 1, 29, 19))));
+      b.planeNets = new LinkedHashSet<>(Set.of(PLANE));
+      Options options = new Options();
+      options.planeJoin = join;
+      options.sortPours = false; // (the pour is a plane as it stands)
+      to.etc.weaveengine.RoutingResult r =
+          to.etc.weaveengine.Router.routeBoard(b, to.etc.weaveengine.Router.args().options(options));
+      assertTrue(r.unrouted.isEmpty(), () -> "open: " + r.why);
+      assertTrue(r.violations.isEmpty(), () -> "violations: " + r.violations);
+      assertEquals(1, r.planes.size());
+      assertEquals(join ? 1 : 2, r.planes.get(0).groups(), "join " + join);
+      assertEquals(join ? 2 : 1, r.stats.connections, "join " + join);
+      assertEquals(join ? 2 : 1, r.stats.routed, "join " + join);
+    }
+  }
+
+  /**
    * A pad joined through a thermal relief is joined by its spokes only: with a trace of another
    * net across the end of each, the pad is cut off although the fill comes up to it between them;
    * joined solid, it is not.

@@ -22,6 +22,7 @@ import to.etc.weaveengine.board.Board;
 import to.etc.weaveengine.board.Component;
 import to.etc.weaveengine.board.Locals;
 import to.etc.weaveengine.board.Pad;
+import to.etc.weaveengine.board.Pour;
 import to.etc.weaveengine.board.Rules;
 import to.etc.weaveengine.geom.Geo;
 import to.etc.weaveengine.geom.Exits;
@@ -250,6 +251,9 @@ public final class Router {
 
     /** The maps it was made on, as built ({@link #print}); null for a raced variant's. */
     public List<String> maps;
+
+    /** The joins of plane nets that are connections in it ({@code Context.joined}). */
+    public List<Integer> joined = List.of();
   }
 
   public static RoutingResult routeBoard(Board board) {
@@ -335,6 +339,17 @@ public final class Router {
       board = b.board();
       branches = b.pairs();
     }
+    // T24, step two (-Dwe.planes.join): connections of the plane nets that wait until the routing
+    // shows a group of the net's pads cut off (joinPlanes)
+    List<Context.NetPair> joins = options.planeJoin ? planeJoins(board, given) : List.of();
+    if (!joins.isEmpty()) {
+      Set<Integer> routedToo = new java.util.LinkedHashSet<>(board.branchNets);
+      for (Context.NetPair np : joins) {
+        routedToo.add(np.net());
+      }
+      board = board.shallowCopy();
+      board.branchNets = routedToo;
+    }
     List<Layer> layers = layers(board, workers, a.maps);
     Context.Decomposed d = Context.decompose(board, layers);
     String powered = "";
@@ -416,6 +431,10 @@ public final class Router {
     Context ctx =
         new Context(board, layers, pairs, runParams, options, a.seed, workers, progress, a.events);
     ctx.stop = a.stop;
+    ctx.given = given;
+    if (!joins.isEmpty()) {
+      ctx.reserve(joins);
+    }
     List<String> maps = new ArrayList<>(); // (as built: before any via is put into them)
     for (Layer layer : layers) {
       maps.add(print(layer.pmap));
@@ -847,8 +866,9 @@ public final class Router {
     // A pad no trace can reach under the rules (packed closer than the clearance
     // allows, outside the board, inside a keepout) leaves its connections open too.
     int unreachable = unreachable(board, buried);
-    int total = pairs.size() + unreachable;
-    int done = pairs.size() - ctx.unrouted.size();
+    // (a join of a plane net that was wanted is a connection like any other: routed, or open)
+    int total = pairs.size() + ctx.joined.size() + unreachable;
+    int done = pairs.size() + ctx.joined.size() - ctx.unrouted.size();
     RoutingResult.Stats stats = new RoutingResult.Stats();
     stats.connections = total;
     stats.routed = done;
@@ -2055,6 +2075,7 @@ public final class Router {
     k.violations = List.copyOf(violations);
     k.wireNet = Collections.unmodifiableMap(new LinkedHashMap<>(wireNet));
     k.maps = maps;
+    k.joined = List.copyOf(ctx.joined);
     return k;
   }
 
@@ -2063,7 +2084,15 @@ public final class Router {
    * maps.
    */
   static void adopt(Context ctx, Kept kept) {
+    for (int id : kept.joined) {
+      ctx.activate(id); // (its wires are in the states that come back)
+    }
     ctx.restore(kept.snapshot, kept.logs);
+    for (int id : new ArrayList<>(ctx.joined)) {
+      if (!kept.joined.contains(id)) {
+        ctx.deactivate(id); // (a join of this context's own that the kept routing does not have)
+      }
+    }
     for (int i = 0; i < ctx.layers.size(); i++) {
       TopoState state = ctx.layers.get(i).state;
       state.cap = kept.caps.get(i).clone();
@@ -2528,7 +2557,173 @@ public final class Router {
       // negotiation and the settle in a fraction of the time; the SES may break rules)
       return now;
     }
-    return afterDrawn(ctx, now, drcRounds, dropViolators);
+    return joinPlanes(ctx, afterDrawn(ctx, now, drcRounds, dropViolators));
+  }
+
+  /** Rounds of counting and placing ({@code -Dwe.planes.joinRounds}). */
+  static final int JOIN_ROUNDS = Integer.getInteger("we.planes.joinRounds", 3);
+
+  /**
+   * T24, step two ({@code Options.planeJoin}, {@code -Dwe.planes.join}, off): what the routing has
+   * cut off of a plane net is a connection to route. The plane nets' pads are counted as the CAD tool will count them ({@code
+   * plan.Planes}); for every group but one of a net, a join that waits ({@code Context.joins}: the
+   * spanning tree over the net's pads and vias) between that group and another is made a
+   * connection, the shortest that bridges two groups first; they are placed where they fit with
+   * nothing else moved and the drawing clean ({@link #fillLast}); and the count is made again,
+   * since a new trace may cut another net's fill. A join that could not be placed stays a
+   * connection, open: it stands for a group that is cut off. Each variant does this for itself, so
+   * the routing kept is the one with fewest open, these among them.
+   */
+  private static Realized joinPlanes(Context ctx, Realized now) {
+    if (ctx.joins.isEmpty() || ctx.given == null) {
+      return now;
+    }
+    Set<Integer> failed = new HashSet<>();
+    for (int round = 0; ; round++) {
+      if (!now.violations().isEmpty()) {
+        break;
+      }
+      // the joins that wait are none again: which are wanted is told by the count
+      for (int id : new ArrayList<>(ctx.joined)) {
+        if (ctx.unrouted.contains(id)) {
+          failed.add(id);
+          ctx.deactivate(id);
+        }
+      }
+      Map<Integer, Integer> layerOf = new HashMap<>();
+      for (int w : now.polylines().keySet()) {
+        Connection c = ctx.conns.get(w);
+        if (c != null && c.layer != null) {
+          layerOf.put(w, c.layer);
+        }
+      }
+      List<to.etc.weaveengine.plan.Planes.Count> counts =
+          to.etc.weaveengine.plan.Planes.count(
+              ctx.given, ctx.boardWithVias(), now.polylines(), now.wireNet(), layerOf, Map.of());
+      int cut = 0;
+      for (var c : counts) {
+        cut += c.open();
+      }
+      int fresh = wanted(ctx, counts, failed);
+      ctx.stages.add(
+          "  plane joins " + (round + 1) + ": " + cut + " groups cut off, " + fresh + " joins to place, "
+              + (ctx.joined.size()) + " joins in all, " + failed.size() + " tried without a place");
+      if (fresh == 0 || round >= JOIN_ROUNDS) {
+        break;
+      }
+      int open = ctx.unrouted.size();
+      now = fillLast(ctx, now);
+      stage(ctx, "joined " + (round + 1), now);
+      int waiting = 0;
+      Map<String, Integer> why = new java.util.TreeMap<>();
+      for (int id : ctx.joined) {
+        if (ctx.unrouted.contains(id)) {
+          waiting++;
+          Drc.Violation v = ctx.broke.get(id);
+          why.merge(v == null ? "no way with room" : "drawn, broke a rule: " + v.kind, 1, Integer::sum);
+        }
+      }
+      ctx.stages.add("  plane joins " + (round + 1) + ": placed " + (open - ctx.unrouted.size()) + ", not placed " + waiting + " " + why);
+      if (ctx.unrouted.size() == open) {
+        // nothing went in: what waits stands for the groups cut off
+        for (int id : ctx.joined) {
+          if (ctx.unrouted.contains(id)) {
+            failed.add(id);
+          }
+        }
+        break;
+      }
+    }
+    return now;
+  }
+
+  /**
+   * Makes connections of the joins that bridge two groups of a plane net as counted, the shortest
+   * first, until every group of each net hangs on another: first those not tried in vain, then,
+   * for the groups still apart, one that was (it stays open, for the group). Returns how many of
+   * the first kind.
+   */
+  private static int wanted(Context ctx, List<to.etc.weaveengine.plan.Planes.Count> counts, Set<Integer> failed) {
+    int fresh = 0;
+    for (var count : counts) {
+      if (count.groups() <= 1) {
+        continue;
+      }
+      Map<Integer, Integer> groupOf = count.groupOf();
+      List<Integer> ids = new ArrayList<>();
+      Map<Integer, Double> length = new HashMap<>();
+      for (var e : ctx.joins.entrySet()) {
+        Context.NetPair np = e.getValue();
+        if (np.net() != count.net() || !groupOf.containsKey(np.a()) || !groupOf.containsKey(np.b())) {
+          continue;
+        }
+        double[] a = ctx.padCentre(np.a());
+        double[] b = ctx.padCentre(np.b());
+        ids.add(e.getKey());
+        length.put(e.getKey(), Geo.hypot(a[0] - b[0], a[1] - b[1]));
+      }
+      ids.sort((p, q) -> length.get(p).equals(length.get(q)) ? Integer.compare(p, q) : Double.compare(length.get(p), length.get(q)));
+      Map<Integer, Integer> parent = new HashMap<>();
+      for (int g : groupOf.values()) {
+        parent.put(g, g);
+      }
+      for (int pass = 0; pass < 2; pass++) {
+        for (int id : ids) {
+          if (failed.contains(id) != (pass == 1)) {
+            continue;
+          }
+          Context.NetPair np = ctx.joins.get(id);
+          int ga = root(parent, groupOf.get(np.a()));
+          int gb = root(parent, groupOf.get(np.b()));
+          if (ga == gb) {
+            continue;
+          }
+          parent.put(Math.max(ga, gb), Math.min(ga, gb));
+          ctx.activate(id);
+          fresh += pass == 0 ? 1 : 0;
+        }
+      }
+    }
+    return fresh;
+  }
+
+  private static int root(Map<Integer, Integer> parent, int g) {
+    while (parent.get(g) != g) {
+      g = parent.get(g);
+    }
+    return g;
+  }
+
+  /**
+   * The joins that may be wanted for the plane nets that have a pour ({@link #joinPlanes}): for
+   * each such net the spanning tree over its pads and vias that a trace may end on.
+   */
+  static List<Context.NetPair> planeJoins(Board board, Board given) {
+    Set<Integer> poured = new HashSet<>();
+    for (Pour p : given.pours) {
+      poured.add(p.net());
+    }
+    List<Context.NetPair> out = new ArrayList<>();
+    for (int net : board.planeNets) {
+      if (!poured.contains(net)) {
+        continue;
+      }
+      List<Integer> ids = new ArrayList<>();
+      Map<Integer, double[]> centre = new HashMap<>();
+      for (Pad p : board.pads) {
+        if (p.netId == net && p.terminal()) {
+          ids.add(p.padId);
+          centre.put(p.padId, p.centre());
+        }
+      }
+      if (ids.size() < 2) {
+        continue;
+      }
+      for (Context.PadPair pp : Context.spanningPairs(ids, centre, List.of())) {
+        out.add(new Context.NetPair(net, pp.a(), pp.b()));
+      }
+    }
+    return out;
   }
 
   /**
@@ -2784,11 +2979,13 @@ public final class Router {
       now = realize(ctx);
       stage(ctx, "back to repair " + bestFix, now);
     }
+    asDrawn(ctx, now, "repaired");
     // Whatever still violates is not a routed connection: drop it.
     if (dropViolators && !now.violations().isEmpty()) {
       now = drop(ctx, now);
       disturbed = true;
       stage(ctx, "dropped", now);
+      asDrawn(ctx, now, "dropped");
     }
     if ("dropped".equals(ctx.exp.get("stop"))) {
       return now; // (T9 replay: only the repair and the drop are studied)
@@ -2870,19 +3067,43 @@ public final class Router {
         now = drop(ctx, realize(ctx));
       }
     }
+    asDrawn(ctx, now, "settled again");
     if (dropViolators && opts.refine) {
       if (opts.giveBack && now.violations().isEmpty()) {
-        giveBack(ctx);
+        if (GIVE_BACK_DRAWN) {
+          // With their room back, trace ends that were held where they were may hop round their
+          // pads at the next drawing, and that drawing may break a rule the one in hand does not:
+          // then nothing the last fill places can be kept. So it is drawn now, and the room stays
+          // given back only if the drawing stays clean.
+          Context.Snapshot before = ctx.snapshot();
+          List<Context.Narrowed> narrowed = new ArrayList<>(ctx.narrowed);
+          if (giveBack(ctx) > 0) {
+            Realized again = realize(ctx);
+            if (again.violations().isEmpty()) {
+              now = again;
+            } else {
+              ctx.restore(before);
+              ctx.narrowed = narrowed;
+              ctx.stages.add("  the narrowed gates keep their narrowing: with their room back the drawing breaks " + again.violations().size() + " rules");
+            }
+          }
+        } else {
+          giveBack(ctx);
+        }
+        asDrawn(ctx, now, "given back");
       }
       now = fillLast(ctx, now);
     }
     stage(ctx, "refined", now);
+    asDrawn(ctx, now, "refined");
     if (opts.vias && opts.slide) {
       ctx.report("straightening vias");
       now = Slide.slide(ctx, now, Router::realize);
+      asDrawn(ctx, now, "slid");
       if (dropViolators && opts.refine) {
         // A via that has moved leaves room where it stood: what fits now was last tried before.
         now = fillLast(ctx, now);
+        asDrawn(ctx, now, "filled last");
       }
     }
     stage(ctx, "finished", now);
@@ -2893,6 +3114,32 @@ public final class Router {
         1.0,
         Map.of("complete", ctx.unrouted.isEmpty() && now.violations().isEmpty()));
     return now;
+  }
+
+  /**
+   * Debug ({@code -Dwe.asDrawn}): whether the state is the one the drawing in hand was made from.
+   * It is drawn again from a copy of where it stands and compared; the state is put back.
+   */
+  static final boolean AS_DRAWN = Boolean.getBoolean("we.asDrawn");
+
+  private static void asDrawn(Context ctx, Realized now, String where) {
+    if (!AS_DRAWN) {
+      return;
+    }
+    Context.Snapshot here = ctx.snapshot();
+    Realized again = realize(ctx);
+    int differ = 0;
+    for (var e : now.polylines().entrySet()) {
+      List<double[]> other = again.polylines().get(e.getKey());
+      boolean same = other != null && other.size() == e.getValue().size();
+      for (int i = 0; same && i < other.size(); i++) {
+        same = Math.abs(other.get(i)[0] - e.getValue().get(i)[0]) < 1e-9 && Math.abs(other.get(i)[1] - e.getValue().get(i)[1]) < 1e-9;
+      }
+      differ += same ? 0 : 1;
+    }
+    ctx.restore(here);
+    ctx.stages.add("  as drawn at " + where + ": " + differ + " traces differ when drawn again, " + again.violations().size()
+        + " violations then (" + now.violations().size() + " in hand)");
   }
 
   /**
@@ -3290,6 +3537,14 @@ public final class Router {
     }
     return changed;
   }
+
+  /**
+   * {@code -Dwe.giveBack.drawn} (off): after {@link #giveBack} the board is drawn again, and the
+   * room stays given back only if that drawing is clean. (Without: the drawing in hand is kept
+   * and the state is no longer the one it was made from; km11g-small, three variants of eight:
+   * drawn again as it stood, each broke a rule, and the last fill could keep nothing.)
+   */
+  static final boolean GIVE_BACK_DRAWN = Boolean.getBoolean("we.giveBack.drawn");
 
   /**
    * The gates narrowed by {@link #penalise} get their room back, where they still are the gates

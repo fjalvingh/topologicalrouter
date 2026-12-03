@@ -2140,3 +2140,64 @@ so KiCad would count no fewer. The five small bench boards without a plane net o
 Tests: `PlanesTest` (a trace across a pour cuts its pads apart, one that stops halfway does not; a gap narrower
 than the least width joins nothing, and the zone's own clearance counts; a pad whose four spokes are cut is cut
 off, joined solid it is not).
+
+## T24, step two: a group cut off is a connection to route (2026-12-03; `-Dwe.planes.join`, off; in the tree)
+
+The user: "Commit, then continue as you see fit" (after the proposal: each group beyond the first treated as an
+open connection of its net and routed after the signals). Jars `t24/we-j1.jar` to `we-j5.jar` (= the tree).
+
+**How it is built**
+
+- **Joins that wait (`Context.joins`, `reserve`, `activate`, `deactivate`):** for every plane net that has a pour,
+  the spanning tree over its pads and vias that a trace may end on (`Router.planeJoins`), as pairs with wire ids
+  set aside after the connections' (the pieces of routed connections take the ids after the last connection,
+  so a connection cannot simply be added later). None is a connection until it is wanted. The net counts as
+  routed (`Board.branchNets`), as a net with a branch to its plane does.
+- **The stage (`Router.joinPlanes`, at the end of each variant's routing):** the plane nets are counted
+  (`plan.Planes`, which now also says which group each pad and via is in); for each net the waiting joins that
+  bridge two groups are made connections, the shortest first, until every group hangs on another; they are
+  placed by the last fill (`fillLast`: what fits with nothing else moved, drawn, kept only if the drawing is
+  clean); then the count is made again, up to three rounds, since a new trace may cut another net's fill. A
+  join that was tried without a place is passed over for another between the same groups; where none is left
+  it stays a connection, open: it stands for a group that is cut off.
+- **The count of the result** has the joins in it: "488 / 490 connections routed" is 463 signals and 27 joins.
+  Each variant does it for itself, so the variant kept is the one with the fewest open, these among them.
+  `Router.Kept.joined` carries which joins a kept routing has (`adopt`).
+
+**What it found on the way: the state after `giveBack` is not the one the drawing in hand was made from.**
+On km11g-small no join could be kept in three variants of eight: each, drawn alone, "broke a rule: spacing".
+The debug check `-Dwe.asDrawn` (draws the state again at six points of `afterDrawn` and compares) showed why:
+before the last fill the gates the repair narrowed get their room back (`giveBack`) and nothing is drawn; at the
+next drawing trace ends that were held where they were hop round their pads (`Terminals.straighten`), and in
+those variants that drawing has one spacing violation which the drawing in hand does not. So the last fill,
+which keeps only what is drawn clean, could keep nothing there: for signals as for joins.
+**`-Dwe.giveBack.drawn` (off): after the room is given back the board is drawn, and the room stays given back
+only if that drawing is clean.** With it the three variants place 9 of 10, 6 of 6 and 8 of 9 joins.
+(A second, smaller thing the check shows: right after the repair, drawing the same state again moves 4 traces
+in two variants, with no violation: `straighten` is not at rest after one drawing. Not looked at.)
+
+**Measured** (one run each unless seeds are given; `we-j5.jar`):
+
+| Board | Switches | Routed | Plane nets by our count | KiCad open |
+|---|---|---|---|---|
+| km11g-small (bench) | none | 238 / 238 | GND in 11 groups, 10 open | no KiCad board |
+| | join | 240 / 241 | GND joined (the kept variant has 3 joins and one signal open) | |
+| | join + giveBack.drawn | 243 / 244 | GND joined (6 joins, one signal open; a variant with every signal routed has 1 join open) | |
+| ulx3s, four variants, seed 0 (`ulx3s/t24-j5-p4`) | atRule + join + giveBack.drawn | 488 / 490 (463 signals, 27 joins) | 1 open (2V5_3V3) | **5** (was 26 to 27 with atRule alone): +3V3 2, GND 1, 2V5_3V3 1, one signal |
+| ulx3s, seed 1 (`ulx3s/t24-j5-p4s1`) | the same | **488 / 488** (463 signals, 25 joins) | all joined | **1** (was 25): +3V3, J4-2 with C46-1 |
+| PCBWorld (`pw/t24-j5`) | the same | 108 of 109 as without | no board of it has a plane net with a pour | |
+
+- **ulx3s is down to 1 and 5 open of 831 by KiCad's count**, in 10 and 13 minutes, no clearance error of ours
+  (25 and 27, all the board's jumpers), our check OK. Yesterday morning it was 50.
+- **Three of the six that KiCad still counts are pads our count calls joined:** J4-2 and C46-1 of +3V3 (both
+  seeds) and LCD1-1 of GND: the estimate's misses, as in step one. The others are the join that found no place
+  for its via (2V5_3V3 at C53-1) and the one open signal.
+- The joins place well on ulx3s (24 to 36 of them a variant, nearly all in the first round), less well on
+  km11g-small (two layers: 3 of 3 to 13 of 14 a variant), where what stops them is the drawing ("broke a rule")
+  or no way with room.
+- **Not measured: the mainboard, Glasgow, CPArti, the perturbed bench** (the night). On a board whose planes
+  have layers of their own the joins are the few pads a row of vias cuts out of a plane.
+
+Tests: `PlanesTest.aGroupCutOffIsJoinedByATrace` (a signal across a pour cuts its two pads apart: without the
+switch 2 groups and 1 connection, with it 1 group and 2 connections routed). 277 tests pass. Switches off:
+blinkSP1, ALU and km11g-small byte-identical.

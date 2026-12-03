@@ -54,10 +54,20 @@ public final class Planes {
   /**
    * One plane net: its pads, the groups they fall into, the size of the largest group, how many
    * pads are a group of their own, per layer with a pour of it the pieces its fill is in, and the
-   * pads (ids) of every group but the largest, the smallest groups first.
+   * pads (ids) of every group but the largest, the smallest groups first. {@code groupOf}: for
+   * every pad and via of the net on the board as routed (the router's own too), the group it is
+   * in, as a number that says no more than which are together.
    */
   public record Count(
-      int net, String name, int pads, int groups, int largest, int alone, Map<Integer, Integer> pieces, List<List<Integer>> cut) {
+      int net,
+      String name,
+      int pads,
+      int groups,
+      int largest,
+      int alone,
+      Map<Integer, Integer> pieces,
+      List<List<Integer>> cut,
+      Map<Integer, Integer> groupOf) {
     /** The connections the CAD tool will count open for this net. */
     public int open() {
       return Math.max(0, groups - 1);
@@ -330,7 +340,15 @@ public final class Planes {
       if (!cut.isEmpty()) {
         cut.remove(cut.size() - 1); // (the largest: what the others are cut off from)
       }
-      out.add(new Count(net, given.netNames.getOrDefault(net, "net " + net), pads, size.size(), largest, alone, pieces, cut));
+      Map<Integer, Integer> groupOf = new LinkedHashMap<>();
+      for (Pad p : work.pads) {
+        Integer at = p.netId == net ? node.get("pad" + p.padId) : null;
+        if (at != null) {
+          groupOf.put(p.padId, find(parent, at));
+        }
+      }
+      out.add(
+          new Count(net, given.netNames.getOrDefault(net, "net " + net), pads, size.size(), largest, alone, pieces, cut, groupOf));
     }
     return out;
   }

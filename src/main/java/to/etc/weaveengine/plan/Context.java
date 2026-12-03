@@ -221,21 +221,7 @@ public final class Context {
     }
     int i = 1;
     for (NetPair np : pairs) {
-      Connection c = new Connection(i, np.net(), np.a(), np.b());
-      double[] a = centre.get(np.a());
-      double[] b = centre.get(np.b());
-      c.airLen = Geo.hypot(a[0] - b[0], a[1] - b[1]);
-      c.weight = 1.0 + 2.0 * (rules.extra(np.net()) + rules.clearanceExtra(np.net())) / rules.pitch();
-      IntList on = new IntList();
-      for (Layer l : layers) {
-        if (board.traces(l.index)
-            && l.pmap.padEdges.containsKey(np.a())
-            && l.pmap.padEdges.containsKey(np.b())) {
-          on.add(l.index);
-        }
-      }
-      c.layers = on.toArray();
-      conns.put(i, c);
+      conns.put(i, connection(i, np, centre.get(np.a()), centre.get(np.b())));
       i++;
     }
     Map<Integer, Integer> count = new HashMap<>();
@@ -261,6 +247,92 @@ public final class Context {
 
   private Context(Context o) {
     this.legal = o.legal;
+  }
+
+  /** A connection as it starts out: its length through the air, its weight, the layers it may use. */
+  private Connection connection(int id, NetPair np, double[] a, double[] b) {
+    Rules rules = board.rules;
+    Connection c = new Connection(id, np.net(), np.a(), np.b());
+    c.airLen = Geo.hypot(a[0] - b[0], a[1] - b[1]);
+    c.weight = 1.0 + 2.0 * (rules.extra(np.net()) + rules.clearanceExtra(np.net())) / rules.pitch();
+    IntList on = new IntList();
+    for (Layer l : layers) {
+      if (board.traces(l.index)
+          && l.pmap.padEdges.containsKey(np.a())
+          && l.pmap.padEdges.containsKey(np.b())) {
+        on.add(l.index);
+      }
+    }
+    c.layers = on.toArray();
+    return c;
+  }
+
+  // ---- the joins of plane nets (T24): connections that wait until the routing shows them needed ----
+
+  /** The board as read, with every pour (the routing's own board has only those it counts on). */
+  public Board given;
+
+  /**
+   * Connections of plane nets that may be wanted: wire id -> the two pads. None is a connection
+   * until {@link #activate} makes it one; their ids are set aside ({@link #reserve}) so that the
+   * pieces of other connections, which take the ids after the last connection, never use them.
+   */
+  public Map<Integer, NetPair> joins = Map.of();
+
+  /** The joins that have been made connections, in the order they were. */
+  public Set<Integer> joined = new LinkedHashSet<>();
+
+  /**
+   * Sets ids aside for {@code pairs}, after those of the connections: to be called before anything
+   * is routed. A pair whose two pads share no layer that carries traces is left out.
+   */
+  public void reserve(List<NetPair> pairs) {
+    Map<Integer, NetPair> out = new LinkedHashMap<>();
+    for (NetPair np : pairs) {
+      boolean shared = false;
+      for (Layer l : layers) {
+        shared |=
+            board.traces(l.index) && l.pmap.padEdges.containsKey(np.a()) && l.pmap.padEdges.containsKey(np.b());
+      }
+      if (shared) {
+        out.put(nextWire++, np);
+      }
+    }
+    joins = java.util.Collections.unmodifiableMap(out);
+  }
+
+  /** Makes the join {@code id} a connection, waiting to be routed (nothing if it is one). */
+  public void activate(int id) {
+    NetPair np = joins.get(id);
+    if (np == null || conns.containsKey(id)) {
+      return;
+    }
+    Connection c = connection(id, np, padCentre(np.a()), padCentre(np.b()));
+    for (int li : c.layers) {
+      Layer layer = layers.get(li);
+      PlanarMap pmap = layer.pmap;
+      GatePath air = Runs.airwirePath(pmap, pmap.padCentre.get(c.src), pmap.padCentre.get(c.dst));
+      c.airwire.put(li, air);
+      for (int g : air.gates) {
+        layer.airIndex.computeIfAbsent(g, k -> new TreeSet<>());
+      }
+      c.demandGates.put(li, Set.of()); // (it comes when the others are routed: it asks no room ahead)
+    }
+    conns.put(id, c);
+    joined.add(id);
+    waiting(c, true);
+  }
+
+  /** Takes a join that is not routed out of the connections again (nothing if it is routed or none). */
+  public void deactivate(int id) {
+    Connection c = conns.get(id);
+    if (c == null || !joins.containsKey(id) || c.routed() || c.pieces.length > 0) {
+      return;
+    }
+    waiting(c, false);
+    conns.remove(id);
+    joined.remove(id);
+    broke.remove(id);
   }
 
   /**
@@ -298,6 +370,9 @@ public final class Context {
     c.rounds = rounds;
     c.nextWire = nextWire;
     c.nextPad = nextPad;
+    c.given = given;
+    c.joins = joins;
+    c.joined = new LinkedHashSet<>(joined);
     c.trail = null; // (a copy records nothing of what went in before it)
     c.alone = alone;
     return c;
