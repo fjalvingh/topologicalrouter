@@ -74,16 +74,27 @@ any step.
 
 Steps 1 and 2 can start at once; 3 and 4 decide how many pairs couple on full boards; 5 is a stage of its own.
 
-## Questions for the user
+What the answers below change in the steps: the first stage's fallback (a pair that does not fit routed as two
+loose nets) goes; a pair that cannot be laid as one stays open where it does not fit, keeps what was laid, and
+is reported (step 2). In the negotiation a pair outranks a single net (step 2, and the repair). Step 5 takes the
+default limit with a warning where the board gives none. An option `--pair-swap` (name to be settled) lets P and
+N change places at a connector.
 
-- **Coupled or routed:** when a pair cannot be laid as a pair, is it routed as two loose nets (today's way, and
-  the first stage's fallback), or left open and reported? Or routed loose and reported as uncoupled?
-- **Priority:** may a pair take room that single nets then lack (one more single net open for a coupled pair)?
-- **Which nets are pairs:** only by name (`_P`/`_N`, `+`/`-`), or also from the KiCad net classes or a list the
-  user gives? KiCad's own rule is wider and would pair `/+15` with `/-15` on the mainboard.
-- **Skew without a rule:** route without tuning, or take a default limit?
-- **P and N swapped** at a connector (allowed on some interfaces, as PCIe lanes allow polarity inversion): never,
-  as the default?
+## The user's answers (2026-12-03, late evening)
+
+The questions asked, then the answers, in the user's words where quoted (also in `decisions.md`):
+
+1. **A pair that cannot be laid as a pair** is "not routed but reported. Partial routing could remain": no
+   fallback to two loose nets; what was laid as a pair may stay, the rest of the pair is left open and reported.
+2. **A pair before a single net**: "Yes, keeping a pair routed is more important than having a net routed." A
+   pair may take room a single net then lacks.
+3. **Which nets are pairs**: "For now use the names. Later we'll add some flexible way to make them be
+   recognized."
+4. **Skew without a rule**: "Take the skew limit for mainboard as default. Routing should give a warning when the
+   default must be used because of absence of a real spec." The mainboard has two, 0.13 mm (PCIe) and 0.15 mm
+   (Ethernet): the default is the stricter, 0.13 mm (my reading; to be confirmed).
+5. **P and N swapped at a connector**: "By default no, but add an option that allows it; it is quite commonly
+   possible."
 
 ## Journal
 

@@ -78,3 +78,9 @@ the day has the reasons and the measurements.
   actually like better to start working on the differential pairs. A lot of board already route pretty well, and
   routing differential pairs by hand is actually hard. It would be a good addition that adds real value to the
   existing router." The plan: `11-pairs.md`.
+- **How pairs are routed** (the user's answers, 2026-12-03, late evening; `11-pairs.md`): a pair that cannot be
+  laid as a pair is "not routed but reported. Partial routing could remain"; "keeping a pair routed is more
+  important than having a net routed"; pairs by their names for now ("later we'll add some flexible way");
+  without a skew rule the mainboard's limit is the default (0.13 mm, the stricter of its two), with a warning
+  "when the default must be used because of absence of a real spec"; P and N not swapped by default, "but add an
+  option that allows it".

@@ -59,7 +59,8 @@ signals and KiCad's count.
   start only when the user confirms the window** (said: about 0:00, to Saturday 2026-12-05 10:00).
 - **After the night:** which of `atRule`, `planes.join`, `giveBack.drawn`, `replan.more` become defaults;
   `wideNarrow`.
-- **The pairs phase:** the questions in `11-pairs.md` ("Questions for the user").
+- **The pairs phase:** the questions are answered (`11-pairs.md`); left to confirm: the default skew 0.13 mm
+  (the stricter of the mainboard's two limits).
 - **To ask on Saturday 2026-12-05** (the user: "Can you store that question and ask me Saturday?"): how would they
   route MEM-START-L by hand on the mainboard (ours goes round the whole board, 597 mm for 183, crossed by 69 and
   80 traces on the two layers)? The mainboard's routed source (`ref/mainboard-designers.*`) routes it in 213 mm

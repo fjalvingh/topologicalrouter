@@ -54,7 +54,7 @@ site is where the documentation is read.
 
 ## Now (2026-12-03, late evening)
 
-**The next phase is differential pairs (T8): `notes/11-pairs.md`** (the plan, the test boards, the questions for
+**The next phase is differential pairs (T8): `notes/11-pairs.md`** (the plan, the test boards, the user's answers
 the user). The night's runs are prepared (`state.md`, "Waiting for the user"); they start when the user says so,
 not before 0:00: do not ask about them. **On Saturday 2026-12-05 ask the stored question** (the same place). The
 repository is to become public (the user, 2026-12-03), so nothing secret goes into it.
