@@ -141,7 +141,10 @@ public final class Sites {
    * more: {@link Rules#viaClearance}. A trace of a class that asks more carries that itself.)
    */
   public static double keepOff(Rules rules, int net) {
-    double via = rules.viaDiameter(net) / 2.0 / Math.cos(Math.PI / 16.0) + rules.apart(net, rules.viaClearance(net));
+    // (T18, Rules.atRule: the via as its circle, which the check then measures it as, not as the
+    // polygon drawn round it, whose corners stand a fiftieth of the radius further out)
+    double copper = rules.viaDiameter(net) / 2.0 / (rules.atRule ? 1.0 : Math.cos(Math.PI / 16.0));
+    double via = copper + rules.apart(net, rules.viaClearance(net));
     // (the trace that ends on the via is copper there as well: it ends in a round cap about the
     // via's middle, and where it is wider than the via that cap is what stands out furthest)
     double end = WIDE_END && net >= 0 ? rules.width(net) / 2.0 + rules.clearance(net) : 0.0;
@@ -2037,7 +2040,7 @@ public final class Sites {
     for (int j = 0; j < 2; j++) {
       Site site = pmap.siteOfVertex.get(pmap.edgeV[2 * e + j]);
       if (site != null) {
-        keep += site.active() ? site.keep : asleepKeep(pmap);
+        keep += site.active() ? site.keep - atRule(pmap) : asleepKeep(pmap);
       }
     }
     return pmap.capacity(e, pmap.edgeWidth[e] - keep);
@@ -2067,6 +2070,18 @@ public final class Sites {
       site.net = wasNet;
       site.keep = wasKeep;
     }
+  }
+
+  /**
+   * T18 ({@code Rules.atRule}; 0 without): what of an active site's keep-off a gate's capacity does
+   * not count. The margin, which the drawing gives up where there is no room for it ({@code
+   * Relax.keep}); and the hole's radius, which is in the keep-off because the gate ends on a
+   * vertex of the hole and not at the via's middle: the vertex a gate ends on is never further
+   * from the gate's other end than the middle is, so the gate's width less the keep-off from the
+   * middle is room that is there.
+   */
+  public static double atRule(PlanarMap pmap) {
+    return pmap.open == 0.0 ? 0.0 : SITE_RADIUS + Math.max(0.0, pmap.shift - pmap.open);
   }
 
   /**

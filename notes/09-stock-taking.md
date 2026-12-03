@@ -1868,8 +1868,8 @@ and the switch changes those three and nothing else (`Rules.atRule`, `mapShift()
    then two shapes 1 um apart with a gate between them.
 2. **The capacity (`PlanarMap.atRule`):** a gate between two vertices of grown copper is counted with the opening
    taken off again at each end, so a gate that is exactly the rule has the width 0: one trace, as the capacity
-   formula has always had it (width / pitch + 1). `PlanarMap.SNAP` (10 nm) covers the map's vertices being
-   snapped to a nanometre. A gate with a via site or a free vertex at one end is counted with the margin, as
+   formula has always had it (width / pitch + 1). `PlanarMap.SNAP` covers the map's vertices being
+   snapped to a nanometre (10 nm at first; 0.1 um since the routed-via step, below). A gate with a via site or a free vertex at one end is counted with the margin, as
    before (a via's keep-off is not at the rule; below).
 3. **The drawing (`Relax.keep`, `marginAt`, `roomOf`):** a wire keeps from a vertex of grown copper the opening
    (that puts it at the rule) and on top of it the margin the vertex has room for: the whole margin where every
@@ -1960,3 +1960,72 @@ Word of RAM, omnibone-bareboard and km11g-small all complete and clean either wa
   in an exact channel a real violation cannot be mended by it.
 - The router's own check accepts 0.1 um under the rule with the switch. KiCad's own DRC lets 0.5 um pass
   (its `m_DRCEpsilon`, from memory of its source, not checked here); in the three ulx3s runs it reports none of ours.
+
+### The routed via at the rule (2026-12-03, the next step as agreed; `t18/we-b1.jar`, `we-b2.jar`)
+
+A routed via kept three things more from a passing trace than the rule asks, and each alone shuts a passage
+that is exactly the rule:
+
+| What was in a routed via's keep-off (`Sites.keepOff`) | For a 0.419 mm via | With the switch |
+|---|---|---|
+| The via counted as the 16-sided polygon it was checked as, by its corner radius, in every direction | 4.1 um | the circle's radius; the router's check measures a round pad or via as its circle (`Drc.check`, as its exact check and `io.Check` did already, and KiCad does) |
+| The radius of the via's hole in the map, since a gate ends on a vertex of the hole and not at the via's middle | 2 um | not counted in a gate's capacity (`Sites.atRule`: the vertex is never further from the gate's other end than the middle is) nor drawn (`Relax.keep`: the wire is held from the middle) |
+| The margin | 1 um | given up where the gate has no room for it, as at copper (`Relax.marginAt` now takes gates that end on an active via; `PlanarMap.atRule`) |
+
+Also with the switch: the drawing's repair holds a wire off a via by the circle's radius, not the corner's
+(`Relax.realize`); and **a gate between two pieces of grown copper that is narrower than the opening is a wall**
+(`PlanarMap.build`): it is a passage under the rule, which a map grown by the rule itself would not have
+(`t18/src/.../Gates.java` lists a board's gates; none on 0024, 0054, 0086, 0099). **What counts as under the
+rule: more than 0.1 um short (`PlanarMap.SNAP`, the resolution a board is read at; `Drc.GRID` is the same for
+a drawn trace).** With 10 nm (`we-b2.jar`) four gaps on ulx3s's B.Cu that are 0.1 um short became walls: a
+rounding of the board file, not a shortfall. `RouterTest.aGapThatIsExactlyTheRuleTakesATrace` has the three
+cases: a gap at the rule and one 0.05 um short take the trace, one 0.5 um short is no gate.
+A sleeping via site (a place a via may come) keeps what it kept.
+
+**ulx3s, four variants, the default margin (`ulx3s/t18-b1-p4`, `-p4s1`, `-p4s2`):**
+
+| Seed | Routed | Open per variant | Before the via change | KiCad's clearance errors | Time |
+|---|---|---|---|---|---|
+| 0 | **463 / 463** | 6, 1, 2, 0 | 461 / 463 (5, 2, 3, 3) | 24, the jumpers | 11:15 |
+| 1 | **463 / 463** | 3, 0, 2, 3 | 463 / 463 (2, 0, 0, 2) | 22, the jumpers | 13:38 (two runs and PCBWorld side by side) |
+| 2 | **463 / 463** | 5, 1, 0, 0 | 463 / 463 (2, 0, 3, 0) | 32, the jumpers | 12:42 |
+
+The two connections seed 0 left open (a gap between a way out and a routed via) are routed. Over the twelve
+variants as many are open as before (23 against 22): the kept result is complete each time, the variants are
+not better. KiCad counts 35, 25 and 23 open: the planes (T24).
+
+**With the walls and the 0.1 um tolerance (`we-b3.jar` = the tree; `ulx3s/t18-b3-p4`, `-p4s1`, `-p4s2`): 462,
+463 and 462 of 463**, open per variant 6, 1, 1, 5 / 3, 0, 2, 3 / 5, 1, 1, 1 (29 over the twelve variants against
+23 and 22), KiCad's clearance errors 22, 21 and 21, all the jumpers; 10 to 15 min. Seed 1 is the same run as
+before; on seeds 0 and 2 two variants end otherwise and one connection stays open in the best (seed 0:
+/flash/FLASH_nCS at U1-R2, three gaps on F.Cu between routed vias with 11 traces in the way: crowding, not a
+passage at the rule). One connection over four variants is inside what a run moves by; with the 10 nm
+tolerance (`we-b2.jar`) seed 0 gave the same 462, so the walls or the tolerance make no difference there that
+this can show.
+**The normal run, eight variants (`ulx3s/t18-b3-p8`, `-p8s2`): 463 of 463 on seeds 0 and 2** in 22:42 and 22:11
+(side by side), open per variant 6, 1, 1, 5, 4, 1, 4, 0 and 5, 1, 1, 1, 6, 0, 0, 2, KiCad's clearance errors 19 and 23,
+all the jumpers; KiCad counts 26 open each (the planes).
+
+**PCBWorld (`pw/t18-b1`, `t18-b1s1`, and `t18-b2`, `t18-b3` with the later steps): 108 of 109 in all four runs,
+no DRC error** (the defaults 107; the best count so far). 0024 and 0054 route in full; 0086 has 2 open where
+the defaults leave 1.
+
+**0086 is not explained.** It routes 12 of 13 with the opening at 0.1 or 0.2 um and 11 at 0.5 or 1 um, and 11
+with a plain `--margin 0` and no switch. None of its gates is under one trace at either opening and none is a
+wall. Between the two openings 70 of its 376 gates lie elsewhere (the vertices that long walls are cut up
+with move with a wall's length), and three gates in the same place count a micrometre more or less room,
+which the opening alone does not explain: a guess is that a gate with both ends on one merged shape, whose
+width is its own length and no distance between two shapes, is where the count moves. In every variant the
+negotiation already ends with 2 open or 13 gates over-full. Not looked at further.
+
+**One board takes six times as long (0316: 41 s against 7):** one of its four variants ends its negotiation
+another way and has 37 violations to repair after the first drawing (the defaults have 19 and 16 in two
+variants; none of the 37 is at a via). The other 108 boards together take 8 % longer (145 s against 134;
+0203 alone 18 s against 10).
+
+**Six bench boards with the switch on, the final jar (`t18/bench/on3`):** all complete and clean. Vias of the
+kept result: blinkSP1 40 (31 without the switch), ALU 9 (2), km11g-small 232 (223), the others as without. One
+run each and the kept variant only, so no finding; a routed via now takes 7 um less room from what passes it,
+and whether that makes the router use more of them is for the perturbed bench to say (over all variants).
+Switch off, the final jar: blinkSP1, ALU and km11g-small byte-identical to before. 273 tests pass
+(`RouterTest.aRoundPadIsCheckedAsItsCircleAtTheRule` new; the gap test has three gaps now).

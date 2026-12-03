@@ -442,8 +442,20 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   complete and clean either way; switch off byte-identical (blinkSP1, ALU, km11g-small). 272 tests
   (`RouterTest.aGapThatIsExactlyTheRuleTakesATrace`). **Owed before it can be a default: the perturbed bench and
   the mainboard.** Not done: a gate with two or more wires counted at the rule (the second wire's pitch still
-  has the margin), passages at a routed via (`Sites.keepOff` is at rule + margin), the drawing's repair holding
-  a wire off a via by its corner radius. **Next (agreed by the user, 2026-12-03): the routed-via case.**
+  has the margin). (Passages at a routed via and the repair's corner radius: done, below.) **Next (agreed by the user, 2026-12-03): the routed-via case.**
+  **Done the same day (in the tree, not committed; `notes/09`, "The routed via at the rule"), all under the
+  switch:** a routed via kept 4.1 um (its polygon's corner radius, for a 0.419 mm via), 2 um (its hole in the
+  map) and the margin more than the rule: now it is kept off and checked as its circle (`Sites.keepOff`,
+  `Drc.check` with circles), the hole's radius is out of the capacity and the drawing (`Sites.atRule`,
+  `Relax.keep`), and the margin is given up where a gate at the via has no room, as at copper. A gate between
+  two pieces of copper more than 0.1 um under the rule is a wall (`PlanarMap.build`; `PlanarMap.SNAP` = 0.1 um =
+  `Drc.GRID`, the resolution of the files: four gaps on ulx3s's B.Cu are 0.1 um short of the rule by rounding
+  and count as at it). **PCBWorld 108 of 109 on both seeds, no DRC error (the defaults 107): 0024 and 0054 in
+  full, 0086 with 2 open against 1 (not explained: it turns with the opening's size and with a plain
+  `--margin 0`; no gate under one trace is involved).** **ulx3s, `t18/we-b3.jar` (= the tree): the normal eight variants 463 of 463 on seeds 0 and 2 in 23 min; four
+  variants 462 / 463 / 462 on seeds 0 / 1 / 2 (before the walls 463 on all three: one connection, inside the
+  noise); KiCad's clearance errors only the jumpers; KiCad still counts 23 to 35 open, the planes (T24).** One PCBWorld board six times slower (0316, a variant with 37
+  violations to repair), the rest 8 % slower. 273 tests (`RouterTest.aRoundPadIsCheckedAsItsCircleAtTheRule`).
   **The long runs (the user, 2026-12-03): the night "will start late, estimated 0:00", then probably until
   Saturday 2026-12-05 10:00; the user confirms it that day before anything long starts.**
   Tools: `t18/drawn.sh`, `t18/one.sh`, `t18/pwcmp.py`; jars `t18/we-a3.jar`, `we-a4.jar` (the tree, tested).
@@ -514,7 +526,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (272 on 2026-12-03, all passing; about 12 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (273 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -704,8 +716,8 @@ and no number is used twice. Next free: **T26**.
   margin where there is room and at the rule where not, and a last check with no tolerance against the board's rule
   that mends what falls short. Cases: PCBWorld 0024, 0049 to 0051, 0100; ulx3s's ball gaps (`notes/09`, section 13).
   **2026-12-03: `-Dwe.atRule` (off) does the map, the capacity of a one-trace gate and the drawing** (see "Start
-  here"; ulx3s 461 to 463 of 463, 0024 9 / 9). Left: gates of several wires, routed vias, the perturbed bench
-  and the mainboard.
+  here"; ulx3s 462 to 463 of 463, PCBWorld 108, 0024 9 / 9), and routed vias. Left: gates of several wires,
+  0086, the perturbed bench and the mainboard.
 - **T19. Unexplained: a smaller margin draws more copper** (2026-12-01): on km11g-big every set with `padArcs` and
   a margin of 0.003, 0.0015 or 0.001 has 6 to 9 % more copper and some 15 more vias than margin 0.01, with as many
   connections routed (`build/perturb/Z-p3`, `Z-p15`, `Z-p1` against `Y-def-big`); km11g-small alone: length ratio

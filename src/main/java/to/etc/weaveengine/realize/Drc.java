@@ -189,7 +189,8 @@ public final class Drc {
   /** Checks the traces of one layer against that layer's copper, the board edge and each other. */
   public static List<Violation> check(
       Board board, Map<Integer, List<double[]>> polylines, Map<Integer, Integer> wireNet, int layer) {
-    return check(board, polylines, wireNet, layer, slack(board.rules), 0.0, null, false, null);
+    // (T18, Rules.atRule: a round pad or via measured as its circle, as KiCad measures it)
+    return check(board, polylines, wireNet, layer, slack(board.rules), 0.0, null, board.rules.atRule, null);
   }
 
   /**

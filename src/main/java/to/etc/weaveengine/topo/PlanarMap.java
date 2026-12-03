@@ -143,11 +143,12 @@ public final class PlanarMap {
   public double shift = 0.0;
 
   /**
-   * mm: what a gate may be short of the rule and still count as at it. The map's vertices are
-   * snapped to a nanometre, so a passage that is exactly the rule measures a few nanometres more or
-   * less.
+   * mm: what a gate may be short of the rule and still count as at it: the resolution a board is
+   * read at and a session written at (0.1 um; {@code Drc.GRID} is the same for a drawn trace). A
+   * passage laid out exactly at the rule is that much short as often as not (ulx3s: four gaps on
+   * B.Cu 0.1 um short), and the map's own vertices are snapped to a nanometre.
    */
-  public static final double SNAP = 1e-5;
+  public static final double SNAP = 1e-4;
 
   public int layer;
 
@@ -460,6 +461,26 @@ public final class PlanarMap {
       for (int e = 0; e < pmap.numEdges; e++) {
         pmap.edgeCap[e] = pmap.edgeKind[e] == WALL_EDGE ? 0 : pmap.capInt(e, pmap.edgeWidth[e]);
         pmap.place(e);
+      }
+    }
+    if (pmap.open != 0.0) {
+      // T18: a gate between two pieces of grown copper that is narrower than what the growth is
+      // short of the rule is a passage under the rule. Grown by the rule itself the two would be
+      // one shape; here it is a wall. (Left a gate it has room for all but a hundredth of a trace,
+      // and the search, which prices what a gate lacks, is drawn into it: PCBWorld 0086.)
+      boolean any = false;
+      for (int e = 0; e < pmap.numEdges; e++) {
+        if (pmap.edgeKind[e] == GATE
+            && pmap.onCopper(pmap.edgeV[2 * e])
+            && pmap.onCopper(pmap.edgeV[2 * e + 1])
+            && pmap.atRule(e, pmap.edgeWidth[e]) < 0.0) {
+          pmap.edgeKind[e] = WALL_EDGE;
+          pmap.edgeCap[e] = 0;
+          any = true;
+        }
+      }
+      if (any) {
+        pmap.derive();
       }
     }
     pmap.padAnchor = Exits.anchors(board, layer);
@@ -954,9 +975,9 @@ public final class PlanarMap {
    * The width of gate e as the rule itself leaves it (T18, {@code Rules.AT_RULE}): the map's copper
    * is grown {@link #open} less than the rule, so each end of the gate that stands on grown copper
    * (or the board's edge) has that much of the gate's width that no trace may use. A gate that is
-   * exactly the rule then has the width 0, one trace, give or take {@link #SNAP}. A gate with a via
-   * site at an end is counted with the margin as before (the drawing keeps the margin whole there:
-   * a via's keep-off is not at the rule yet).
+   * exactly the rule then has the width 0, one trace, give or take {@link #SNAP}. A gate with a
+   * sleeping via site at an end is counted with the margin as before (the drawing keeps the margin
+   * whole there).
    */
   public double atRule(int e, double width) {
     if (open == 0.0) {
@@ -968,7 +989,13 @@ public final class PlanarMap {
     if (ends == 0) {
       return width;
     }
-    return ends == 2 ? width - 2 * open + SNAP : width - shift;
+    if (ends == 2) {
+      return width - 2 * open + SNAP;
+    }
+    // (the other end: an active via site, which Sites.capacityOf counts at the rule as well, or a
+    // sleeping one, where the margin stays)
+    Site site = siteOfVertex.get(onCopper(u) ? v : u);
+    return site != null && site.active() ? width - open + SNAP : width - shift;
   }
 
   /** Whether vertex v stands on the map's grown copper or the board's edge (and is no via site's). */

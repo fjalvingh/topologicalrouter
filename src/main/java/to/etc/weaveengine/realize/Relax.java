@@ -462,7 +462,7 @@ public final class Relax {
           }
           int u = pmap.edgeV[2 * e];
           int v = pmap.edgeV[2 * e + 1];
-          if (!pmap.onCopper(u) || !pmap.onCopper(v)) {
+          if (!atRuleEnd(u) || !atRuleEnd(v)) {
             continue;
           }
           double room = roomOf(e, u, v);
@@ -474,7 +474,16 @@ public final class Relax {
       return vertex >= 0 && vertex < vMargin.length ? vMargin[vertex] : wish;
     }
 
-    /** The margin gate e (from u to v, both on copper) has room for in each of its gaps, at most {@link #wish}. */
+    /** Whether a gate's end at {@code v} is counted at the rule: grown copper, or an active via. */
+    private boolean atRuleEnd(int v) {
+      if (pmap.onCopper(v)) {
+        return true;
+      }
+      Sites.Keep vk = viaKeep.get(v);
+      return vk != null && vk.net() >= 0;
+    }
+
+    /** The margin gate e (from u to v, each on copper or an active via) has room for in each of its gaps, at most {@link #wish}. */
     private double roomOf(int e, int u, int v) {
       double width = pmap.edgeWidth[e];
       double[] ku = keepWith(e, u, wish);
@@ -559,7 +568,10 @@ public final class Relax {
           total += open != 0.0 && s > 0.0 ? s - (wish - mu) : s;
         }
         if (via != 0.0 && wireNet.get(w) != net && !own.get(w).contains(vertex)) {
-          total = pyMax(total, via + beside(w, p, vertex));
+          // (T18: an active via's keep-off is from its middle, where the wire is held from: without
+          // the hole's radius, and with the margin there is room for)
+          double off = open != 0.0 && net >= 0 ? via - Sites.SITE_RADIUS - (wish - mu) : via;
+          total = pyMax(total, off + beside(w, p, vertex));
         }
         out[i] = total;
       }
@@ -2213,7 +2225,8 @@ public final class Relax {
           }
         } else if (v.kind.equals("clearance")) {
           for (Pad p : vias) {
-            double reach = p.radius / Math.cos(Math.PI / 16.0) + v.required;
+            // (T18: the via as its circle, as the check measures it then)
+            double reach = p.radius / (board.rules.atRule ? 1.0 : Math.cos(Math.PI / 16.0)) + v.required;
             double[] c = p.centre();
             if (p.netId != wireNet.get(v.wires[0]) && Geo.hypot(c[0] - v.at[0], c[1] - v.at[1]) < reach) {
               more |= cutAll(state, report.spacing, cuts, touched, v.wires[0], v.at, c[0], c[1], reach);

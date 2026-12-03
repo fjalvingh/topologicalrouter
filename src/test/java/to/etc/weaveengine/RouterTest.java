@@ -1196,27 +1196,33 @@ class RouterTest {
    * T18 ({@code Rules.atRule}): a gap between two pieces of copper that is exactly one trace and its
    * two clearances takes that trace. With the routing margin in every clearance the map's grown
    * copper closes the gap; at the rule the gap is a gate of exactly one trace, the trace is drawn
-   * through its middle, and stands the rule from either side to the last tenth of a micrometre.
+   * through its middle, and stands the rule from either side to the last tenth of a micrometre. A
+   * gap a rounding short of the rule (0.05 um) counts as at it; one half a micrometre short is no
+   * gate at all.
    */
   @Test
   void aGapThatIsExactlyTheRuleTakesATrace() {
-    for (boolean atRule : new boolean[] {false, true}) {
+    // {at the rule, the gap between the bars, routed}
+    double[][] cases = {{0, 0.6, 0}, {1, 0.6, 1}, {1, 0.59995, 1}, {1, 0.5995, 0}};
+    for (double[] c : cases) {
       Rules rules = new Rules(0.2, 0.2);
       rules.addMargin(0.001);
-      rules.atRule = atRule;
+      rules.atRule = c[0] == 1;
       Board board = Board.rectangle(30, 20, rules, null);
       board.pads.add(Pad.circle(0, 5, 10, 0.5, 0));
       board.pads.add(Pad.circle(1, 25, 10, 0.5, 0));
-      // two bars of other nets with 0.6 mm between them: 0.2 of trace and 0.2 either side
-      board.pads.add(Pad.rect(2, 15, 4.85, 1.0, 9.7, 1));
-      board.pads.add(Pad.rect(3, 15, 15.15, 1.0, 9.7, 2));
+      // two bars of other nets, from the board's edges to the gap: 0.2 of trace and 0.2 either side
+      double tall = 10 - c[1] / 2;
+      board.pads.add(Pad.rect(2, 15, tall / 2, 1.0, tall, 1));
+      board.pads.add(Pad.rect(3, 15, 20 - tall / 2, 1.0, tall, 2));
       RoutingResult result = route(board);
-      if (!atRule) {
-        assertEquals(1, result.unrouted.size(), "with the margin in the map the gap is shut");
+      String what = "at the rule " + rules.atRule + ", gap " + c[1];
+      if (c[2] == 0) {
+        assertEquals(1, result.unrouted.size(), what);
         continue;
       }
-      assertTrue(result.unrouted.isEmpty(), () -> "open: " + result.why);
-      assertTrue(result.violations.isEmpty(), () -> "violations: " + result.violations);
+      assertTrue(result.unrouted.isEmpty(), () -> what + ", open: " + result.why);
+      assertTrue(result.violations.isEmpty(), () -> what + ", violations: " + result.violations);
       double least = Double.POSITIVE_INFINITY;
       for (List<double[]> line : result.polylines.values()) {
         LineString trace = Geo.line(line);
@@ -1226,7 +1232,44 @@ class RouterTest {
           }
         }
       }
-      assertTrue(least > 0.2 - 1e-4, "the trace's copper is " + least + " from a bar, the rule is 0.2");
+      assertTrue(least > 0.2 - 1e-4, what + ": the trace's copper is " + least + " from a bar, the rule is 0.2");
+    }
+  }
+
+  /**
+   * T18 ({@code Rules.atRule}): a round pad or via is kept off, and checked, as its circle. The
+   * polygon drawn round a 1 mm circle has its corners 20 um outside it; a trace that passes one of
+   * those corners at the rule from the circle breaks no rule, and the check that measures the
+   * polygon says it does. A routed via's keep-off is then its radius, not the polygon's corner.
+   */
+  @Test
+  void aRoundPadIsCheckedAsItsCircleAtTheRule() {
+    for (boolean atRule : new boolean[] {false, true}) {
+      Rules rules = new Rules(0.2, 0.2);
+      rules.addMargin(0.001);
+      rules.atRule = atRule;
+      Board board = Board.rectangle(30, 20, rules, null);
+      board.pads.add(Pad.circle(0, 15, 10, 1.0, 1));
+      // a trace of another net, square to the direction of a corner of the pad's polygon (11.25
+      // degrees off the axis), its copper 0.201 from the circle
+      double t = Math.PI / 16.0;
+      double far = 1.0 + 0.201 + 0.1;
+      double cx = 15 + far * Math.cos(t);
+      double cy = 10 + far * Math.sin(t);
+      List<double[]> line =
+          List.of(
+              new double[] {cx + 3 * Math.sin(t), cy - 3 * Math.cos(t)},
+              new double[] {cx - 3 * Math.sin(t), cy + 3 * Math.cos(t)});
+      List<to.etc.weaveengine.realize.Drc.Violation> found =
+          to.etc.weaveengine.realize.Drc.check(board, Map.of(7, line), Map.of(7, 0), 0);
+      assertEquals(atRule, found.isEmpty(), () -> "at the rule " + atRule + ": " + found);
+      double corner = 1.0 / Math.cos(t) - 1.0;
+      rules.viaDiameter = 2.0;
+      double keep = to.etc.weaveengine.topo.Sites.keepOff(rules, -1);
+      rules.atRule = !atRule;
+      double other = to.etc.weaveengine.topo.Sites.keepOff(rules, -1);
+      assertEquals(corner, Math.abs(keep - other), 1e-9);
+      assertEquals(atRule, keep < other);
     }
   }
 
