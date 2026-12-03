@@ -2502,3 +2502,57 @@ cases apart:
   its channel before the bus traces close every one), which is T11's subject, not T26's switch.
 - **What `-Dwe.replan.more=2` can reach at best, by this measure:** on the mainboard 12 of the 47 (a tenth of
   the excess length), on Glasgow 8 of the 16 (two fifths). The night's runs will say what it does reach.
+
+### One detour with a free straight line, looked at closely (2026-12-03, evening; `t27/mb/w736.png`)
+
+Of the mainboard's 47 long detours 12 would need at most two changes of layer. One of them needs none:
+**/level/Q-S6-4 from RN1002-4 to RN1003-13, two pads 2.2 mm apart, one straight above the other like its
+seven neighbours, takes 18.6 mm in `mainboard-d30`**: out of the top of its pad, round the whole of RN1002 and
+back up into RN1003-13 from below.
+
+- Nothing is in the straight line's way: the neighbours' traces are 0.500 mm off (0.30 needed), the nearest
+  via 0.543 (0.45 needed).
+- The map agrees (`t27/src/.../GatesAt.java BOARD.dsn LAYER X1 Y1 X2 Y2 [VIAX VIAY NET]`: the gates a straight
+  line crosses, with a via put in by hand): one gate between the two pads' edges, 0.898 mm wide, room for 3.56
+  traces, with the via in place as without.
+- **In six other runs of the mainboard the same connection is 2.2 mm** (`d31`, `d32`, `g0`, `g1`, and the first
+  drawing of `dlg2`). So in `d30` something moved it away after it was straight and nothing brought it back.
+  A guess, not shown: the repair narrowed that gate after a violation there, the negotiation took the
+  connection round, and when the narrowing is given back before the last fill (`Router.giveBack`) nothing
+  shortens what it had pushed away (the last fill only places what is open).
+- **The long detours as a whole are not the repair's doing:** two runs stopped after the first drawing have
+  45 and 54 traces over twice their straight line (`dg2`, `dlg2`), the finished runs 40 to 61 (`d30` 47, `d31`
+  40, `d32` 49, `g0` 49, `g1` 61, `g2` 51). They come out of the negotiation and the settle.
+
+### The mainboard as its source routes it (2026-12-03, evening; a copy in `build/eval-2026-11-17/ref/mainboard-designers.*`)
+
+The user: "the routed board is at ~/hobby/git/omnibone/kicad/mainboard/" (as a partial answer to how the
+long nets should go). Copied, never written to; read with pcbnew.
+
+| | The source board | Ours (`mainboard-d30`) |
+|---|---|---|
+| Trace in all | 30231 mm (F.Cu 16957, B.Cu 13274) | 33965 mm (17304, 16661), with 26 connections open |
+| Vias | 2728 | 1930 |
+| The 701 nets routed by both | 30170 mm | 33949 mm: 1.13 times; the median net 1.01, a quarter over 1.25, a tenth over 1.99 |
+| MEM-START-L | 213 mm (F.Cu 180, B.Cu 33), 5 vias | 624 mm, round the board |
+| FPGA_MODE_SLAVE | 168 mm, 13 vias | 455 mm |
+| /mpu/MPU_SPI0_MOSI | 114 mm, 11 vias | 273 mm |
+| +1V8 | 179 mm | 525 mm |
+| /level/Q-F1-5 | 3.9 mm | 99.9 mm |
+
+**Which way the traces run on each layer** (share of the length within 22 degrees of an axis):
+
+| | F.Cu across | F.Cu up and down | B.Cu across | B.Cu up and down |
+|---|---|---|---|---|
+| The source board | 57 % | 15 % | 7 % | 38 % |
+| Ours | 31 % | 25 % | 28 % | 19 % |
+
+- **In the source board the long nets go nearly straight, with 5 to 13 vias each: not round the board.**
+- **The source board gives each layer a direction: F.Cu across, B.Cu up and down (and diagonal).** A trace
+  that has to cross a bundle changes to the layer on which the bundle does not block it, and there is one:
+  hence more vias (2728 against 1930) and less trace. Ours runs every way on both layers, and its own
+  traces wall each other in: the straight line of MEM-START-L is crossed 69 and 80 times on the two layers.
+- So the partial answer to the question for Saturday is in the layers' directions, not in a special
+  treatment of long nets: a preferred direction per layer, as a cost in the search (the layer rule of this
+  afternoon is a cost per layer; this would be a cost per layer and direction). Not built, not designed:
+  for the mainboard phase, with the user.

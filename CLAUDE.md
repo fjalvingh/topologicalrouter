@@ -558,6 +558,20 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   of their excess) and 8 of Glasgow's 16. The mainboard's are a matter of order (T11), the night runs the
   switch there all the same (`mainboard-r0`, `-r1`).** km11g-big with `atRule` + joins + `giveBack.drawn`, one run: 394 of 396 in 891 s against 396 in
   435 s (the night's bench judges). `tools/look.py` draws a window of a routed board to scale.
+- **TO ASK THE USER ON SATURDAY 2026-12-05 (asked by the user on 2026-12-03: "Can you store that question and
+  ask me Saturday? I have no time today."):** how would they route MEM-START-L by hand on the mainboard (the
+  net our routing takes round the whole board, 597 mm for 183 straight, because 69 and 80 traces cross its
+  straight line on the two layers): does it go round, does it get a channel planned up front, or something
+  else? The answer decides whether the router should treat such long nets specially (T11, the mainboard
+  phase). **The user added: "A partial answer could perhaps be found in the mainboard's source; that actually
+  contains a routed pcb."** and gave its path: `~/hobby/git/omnibone/kicad/mainboard/` (never written to; a
+  copy is in `build/eval-2026-11-17/ref/mainboard-designers.*`). **What the copy shows (`notes/09-stock-taking.md`,
+  "The mainboard as its source routes it"): there MEM-START-L is 213 mm with 5 vias (ours 624 mm), and the
+  layers have directions: F.Cu 57 % across and 15 % up and down, B.Cu 7 % and 38 %; ours 31 / 25 and 28 / 19.
+  Our traces run every way on both layers and wall each other in. Ours has 1.13 times the source's trace on
+  the nets both route, with 1930 vias against 2728.** So the question for Saturday becomes: should the router
+  give each layer a preferred direction (a cost per layer and direction in the search), for boards like this
+  one? To discuss, not built.
 - **The night's runs are prepared, not started (`build/eval-2026-11-17/night3/night.sh [UNTIL]`, jar
   `night3/we-f.jar` = the tree of 2026-12-03):** three sets of switches: A = `atRule` (names `-e`), G =
   `giveBack.drawn` (`-g`), J = `atRule` + `planes.join` + `giveBack.drawn` (`-j`). In this order: PCBWorld,
