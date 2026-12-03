@@ -428,6 +428,7 @@ public final class Router {
         outer == null
             ? null
             : (phase, done, total) -> outer.report("pass 1: " + phase, done, total);
+    planeLayers(board, given, layers);
     Context ctx =
         new Context(board, layers, pairs, runParams, options, a.seed, workers, progress, a.events);
     ctx.stop = a.stop;
@@ -2558,6 +2559,54 @@ public final class Router {
       return now;
     }
     return joinPlanes(ctx, afterDrawn(ctx, now, drcRounds, dropViolators));
+  }
+
+  /**
+   * T24, the layer rule ({@code -Dwe.planes.dear=K}, 1: off): on a layer that carries the only
+   * pour of one or more plane nets, over half the board, a millimetre of another net's trace counts
+   * K in every search. The traces routed through such a pour are what cuts it (ulx3s: 1200 to
+   * 1800 mm of signals on the +3V3 plane's layer, where the designers put 659); with this the
+   * layer is used where the others are full, not as one of four alike.
+   */
+  static final double PLANE_DEAR = Double.parseDouble(System.getProperty("we.planes.dear", "1"));
+
+  /** Sets {@code PlanarMap.dear} on the layers the layer rule holds for ({@link #PLANE_DEAR}). */
+  static void planeLayers(Board board, Board given, List<Layer> layers) {
+    planeLayers(board, given, layers, PLANE_DEAR);
+  }
+
+  /** {@link #planeLayers(Board, Board, List)} with the factor given. */
+  static void planeLayers(Board board, Board given, List<Layer> layers, double factor) {
+    if (factor == 1.0) {
+      return;
+    }
+    Map<Integer, Set<Integer>> layersOf = new HashMap<>(); // plane net -> the layers it is poured on
+    for (Pour p : given.pours) {
+      if (board.planeNets.contains(p.net())) {
+        layersOf.computeIfAbsent(p.net(), k -> new HashSet<>()).add(p.layer());
+      }
+    }
+    double whole = given.outline.getArea();
+    for (Layer layer : layers) {
+      if (!board.traces(layer.index)) {
+        continue;
+      }
+      List<Geometry> only = new ArrayList<>();
+      Set<Integer> here = new java.util.LinkedHashSet<>();
+      for (Pour p : given.pours) {
+        Set<Integer> on = layersOf.get(p.net());
+        if (on != null && p.layer() == layer.index) {
+          here.add(p.net());
+          if (on.size() == 1) {
+            only.add(p.outline());
+          }
+        }
+      }
+      if (!only.isEmpty() && Geo.union(only).getArea() > 0.5 * whole) {
+        layer.pmap.dear = factor;
+        layer.pmap.dearFree = Set.copyOf(here);
+      }
+    }
   }
 
   /** Rounds of counting and placing ({@code -Dwe.planes.joinRounds}). */

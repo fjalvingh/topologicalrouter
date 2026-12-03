@@ -1274,6 +1274,47 @@ class RouterTest {
   }
 
   /**
+   * T24, the layer rule ({@code Router.PLANE_DEAR}): a layer that carries a plane net's only pour,
+   * over more than half the board, counts dearer in a search for every other net: a trace there
+   * cuts the fill. The plane's own net is counted at its plain length, and a pour on two layers
+   * makes neither dear.
+   */
+  @Test
+  void aPlanesOnlyLayerIsDearForOtherNets() {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+    board.pads.add(Pad.circle(0, 5, 10, 0.5, 0)); // a signal, its pads through the board
+    board.pads.add(Pad.circle(1, 25, 10, 0.5, 0));
+    board.pads.add(Pad.circle(2, 5, 5, 0.5, 1)); // the plane's net
+    board.pads.add(Pad.circle(3, 25, 5, 0.5, 1));
+    board.planeNets = new java.util.LinkedHashSet<>(Set.of(1));
+    board.pours = new ArrayList<>(List.of(new Pour(1, 1, Geo.box(1, 1, 29, 19))));
+    List<Layer> layers = Router.layers(board, 2, to.etc.weaveengine.topo.PlanarMap::build);
+    Router.planeLayers(board, board, layers, 3.0);
+    assertEquals(1.0, layers.get(0).pmap.dear, 0.0);
+    assertEquals(3.0, layers.get(1).pmap.dear, 0.0);
+    assertEquals(Set.of(1), layers.get(1).pmap.dearFree);
+    double[] cost = new double[4];
+    for (int li = 0; li < 2; li++) {
+      for (int net = 0; net < 2; net++) {
+        Layer l = layers.get(li);
+        cost[2 * li + net] =
+            to.etc.weaveengine.topo.Search.route(
+                    l.pmap, l.state, 2 * net, 2 * net + 1, to.etc.weaveengine.topo.Search.options().net(net))
+                .cost;
+      }
+    }
+    assertEquals(3.0 * cost[0], cost[2], 1e-6, "the signal on the plane's layer: three times its way on the other");
+    assertEquals(cost[1], cost[3], 1e-6, "the plane's own net: the same on either");
+
+    // poured on both layers: neither is its only one
+    board.pours.add(new Pour(1, 0, Geo.box(1, 1, 29, 19)));
+    List<Layer> both = Router.layers(board, 2, to.etc.weaveengine.topo.PlanarMap::build);
+    Router.planeLayers(board, board, both, 3.0);
+    assertEquals(1.0, both.get(0).pmap.dear, 0.0);
+    assertEquals(1.0, both.get(1).pmap.dear, 0.0);
+  }
+
+  /**
    * Fast ({@link Options#fast}): where the number of variants is left to the router it races at
    * most {@link Options#FAST_VARIANTS}; a number given is kept. And the repair does not try a wire
    * elsewhere before it rips.

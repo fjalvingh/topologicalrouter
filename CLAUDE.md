@@ -522,6 +522,16 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   clean, 70 s. ulx3s seed 0 with `atRule` too: 489 of 490, every plane net joined by our count, KiCad 4 open
   (one signal, and the three at LCD1 that are KiCad's fill).** 279 tests; switches off byte-identical. Jars
   `t26/we-s5.jar` = `night3/we-f.jar`.
+- **2026-12-03, afternoon, the layer rule for planes, tried, in the tree, not committed
+  (`notes/09-stock-taking.md`, "The layer rule for planes, tried"): `-Dwe.planes.dear=K` (off):** on a layer
+  that carries a plane net's only pour over half the board, another net's trace counts K times its length in
+  every search (`PlanarMap.dear`, `Router.planeLayers`, `Kernel.astar`). Of our boards only ulx3s has such a
+  layer (In1.Cu). **ulx3s, K = 2, three seeds of four variants, beside the joins: a third less trace on In1.Cu
+  and the +3V3 fill in fewer pieces, but the end no better: KiCad open 2 / 3 / 6 against 4 / 1 / 3, signals open
+  0 / 0 / 3 against 1 / 0 / 1, and slower (27 min against 11 and 16 on two seeds).** The traces go to In2.Cu
+  and cut GND there instead. The switch stays off; the night has it once more with eight variants
+  (`ulx3s/t26-k-p8s*`). 280 tests (`RouterTest.aPlanesOnlyLayerIsDearForOtherNets`); jar `t26/we-d2.jar` =
+  `night3/we-f.jar`.
 - **2026-12-03, afternoon, the long ways round (T26; in the tree, not committed; `notes/09-stock-taking.md`,
   "Glasgow's long ways round"):** on Glasgow 24 nets are 1.5 times the designers' length or more
   (`tools/detour.py REF RUN.json NAMES OUTDIR` lists and draws them; the designers' boards are in
@@ -536,7 +546,8 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   `night3/we-f.jar` = the tree of 2026-12-03):** three sets of switches: A = `atRule` (names `-e`), G =
   `giveBack.drawn` (`-g`), J = `atRule` + `planes.join` + `giveBack.drawn` (`-j`). In this order: PCBWorld,
   PocketBeagle and ulx3s (eight variants, three seeds); the perturbed bench three times (`Z4-atrule`,
-  `Z4-giveback`, `Z4-join`, and `Z4-replan` for `replan.more=2` alone, against `Z3-def`); the mainboard
+  `Z4-giveback`, `Z4-join`, and `Z4-replan` for `replan.more=2` alone, against `Z3-def`; ulx3s also with the
+  layer rule, `t26-k-p8s*`); the mainboard
   (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`); Glasgow and CPArti (`-j0`, `-r0` = J with
   `replan.more=2`, `-e0`, against `glasgow-d40`, `cparti-d60`, with the lengths against the designers'); then
   `giveBack.drawn` alone on the mainboard. No step starts after UNTIL (default Saturday 08:30): about 37 hours
@@ -610,7 +621,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (279 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (280 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -868,8 +879,9 @@ and no number is used twice. Next free: **T27**.
   do at U1's balls J2 and B14, by a trace of the plane's net: what is in more than one group is an ordinary
   connection to route. Having its via does not make a pad joined: on ulx3s every unjoined GND group has one.
   **Step one done 2026-12-03: `plan.Planes` counts it; step two the same day: `-Dwe.planes.join` (off) routes
-  each group cut off as a connection** (see "Start here"; ulx3s 1 and 5 open by KiCad). Left: the layer rule
-  (other nets' traces last on a plane's only layer), the estimate's misses, the large boards.
+  each group cut off as a connection** (see "Start here"; ulx3s 1 and 5 open by KiCad). The layer rule (other
+  nets' traces last on a plane's only layer, `-Dwe.planes.dear`) was tried the same day: no gain beside the
+  joins. Left: the estimate's misses, the large boards.
 - **T26. Long ways round where a straight line with a via at each end would do** (2026-12-03, Glasgow;
   `notes/09-stock-taking.md`, "Glasgow's long ways round"): 24 nets at 1.5 times the designers' length or more,
   a tenth of all nets over 1.6 times; ulx3s has no such tail (0.91 times the designers' in all). Kinds seen: a

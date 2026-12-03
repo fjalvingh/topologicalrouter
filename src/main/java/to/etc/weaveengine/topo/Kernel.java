@@ -350,6 +350,8 @@ public final class Kernel {
     final double weight = q.weight;
     final double[] share = q.share;
     final int net = q.net;
+    // (the layer rule: a trace of another net on a plane's only layer counts dearer)
+    final double dear = m.dear != 1.0 && !m.dearFree.contains(net) ? m.dear : 1.0;
     final int[] vertexNet = net >= 0 ? q.vertexNet : null;
     final int[] mix = m.edgeMix;
     final long[] ride = w.ride;
@@ -514,9 +516,9 @@ public final class Kernel {
         int nxt = tr[o + 1];
         int pb = tr[o + 5] != 0 ? r : nb - r;
         if (((ride[b] >> pb) & 1) != 0) {
-          c += tlen[2 * he + j] * (here ? RIDE : 1.0);
+          c += dear * tlen[2 * he + j] * (here ? RIDE : 1.0);
         } else {
-          c += tlen[2 * he + j];
+          c += dear * tlen[2 * he + j];
           double over = load[b] + (share == null ? weight : weight * share[mix[b]]) - cap[b];
           if (over > 1e-9
               && (nb > 0 || nxt >= 0)

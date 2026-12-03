@@ -2352,3 +2352,39 @@ plane net joined by our count; KiCad 4 open of 831** (5 before): the one open si
 the three that are KiCad's fill at LCD1 (J4-2 and C46-1 of +3V3, LCD1-1 of GND). The join of 2V5_3V3 that had no
 room for its via is placed. No clearance error of ours (26, the jumpers). 279 tests pass; switches off,
 blinkSP1, ALU and km11g-small byte-identical.
+
+### The layer rule for planes, tried (2026-12-03, afternoon; `-Dwe.planes.dear=K`, off; `t26/we-d1.jar`)
+
+The joins mend what the traces cut; the rule is to cut less: on a layer that carries the only pour of one or
+more plane nets, over half the board, a millimetre of another net's trace counts K in every search
+(`PlanarMap.dear`, set by `Router.planeLayers`, used in `Kernel.astar`; the planes poured there are counted at
+their plain length). Of our boards only ulx3s has such a layer (In1.Cu: +3V3, 2V5_3V3, +1V1;
+`t26/src/.../DearLayers.java BOARD.dsn` lists them): Glasgow's and CPArti's planes are on power layers or do
+not cover half a routed one.
+
+ulx3s, four variants, with `atRule`, the joins and `giveBack.drawn` (`t26/sum.py RUN...`; the length per layer
+from the run's own lines; "cut off" = the groups counted before the joins, summed over the four variants):
+
+| Seed | | Routed (signals open) | On In1.Cu | On In2.Cu | Cut off before the joins | +3V3 fill, pieces | KiCad open | Time |
+|---|---|---|---|---|---|---|---|---|
+| 0 | without | 489 / 490 (1) | 1592 mm | 1598 | 115 | 73 | 4 | 13:29 |
+| | K = 2 | 483 / 483 (0) | 1113 | 2082 | 78 | 58 | 2 | 15:09 |
+| | K = 4 | 479 / 479 (0) | 534 | 2780 | 77 | 25 | 4 | 17:39 |
+| 1 | without | 488 / 488 (0) | 1657 | 1609 | 111 | 85 | 1 | 10:53 |
+| | K = 2 | 493 / 493 (0) | 1427 | 2221 | 104 | 53 | 3 | 26:45 |
+| 2 | without | 495 / 496 (1) | 1823 | 1703 | 111 | 74 | 3 | 15:41 |
+| | K = 2 | 485 / 488 (3) | 993 | 2248 | 100 | 34 | 6 | 27:48 |
+
+- **It does what it says:** a third less trace on the plane's layer at K = 2 (two thirds less at 4; the
+  designers have 659 mm there), the +3V3 fill in fewer pieces (48 against 77 on average), fewer groups cut
+  off before the joins (282 against 337 over the twelve variants).
+- **The end is no better:** KiCad's open count 2 / 3 / 6 against 4 / 1 / 3, the signals open 0 / 0 / 3 against
+  1 / 0 / 1, and seeds 1 and 2 took 27 min against 11 and 16 (the test suite ran beside them for seven of those
+  minutes). The traces kept off In1.Cu go to In2.Cu, which carries a GND pour, and what KiCad counts open with
+  the rule is mostly GND (2 a run: pads our count calls joined). With the joins in place the cuts in +3V3
+  were mended already; the rule moves the cutting to another plane and takes a layer's worth of room from
+  the signals.
+- **So: not a gain at K = 2 over three seeds of four variants; the switch stays off.** Still to see in the
+  night with the normal eight variants (`ulx3s/t26-k-p8s*`).
+
+Test: `RouterTest.aPlanesOnlyLayerIsDearForOtherNets`.

@@ -193,6 +193,16 @@ public final class PlanarMap {
    */
   public int[] tr;
 
+  /**
+   * T24, the layer rule ({@code Router.PLANE_DEAR}; 1: none): what a millimetre of trace on this
+   * layer counts in a search, for every net but those in {@link #dearFree}. A layer that carries a
+   * plane net's only pour is the last choice for other nets' traces: each cuts the fill.
+   */
+  public double dear = 1.0;
+
+  /** The nets a search on this layer counts at its plain length: the planes that are poured here. */
+  public Set<Integer> dearFree = Set.of();
+
   /** Midpoint-to-midpoint length of each transition, {@code trLen[2*h + j]}. */
   public double[] trLen;
 
@@ -310,6 +320,8 @@ public final class PlanarMap {
     m.trN = trN.clone();
     m.tr = tr.clone();
     m.trLen = trLen.clone();
+    m.dear = dear;
+    m.dearFree = dearFree;
     m.stale = new HashSet<>(stale);
     m.moved = moved;
     m.changes = changes;
