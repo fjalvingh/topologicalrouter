@@ -66,8 +66,10 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   as KiCad does. Step two: `-Dwe.planes.join` (off) routes each group cut off as a connection (ulx3s 1 to 5 open
   by KiCad). The layer rule (`planes.dear`) tried, no gain. Left: the count's misses (LCD1's spokes), the large
   boards, the judgment of the switch.
-- **T25. An area that forbids traces and not vias, taken exactly**: the DSN's `wire_keepout` is read as a keepout,
-  which keeps vias out too (CPArti's crystal, 7 x 6 mm).
+- **T25. An area that forbids traces and not vias, taken exactly.** Done for the vias the router puts down by
+  itself (fan-out, dog-bones, stitching: `Obstacle.tracesOnly`, `Room.TRACES_OUT`, 2026-12-03). Left: the
+  routing's own vias still keep out of it, copper included (the planar map has the area as a hole). On CPArti
+  no via before the routing changes (the crystal's GND pads are reached by the F.Cu pour); after it not measured.
 - **T26. Long ways round where a straight line with a via at each end would do** (Glasgow: 24 nets at 1.5 times
   the designers' length or more). `-Dwe.replan.more=N` (off) is a first try, not judged. On the mainboard the big
   detours are not for want of a via (T11).

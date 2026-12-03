@@ -739,7 +739,7 @@ public final class Cli {
           (n + m)
               + (n + m == 1 ? " area forbids" : " areas forbid")
               + " traces and not vias: "
-              + (n > 0 ? n + " taken as a keepout (vias kept out of it too)" : "")
+              + (n > 0 ? n + " kept clear of by traces (fan-out vias may stand in it, routed vias not)" : "")
               + (n > 0 && m > 0 ? ", " : "")
               + (m > 0 ? m + " on power-plane layers, where no trace is routed, left out" : ""));
     }

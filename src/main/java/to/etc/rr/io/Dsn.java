@@ -741,9 +741,11 @@ public final class Dsn {
       }
     }
     // An area that keeps traces out and lets vias through (KiCad 10 writes a rule area that forbids
-    // tracks and not vias so, once for each of its layers). On a layer traces are routed on it is a
-    // keepout: vias are kept out of it as well, more than it asks. On a power-plane layer no trace
-    // is routed and an obstacle would only keep vias out: kept apart, for --route-power-layers.
+    // tracks and not vias so, once for each of its layers). On a layer traces are routed on it is an
+    // obstacle that lets vias through (Obstacle.tracesOnly): the fan-out's and dog-bones' vias may
+    // stand in it, the routing's own keep out of it (the planar map has it as a hole: T25). On a
+    // power-plane layer no trace is routed and an obstacle would only keep vias out: kept apart,
+    // for --route-power-layers.
     for (List<Object> k : children(structure, "wire_keepout")) {
       for (Object desc : k.subList(1, k.size())) {
         Shape got = desc instanceof List ? shape(desc, scale, flat) : null;
@@ -762,12 +764,18 @@ public final class Dsn {
           }
         }
         if (!routed.isEmpty()) {
+          int at = board.obstacles.size();
           addObstacle(board, got.geom(), -1, routed, 0.0, false);
+          for (Obstacle o : board.obstacles.subList(at, board.obstacles.size())) {
+            o.tracesOnly = true;
+          }
           board.traceKeepouts++;
         }
         if (!planes.isEmpty()) {
           for (Polygon p : Geo.polygons(got.geom())) {
-            board.planeTraceKeepouts.add(new Obstacle(p, -1, planes));
+            Obstacle o = new Obstacle(p, -1, planes);
+            o.tracesOnly = true;
+            board.planeTraceKeepouts.add(o);
           }
         }
       }

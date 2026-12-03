@@ -198,6 +198,7 @@ class IoTest {
     assertEquals(Set.of(1), got.layers);
     assertArrayEquals(new double[] {2, -3, 8, -1}, Geo.bounds(got.shape), 1e-9);
     assertEquals(1, board.traceKeepouts);
+    assertTrue(got.tracesOnly); // (vias pass: T25)
     assertTrue(board.planeTraceKeepouts.isEmpty());
     // the same area on a power-plane layer: no obstacle, kept apart
     Board planes =
@@ -207,6 +208,7 @@ class IoTest {
     assertEquals(0, planes.traceKeepouts);
     assertEquals(1, planes.planeTraceKeepouts.size());
     assertEquals(Set.of(1), planes.planeTraceKeepouts.get(0).layers);
+    assertTrue(planes.planeTraceKeepouts.get(0).tracesOnly);
   }
 
   @Test

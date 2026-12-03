@@ -27,6 +27,9 @@ final class Room {
   /** Net -2: a keepout. */
   static final int KEEPOUT = -2;
 
+  /** Net -3: an area that keeps traces out and lets vias through ({@code Obstacle.tracesOnly}). */
+  static final int TRACES_OUT = -3;
+
   /**
    * Something on a layer to keep clear of: shape, net (-2: keepout), what it asks of foreign copper,
    * and for the local rules, what it asks of its own ({@link Rules#apart}) and what it is to them.
@@ -41,7 +44,7 @@ final class Room {
       if (from != null) {
         return from;
       }
-      return new Diagnosis.Blocker(net == KEEPOUT ? Diagnosis.Kind.COPPER : Diagnosis.Kind.WIRE, -1, net, "");
+      return new Diagnosis.Blocker(net == KEEPOUT || net == TRACES_OUT ? Diagnosis.Kind.COPPER : Diagnosis.Kind.WIRE, -1, net, "");
     }
   }
 
@@ -97,7 +100,7 @@ final class Room {
       for (int i = 0; i < nlayers; i++) {
         if (o.on(i)) {
           things.get(i).add(
-              new Thing(o.shape, (o.copper || o.netId >= 0) ? o.netId : KEEPOUT, rules.apart(o.netId, o.clearance), o.clearance,
+              new Thing(o.shape, (o.copper || o.netId >= 0) ? o.netId : o.tracesOnly ? TRACES_OUT : KEEPOUT, rules.apart(o.netId, o.clearance), o.clearance,
                   local ? Rules.side(o.netId, Locals.OTHER, i, rules.maskOf(o.shape, i)) : null,
                   from));
         }
@@ -280,8 +283,8 @@ final class Room {
         }
         continue;
       }
-      if (th.net() == KEEPOUT) {
-        if (shape.intersects(th.shape())) {
+      if (th.net() == KEEPOUT || th.net() == TRACES_OUT) {
+        if (!(drilled && th.net() == TRACES_OUT) && shape.intersects(th.shape())) { // (a via passes an area that keeps traces out)
           if (all == null) {
             return th;
           }

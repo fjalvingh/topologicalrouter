@@ -122,8 +122,12 @@ tracks and allows vias (a `wire_keepout`) is a keepout on the layers traces
 are routed on: no trace enters it. On a power-plane layer, where no trace is
 routed, it is left out.
 
-!i A `wire_keepout` also keeps the router's vias out, which is more than it
-!i asks: a via that would fit there is put elsewhere.
+The vias the router puts down before the routing (a pad's way to its plane, a
+dog-bone) may stand in a `wire_keepout`, as it allows.
+
+!i A via the routing itself puts down, to change layers, still keeps out of a
+!i `wire_keepout`: no trace on that layer could reach it there anyway, but its
+!i copper may not overlap the area's edge either, which is more than it asks.
 
 ### Design rules and limitations
 

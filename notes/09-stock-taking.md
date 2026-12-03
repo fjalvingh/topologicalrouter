@@ -2556,3 +2556,64 @@ long nets should go). Copied, never written to; read with pcbnew.
   treatment of long nets: a preferred direction per layer, as a cost in the search (the layer rule of this
   afternoon is a cost per layer; this would be a cost per layer and direction). Not built, not designed:
   for the mainboard phase, with the user.
+
+### T25: an area that keeps traces out lets the router's own vias through (2026-12-03, late evening)
+
+KiCad 10's rule area that forbids tracks and not vias (`wire_keepout` in the DSN; CPArti's one under the crystal
+Y1 on B.Cu) was read as a keepout, which kept every via out too. Now `Obstacle.tracesOnly` marks it (`Dsn.readDsn`,
+also on the areas kept apart on power-plane layers), and `plan.Room` has it as `TRACES_OUT`: a via's disc passes
+it, a stub or trace does not. So the vias the router puts down by itself (fan-out, dog-bones, `Breakout`,
+`Stitch`) may stand in it. In `Fanout`'s estimate of a pour's fill the area holds no fill off (it forbids tracks,
+not a pour). No switch: only a board with a `wire_keepout` can change, and of all the boards only CPArti has one.
+
+- **Not done: the routing's own vias** (a change of layer) still keep out of the area. The planar map of the
+  layer has the area as a hole, and `plan.Legal` asks a via's centre to lie inside every layer's free space by
+  the via's radius. Letting the via's copper overlap the hole's edge would put a via ring over an obstacle of the
+  map (`topo.Sites` adds the via as a ring in `freeSpace.obsGeom`): not attempted. A via further in would gain
+  nothing, as no trace on that layer could reach it.
+- Tests: `FanoutTest.aPlaneViaMayStandInAnAreaThatKeepsTracesOut` (a pad's plane via stands in such an area on
+  the back exactly where it stands without it; a keepout of the same area keeps it out),
+  `IoTest.wireKeepoutsAreRead` (the flag).
+- **CPArti, the stage before the routing (`t25/T25Probe.java.in`, dog-bones then `Fanout.before`, the old jar
+  against the new):** the same, 94 dog-bone vias and 126 fan-out vias, none in the area, 36 pads left. The ten
+  GND pads round the crystal (1381, 1383, 448, 652, ...) need no via: all are reached by the F.Cu GND pour
+  (`t25/T25Why.java`). What changes on CPArti can change after the routing (the fan-out of what is left,
+  stitching, the fill estimate on B.Cu); not measured (a CPArti run is 54 minutes).
+
+### Which way the traces run on each layer, on four boards (2026-12-03, late evening; for the question of 2026-12-05)
+
+The measure of "The mainboard as its source routes it" on every designers' board we have: the share of trace
+length within 22.5 degrees of across, of up and down, and the rest (diagonal). The designers' from their tracks
+(`tools/dirs.py`; it gives the mainboard's figures above exactly); ours from the router's own lines in the run's
+JSON (`tools/dirs_ours.py`; KiCad's import of our SES counts every teardrop's fan as trace, 40713 mm on the
+mainboard against 33965).
+
+| Board (ours) | Layer | Theirs mm | across / up-down / diag | Ours mm | across / up-down / diag |
+|---|---|---|---|---|---|
+| mainboard (`mainboard-d30`) | F.Cu | 16957 | **57 / 15** / 27 | 17304 | 31 / 25 / 44 |
+| | B.Cu | 13274 | **7 / 38** / 55 | 16661 | 28 / 19 / 53 |
+| Glasgow (`glasgow-d40`) | F.Cu | 2720 | 42 / 24 / 34 | 3259 | 37 / 25 / 38 |
+| | In2.Cu | 3579 | **87 / 1** / 12 | 2512 | 45 / 16 / 39 |
+| | In3.Cu | 1603 | **2 / 81** / 17 | 2682 | 38 / 15 / 47 |
+| | B.Cu | 3399 | 37 / 31 / 33 | 4332 | 29 / 32 / 39 |
+| ulx3s (`ulx3s/d41-n05s0`) | F.Cu | 3032 | 50 / 22 / 29 | 2821 | 52 / 13 / 35 |
+| | In1.Cu | 659 | 33 / 30 / 37 | 1522 | 47 / 7 / 45 |
+| | In2.Cu | 3339 | 62 / 4 / 34 | 1562 | 64 / 6 / 30 |
+| | B.Cu | 1780 | 33 / 32 / 35 | 2025 | 34 / 26 / 41 |
+| CPArti (`cparti-d60`, 64 connections open) | F.Cu | 5344 | 36 / 27 / 37 | 4667 | 29 / 28 / 43 |
+| | B.Cu | 6552 | 36 / 34 / 30 | 4191 | 42 / 23 / 36 |
+
+- **Two of the four designers' boards give a pair of layers a direction each:** the mainboard its outer pair
+  (F.Cu across, B.Cu up and down), Glasgow its inner pair, strictly (In2.Cu 87 % across and 1 % up and down,
+  In3.Cu the reverse), with its outer layers free. ulx3s and CPArti run every way on every layer (ulx3s's In2.Cu,
+  mostly across, is the +3V3 plane's layer).
+- **Ours never separates two layers by direction**: on Glasgow both inner layers run mostly across (45 and
+  38 %), on the mainboard both outer layers run every way.
+- **The two boards with directions are the two on which ours is longest against theirs**: the mainboard 1.13
+  times (the long ways round, MEM-START-L 597 mm against 213) and Glasgow 1.13 with a long tail (a tenth of the
+  nets over 1.6 times; T26). On ulx3s, where the designers give no direction, ours was 0.91 times theirs (`t18-b3-p8`, the
+  lengths table above).
+- So the question for Saturday stands on more than the mainboard: a preferred direction per layer pair helps
+  where the designers used one, on the boards with long buses across a dense board. Whether the router should
+  choose it by itself (which pair, which way, from the board's ratsnest) or take it from the user is part of
+  the question.

@@ -190,7 +190,7 @@ public final class Fanout {
         if (t != null) {
           for (int i : t.dwithin(pour.outline(), widestF)) {
             Room.Thing th = room.things.get(pour.layer()).get(i);
-            if (th.net() != pour.net()) {
+            if (th.net() != pour.net() && th.net() != Room.TRACES_OUT) { // (that area does not keep the fill out)
               held.add(Geo.buffer(th.shape(), th.net() != KEEPOUT ? th.asks() : 0.0, 4));
             }
           }

@@ -21,6 +21,14 @@ public final class Obstacle {
    */
   public Set<Integer> tied = Set.of();
 
+  /**
+   * An area that keeps traces out and lets vias through (a DSN's {@code wire_keepout}; in KiCad a
+   * rule area that forbids tracks and not vias): what the router puts down by itself ({@code
+   * plan.Room}: fan-out and dog-bone vias) may stand in it, a trace of its may not. The routing's
+   * own vias still keep out of it, as the planar map of the layer has it as a hole (T25).
+   */
+  public boolean tracesOnly;
+
   public Obstacle(Polygon shape) {
     this.shape = shape;
   }
@@ -36,6 +44,7 @@ public final class Obstacle {
     o.clearance = clearance;
     o.copper = copper;
     o.tied = tied;
+    o.tracesOnly = tracesOnly;
     return o;
   }
 

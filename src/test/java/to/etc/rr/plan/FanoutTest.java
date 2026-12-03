@@ -121,6 +121,34 @@ class FanoutTest {
   }
 
   /**
+   * An area on the back that keeps traces out and lets vias through (KiCad's rule area that
+   * forbids tracks and not vias, under a crystal): the via stands in it where it would stand
+   * without it (T25). A keepout of the same area keeps the via out.
+   */
+  @Test
+  void aPlaneViaMayStandInAnAreaThatKeepsTracesOut() {
+    List<double[]> square =
+        List.of(new double[] {3.5, 8}, new double[] {6.5, 8}, new double[] {6.5, 12}, new double[] {3.5, 12});
+    double[] alone = fan(lonelyPad(29)).vias().get(0).centre();
+
+    Board board = lonelyPad(29);
+    board.addKeepout(square, Set.of(1));
+    board.obstacles.get(0).tracesOnly = true;
+    Geometry area = board.obstacles.get(0).shape;
+    Fanout.Result r = fan(board);
+    assertEquals(1, r.vias().size());
+    assertTrue(r.left().isEmpty());
+    assertTrue(r.vias().get(0).shape.intersects(area));
+    assertEquals(0.0, apart(r.vias().get(0).centre(), alone), 1e-9);
+
+    Board kept = lonelyPad(29);
+    kept.addKeepout(square, Set.of(1));
+    Fanout.Result out = fan(kept);
+    assertEquals(1, out.vias().size());
+    assertFalse(out.vias().get(0).shape.intersects(area));
+  }
+
+  /**
    * Before routing ({@link Fanout#before}): the via and the stub are pads of the board the routing
    * is done on, the pad is no end any more, and the fanout after the routing passes it by. The
    * board given is not changed.

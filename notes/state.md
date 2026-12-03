@@ -63,4 +63,7 @@ signals and KiCad's count.
   80 traces on the two layers)? The mainboard's routed source (`ref/mainboard-designers.*`) routes it in 213 mm
   with 5 vias and gives its layers directions (F.Cu 57 % across, B.Cu 38 % up and down; ours runs every way on
   both). So the question is: should the router give each layer a preferred direction, for boards like this one?
-  ("The mainboard as its source routes it", `notes/09-stock-taking.md`.)
+  ("The mainboard as its source routes it", `notes/09-stock-taking.md`.) Measured on all four designers'
+  boards ("Which way the traces run on each layer, on four boards", the same file): Glasgow gives its inner
+  pair a direction each (In2.Cu 87 % across, In3.Cu 81 % up and down), ulx3s and CPArti none; ours never
+  separates two layers, and is longest against theirs on exactly the two boards that do.
