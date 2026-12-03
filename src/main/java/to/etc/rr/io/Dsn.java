@@ -420,9 +420,9 @@ public final class Dsn {
 
   /**
    * Reads a DSN as {@link #readDsn(String, List)} does, with the say over its pads' shapes (for the
-   * tests that compare them with the file's or the Python's): {@code heldArcs} false leaves every
-   * pad polygon as the file gives it ({@link #heldArcs}), {@code flatOnAxes} false gives a round
-   * shape's polygon a corner on each axis, as the Python's has ({@link Pad#FLAT_ON_AXES}).
+   * tests that compare them with the file's): {@code heldArcs} false leaves every pad polygon as the
+   * file gives it ({@link #heldArcs}), {@code flatOnAxes} false gives a round shape's polygon a
+   * corner on each axis, the old way ({@link Pad#FLAT_ON_AXES}).
    */
   public static Design readDsn(String path, List<String> layers, boolean heldArcs, boolean flatOnAxes)
       throws IOException {

@@ -3,7 +3,8 @@
 The router's name is RubberRouter, `rr` for short (the user, 2026-12-03); before that it was "WeaveEngine
 (Java)", which is the Python project's name and stays that in the journal. Package `to.etc.rr`, program `rr`,
 jar `build/libs/rr-1.0.0-all.jar`, environment `RR_OPTS`, `RR_WORKERS`, `RR_CHECK_UNDO`. The `-Dwe.*` switches
-keep their prefix, and the SES and DSN files still say `host_cad weaveengine` (the parity fixtures). **Jars
+keep their prefix, and the SES and DSN files still say `host_cad weaveengine`, so that their bytes compare with the old runs'. The port's documents,
+tools and parity tests were deleted on 2026-12-03 (the user: history is git's, not files'). **Jars
 built before the rename (all of `build/eval-2026-11-17/`) have the classes as `to.etc.weaveengine.*`: the
 scripts there name that package and work only with those jars.**
 
@@ -219,7 +220,6 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   **Decided (the user, 2026-12-01): `padArcs` on by default (`-Dwe.padArcs=false` the old way) and the margin
   0.001 by default** (`Cli`, `Settings`, `Perturb.MARGIN`; `--margin 0.01` the old way). The new baseline sets:
   `build/perturb/Z-p1` (the perturbed bench), `mainboard-p10..p12`, `pw/d1-m1p` (PCBWorld 93 / 99 + 10 / 10).
-  The parity tests read the pads the file's or the Python's way (`Dsn.readDsn(path, layers, heldArcs, flatOnAxes)`).
 - **2026-12-01, in the tree, not committed (263 tests; `notes/09-stock-taking.md`, its last section): round pads
   turned (`Pad.FLAT_ON_AXES`, on; `-Dwe.roundPads=false` the old way).** A round pad's 16-gon had a corner on each
   axis, so two balls of a row faced each other corner to corner and the map measured their gap 15 um narrow (ulx3s);
@@ -660,8 +660,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   `tools/export_dsn.py` from `~/git/routing/examples/glasgow/hardware/boards/glasgow/revD1` (7211 tracks and 1532
   vias taken off the copy): 6 layers (In1, In4 planes), 2557 pads, a BGA-256 at 0.8 mm and two BGA-24, 29 pairs,
   one net class, set on the copy to 0.09 / 0.1 mm (the class said 0.2; the original routing is mostly 0.09:
-  4501 segments, 841 at 0.2). The second BGA board of the Todo. Not in `boards/`: `DsnParityTest` wants a Python
-  dump of every DSN there, and the perturbed sets would change.
+  4501 segments, 841 at 0.2). The second BGA board of the Todo. Not in `boards/`: the perturbed sets would change.
   And CPArti (`cparti.dsn`, `.kicad_pcb`, `.kicad_pro`, `.kicad_dru`; the files renamed from "CPArti FPGA dev board";
   its repository states no licence): from `~/git/routing/examples/CPArti-FPGA-Development-Board` (6487 tracks, 1785
   arcs, 1149 vias taken off): 4 layers (In1, In2 planes) like the mainboard, 1535 pads, an Artix-7 FTG256 at 1.0 mm,

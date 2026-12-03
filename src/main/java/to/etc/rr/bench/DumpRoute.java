@@ -22,9 +22,9 @@ import to.etc.rr.realize.Drc;
 import com.google.gson.GsonBuilder;
 
 /**
- * Routes a DSN with the command line and dumps the routing in the form of tools/dump_route.py
- * (without the maps), for the comparison with the Python (tools/compare_routes.py, the table of
- * bench/results-java.md). Also written: what the command printed, and the time it took.
+ * Routes a DSN with the command line and dumps the routing as JSON (wires, vias, pieces, metrics,
+ * and the race's variants), the tool behind every measurement. Also written: what the command
+ * printed, and the time it took.
  *
  * <pre>
  * java -cp build/libs/rr-1.0.0-all.jar to.etc.rr.bench.DumpRoute out.json \

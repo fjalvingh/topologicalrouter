@@ -423,7 +423,7 @@ Everything the Python does in forked processes is done in threads here
 - **A worker never decides the order of anything.** Batch results are merged
   in submission order; a heat's variants all run to their end and the best
   is chosen by `Key`, ties by variant order, whatever finishes first. The same input and settings give the same result with 1 or
-  8 workers (`bench/results-java.md`, the second table).
+  8 workers (`plan.PlanTest` checks it for the planning phases).
 - **A worker routes on its own copy.** `Context.copy` copies every layer's
   map, state and barrier, the connections, the unrouted set and the
   parameters; the board, options, `Legal` and the cache of `Ripup.alone` are

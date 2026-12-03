@@ -21,8 +21,8 @@ import org.tinfour.standard.IncrementalTin;
 /**
  * Constrained Delaunay triangulation of free space (geom/triangulate.py, design section 6.1).
  *
- * <p>The Python uses Shewchuk's Triangle; this uses Tinfour. See PORTING.md for how the two
- * differ (ties between the diagonals of cocircular points).
+ * <p>Built with Tinfour. Where points are cocircular the diagonal it chooses is a tie, and a
+ * different choice there changes where a routing ends.
  */
 public final class Triangulate {
   private Triangulate() {}

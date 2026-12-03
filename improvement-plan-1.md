@@ -4,7 +4,7 @@ An assessment of where the Java port loses route quality and takes vias it
 does not need, and what to do about it. It rests on the design document of the
 Python (`../WeaveEngine/docs/design.md`, sections 11 to 13), the Java pipeline
 (`Router.routeOnce`, `plan.Ripup`, `topo.CostParams`) and the Java-against-Python
-bench (`bench/results-java.md`). Written 2026-11-08, against commit 23c374a.
+bench (`bench/results-java.md`, removed on 2026-12-03; in git history). Written 2026-11-08, against commit 23c374a.
 
 **Status (2026-11-08):** 2.1 and 2.3 are done and on main; 2.2 and 2.6 were
 measured and not built; next is 2.4. Three real boards joined the bench, and
@@ -74,7 +74,7 @@ Two things are specific to the Java and cheap.
   the key decided only when no variant completed. ALU's 19 vias were variant
   0's on Tinfour's maps, not a wrong choice. The numbers above are also
   stale: the working tree after 23c374a routes ALU with 9 vias and RAM
-  Selector Tree with 149 (PORTING.md).
+  Selector Tree with 149.
 - **The Java has time to spend.** Wall time is about half the Python's on the
   large boards, with threads instead of forked processes:
 

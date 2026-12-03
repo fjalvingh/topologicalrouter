@@ -61,8 +61,7 @@ public final class Perturb {
 
   /**
    * The default set ({@link #around} the plain margin): the plain run, and small changes of each of
-   * the three, one at a time. The margins differ by a tenth of a micrometre (as PORTING.md
-   * measured): no change to the problem, only to where ties fall, which is what decides how a pass
+   * the three, one at a time. The margins differ by a tenth of a micrometre: no change to the problem, only to where ties fall, which is what decides how a pass
    * ends.
    */
   static final List<Perturbation> RUNS = around(MARGIN);

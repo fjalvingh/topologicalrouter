@@ -4,19 +4,17 @@ RubberRouter (`rr` for short) is a PCB autorouter. It reads a board as a Specctr
 writes the traces back as a Specctra session (SES) that KiCad, or any tool that
 speaks Specctra, imports.
 
-This began as a port of the Python WeaveEngine in `../WeaveEngine` and has
-been developed on its own since November 2026. The two route the same boards
-to the same standard, not in the same way. The Python's design document is
-the design document of this code too: it is where the algorithms were worked
-out and measured. The aim is to bring RubberRouter into
-[Freerouting](https://github.com/freerouting/freerouting), so the engine is
-kept free of UI and follows Freerouting's style.
+This began as a port of the Python WeaveEngine and has been developed on its
+own since November 2026. The two route the same boards to the same standard,
+not in the same way. The aim is a KiCad plugin, so that a board can be routed
+from inside KiCad.
 
 How the router works: it plans the routing as topology first (which side of
 each pad and trace every connection passes, in a triangulation of the board),
 so traces never cross and always fit, and only then works out the geometry:
-each trace pulled taut like a rubber band (hence the name), with the design rules' clearances, rounded corners and teardrops.
-In detail: [`../WeaveEngine/docs/design.md`](../WeaveEngine/docs/design.md).
+each trace pulled taut like a rubber band (hence the name), with the design
+rules' clearances, rounded corners and teardrops. In detail:
+[how the router routes](docs/routing-explained/index.md).
 
 ## Documentation
 
@@ -37,11 +35,8 @@ For working on the router:
 | Document | What it is for |
 |---|---|
 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | how to change the router: measuring, parity tests, fixtures, style |
-| [`PORTING.md`](PORTING.md) | how the Python was translated, library by library and module by module, the end-to-end comparison, and what was changed when the Java went its own way |
 | [`improvement-plan-1.md`](improvement-plan-1.md) | an assessment of route quality and vias, and the planned work |
-| [`bench/results-java.md`](bench/results-java.md) | the Java against the Python on the six original boards of `boards/` |
 | [`notes/`](notes/README.md) | the journal: every measurement, night by night |
-| [`../WeaveEngine/docs/design.md`](../WeaveEngine/docs/design.md) | the design: algorithms, what was tried, what was measured |
 
 ## Building
 
@@ -82,12 +77,12 @@ java -cp build/libs/rr-1.0.0-all.jar to.etc.rr.bench.Perturb [--out DIR | --comp
 
 `Run` routes every board of `boards/` and records completion, length ratio,
 vias and time (`--experiments` runs the design's E1 to E5 comparisons);
-`Perf` measures the section 16 performance targets; `DumpRoute` dumps a
-routing for the comparison with the Python (`tools/compare_routes.py`);
-`Perturb` routes every board over nine small perturbations in parallel and
-compares two such sets, which is how a change of the routing is judged
-(`DEVELOPMENT.md`). The results to date are in `bench/results-java.md`,
-and those of the route-quality work in `improvement-plan-1.md`.
+`Perf` measures the section 16 performance targets; `DumpRoute` routes one
+board and writes what came out as JSON beside the SES, the tool behind every
+measurement; `Perturb` routes every board over nine small perturbations in
+parallel and compares two such sets, which is how a change of the routing is
+judged (`DEVELOPMENT.md`). The results of the route-quality work are in
+`improvement-plan-1.md`, and every measurement in the journal, `notes/`.
 
 ## Using it as a library
 

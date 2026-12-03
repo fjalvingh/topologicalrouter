@@ -7,7 +7,7 @@ import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.index.strtree.STRtree;
 
-/** The spatial queries the Python WeaveEngine takes from shapely and scipy (see PORTING.md). */
+/** The spatial queries the router needs: what is near, within a distance, or intersecting. */
 public final class Spatial {
   private Spatial() {}
 

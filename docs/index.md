@@ -18,8 +18,7 @@ corners and teardrops. That is where its name comes from.
 ![The router's steps, from the board to the session file.](routing-explained/pipeline.svg)
 
 It began as a port of the Python WeaveEngine and has been developed on its own since November 2026. The aim
-is to bring it into [Freerouting](https://github.com/freerouting/freerouting), so the engine is kept free of
-UI and follows Freerouting's style.
+is a KiCad plugin, so that a board can be routed from inside KiCad.
 
 ## The documentation
 

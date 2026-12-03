@@ -1,9 +1,11 @@
-# Developing the Java port
+# Developing RubberRouter
 
-How to change the router without making it worse, and how the port is kept
-in step with the Python. The code's layout is in [`docs/architecture/`](docs/architecture/index.md); the
-reasons behind the algorithms, and the record of what was tried, in the
-design document `../WeaveEngine/docs/design.md`.
+How to change the router without making it worse. The code's layout is in
+[`docs/architecture/`](docs/architecture/index.md), how it routes in
+[`docs/routing-explained/`](docs/routing-explained/index.md). Comments that cite
+"design" and a section number refer to the design document of the Python
+WeaveEngine, where the algorithms were first worked out; it is not part of this
+repository.
 
 ## 1. Two kinds of change
 
@@ -15,9 +17,8 @@ of `boards/` and compare the dumps; the SES files must be identical.
 **A change of the routing** is judged on results, over a spread, never on one
 run. How a pass ends depends strongly on small differences early on: on
 blinkSP1 a change of 4 % in the via price moves the result between 41 and 52
-connections (design 12.6), and the Java's ALU has 19 vias where the Python's
-has 7 from nothing but a different choice of diagonal in a few triangles.
-So:
+connections (design 12.6), and ALU's vias change with nothing but a
+different choice of diagonal in a few triangles. So:
 
 - Run each board several times with small perturbations that should not
   matter: the margin (`--margin 0.001`, `0.0011`, `0.0009`), the search
@@ -25,17 +26,15 @@ So:
   `bench.Perturb` does this: every board of `boards/` with nine
   perturbations (the margin at 0.0008 to 0.0012 mm, the weighting and the
   growth 5 % either way), the race as the user gets it, in parallel child
-  JVMs (section 2). The design used 18 runs on blinkSP1, 6 on the small
-  boards, 3 on ALU, 1 on RAM Selector Tree, one variant each (`--portfolio
-  1`); the Java's changes since have been judged on the race's result, which
-  is what a user gets.
+  JVMs (section 2). A change is judged on the race's result, which is what a
+  user gets.
 - Report median and range of connections routed, vias and copper. Compare
   copper only between runs of equal completion.
 - Every result must be clean: the command line's "measured from" line says
   OK; what is judged is the written file, not the state.
-- Record the measurement where the change is described (the design document
-  for a change made in both; for one made in the Java alone, `PORTING.md`
-  lists the change and `improvement-plan-1.md`, section 5, holds its numbers).
+- Record the measurement in the journal (`notes/`) and the conclusion where
+  the work stands (`CLAUDE.md`; for the real boards `improvement-plan-1.md`,
+  section 5).
 - A board no perturbed set can hold (omnibone-mainboard, below) is judged
   over several seeds (`--seed N`) against control runs of the code before
   with the same seeds, variant by variant: the eight raced variants are eight
@@ -52,9 +51,8 @@ So:
   say which stage moved. Subsets of the mainboard (a few hundred nets,
   `RouteSome`) take 15 to 45 minutes and show the same stages.
 
-Keep, as the Python's author did, what was tried and not kept, with its
-numbers. The design document's sections 11 to 13 are mostly such records,
-and they are what stops the same experiment being run twice.
+Keep what was tried and not kept, with its numbers (in the journal, and the
+patch beside it): that is what stops the same experiment being run twice.
 
 ## 2. Measuring
 
@@ -65,15 +63,12 @@ java -cp $JAR to.etc.rr.bench.DumpRoute out/blink.json "boards/blinkSP1.dsn" --p
 java -cp $JAR to.etc.rr.bench.Run --write            # every board, the metrics, bench/results-run-java.md
 java -cp $JAR to.etc.rr.bench.Run --experiments      # E1 to E5 of the design (17.3)
 java -cp $JAR to.etc.rr.bench.Perf                   # the section 16 targets
-python3 tools/compare_routes.py DIR                           # the Java-against-Python table
 java -cp $JAR to.etc.rr.bench.Perturb --jobs 10 --heap 6g --out build/perturb/NEW
 java -cp $JAR to.etc.rr.bench.Perturb --compare build/perturb/OLD build/perturb/NEW
 ```
 
 `DumpRoute` writes the routing (wires, vias, pieces, metrics), what the
-command printed and the time it took. `tools/compare_routes.py` expects
-the Python's dumps (`tools/dump_route.py`, run with the Python's interpreter)
-and the Java's side by side, and makes the table of `bench/results-java.md`.
+command printed and the time it took.
 
 `Perturb` runs each board with each perturbation as a `DumpRoute` in its own
 JVM (`--threads` workers, portfolio 8), as many at once as memory allows: it
@@ -197,12 +192,12 @@ The router's own count leaves the plane pads out.
 
 A test that runs out of memory leaves `build/heapdumps/java_pid<n>.hprof`.
 
-Four kinds:
+Three kinds:
 
 - **Behaviour tests** (`RouterTest`, `topo.SearchTest`, `topo.TopoStateTest`,
   `topo.SitesTest`, `topo.CopyTest`, `io.IoTest`, `plan.ContextTest`,
   `plan.DogboneTest`, `plan.BreakoutTest`, `plan.FanoutTest`, `realize.RelaxKernelTest` (the pull
-  kernel on rows captured from real boards), `LocalRulesTest`,
+  kernel on rows captured from real boards), `realize.SmoothTest`, `realize.TeardropTest`, `LocalRulesTest`,
   `ClassClearanceTest`, `OwnCopperTest`, `SessionTest`, `VizTest`,
   `app.AppTest`, ...). They build
   small boards (`TestBoards`, `plan.PlanBoards`, `bench.Generators`) and
@@ -214,35 +209,11 @@ Four kinds:
   plan phases on ten synthetic boards decide the same with 1 and 4 worker
   threads, in batches, and with the exact-undo check on; `PlanRun` writes
   every decision as JSON so that the first difference is named.
-- **Fixture tests** against what the Python dumped when the port was made
-  (`src/test/resources/parity/`): `io.DsnParityTest` (every board of `boards/` reads the
-  same), `IoTest.sessionParity` (a hand-made board's SES and its check),
-  `realize.RelaxKernelParityTest`, `SmoothDrcParityTest`, `TeardropParityTest`
-  (the geometry on given inputs, to a tolerance). They hold as long as the
-  geometry stays within tolerance of an independent implementation, and are
-  kept for that; they are not a requirement to match the Python.
 - **Spikes** (`spike.TinfourSpikeTest`): what a library does, kept as a
   record.
 
 Tests that depend on a map's detail (which site can be made where) run on
-Tinfour's own triangulation of the test boards. Until 2026-11 they ran on the
-Python's, so that the Java could be checked against it decision by decision;
-that is over (`PORTING.md`, "Developed on its own").
-
-### The fixtures
-
-The fixture files were dumped by the Python in `tools/`, run with the Python
-WeaveEngine's interpreter from the Java repository's root:
-
-| Tool | Fixture | Test |
-|---|---|---|
-| `dump_board.py --all` | `*.board.json` | `io.DsnParityTest` |
-| `dump_realize.py` | `realize_kernel.json`, `realize_smooth.json`, `realize_drc.json`, `realize_teardrop.json` | `realize.*ParityTest` |
-| `dump_session.py` | `handmade.{dsn,routing.json,ses,measure.json}` | `io.IoTest.sessionParity` |
-| `dump_route.py`, `compare_routes.py` | none: routes a board with the Python's command line and dumps it, and makes the table of `bench/results-java.md` | the end-to-end comparison |
-
-Each tool's docstring gives its exact command. The fixtures change only if
-the Python's reader or geometry changes and the Java follows it on purpose.
+Tinfour's own triangulation of the test boards.
 
 ### Checking an exact undo
 
@@ -254,19 +225,9 @@ gate orders, corner counts, wires, vias, pieces, loads to 1e-9.
 off and requires the same decisions; switch it on in a test of any new pass
 of that kind.
 
-## 4. The Python as a reference
+## 4. Reproducible routing
 
-The Python WeaveEngine is where the design was worked out and measured, and
-its design document is still the design document of this code; its sections
-are what the comments refer to. The Java is developed on its own since
-2026-11 (`PORTING.md`, "Developed on its own"): a change is made and measured
-here, and need not be made in the Python. Where the two are compared it is
-end to end, as routers (`tools/dump_route.py` on the Python's side,
-`bench.DumpRoute` on the Java's, `tools/compare_routes.py` for the table),
-never decision by decision.
-
-Rules kept from the port, because they are what makes the routing
-reproducible:
+The rules that make the same input give the same routing:
 
 - Every collection whose iteration order can decide a result is a
   `LinkedHashMap`, `LinkedHashSet` or `TreeSet`, or is sorted by an id.
@@ -279,25 +240,21 @@ reproducible:
 
 ## 5. Style
 
-- Google Java Format, 2 spaces, 100 columns, as Freerouting (the target of
-  the port).
-- One Python module, one Java class of the same name; module functions as
-  static methods in camelCase. A class's Javadoc names the Python file it
-  ports.
-- Keep the Python's comments and docstrings: they say why the code is as it
-  is, and they refer to the design document by section. Keep the references.
+- Google Java Format, 2 spaces, 100 columns.
+- Comments say why the code is as it is. Many classes still name the Python
+  file they came from and cite the design document by section; keep those
+  references, they are how a decision can be traced back.
 - Hot loops (`Kernel`, `RelaxKernel`) work on flat primitive arrays and local
   variables, with no objects made per node. Elsewhere, records and small
-  classes with public fields, as the Python's dataclasses.
+  classes with public fields.
 - No decision may depend on elapsed time, thread scheduling or the number of
   workers (architecture, section 5).
 - Build with `-Xlint:all` clean (`build.gradle`).
 
 ## 6. Where the work is
 
-`improvement-plan-1.md` holds the current assessment of route quality and
-vias, the planned changes in order, and what is not worth trying again; its
-section 5 is the record of the real boards, and its section 6 says where the
-work on boards with a BGA and planes stands and what comes next. The
-Python's `ROADMAP.md` holds the features planned after 1.0, of which the
-editor for routings before export is the first.
+`CLAUDE.md` says where the work stands and holds the numbered to-do list;
+`notes/` is the journal with every measurement. `improvement-plan-1.md` holds
+the assessment of route quality and vias and what is not worth trying again;
+its section 5 is the record of the real boards. The aim after that is a KiCad
+plugin.

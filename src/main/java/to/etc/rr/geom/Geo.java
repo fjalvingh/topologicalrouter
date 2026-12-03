@@ -25,8 +25,8 @@ import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 import org.locationtech.jts.precision.GeometryPrecisionReducer;
 
 /**
- * The shapely operations the Python WeaveEngine uses, done with JTS the way shapely (GEOS) does them. See
- * PORTING.md, "shapely -> JTS".
+ * The geometry operations the router uses, done with JTS (as the Python WeaveEngine did them with
+ * shapely, which is GEOS).
  */
 public final class Geo {
   /** Global epsilon (board.py ``EPS``). */

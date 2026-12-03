@@ -65,8 +65,8 @@ import to.etc.rr.util.Num;
  * <p>Not here: the decomposition halves and the tests that need no router are in {@code
  * plan.ContextTest} ({@code test_a_via_plan_that_does_not_fit_leaves_no_trace}, {@code
  * test_a_connection_lifted_is_put_back_exactly}); {@code test_corner_is_left_alone_where_an_arc
- * _would_break_a_rule} is in {@code realize.SmoothDrcParityTest}, {@code test_a_teardrop_fill_met
- * _from_a_long_pads_side_ends_on_the_pad} in {@code realize.TeardropParityTest}. Not ported: {@code
+ * _would_break_a_rule} is in {@code realize.SmoothTest}, {@code test_a_teardrop_fill_met
+ * _from_a_long_pads_side_ends_on_the_pad} in {@code realize.TeardropTest}. Not ported: {@code
  * test_racing_without_fork_routes_as_with_it} (the raced variants are threads, there is no other
  * way of starting them), {@code test_python_fallback_without_numba} (there is no fallback), and of
  * {@code test_kernel_self_check_never_crashes_and_falls_back} only what {@link Accel} has: the

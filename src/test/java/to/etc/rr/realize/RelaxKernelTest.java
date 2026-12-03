@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
-/** The string-pulling kernel on cases of its own (the parity tests hold it to the Python's). */
+/** The string-pulling kernel on cases captured from real boards. */
 class RelaxKernelTest {
   /**
    * A via beside its pad, and a foreign wire that passes both: the wire keeps off the via, and off
@@ -85,11 +85,11 @@ class RelaxKernelTest {
     try (var in = RelaxKernelTest.class.getResourceAsStream("/realize/winding.json")) {
       f = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
     }
-    double[] x = Fixtures.doubles(f.getAsJsonArray("x"));
-    double[] y = Fixtures.doubles(f.getAsJsonArray("y"));
-    double[] r = Fixtures.doubles(f.getAsJsonArray("r"));
-    boolean[] left = Fixtures.bools(f.getAsJsonArray("left"));
-    double[] most = Fixtures.doubles(f.getAsJsonArray("most"));
+    double[] x = doubles(f.getAsJsonArray("x"));
+    double[] y = doubles(f.getAsJsonArray("y"));
+    double[] r = doubles(f.getAsJsonArray("r"));
+    boolean[] left = bools(f.getAsJsonArray("left"));
+    double[] most = doubles(f.getAsJsonArray("most"));
     int[] ptr = {0, x.length};
     int[] outPtr = new int[2];
     int[] out = new int[x.length];
@@ -121,11 +121,11 @@ class RelaxKernelTest {
     try (var in = RelaxKernelTest.class.getResourceAsStream("/realize/back.json")) {
       f = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
     }
-    double[] x = Fixtures.doubles(f.getAsJsonArray("x"));
-    double[] y = Fixtures.doubles(f.getAsJsonArray("y"));
-    double[] r = Fixtures.doubles(f.getAsJsonArray("r"));
-    boolean[] left = Fixtures.bools(f.getAsJsonArray("left"));
-    double[] most = Fixtures.doubles(f.getAsJsonArray("most"));
+    double[] x = doubles(f.getAsJsonArray("x"));
+    double[] y = doubles(f.getAsJsonArray("y"));
+    double[] r = doubles(f.getAsJsonArray("r"));
+    boolean[] left = bools(f.getAsJsonArray("left"));
+    double[] most = doubles(f.getAsJsonArray("most"));
     int[] ptr = {0, x.length};
     int[] outPtr = new int[2];
     int[] out = new int[x.length];
@@ -139,5 +139,21 @@ class RelaxKernelTest {
           + Arrays.toString(Arrays.copyOf(out, n)));
       last[side] = out[j];
     }
+  }
+
+  private static double[] doubles(com.google.gson.JsonArray a) {
+    double[] out = new double[a.size()];
+    for (int i = 0; i < out.length; i++) {
+      out[i] = a.get(i).getAsDouble();
+    }
+    return out;
+  }
+
+  private static boolean[] bools(com.google.gson.JsonArray a) {
+    boolean[] out = new boolean[a.size()];
+    for (int i = 0; i < out.length; i++) {
+      out[i] = a.get(i).getAsBoolean();
+    }
+    return out;
   }
 }

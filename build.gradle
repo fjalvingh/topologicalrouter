@@ -82,7 +82,7 @@ tasks.withType(Test).configureEach {
 }
 
 tasks.register('testSlow', Test) {
-    description = 'Runs the tests tagged slow (the end-to-end and parity routings).'
+    description = 'Runs the tests tagged slow (real boards end to end).'
     group = 'verification'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
