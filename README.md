@@ -4,6 +4,10 @@ RubberRouter (`rr` for short) is a PCB autorouter. It reads a board as a Specctr
 writes the traces back as a Specctra session (SES) that KiCad, or any tool that
 speaks Specctra, imports.
 
+**Not ready for production use.** RubberRouter is work in progress: it changes from day to day, its
+options and switches may change or go without notice, and its results are still being measured against
+real boards. Check whatever it gives you with KiCad's design rules check before you have a board made.
+
 This began as a port of the Python WeaveEngine and has been developed on its
 own since November 2026. The two route the same boards to the same standard,
 not in the same way. The aim is a KiCad plugin, so that a board can be routed

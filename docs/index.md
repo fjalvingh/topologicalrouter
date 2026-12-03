@@ -15,6 +15,10 @@ whether everything fits is judged by counting how many traces each narrow place 
 geometry worked out: each trace pulled taut like a rubber band, at the design rules' clearances, with rounded
 corners and teardrops. That is where its name comes from.
 
+**Not ready for production use.** RubberRouter is work in progress: it changes from day to day, its
+options and switches may change or go without notice, and its results are still being measured against
+real boards. Check whatever it gives you with KiCad's design rules check before you have a board made.
+
 ![The router's steps, from the board to the session file.](routing-explained/pipeline.svg)
 
 It began as a port of the Python WeaveEngine and has been developed on its own since November 2026. The aim

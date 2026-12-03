@@ -34,7 +34,8 @@ how it works goes there. Check with `tools/docs-check.sh [OUTDIR]`.
 
 ## Now (2026-12-03, evening)
 
-Nothing is running. Everything is committed; pushed up to d2d75a9 (the commits after it are local).
+Nothing is running. Everything is committed and pushed (751bce1); the repository is to become public (the user,
+2026-12-03), so nothing secret goes into it.
 **The night's runs are prepared and wait for the user's word** (`state.md`, "Waiting for the user"; said: about
 0:00 to Saturday 2026-12-05 10:00). **On Saturday 2026-12-05 ask the stored question** (the same place).
 
