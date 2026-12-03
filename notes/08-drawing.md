@@ -1,6 +1,6 @@
 # The drawing, and why routing results do not converge (2026-11-24)
 
-How the router works is explained in `docs/routing-explained.md`; this note assumes it. It collects what was
+How the router works is explained in `docs/routing-explained/index.md`; this note assumes it. It collects what was
 found on 2026-11-24 about the step from a legal topology to drawn traces, and about vias. To be extended as the
 measurements come in.
 
@@ -47,11 +47,11 @@ drawing later shows to be wrong in places.
 Each wire is drawn on its own, pulled taut against discs at the corners of **its own** triangles. A disc's radius
 comes from the wires that cross the same gates between it and the corner. Two cases were found by routing random
 small boards with the router's own search and drawing code, keeping only boards on which every gate is within
-capacity (`docs/img/src/FindMissing*.java`).
+capacity (`tools/pictures/FindMissing*.java`).
 
 ### 4.1 A missing disc
 
-![A missing disc](../docs/img/missing-disc.svg)
+![A missing disc](img/missing-disc.svg)
 
 Wire 4 (purple) and wire 1 (green) run side by side for 14 gates. Purple leaves its pad at the ringed corner and
 bends sharply there. That corner is not a corner of any of green's triangles (shaded): green's corridor runs one
@@ -67,7 +67,7 @@ trace leaves that pad), but it only works when the pad's corners are in the pass
 
 ### 4.2 A corner touched but no gate crossed
 
-![A wire turning at a corner whose gate it does not cross](../docs/img/untouched-gate.svg)
+![A wire turning at a corner whose gate it does not cross](img/untouched-gate.svg)
 
 Here the two traces share no gate at all. Green (wire 3) joins two pads of its own net whose grown outlines merge,
 and turns at the notch between them. Purple (wire 4) crosses a gate that ends at that notch. Green touches the
@@ -93,7 +93,7 @@ thousands of wires into BGA channels and rows of fine-pitch pads.
 
 ## 5. Vias placed during routing
 
-A via's price in the search is the same everywhere (`docs/routing-explained.md`, section 8). The room it takes
+A via's price in the search is the same everywhere (`docs/routing-explained/index.md`, section 8). The room it takes
 from the gates round it is not priced; it only has to fit among the wires already there when it is placed.
 
 **What the diagnosis says.** The diagnosis at the end of the six most recent mainboard runs (`mainboard-pe0/1/2`,

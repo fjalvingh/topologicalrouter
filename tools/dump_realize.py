@@ -1,5 +1,5 @@
 """Dumps inputs and outputs of the Python's realisation (weaveengine/realize) for
-the Java parity tests (src/test/java/to/etc/weaveengine/realize/*ParityTest).
+the Java parity tests (src/test/java/to/etc/rr/realize/*ParityTest).
 
   cd ../WeaveEngine && PYTHONPATH=. .venv/bin/python ../WeaveEngine-java/tools/dump_realize.py \
       ../WeaveEngine-java/src/test/resources/parity

@@ -3,7 +3,7 @@
 usage: export_dsn.py SRC_DIR NAME OUT_DIR
 Copies NAME.kicad_pcb/.kicad_pro/.kicad_dru into OUT_DIR/NAME/, strips the copy, writes OUT_DIR/NAME.dsn
 and, beside it, the stripped board as OUT_DIR/NAME.kicad_pcb (saved by pcbnew) with the project and the
-custom rules (NAME.kicad_pro, NAME.kicad_dru): what WeaveEngine reads beside a DSN.
+custom rules (NAME.kicad_pro, NAME.kicad_dru): what the router reads beside a DSN.
 The source is only read.
 Rule areas that forbid neither tracks, vias nor pads (they only scope .kicad_dru rules) are removed
 before the export too: ExportSpecctraDSN writes every rule area as a full keepout, whatever it forbids.

@@ -1,6 +1,6 @@
 """The end-to-end table of PORTING.md and bench/results-java.md: each real board
 routed by the Python's command line (tools/dump_route.py) and by the Java's
-(to.etc.weaveengine.bench.DumpRoute), with 8 workers, and by the Java's with
+(to.etc.rr.bench.DumpRoute), with 8 workers, and by the Java's with
 1 worker and the same 8 raced variants (--portfolio 8).
 
 Expects in DIR, per board (spaces as underscores): py_<board>.json/.out/.time,

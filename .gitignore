@@ -10,3 +10,6 @@ __pycache__/
 /settings.json
 /settings.json.gpu-being-tried
 /timings.json
+
+# CPArti: its repository states no licence, so the copy stays local (CLAUDE.md)
+/boards-large/cparti.*

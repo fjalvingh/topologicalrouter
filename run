@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds what changed and opens the WeaveEngine application.
+# Builds what changed and opens the RubberRouter application.
 #   ./run                  the application
 #   ./run board.dsn        the application with a board open
 #   ./run --opt ...        anything else: passed to the command line as is
@@ -19,18 +19,18 @@ elif [ "$(major java)" -lt 25 ]; then
   exit 1
 fi
 
-# installDist only for the libraries in build/install/weaveengine/lib (not its own jar)
+# installDist only for the libraries in build/install/rr/lib (not its own jar)
 "$here/gradlew" -p "$here" -q classes installDist
 cp="$here/build/classes/java/main:$here/build/resources/main"
-for jar in "$here"/build/install/weaveengine/lib/*.jar; do
+for jar in "$here"/build/install/rr/lib/*.jar; do
   case "$(basename "$jar")" in
-    weaveengine-*) ;;
+    rr-*) ;;
     *) cp="$cp:$jar" ;;
   esac
 done
 
 case "$1" in
-  "") exec "$java" -cp "$cp" to.etc.weaveengine.Main ;;
-  -*) exec "$java" -cp "$cp" to.etc.weaveengine.Main "$@" ;;
-  *) exec "$java" -cp "$cp" to.etc.weaveengine.Main --app "$@" ;;
+  "") exec "$java" -cp "$cp" to.etc.rr.Main ;;
+  -*) exec "$java" -cp "$cp" to.etc.rr.Main "$@" ;;
+  *) exec "$java" -cp "$cp" to.etc.rr.Main --app "$@" ;;
 esac

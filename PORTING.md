@@ -1,11 +1,14 @@
 # Porting WeaveEngine from Python to Java
 
+The Java port is called RubberRouter (`rr`) since 2026-12-03; its package `to.etc.weaveengine` became
+`to.etc.rr` and its program `weaveengine` became `rr`. This document uses the new names for the Java.
+
 The Java version is a port of the Python WeaveEngine in `../WeaveEngine`
 (commit 083a910). The Python is the reference: its behaviour, its comments and
 its design document (`../WeaveEngine/docs/design.md`) say what the Java must
 do. Where the Java differs on purpose, the difference is written down here.
 
-The aim after the port is to bring WeaveEngine into Freerouting
+The aim after the port is to bring the router into Freerouting
 (`../freerouting`). So the code follows Freerouting's style (Google Java
 Format: 2 spaces, 100 columns) and keeps its routing engine free of UI.
 
@@ -136,7 +139,7 @@ Changed since, on purpose:
 
 From 2026-11-10 on the work was on a four-layer board with a 484-ball BGA and two plane layers
 (omnibone-mainboard, `boards-large/`). None of what follows is in the Python. How each works is
-in `docs/architecture.md`; what each measured, on that board and over perturbed runs of the nine
+in `docs/architecture/index.md`; what each measured, on that board and over perturbed runs of the nine
 boards of `boards/`, is in `improvement-plan-1.md`, section 5. Unless said otherwise the nine
 boards route to the same SES, byte for byte, with and without the change.
 
@@ -242,17 +245,17 @@ boards route to the same SES, byte for byte, with and without the change.
 
 | Python | Java |
 |---|---|
-| `weaveengine/board.py` | `to.etc.weaveengine.board` (`Board`, `Rules`, `Pad`, `Obstacle`, `Component`) |
-| `weaveengine/geom/*` | `to.etc.weaveengine.geom` |
-| `weaveengine/io/*` | `to.etc.weaveengine.io` |
-| `weaveengine/topo/*` | `to.etc.weaveengine.topo` |
-| `weaveengine/plan/*` | `to.etc.weaveengine.plan` |
-| `weaveengine/realize/*` | `to.etc.weaveengine.realize` |
-| `weaveengine/viz/*` | `to.etc.weaveengine.viz` |
-| `router.py`, `session.py`, `settings.py`, `progress.py`, `parallel.py`, `accel.py` | `to.etc.weaveengine` (top level) |
-| `cli.py` | `to.etc.weaveengine.cli` |
-| `app.py` (PySide6) | `to.etc.weaveengine.app` (Swing) |
-| `tests/test_x.py` | `src/test/java/to/etc/weaveengine/.../XTest.java` |
+| `weaveengine/board.py` | `to.etc.rr.board` (`Board`, `Rules`, `Pad`, `Obstacle`, `Component`) |
+| `weaveengine/geom/*` | `to.etc.rr.geom` |
+| `weaveengine/io/*` | `to.etc.rr.io` |
+| `weaveengine/topo/*` | `to.etc.rr.topo` |
+| `weaveengine/plan/*` | `to.etc.rr.plan` |
+| `weaveengine/realize/*` | `to.etc.rr.realize` |
+| `weaveengine/viz/*` | `to.etc.rr.viz` |
+| `router.py`, `session.py`, `settings.py`, `progress.py`, `parallel.py`, `accel.py` | `to.etc.rr` (top level) |
+| `cli.py` | `to.etc.rr.cli` |
+| `app.py` (PySide6) | `to.etc.rr.app` (Swing) |
+| `tests/test_x.py` | `src/test/java/to/etc/rr/.../XTest.java` |
 
 One Python module usually becomes one Java class named after it
 (`topo/planar_map.py` -> `topo/PlanarMap.java`, `plan/ripup.py` ->
@@ -519,7 +522,7 @@ anything: their results are put together in the order the work was handed out.
   row-major order, so ties go as in scipy.
 - `slide._wanted`'s `line.interpolate(line.project(point))` is GEOS's `LengthIndexedLine`
   arithmetic written out (projection factor, then the fraction along the segment).
-- `WEAVEENGINE_CHECK_UNDO` is read into `Ripup.checkUndo` (a test may set it).
+- `RR_CHECK_UNDO` is read into `Ripup.checkUndo` (a test may set it).
 - Added elsewhere for it: `topo.Barrier.copy` (for `Layer.copy`) and `board.Board.shallowCopy`
   (`copy.copy(board)`, for `Context.boardWithVias`).
 - Parity (`plan.PlanParityTest`, fixture from `tools/dump_plan.py`): on ten synthetic boards
@@ -588,13 +591,13 @@ anything: their results are put together in the order the work was handed out.
   Its `event` is synchronized: the raced variants' threads all send to it.
 - The CLI parses its arguments as argparse does (options anywhere, long options by a unique prefix,
   `--opt=value`, the same messages and exit status 2); `--help` lists the same options. A DSN that
-  cannot be read is reported as `weaveengine: error: ...` with exit status 1 (the Python ends with a
+  cannot be read is reported as `rr: error: ...` with exit status 1 (the Python ends with a
   traceback). Its part before routing is `Cli.prepare` and the routing `Cli.route` (which returns
-  the result: `bench.DumpRoute` uses it). `to.etc.weaveengine.Main` runs the CLI when it is given
+  the result: `bench.DumpRoute` uses it). `to.etc.rr.Main` runs the CLI when it is given
   arguments, and the application with none, with `--app` or with `--self-test` (see "App").
 - Running it: `./gradlew run --args='"boards/Word of RAM.dsn" -o out.ses'`;
-  `./gradlew installDist` and then `build/install/weaveengine/bin/weaveengine board.dsn`; or
-  `./gradlew fatJar` and `java -jar build/libs/weaveengine-1.0.0-all.jar board.dsn`.
+  `./gradlew installDist` and then `build/install/rr/bin/rr board.dsn`; or
+  `./gradlew fatJar` and `java -jar build/libs/rr-1.0.0-all.jar board.dsn`.
 - `bench/run.py` and `bench/perf.py` are `bench.Run` and `bench.Perf` (perf's `--write` is not
   ported; run's `--write` writes `bench/results-run-java.md`); `bench.DumpRoute` and
   `tools/dump_route.py` dump a routing of the CLI from both, and `tools/compare_routes.py` makes the
@@ -610,7 +613,7 @@ anything: their results are put together in the order the work was handed out.
 
 ## App (`app.py`)
 
-`app.py` is the package `to.etc.weaveengine.app`: `App` (`main`: the settings, the graphics card,
+`app.py` is the package `to.etc.rr.app`: `App` (`main`: the settings, the graphics card,
 the look, then the window or the self-test), `MainWindow` (`MainWindow`: the tool bar, the job and
 its timer, opening, routing, stopping, export, settings, About, the graphics-card guard),
 `RoutingPanel` (`_build_panel`: the "Routing" dock), `BoardView` (`BoardView`), `Picked` (the
@@ -678,9 +681,9 @@ Where Swing has no direct equivalent of what the Python uses:
   figures it prints: on Word of RAM the third pick (inside a part's outline, near a corner) finds
   no part, because the Java's traces pass within five pixels of each corner where the Python's do
   not (with no traces drawn it picks the part, as the Python).
-- **Starting it.** `weaveengine board.dsn` is the command line, as before (the Python's `main.py
+- **Starting it.** `rr board.dsn` is the command line, as before (the Python's `main.py
   board.dsn` opens the app; its CLI is `python -m weaveengine.cli`); the app with a board is
-  `weaveengine --app board.dsn`. `settings.json` and `timings.json` are where `Settings.defaultPath`
+  `rr --app board.dsn`. `settings.json` and `timings.json` are where `Settings.defaultPath`
   says (beside `settings.gradle` from the build, beside `lib/` or the jar when installed).
 - `safe_output` is `Version.safeOutput` (a Java print stream replaces what it cannot encode
   already; the app makes both streams print streams in the console's encoding that flush each
@@ -688,9 +691,9 @@ Where Swing has no direct equivalent of what the Python uses:
   attribute, which the self-test waits on).
 
 Running it: `./gradlew run` (no arguments: the app; `./gradlew run --args='--app "boards/Word of
-RAM.dsn"'` opens a board); `./gradlew installDist` and then `build/install/weaveengine/bin/weaveengine`
-(or `... --app board.dsn`); `./gradlew fatJar` and `java -jar build/libs/weaveengine-1.0.0-all.jar`.
-The self-test: `weaveengine --self-test "boards/Word of RAM.dsn" --ses app.ses --screenshot
+RAM.dsn"'` opens a board); `./gradlew installDist` and then `build/install/rr/bin/rr`
+(or `... --app board.dsn`); `./gradlew fatJar` and `java -jar build/libs/rr-1.0.0-all.jar`.
+The self-test: `rr --self-test "boards/Word of RAM.dsn" --ses app.ses --screenshot
 shot.png` (exit status 0: routed completely, the SES measured clean). Tests: `app.AppTest` runs
 headless in `./gradlew test`; `./gradlew testApp` runs the tests tagged `app` in a real window (it
 needs a display).

@@ -29,12 +29,12 @@ dependencies {
 }
 
 application {
-    mainClass = 'to.etc.weaveengine.Main'
-    // bin/weaveengine of installDist: the command line (no arguments: the application)
-    applicationName = 'weaveengine'
+    mainClass = 'to.etc.rr.Main'
+    // bin/rr of installDist: the command line (no arguments: the application)
+    applicationName = 'rr'
 }
 
-// One jar with everything in it: java -jar build/libs/weaveengine-<version>-all.jar board.dsn
+// One jar with everything in it: java -jar build/libs/rr-<version>-all.jar board.dsn
 tasks.register('fatJar', Jar) {
     group = 'distribution'
     description = 'Builds a jar with the dependencies in it, runnable with java -jar.'
@@ -115,6 +115,6 @@ tasks.register('perturb', JavaExec) {
     description = 'Routes the bench boards over small perturbations, in parallel, and summarises them.'
     group = 'verification'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'to.etc.weaveengine.bench.Perturb'
+    mainClass = 'to.etc.rr.bench.Perturb'
     maxHeapSize = '512m'
 }

@@ -1,10 +1,21 @@
-# WeaveEngine (Java): notes for continuing work
+# RubberRouter (`rr`): notes for continuing work
+
+The router's name is RubberRouter, `rr` for short (the user, 2026-12-03); before that it was "WeaveEngine
+(Java)", which is the Python project's name and stays that in the journal. Package `to.etc.rr`, program `rr`,
+jar `build/libs/rr-1.0.0-all.jar`, environment `RR_OPTS`, `RR_WORKERS`, `RR_CHECK_UNDO`. The `-Dwe.*` switches
+keep their prefix, and the SES and DSN files still say `host_cad weaveengine` (the parity fixtures). **Jars
+built before the rename (all of `build/eval-2026-11-17/`) have the classes as `to.etc.weaveengine.*`: the
+scripts there name that package and work only with those jars.**
 
 The README covers the router, its options and the benchmarks.
-`docs/architecture.md` covers the pipeline and the packages; `docs/routing-explained.md` explains the ideas
+The documentation is in `docs/`, one directory with an `index.md` a page, because it is also published as part of
+the author's website (sigeto, `~/git/fjalvingh.github.io`, by an `include.txt` there; check it with
+`tools/docs-check.sh`; the site's section is `software/rubberrouter/`). Only how the router is used and how it works goes there; plans, notes and build or
+developer documents stay out of `docs/`. `docs/using/` is how it is used (moved there from the README);
+`docs/architecture/` covers the pipeline and the packages; `docs/routing-explained/` explains the ideas
 step by step with pictures (the map, capacity, the search, vias, the drawing).
-`docs/development.md` explains how a change is judged.
-`docs/switches.md` lists every `-Dwe.*` switch by group, with its default and status (pages in `docs/switches/`):
+`DEVELOPMENT.md` explains how a change is judged.
+`docs/switches/` lists every `-Dwe.*` switch by group, with its default and status (a page a group):
 when a switch is added, or becomes a default, or is taken out, change its line there too.
 `improvement-plan-1.md` records the route-quality work and the real boards (section 5; section 9 is the
 short account of 2026-11-25 to 2026-12-03 with a table of where each board stands).
@@ -664,7 +675,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (280 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/weaveengine-1.0.0-all.jar`.
+- `./gradlew -q test fatJar` runs the tests (280 on 2026-12-03, all passing; about 7 minutes) and builds `build/libs/rr-1.0.0-all.jar`.
 - **Copy the jar before a long run.** A rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, but the jar is built for Java 25.
   Compile scratch tools with `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`.
@@ -674,14 +685,14 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   The command for one board:
 
   ```
-  java -Xmx6g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=OUT -cp JAR to.etc.weaveengine.bench.DumpRoute OUT/NAME.json "boards/NAME.dsn" \
+  java -Xmx6g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=OUT -cp JAR to.etc.rr.bench.DumpRoute OUT/NAME.json "boards/NAME.dsn" \
        -o OUT/NAME.ses --workers 4 --portfolio 8 --quiet > OUT/NAME.log 2>&1
   ```
 
 - **Mainboard run** (about 2 h; heap capped at 8 GB from 2026-11-19 on, it took 22 GB only because it was given 20):
 
   ```
-  /usr/bin/time -v java -Dwe.check.local=true -Xmx8g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=OUT -Xlog:gc:file=OUT/gc.log -cp JAR to.etc.weaveengine.bench.DumpRoute \
+  /usr/bin/time -v java -Dwe.check.local=true -Xmx8g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=OUT -Xlog:gc:file=OUT/gc.log -cp JAR to.etc.rr.bench.DumpRoute \
        OUT/mainboard.json boards-large/omnibone-mainboard.dsn -o OUT/mainboard.ses \
        --workers 4 --portfolio 8 [--dogbone-depth N] > OUT/mainboard.log 2>&1
   ```

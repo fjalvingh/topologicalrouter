@@ -19,7 +19,7 @@ The scratch results they name are in `build/eval-2026-11-17/` (ignored by git, g
 - `08-drawing.md`: why upstream gains do not reach the result (2026-11-24), and the night of 2026-11-24 to 25 on the drawing (the split, withdrawal, what was out; morning report): what drawing and repair add by stage,
   two kinds of drawn violation on a within-capacity topology (a missing disc; a corner touched with no gate
   crossed), how often on random boards, what the diagnosis says about routed vias, and the measurements in
-  progress (`we.t1.viaBlame`, violations by partner). Pictures in `docs/img/`.
+  progress (`we.t1.viaBlame`, violations by partner). Pictures in `notes/img/` (made by `tools/pictures/`).
   Section 9: the corridor cap and `penLoad` (2026-11-25), the repair replay; section 10: the night of 2026-11-25
   to 26 (the mainboard with them, the `Slide` via bug and `viaToVia`, what the repair opens, 8 repair rounds,
   morning report 10.6); section 11: the night of 2026-11-26 to 27 (the router's repair, `repLegal=try`, a
