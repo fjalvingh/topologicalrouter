@@ -9,7 +9,8 @@ KiCad's count of open connections with the zones filled.
 
 The common boards route fully first; the mainboard is the next phase and must not get worse (`decisions.md`). The
 work of the last days: exactness against the rule (T18, `-Dwe.atRule`), planes cut by traces (T24,
-`-Dwe.planes.join`), long ways round (T26). After the planes the choice is between pairs (T8) and the mainboard.
+`-Dwe.planes.join`), long ways round (T26). **The next phase is differential pairs routed as pairs** (T8, the
+user's decision of 2026-12-03): the plan, the test boards and the questions are in `11-pairs.md`.
 
 ## The baselines, with today's defaults
 
@@ -57,7 +58,8 @@ signals and KiCad's count.
   alone on the mainboard. About 37 hours in that order; no step starts after UNTIL (default Saturday 08:30). **To
   start only when the user confirms the window** (said: about 0:00, to Saturday 2026-12-05 10:00).
 - **After the night:** which of `atRule`, `planes.join`, `giveBack.drawn`, `replan.more` become defaults;
-  `wideNarrow`; whether pairs (T8) are the next phase after the planes.
+  `wideNarrow`.
+- **The pairs phase:** the questions in `11-pairs.md` ("Questions for the user").
 - **To ask on Saturday 2026-12-05** (the user: "Can you store that question and ask me Saturday?"): how would they
   route MEM-START-L by hand on the mainboard (ours goes round the whole board, 597 mm for 183, crossed by 69 and
   80 traces on the two layers)? The mainboard's routed source (`ref/mainboard-designers.*`) routes it in 213 mm

@@ -74,5 +74,7 @@ the day has the reasons and the measurements.
   included from GitHub once the repository was made public ("there is no secret there"); "so that it will be
   updated when needed", it is rebuilt after a push that changes `docs/` (`CLAUDE.md`). Only how the router is used and how it works goes there;
   plans, notes and build documents stay where they are. Menu order by front matter, each level from 10 by 10.
-- **Pairs routed as pairs are postponed** (T8); the measurement of 2026-12-03 is to decide whether they are the
-  next phase after the planes (T24), ahead of the mainboard.
+- **Differential pairs routed as pairs are the next phase** (T8; 2026-12-03, late evening): "I think I would
+  actually like better to start working on the differential pairs. A lot of board already route pretty well, and
+  routing differential pairs by hand is actually hard. It would be a good addition that adds real value to the
+  existing router." The plan: `11-pairs.md`.

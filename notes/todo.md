@@ -26,9 +26,10 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   `endZone`, rows and end groups, `endsAlways`, `viaWideEnd`, `neckShut`). **Not built: a connection to one
   component necked along its way** where its class's width does not fit (0086's C1-1 -> U1-4, the mainboard's
   MPU_3V3). Next in the width family.
-- **T8. Differential pairs routed as pairs.** Recognised and reported (0946b42). Measured 2026-12-03 against the
-  designers' boards (`tools/pairs.py`): the share at the pair gap ulx3s 5 % (theirs 44 %), Glasgow 19 % (78 %),
-  CPArti 47 % (77 %), the mainboard 10 %. Postponed; whether it is the next phase is the user's.
+- **T8. Differential pairs routed as pairs. The current phase (the user, 2026-12-03).** Recognised and reported
+  (0946b42); measured against the designers' boards (ours 5 to 19 % at the gap, theirs 44 to 78 %); a first
+  coupled stage not merged (`pairs2.patch`, stale: to be ported). Plan, test boards and questions:
+  `11-pairs.md`. Next: the measure in the router (step 1), then the coupled route ported (step 2).
 - **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
   640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
   `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends
