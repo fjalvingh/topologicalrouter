@@ -2446,3 +2446,36 @@ a row of vias stays small. (The plain sum of all turns does not work: weaving an
   that stand too close for it to pass between, goes round the via at the top, which is of its own net, and
   comes all the way back down on the other side: 18 mm of trace to get past a fence 1 mm away. Of T26's
   kind (and T9's "round its own end via").
+
+### What the wound traces go round, and the mainboard's longest detours (2026-12-03, evening)
+
+`tools/round.py RUN.json PADS.txt [MIN] [-v]` closes the stretch of a wound trace over which its turn swings
+most and counts what lies inside. (Both tools now drop points nearer than 0.02 mm first: in finished results
+some traces curl 300 degrees within a micrometre of an end, which is no loop on the board; with them left
+out the counts are mainboard 40 over 270 degrees, Glasgow 14, km11g-big 6, CPArti 5, ulx3s 4.)
+
+| Result | Wound | Round more than 5 pads or vias of other nets | With copper of its own net inside | Round 2 to 5 |
+|---|---|---|---|---|
+| mainboard (`mainboard-d30`) | 40 | 19 | 19 | 2 |
+| Glasgow (`glasgow-d40`) | 14 | 7 | 5 | 2 |
+| km11g-big (`t27/kb/def`) | 6 | 5 | 0 | 1 |
+
+So these are not small loops of the drawing: the loops are 2382 of the 2619 mm of the mainboard's 40 wound
+traces. They are ways round whole fields of parts. A simpler count shows the same traces: **those more than
+twice the straight line between their ends and 10 mm longer: 47 on the mainboard, 2054 mm beyond their
+straight lines, 6 % of all its trace; 16 on Glasgow, 456 mm, 4 %.**
+
+**The mainboard's three longest (`t27/mb/long3.png`):**
+
+| Net | Layer | Trace | Straight | What it does |
+|---|---|---|---|---|
+| MEM-START-L | B.Cu | 597 mm | 183 | two pads at the bottom left and bottom right of the board; the trace goes up the left edge, along the top and down the right edge: round the whole board |
+| FPGA_MODE_SLAVE | F.Cu | 402 | 104 | from the connector in the middle to below U1, by way of the top right corner |
+| /mpu/MPU_SPI0_MOSI | F.Cu | 248 | 100 | the same two regions, round the right of the parts between |
+
+Each stays on one layer. Between the ends of MEM-START-L lies the row of bus parts; a guess, not checked
+trace by trace: their traces run across its way on both layers, so that on one layer the only way is round
+the board, where a few vias to change layer at each bundle would make it about a third as long. This is what `-Dwe.replan.more` is for (a connection planned
+again may take more vias where that saves much trace); on the mainboard it has not been run. The night now
+has it there too (`mainboard-r0`, `-r1`), with the count of wound traces beside the runs without.
+A 597 mm trace also takes a channel along three edges of the board from everything else.

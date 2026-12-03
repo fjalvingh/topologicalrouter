@@ -549,7 +549,11 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   44 / 43); its "no room" violations are a narrowest place that is no gate (5 traces in room for 4.81).
   **`tools/wound.py RUN.json...`: a trace's swing (largest less smallest of the running sum of its turns) finds
   wound traces:** in finished results the mainboard has 47 over 270 degrees, Glasgow 23, km11g-big 8, ulx3s 6,
-  CPArti 5. km11g-big with `atRule` + joins + `giveBack.drawn`, one run: 394 of 396 in 891 s against 396 in
+  CPArti 5 (40, 14, 6, 4, 5 without the micrometre curls at trace ends). **They are ways round fields of
+  parts, not small loops (`tools/round.py`): 47 traces of the mainboard are more than twice the straight line
+  between their ends, 2054 mm beyond it, 6 % of all its trace; MEM-START-L goes round the whole board, 597 mm
+  for 183 (`t27/mb/long3.png`). Each stays on one layer: `-Dwe.replan.more` is for this, and the night runs it
+  on the mainboard (`mainboard-r0`, `-r1`).** km11g-big with `atRule` + joins + `giveBack.drawn`, one run: 394 of 396 in 891 s against 396 in
   435 s (the night's bench judges). `tools/look.py` draws a window of a routed board to scale.
 - **The night's runs are prepared, not started (`build/eval-2026-11-17/night3/night.sh [UNTIL]`, jar
   `night3/we-f.jar` = the tree of 2026-12-03):** three sets of switches: A = `atRule` (names `-e`), G =
@@ -557,7 +561,7 @@ When something is learnt, put the conclusion here (a line) and the evidence in t
   PocketBeagle and ulx3s (eight variants, three seeds); the perturbed bench three times (`Z4-atrule`,
   `Z4-giveback`, `Z4-join`, and `Z4-replan` for `replan.more=2` alone, against `Z3-def`; ulx3s also with the
   layer rule, `t26-k-p8s*`); the mainboard
-  (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`); Glasgow and CPArti (`-j0`, `-r0` = J with
+  (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`, then `-r0`, `-r1` with `replan.more=2`); Glasgow and CPArti (`-j0`, `-r0` = J with
   `replan.more=2`, `-e0`, against `glasgow-d40`, `cparti-d60`, with the lengths against the designers'); then
   `giveBack.drawn` alone on the mainboard. No step starts after UNTIL (default Saturday 08:30): about 37 hours
   of work in that order, so the last steps fall off. With the joins the
