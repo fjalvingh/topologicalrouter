@@ -20,6 +20,12 @@ section 6 says where it stood on 2026-11-21 and section 7 what was done to
 it since; section 8 (2026-11-24) is the work on results that converge. 2.4 to 2.6 and section
 3.2 are as they were.
 
+**Status (2026-12-03):** section 9 says in short what was done from
+2026-11-25 on (the drawing and the repair, the common boards first,
+exactness against the rule, planes cut by traces) and where each board
+stands; the evidence is in `notes/08-drawing.md` and
+`notes/09-stock-taking.md`, the state and the switches in `CLAUDE.md`.
+
 The Java is a faithful port, so it inherits the Python's quality ceiling. Every
 change below is to be measured as the design document measures: over perturbed
 runs (small changes of the margin, the search weighting and the price growth),
@@ -856,3 +862,68 @@ those into 70 to 136 more open connections over the eight variants, a
 quarter of the final count and as much spread between seeds as the whole
 result. So the next step for convergence is the drawing (the "missing
 discs": a wire is not told what its neighbour in the row bends round; `notes/02-plans.md`), not the negotiation.
+
+## 9. The common boards first (2026-11-25 to 2026-12-03)
+
+In short; `CLAUDE.md` ("Start here") has each step with its switch, and
+`notes/08-drawing.md` (sections 9 to 11) and `notes/09-stock-taking.md` the
+measurements.
+
+**The drawing and the repair (to 2026-11-27).** A disc the drawing's repair
+adds holds only as far as the trace's corridor lets it move; a gate is
+narrowed after a broken rule only where wires take room; eight repair
+rounds; a via taken back beside one that moved is tested, and vias are
+measured against vias; a wire of an over-full gate is tried elsewhere before
+it is ripped; a route's own vias keep their holes apart. The mainboard went
+from 317 open connections summed over the eight variants to about 280 over
+three seeds.
+
+**Decided on 2026-11-28: the common boards route fully first; the mainboard
+is the next phase and must not get worse.** Their test is PCBWorld-Bench (109
+small real boards; a board passes when KiCad's DRC has no error and nothing
+is unconnected): 96 passed then, 107 pass with today's defaults, 108 with
+`-Dwe.atRule`.
+
+**What that took.** Nearly all of it is exactness: a board designed at
+exactly its rules needs the last micrometres the router's caution took.
+The margin 0.01 became 0.001, which pads with rounded corners taken at
+their true size made safe; a round pad's polygon lies with a side towards
+its neighbours; a square corner of grown copper is cut where the round
+offset is; a gap's room near a rule area's edge is counted for the width
+its copper was grown for; the drawing is mended where it is at most 5 um
+short. Then the width family (a wide trace's end on a small pad or on its
+own via, a part whose pads are shut at the normal width), two pads of one
+net too near for a trace between them, and plain faults the boards showed
+(a copper text's box, overlays that throw, a layer name with parentheses,
+the DSN's `wire_keepout`, a BGA with corner marks not taken for an array).
+`--fast` is the one switch for what costs most time for what it gains.
+
+**Where each board stands (one run or a few seeds each; KiCad's count):**
+
+| Board | Result | What is left |
+|---|---|---|
+| PCBWorld-Bench | 107 of 109 (0024, 0086 one connection each) | 0024 routes in full with `-Dwe.atRule`; 0086 flips on any sub-micrometre change, cause not found |
+| the bench (`boards/`) | the boards without planes complete, km11g-big not in every run | km11g-small's GND pour is cut in 11 groups by its own traces (joined with `-Dwe.planes.join`) |
+| ulx3s from its KiCad source | 423 of 463 signals; with `-Dwe.atRule` 462 or 463 | then the planes, cut by our traces: 23 to 35 open; with `-Dwe.planes.join` 1 to 5 |
+| PocketBeagle | 115 open per variant over three seeds (215 at the end of November) | |
+| Glasgow | 1300 of 1330, KiCad 31 open of 1959, no clearance error | 24 nets 1.5 times the designers' length or more; 90 starved thermal reliefs |
+| CPArti | 424 of 488, KiCad 79 open of 1097 | planes on the routed layers, 49 starved thermal reliefs |
+| the mainboard | 252 open summed over the variants, KiCad about 25 of 2358 | not worse by any of it, no gain out of the noise: the next phase |
+
+**Three switches wait for the long runs** (off; the night's runs are
+prepared, `CLAUDE.md`): `-Dwe.atRule` (a passage exactly as wide as the rules
+ask takes its trace), `-Dwe.planes.join` (a group of a plane net's pads cut
+off by the routing is a connection to route; `plan.Planes` counts the groups
+as KiCad will) and `-Dwe.giveBack.drawn`.
+
+**Measured against the designers' own boards (2026-12-03), and not built:**
+pairs run at their gap for 5 to 47 % of their length in ours and 44 to 78 %
+in theirs (we route a pair as two free signals); our nets are about as long
+as theirs in all, with a tail of long ways round. On the mainboard 47 traces
+are more than twice the straight line between their ends (6 % of all its
+trace), one of them round the whole board: there both layers are crossed
+dozens of times along the straight line, so more vias cannot mend it. The
+mainboard's own source routes the same nets nearly straight, and it gives
+each layer a direction (F.Cu across, B.Cu up and down) where ours runs every
+way on both. A preferred direction per layer is the question for the
+mainboard phase.

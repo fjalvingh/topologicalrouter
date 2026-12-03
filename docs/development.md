@@ -126,8 +126,9 @@ area as a full keepout; the board saved beside the DSN keeps them, for those
 rules (since 2026-11-09). (On omnibone-mainboard the full keepouts walled off the FPGA's
 escape area and every neck-down, 239 pads.)
 
-`boards-large/` holds a board too large for the perturbed runs, routed only
-on purpose (`bench.Perturb --boards-dir boards-large --heap 16g`). Its KiCad
+`boards-large/` holds the boards too large for the perturbed runs, routed only
+on purpose (`bench.Perturb --boards-dir boards-large --heap 16g`). The first
+is the mainboard. Its KiCad
 files sit beside the DSN (since 2026-11-09; the runs before had none): custom
 pad shapes, local and hole clearances, the 0.3 mm edge clearance and the
 minimum track width, which lets nets be narrowed; and its custom rules
@@ -140,7 +141,28 @@ boards of `boards/` have none.
 |---|---|---|---|
 | omnibone-mainboard | 4 (2 planes) | 1231 (2358 with the plane pads, as KiCad counts) | 3400 pads, a 484-ball BGA at 1.0 mm, part and board keepouts, net classes, custom rules and neck-downs, nine differential pairs, about 930 plane pads; no variant connects everything, so every heat of the race runs: about 3.5 hours with the default heats of four under `-Xmx8g`, 1 h 25 min to 2 h 10 min with `--heat 8 --workers 24` under `-Xmx16g` (18 GB resident; 2026-11-24, two runs at once), the same result |
 
-One run of it, with what the last lines of the log then give (routed and
+| glasgow | 6 (2 planes) | 1330 | Glasgow revD1 (0BSD): 2557 pads, a BGA-256 at 0.8 mm and two BGA-24, 29 pairs, one net class at 0.09 / 0.1 mm; five hours a run |
+| cparti | 4 (2 planes) | 488 | an Artix-7 FTG256 at 1.0 mm, six net classes, pours on the routed layers, a rule area for tracks only; an hour. Not in git: its repository states no licence |
+| pocketbeagle | 4 (1 plane) | | the OSD335x SiP (256 balls at 1.27 mm), 12 plane nets, most of them pours on the top layer (CC-BY-4.0); routed with `--no-breakout`, three seeds in two minutes |
+| ulx3s | 4 | 463 | the same board as the bench's, exported from its KiCad source with its rules: via channels between the balls exactly as wide as the rules ask, a plane on a layer KiCad calls "signal" |
+
+For these the designers' own routed boards are the reference (trace length
+net by net, vias, how much of each pair runs at the pair's gap, how many
+groups each plane net is left in): scratch tools so far, named in `CLAUDE.md`.
+A board of ours read back through KiCad has every teardrop as a fan of
+tracks, so the lengths of our routing are taken from the run's JSON.
+
+**The common boards** are judged on PCBWorld-Bench, 109 small real boards kept
+outside the repository: a board passes when KiCad's DRC has no error and
+nothing is unconnected (a scratch script, `pw.sh`, seven minutes for all).
+Two seeds, since a board or two flips on any small change.
+
+**Reading a perturbed set:** the kept result of a run is the best of its raced
+variants, and on a board the variants differ widely (RAM Selector Tree: 62 to
+132 vias in one run). Compare two sets over all complete variants, not over
+the kept results, before saying that a change costs vias or copper.
+
+One run of the mainboard, with what the last lines of the log then give (routed and
 open, each open connection's cause, the dog-bones, the plane pads not reached,
 the pairs, the measure of the SES):
 

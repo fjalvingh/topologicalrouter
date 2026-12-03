@@ -4,12 +4,23 @@ The README covers the router, its options and the benchmarks.
 `docs/architecture.md` covers the pipeline and the packages; `docs/routing-explained.md` explains the ideas
 step by step with pictures (the map, capacity, the search, vias, the drawing).
 `docs/development.md` explains how a change is judged.
-`improvement-plan-1.md` records the route-quality work and the real boards (section 5).
+`improvement-plan-1.md` records the route-quality work and the real boards (section 5; section 9 is the
+short account of 2026-11-25 to 2026-12-03 with a table of where each board stands).
 This file holds the working rules and where things stand; the journal of how it got there, with every
 measurement, is in `notes/` (index: `notes/README.md`). Read the part you need, not all of it.
 When something is learnt, put the conclusion here (a line) and the evidence in the journal.
 
-## Start here (state on 2026-11-28)
+## Start here (state on 2026-12-03, evening; the entries below are in the order of the days, the newest last)
+
+- **Right now (2026-12-03, about 17:30, before the user reset the machine):** everything is committed (the last
+  commit is the evening's update of the documents: README, `docs/architecture.md`, `docs/development.md`,
+  `notes/README.md`, `improvement-plan-1.md` section 9, this entry); 280 tests; nothing is running. **The night's runs are
+  prepared and wait for the user's word** (the last entry of this section). **A question is stored for the user
+  for Saturday 2026-12-05** (the entry before it). Still for the user to decide, after the night: which of
+  `atRule`, `planes.join`, `giveBack.drawn`, `replan.more` become defaults; `wideNarrow`; whether pairs become
+  the next phase after the planes. The session's scratch folder (in `/tmp`, gone after a reset) is copied to
+  `build/eval-2026-11-17/scratchpad-2026-12-03/`: where the notes say "the scratchpad", look there. Everything
+  else the notes name is under `build/` (survives a reset, not `./gradlew clean`).
 
 - **Committed on 2026-11-22:** the width rule (a38839e; the user's words: "Trace widths cannot be reduced except as
   defined earlier, as a single trace to a single component, or as part of a rule." and "Narrowing inside a

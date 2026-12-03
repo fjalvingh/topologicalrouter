@@ -258,9 +258,26 @@ local rules), `we.viaWideEnd` (on: a via keeps other traces as far off as the
 trace of its net that ends on it needs, where that trace is wider than the
 via), `we.neckShut` (on: where a part's pads cannot be reached at the normal
 width, the traces that end inside its courtyard are narrowed in there, never
-below the board's minimum width); off and still being judged: `we.exact`, `we.exitEdge`,
-`we.inflateRound=8` with `we.inflateRoundAll`, `we.wideNarrow=1` (a trace wider
-than the board's normal one pays for each gap that only a normal trace fits).
+below the board's minimum width), `we.grownBase` (on: near the edge of a rule
+area a gap's room is counted for the trace width its copper was grown for),
+`we.endsLeast` (on: a trace's end on a pad narrower than the board's normal
+trace may be as narrow as the board's minimum width), `we.cornerCut` (on: a
+square corner of the copper as the map grows it is cut where the round offset
+is, so the gap between two pads' corners is measured as it is),
+`we.arrayMarks` (on: a ball-grid part is taken for an array also where its
+footprint has corner marks of no net off the lattice), `we.planes.count` (on:
+the report on the plane nets, see above); off and still being judged:
+`we.exact`, `we.exitEdge`, `we.inflateRound=8` with `we.inflateRoundAll`,
+`we.wideNarrow=1` (a trace wider than the board's normal one pays for each gap
+that only a normal trace fits), `we.atRule` (a passage that is exactly as wide
+as the rules ask takes its trace: the map and the capacity at the rule itself,
+the margin kept where there is room for it), `we.planes.join` (a group of a
+plane net's pads that the routing has cut off from the rest is routed to it as
+a connection), `we.giveBack.drawn` (room given back to narrowed gaps only if
+the board then still draws cleanly), `we.replan.more=N` (a connection planned
+again may take N more vias where each saves much trace) and `we.planes.dear=K`
+(another net's trace counts K times its length on a layer that holds a plane
+net's only pour).
 
 Options may be abbreviated to a unique prefix and written `--opt=value`, as
 with Python's argparse.

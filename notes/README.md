@@ -22,4 +22,16 @@ The scratch results they name are in `build/eval-2026-11-17/` (ignored by git, g
   progress (`we.t1.viaBlame`, violations by partner). Pictures in `docs/img/`.
   Section 9: the corridor cap and `penLoad` (2026-11-25), the repair replay; section 10: the night of 2026-11-25
   to 26 (the mainboard with them, the `Slide` via bug and `viaToVia`, what the repair opens, 8 repair rounds,
-  morning report 10.6).
+  morning report 10.6); section 11: the night of 2026-11-26 to 27 (the router's repair, `repLegal=try`, a
+  route's own vias kept apart).
+- `09-stock-taking.md`: from 2026-11-27 on, in the order of the days. Faster tests and the main negotiation;
+  the decision to make the common boards route fully first and PCBWorld-Bench as their test; exactness
+  against the rule (T18: the exact step, `padArcs`, the margin 0.001, round pads turned, the corner cut,
+  `grownBase`); `--fast`; T9 on one-second boards and the width family (`endsAlways`, `viaWideEnd`,
+  `neckShut`, `wideNarrow`); the nights of 2026-11-28 to 12-03 with their morning reports (the mainboard,
+  the perturbed bench, Glasgow, CPArti, PocketBeagle, ulx3s from its KiCad source); 2026-12-03: a passage
+  exactly at the rule (`-Dwe.atRule`) and the routed via at the rule, pairs measured against the designers'
+  boards, the plane nets counted as KiCad counts them and their groups joined (T24, `plan.Planes`,
+  `-Dwe.planes.join`), trace lengths against the designers', T22, the layer rule for planes (tried), the
+  long ways round and the wound traces (T26), and the mainboard as its source routes it (a direction per
+  layer).

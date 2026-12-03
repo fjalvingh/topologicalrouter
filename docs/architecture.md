@@ -40,6 +40,8 @@ explain why the code is as it is.
     │        Router.fillLast: what is open and fits now goes in, if its drawing keeps the rules
     │        plan.Slide.slide: vias moved where traces run straighter
     │        Router.fillLast again: a via that moved leaves room
+    │        Router.joinPlanes: plan.Planes counts each plane net's groups; with -Dwe.planes.join a
+    │          group cut off is made a connection and placed (off by default)
     │     plan.Diagnosis: why each connection left open is open, and what stands in its way
     │     plan.Escape: a trace out of an area array for each ball whose connection is open
     │     Router.redundant: what to draw of each net (a tree)
@@ -48,6 +50,7 @@ explain why the code is as it is.
     │     plan.Fanout.fanout: the same once more, among the traces, for the pads left
     │     (the diagnosis of the plane pads left, from the fanout)
     │     plan.Pairs: what became of each differential pair (a report; they are not routed as pairs)
+    │     plan.Planes: what the routing leaves of each plane net that has a pour (a report)
     ▼
  RoutingResult { polylines per wire, vias, teardrops, violations, unrouted, why, pairs, Stats, Kept }
     │  io.Ses.writeSes, viz.Svg.exportResult, io.Check.measure
@@ -133,6 +136,7 @@ This is the core (design 6 to 9, 12.2).
 | `Diagnosis` | why what should be joined is not, found on the finished routing and leaving it as it is. Per open connection: taken off for a rule its trace broke that no repair mended (`RULE`, from `Context.broke`, which `Router.routeOnce` fills in); else its cheapest way with ever more allowed: room everywhere (it is put in as `Ripup.fill` would and taken out again exactly: it goes, `FITS`, or the via it needs does not fit, `VIA`, with what `Context.commit` refused it for, `Context.Refusal`), through gates with no room (`CHANNEL`), across other wires (`CROSSING`), none (`WALLED`). The gates on that way with no room (`Tight`: where, what stands at its two ends, the wires on it, whether it is too narrow by itself or was narrowed by the rule repair), and all that is in the way (`Blocker`), each known as the router's own (a wire, a via, a plane via, a dog-bone: it could give way) or the board's (a pad, fixed copper, the edge). Per plane pad left (from `Fanout`, through `Room.refusers`): no copper of its plane within reach and how far it is (`NO_PLANE`), or what refuses each place its via could stand at, and how many places only the router's own refuse (`NO_PLACE`, `Open.free`). `issues` puts the open things together by the part in their way |
 | `Escape` | when the routing is done, the way out of an area array for each ball an open connection ends on: `make` plans and commits them (a search from the ball through gaps with room, `Paths.viaPoints` for where a via may stand, the place of the least length plus half the distance to the connection's other end), `Made` and `Left` say what went in and which balls have no way out and why, `undo` takes them out again. Drawn and checked by `Router.escape`, which bars a place whose drawing broke a rule so that the ball is tried at its next place (three at most). `giving`: where no gap on the way out has room, the wires on the full gates are lifted, the escape goes in and they are placed again; kept if all are back and nothing else is open |
 | `Pairs` | the report on the board's differential pairs after the routing, which it leaves as it is: per pair (`Report`) and for each of its two nets (`Half`) whether it is routed in full, the length of its traces as drawn, its layers and its vias; `differ` and `over` hold the two lengths against the pair's skew limit |
+| `Planes` | what the routing leaves of each plane net that has a pour, counted as KiCad will count it once the zones are filled: per pour the fill (the outline inside the edge clearance, less every other net's copper grown by the clearance the zone, the classes or a rule of the board ask (`Locals.ruled`), less what is narrower than the zone's least width; a keepout cuts no fill), the pads in it joined solid or by the thermal spokes that are left (`Pour.Fill`: clearance, least width, thermal gap and spoke, how pads are joined, read by `io.Kicad`), vias and traces of the net joining the pieces; `Count` per net: pads, groups, the largest, the pads alone, `groupOf`. `count` is the report (`RoutingResult.planes`, `-Dwe.planes.count=false` off) and what `Router.joinPlanes` works from |
 | `Options` | the feature switches (phases, vias, slide, smooth, untangle, rescue, narrow and narrowNets, planes, fanout and fanoutFirst, breakout and breakoutBack, ends, branches, giveBack, dogbone and dogboneDepth, escape, teardrops and their sizes, portfolio, raceAll, heat) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
 
@@ -338,6 +342,18 @@ This is the core (design 6 to 9, 12.2).
    all of them are back and nothing else is open or over-full.
    `redundant` leaves the escape's via alone (it is where routing by hand
    starts, not a dead end). `Options.escape`, `--no-escape`.
+   **The plane nets' groups** (`Router.joinPlanes`, at the end of each
+   variant; `-Dwe.planes.join`, `Options.planeJoin`, off by default): a pad of
+   a plane net counts as joined once it has its via or lies in its pour, yet
+   other nets' traces through a pour on a routed layer can cut it in pieces.
+   Joins wait from the start (`Context.joins`: the spanning tree over each
+   such net's pads and vias and each pad's three nearest, their wire ids set
+   aside by `reserve`). `Planes.count` gives the groups; the waiting joins
+   that bridge two groups (`Router.wanted`) are made connections
+   (`Context.activate`) and placed by the last fill, one with no way gets one
+   from `Ripup.rescue` if the board then draws clean (`joinRescue`); counted
+   again, six rounds at most. A join with no place stays open and is in the
+   count of connections.
 5. **What to draw, smoothing, teardrops.** `redundant` chooses what to draw
    of each net (see step 8); then per layer `Smooth.smooth` rounds the corners
    within the rules and `Teardrop.teardrops` adds the teardrops.
