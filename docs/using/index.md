@@ -47,8 +47,9 @@ which only a change of the board moves.
 
 ### Differential pairs
 
-!i Differential pairs are recognised and reported on, but not yet routed as
-!i pairs: each of the two nets is routed by itself, like any other net.
+!i Differential pairs are recognised and reported on, but by default not routed as
+!i pairs: each of the two nets is routed by itself, like any other net. Routing
+!i them as pairs is being tried: `-Dwe.pairs=true` ([the switch](../switches/routing/index.md#differential-pairs-as-pairs-pairs)).
 
 Two nets
 whose names differ only in a trailing `_P`/`_N` or `+`/`-` are a pair. With the
@@ -58,7 +59,9 @@ rules the gap inside named rule areas (`diff_pair_gap`) and the skew limit
 (`skew` with `within_diff_pairs`). The line after the rules says how many pairs
 there are and what is asked of them. After the routing there is one line per
 pair: whether both nets are routed, the length of each net's traces, its layers
-and vias, and the difference of the two lengths against the skew limit.
+and vias, the difference of the two lengths against the skew limit (0.13 mm
+where the board gives none, with a warning that the default is taken), and the
+share of its length at its gap (coupled) and within five gaps (together).
 
 ## Using it with KiCad
 

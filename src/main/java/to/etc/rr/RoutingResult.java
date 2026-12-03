@@ -106,6 +106,9 @@ public final class RoutingResult implements Ses.Routed {
     /** The parts inside which every trace was necked down, and to what ({@link Router#neck}; "": none). */
     public String necked = "";
 
+    /** What became of the differential pairs routed as pairs ({@code plan.PairNets}; "": not asked). */
+    public String paired = "";
+
     /** The plane pads joined to their plane by a trace, and those meant to be ({@link Router#branches}; "": none). */
     public String branched = "";
 

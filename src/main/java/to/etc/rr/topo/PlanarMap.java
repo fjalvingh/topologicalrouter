@@ -507,6 +507,27 @@ public final class PlanarMap {
       pmap.derive();
     }
     pmap.exitWindow = w.windows();
+    // A pad that faces one way (the end of a pair routed as one): its edges behind are walls.
+    boolean faced = false;
+    for (Pad p : board.padsOn(layer)) {
+      if (p.facing == null) {
+        continue;
+      }
+      double[] c = p.centre();
+      for (int e : new ArrayList<>(pmap.padEdges.getOrDefault(p.padId, List.of()))) {
+        double dx = pmap.edgeMid[2 * e] - c[0];
+        double dy = pmap.edgeMid[2 * e + 1] - c[1];
+        if (dx * p.facing[0] + dy * p.facing[1] <= 1e-9) {
+          pmap.edgeKind[e] = WALL_EDGE;
+          pmap.edgeOwner[e] = -1;
+          pmap.edgeCap[e] = 0;
+          faced = true;
+        }
+      }
+    }
+    if (faced) {
+      pmap.derive();
+    }
     return pmap;
   }
 

@@ -1063,10 +1063,24 @@ public final class Cli {
     if (!span(skews).isEmpty()) {
       known.add("skew limit " + span(skews) + " mm");
     }
+    int bare = 0;
+    for (Pair p : pairs) {
+      bare += p.skewDefault() ? 1 : 0;
+    }
+    if (bare > 0) {
+      known.add(
+          "WARNING: "
+              + (bare == pairs.size() ? "none has a" : bare + " have no")
+              + " skew limit in the input, the default "
+              + Num.g(Pair.DEFAULT_SKEW)
+              + " mm is taken");
+    }
     return pairs.size()
         + (pairs.size() == 1 ? " differential pair" : " differential pairs")
         + (known.isEmpty() ? "" : " (" + String.join("; ", known) + ")")
-        + ": not routed as pairs yet, each net by itself; reported on after the routing";
+        + (to.etc.rr.plan.PairNets.ON
+            ? ": routed as pairs (-Dwe.pairs); reported on after the routing"
+            : ": not routed as pairs, each net by itself; reported on after the routing");
   }
 
   /**
@@ -1090,7 +1104,8 @@ public final class Cli {
                   : fixed(h.length(), 3) + " mm on " + String.join(" and ", on))
               + (h.vias() == 0 ? "" : ", " + h.vias() + (h.vias() == 1 ? " via" : " vias"));
     }
-    double limit = r.pair().skew();
+    double limit = r.pair().skewLimit();
+    boolean bare = r.pair().skewDefault();
     String skew;
     if (!r.routed()) {
       skew = "not routed in full";
@@ -1099,13 +1114,15 @@ public final class Cli {
           "lengths differ by "
               + fixed(r.differ(), 3)
               + " mm"
-              + (Double.isNaN(limit)
-                  ? ""
-                  : r.over()
-                      ? ", OVER the limit of " + Num.g(limit)
-                      : " (limit " + Num.g(limit) + ")");
+              + (r.over()
+                  ? ", OVER the limit of " + Num.g(limit) + (bare ? " (the default)" : "")
+                  : " (limit " + Num.g(limit) + (bare ? ", the default" : "") + ")");
     }
-    return r.pair().name() + ": " + sides[0] + "; " + sides[1] + "; " + skew;
+    String coupled =
+        r.p().length() + r.n().length() > 0
+            ? "; coupled " + Math.round(100 * r.share()) + " %, together " + Math.round(100 * r.togetherShare()) + " %"
+            : "";
+    return r.pair().name() + ": " + (r.how().isEmpty() ? "" : r.how() + "; ") + sides[0] + "; " + sides[1] + "; " + skew + coupled;
   }
 
   /**
@@ -1268,6 +1285,9 @@ public final class Cli {
     if (!stats.stitched.isEmpty()) {
       out.println("  " + stats.stitched);
     }
+    if (!stats.paired.isEmpty()) {
+      out.println("  " + stats.paired);
+    }
     if (!stats.necked.isEmpty()) {
       out.println("  " + stats.necked);
     }
@@ -1287,7 +1307,7 @@ public final class Cli {
       out.println("  " + unreachableNote(stats.buriedPads, result.board));
     }
     if (!result.pairs.isEmpty()) {
-      out.println("  differential pairs, each net routed by itself:");
+      out.println(to.etc.rr.plan.PairNets.ON ? "  differential pairs:" : "  differential pairs, each net routed by itself:");
       for (Pairs.Report r : result.pairs) {
         out.println("    " + pairNote(r, result.board));
       }

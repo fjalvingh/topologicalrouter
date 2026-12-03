@@ -1,0 +1,955 @@
+package to.etc.rr.plan;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Polygon;
+import to.etc.rr.RoutingResult;
+import to.etc.rr.board.Board;
+import to.etc.rr.board.Obstacle;
+import to.etc.rr.board.Pad;
+import to.etc.rr.board.Pair;
+import to.etc.rr.board.Rules;
+import to.etc.rr.geom.Geo;
+
+/**
+ * Differential pairs routed as pairs (T8; {@code -Dwe.pairs=true}, off by default).
+ *
+ * <p>The two nets of a pair are routed as one net of their own ({@link #join}): one trace as wide
+ * as the two traces and the gap between them, from a pad that is the two pads of the pair at one
+ * end taken together (their convex hull) to the one at the other end; where it changes layer, one
+ * via as large as two vias side by side. The router routes, negotiates, repairs and draws it as any
+ * wide net. After the routing ({@link #split}) the wide trace becomes the pair: its two sides, each
+ * the pair's half-pitch from its middle, with at each end a short stub to the net's own pad and at
+ * each via a stub to the net's own via of the two that stand side by side in the large one. All of
+ * it lies inside the copper of the wide trace and via, so it keeps what they kept from everything
+ * else.
+ *
+ * <p>A pair is routed so only if each net has two pads, a pad of the one beside a pad of the other at
+ * both ends with nothing else between them, on a layer both have. A pair that is not (and with
+ * {@code -Dwe.pairs.loose=true} routed as two loose nets instead) is left out of the routing and
+ * reported with why (the user, 2026-12-03: "not routed but reported"). So is a pair whose two nets
+ * would cross at an end (the route arrives with the positive net on the side of the negative pad):
+ * P and N are not swapped.
+ */
+public final class PairNets {
+  private PairNets() {}
+
+  /** Whether pairs are routed as pairs ({@code -Dwe.pairs=true}). */
+  public static final boolean ON = Boolean.getBoolean("we.pairs");
+
+  /** A pair that cannot be routed as a pair is routed as two loose nets ({@code -Dwe.pairs.loose=true}), not left out. */
+  public static final boolean LOOSE = Boolean.getBoolean("we.pairs.loose");
+
+  /** mm: the most copper between the two pads of an end for the two to be one end of the pair. */
+  public static final double NEAR = 1.5;
+
+  /** Segments a quarter circle where a side of the pair goes round a bend. */
+  static final int QUAD_SEGS = 4;
+
+  /**
+   * One end of a pair routed as one: its two pads, the pad that stands for them in the routing, and
+   * where its middle is (where the wide trace ends).
+   */
+  public record End(
+      Pad p, Pad n, int padId, double[] mid, double[] facing, double[] anchor, double past, double settled, Geometry area) {
+    End withPad(int id) {
+      return new End(p, n, id, mid, facing, anchor, past, settled, area);
+    }
+
+    /** How far {@code q} lies from the middle of the end along the side it faces. */
+    double along(double[] q) {
+      return (q[0] - mid[0]) * facing[0] + (q[1] - mid[1]) * facing[1];
+    }
+  }
+
+  /**
+   * A pair routed as one net: that net, its two ends, the half-pitch of the two sides (centre to
+   * the middle), the width of each side, and the half-distance of its two vias where it changes
+   * layer, with their diameter and drill.
+   */
+  public record Fat(Pair pair, int net, End a, End b, double half, double width, double viaHalf, double viaD, double viaDrill, double clearance) {}
+
+  /** A pair that is not routed as a pair, and why. */
+  public record Left(Pair pair, String why, int connections) {}
+
+  /** The board with the pairs joined, the pairs so routed, and those left out (or loose). */
+  public record Joined(Board board, List<Fat> fats, List<Left> left, boolean loose) {
+    /** A line for the log: what was joined and what was not. */
+    public String said() {
+      List<String> parts = new ArrayList<>();
+      parts.add(fats.size() + (fats.size() == 1 ? " differential pair" : " differential pairs") + " routed as pairs");
+      if (!left.isEmpty()) {
+        List<String> why = new ArrayList<>();
+        for (Left l : left) {
+          why.add(l.pair().name() + " (" + l.why() + ")");
+        }
+        parts.add(left.size() + " " + (loose ? "routed as two loose nets" : "left out and reported") + ": " + String.join(", ", why));
+      }
+      return String.join("; ", parts);
+    }
+  }
+
+  /**
+   * The board with every pair that can be routed as one joined into a net of its own; null if the
+   * board has no pair.
+   */
+  public static Joined join(Board board) {
+    return join(board, LOOSE);
+  }
+
+  /** The same; {@code loose}: a pair that cannot be routed as one is routed as two nets, not left out. */
+  public static Joined join(Board board, boolean loose) {
+    if (board.pairs.isEmpty()) {
+      return null;
+    }
+    Rules rules = board.rules.copy();
+    Board b = board.shallowCopy();
+    b.rules = rules;
+    b.pads = new ArrayList<>(board.pads);
+    b.netNames = new LinkedHashMap<>(board.netNames);
+    int nextNet = 0;
+    int nextPad = 0;
+    for (Pad p : board.pads) {
+      nextNet = Math.max(nextNet, p.netId + 1);
+      nextPad = Math.max(nextPad, p.padId + 1);
+    }
+    for (int n : board.netNames.keySet()) {
+      nextNet = Math.max(nextNet, n + 1);
+    }
+    List<Fat> fats = new ArrayList<>();
+    List<Left> left = new ArrayList<>();
+    Set<Pad> gone = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    List<Pad> added = new ArrayList<>();
+    for (Pair pair : board.pairs) {
+      List<Pad> ps = padsOf(board, pair.p());
+      List<Pad> ns = padsOf(board, pair.n());
+      // the wide net: two traces of the pair's width and the gap between, its clearance theirs
+      double width = Math.max(rules.drawn(pair.p()), rules.drawn(pair.n()));
+      if (!Double.isNaN(pair.width())) {
+        width = Math.max(width, pair.width());
+      }
+      double between = rules.between(pair.p(), pair.n());
+      double gap = Double.isNaN(pair.gap()) ? between : Math.max(between, pair.gap() + rules.margin);
+      double half = (width + gap) / 2.0;
+      String why = null;
+      Pad[][] two = new Pad[2][];
+      if (ps.size() != 2 || ns.size() != 2) {
+        why = "P has " + ps.size() + " pads, N " + ns.size() + "; routed as a pair with two each";
+      } else {
+        // each pad of P with the nearer pad of N, the other with the other
+        boolean straight =
+            ps.get(0).shape.distance(ns.get(0).shape) + ps.get(1).shape.distance(ns.get(1).shape)
+                <= ps.get(0).shape.distance(ns.get(1).shape) + ps.get(1).shape.distance(ns.get(0).shape);
+        two[0] = new Pad[] {ps.get(0), straight ? ns.get(0) : ns.get(1)};
+        two[1] = new Pad[] {ps.get(1), straight ? ns.get(1) : ns.get(0)};
+        for (int i = 0; i < 2 && why == null; i++) {
+          Pad p = two[i][0];
+          Pad n = two[i][1];
+          if (shared(board, p, n).isEmpty()) {
+            why = p.name + " and " + n.name + " share no layer traces are routed on";
+          } else if (p.shape.distance(n.shape) > NEAR) {
+            why = p.name + " and " + n.name + " are " + to.etc.rr.util.Num.fixed(p.shape.distance(n.shape), 2) + " mm apart";
+          }
+        }
+      }
+      End[] ends = new End[2];
+      Pad[] endPads = new Pad[2];
+      if (why == null) {
+        // Each end faces one side of the line through its two pads: P is on the left of the way out
+        // of the one end and must be on the left of the way into the other, so the side of the one
+        // gives the side of the other; of the two ways, the one whose ends face each other the most.
+        double[] va = normal(two[0][0], two[0][1]);
+        double[] vb = normal(two[1][0], two[1][1]);
+        double[] ma = middle(two[0][0], two[0][1]);
+        double[] mb = middle(two[1][0], two[1][1]);
+        // of the two ways (both ends turned together, so P stays on the left), first the one whose
+        // ends face each other the most; the other where that one's way out of an end is blocked
+        double r = 2.0;
+        double d1 = Math.hypot(ma[0] + va[0] * r - mb[0] + vb[0] * r, ma[1] + va[1] * r - mb[1] + vb[1] * r);
+        double d2 = Math.hypot(ma[0] - va[0] * r - mb[0] - vb[0] * r, ma[1] - va[1] * r - mb[1] - vb[1] * r);
+        int[] order = d2 < d1 - 1e-9 ? new int[] {-1, 1} : new int[] {1, -1};
+        String first = null;
+        for (int sigma : order) {
+          double[][] facing = {{sigma * va[0], sigma * va[1]}, {-sigma * vb[0], -sigma * vb[1]}};
+          String no = null;
+          End[] tryEnds = new End[2];
+          Pad[] tryPads = new Pad[2];
+          for (int i = 0; i < 2 && no == null; i++) {
+            Pad p = two[i][0];
+            Pad n = two[i][1];
+            End e = launch(p, n, facing[i], half, width, between);
+            Geometry shape = p.shape.union(n.shape).union(e.area()).convexHull();
+            Set<Integer> shared = shared(board, p, n);
+            String in = between(board, shape, p, n, shared);
+            if (in != null) {
+              no = in + " lies in the way out of " + p.name + " and " + n.name;
+              continue;
+            }
+            Pad end = new Pad(-1, -1, (Polygon) shape, p.name + "/" + n.name, shared.size() == board.layers.size() && p.layers == null && n.layers == null ? null : shared);
+            end.anchor = e.anchor();
+            end.facing = facing[i];
+            end.clearance = Math.max(p.clearance, n.clearance);
+            tryEnds[i] = e;
+            tryPads[i] = end;
+          }
+          if (no == null) {
+            ends = tryEnds;
+            endPads = tryPads;
+            break;
+          }
+          if (first == null) {
+            first = no;
+          }
+        }
+        if (ends[0] == null) {
+          why = first;
+        }
+      }
+      if (why != null) {
+        left.add(new Left(pair, why, Math.max(0, ps.size() - 1) + Math.max(0, ns.size() - 1)));
+        if (!loose) {
+          // out of the routing: the pads stay as copper of no routed net
+          for (Pad p : ps) {
+            gone.add(p);
+            Pad q = p.copy();
+            q.netId = -1;
+            added.add(q);
+          }
+          for (Pad p : ns) {
+            gone.add(p);
+            Pad q = p.copy();
+            q.netId = -1;
+            added.add(q);
+          }
+        }
+        continue;
+      }
+      int net = nextNet++;
+      b.netNames.put(net, pair.name() + " (pair)");
+      End[] made = new End[2];
+      for (int i = 0; i < 2; i++) {
+        endPads[i].padId = nextPad++;
+        endPads[i].netId = net;
+        added.add(endPads[i]);
+        made[i] = ends[i].withPad(endPads[i].padId);
+      }
+      gone.add(ps.get(0));
+      gone.add(ps.get(1));
+      gone.add(ns.get(0));
+      gone.add(ns.get(1));
+      double viaD = Math.max(rules.viaDiameter(pair.p()), rules.viaDiameter(pair.n()));
+      double drill = Math.max(rules.viaDrill(pair.p()), rules.viaDrill(pair.n()));
+      // Half the distance of the two vias: their copper and holes apart by the rules, and where the
+      // pair turns at the via by up to a quarter (the axis of the two vias halfway between the sides'
+      // normals, at most 45 degrees off each), the stub from a side to its via clear of the other via:
+      // e^2 + 2 cos45 h e + h^2 >= R^2, R = via radius + half the trace + the clearance.
+      double reachR = viaD / 2.0 + width / 2.0 + between;
+      double c45 = Math.sqrt(0.5);
+      double turn = (-2.0 * c45 * half + Math.sqrt(4.0 * c45 * c45 * half * half - 4.0 * (half * half - reachR * reachR))) / 2.0;
+      double viaHalf =
+          Math.max(Math.max(half, turn), Math.max((viaD + between) / 2.0, (drill + rules.holeToHole) / 2.0)) + 1e-4;
+      rules.netWidth.put(net, 2.0 * half + width);
+      rules.netClearance.put(net, between);
+      rules.netVia.put(net, new double[] {2.0 * viaHalf + viaD, 2.0 * viaHalf + drill});
+      String cls = rules.netClass.get(pair.p());
+      if (cls != null) {
+        rules.netClass.put(net, cls);
+      }
+      fats.add(new Fat(pair, net, made[0], made[1], half, width, viaHalf, viaD, drill, between));
+    }
+    if (fats.isEmpty() && (left.isEmpty() || loose)) {
+      return new Joined(board, fats, left, loose);
+    }
+    List<Pad> pads = new ArrayList<>();
+    for (Pad p : b.pads) {
+      if (!gone.contains(p)) {
+        pads.add(p);
+      }
+    }
+    pads.addAll(added);
+    b.pads = pads;
+    return new Joined(b, fats, left, loose);
+  }
+
+  /** The unit normal of an end: from P to N turned a quarter to the left. */
+  static double[] normal(Pad pp, Pad nn) {
+    double[] p = pp.centre();
+    double[] n = nn.centre();
+    double ux = n[0] - p[0];
+    double uy = n[1] - p[1];
+    double len = Math.hypot(ux, uy);
+    return new double[] {-uy / len, ux / len};
+  }
+
+  /** Halfway between the centres of two pads. */
+  static double[] middle(Pad p, Pad n) {
+    double[] a = p.centre();
+    double[] c = n.centre();
+    return new double[] {(a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0};
+  }
+
+  /**
+   * The way out of an end ({@code f} the side it faces): each trace leaves its pad straight out to
+   * past the front of both pads by half a trace and the clearance ({@code past}), then turns in or
+   * out to the pair's pitch ({@code settled}), and on to where the wide trace takes over ({@code
+   * anchor}, half the pair's pitch further on, the end's middle moved forward that far). {@code area}: the ground this takes, as wide as the pads
+   * or the pair, whichever is the wider, from the middle to the anchor; it is part of the end's pad,
+   * so the routing keeps everything else clear of it.
+   */
+  static End launch(Pad p, Pad n, double[] f, double half, double width, double clearance) {
+    double[] mid = middle(p, n);
+    double front = Double.NEGATIVE_INFINITY;
+    for (Pad q : List.of(p, n)) {
+      for (Coordinate c : q.shape.getCoordinates()) {
+        front = Math.max(front, (c.x - mid[0]) * f[0] + (c.y - mid[1]) * f[1]);
+      }
+    }
+    double h = dist(p.centre(), n.centre()) / 2.0;
+    double past = front + width / 2.0 + clearance;
+    double settled = past + Math.abs(h - half);
+    // (the wide trace starts half a pitch further on: where it turns there by up to a quarter, the
+    // inner side's corner stays past `settled`)
+    double start = settled + half + 1e-3;
+    double[] anchor = {mid[0] + f[0] * start, mid[1] + f[1] * start};
+    double lat = Math.max(h, half) + width / 2.0;
+    double[] u = {f[1], -f[0]}; // (across)
+    List<double[]> corners = new ArrayList<>();
+    for (double[] at : new double[][] {{0, -lat}, {start, -lat}, {start, lat}, {0, lat}, {0, -lat}}) {
+      corners.add(new double[] {mid[0] + f[0] * at[0] + u[0] * at[1], mid[1] + f[1] * at[0] + u[1] * at[1]});
+    }
+    return new End(p, n, -1, mid, f, anchor, past, settled, Geo.polygon(corners));
+  }
+
+  /** The pads of a net that are its own (no via, no stub of a dog-bone). */
+  private static List<Pad> padsOf(Board board, int net) {
+    List<Pad> out = new ArrayList<>();
+    for (Pad p : board.pads) {
+      if (p.netId == net && !p.isVia && p.boneOf < 0) {
+        out.add(p);
+      }
+    }
+    return out;
+  }
+
+  /** The layers traces are routed on that both pads have. */
+  private static Set<Integer> shared(Board board, Pad p, Pad n) {
+    Set<Integer> out = new TreeSet<>();
+    for (int i = 0; i < board.layers.size(); i++) {
+      if (p.on(i) && n.on(i) && board.traces(i)) {
+        out.add(i);
+      }
+    }
+    return out;
+  }
+
+  /** What other copper or keepout comes within its clearance of the hull of two pads, or null. */
+  private static String between(Board board, Geometry hull, Pad p, Pad n, Set<Integer> layers) {
+    double keep = board.rules.between(p.netId, n.netId);
+    for (Pad q : board.pads) {
+      if (q == p || q == n) {
+        continue;
+      }
+      for (int l : layers) {
+        if (q.on(l) && hull.distance(q.shape) < board.rules.apart(q.netId, Math.max(q.clearance, keep)) - 1e-9) {
+          return q.name.isEmpty() ? "a pad" : q.name;
+        }
+      }
+    }
+    for (Obstacle o : board.obstacles) {
+      for (int l : layers) {
+        if (o.on(l) && hull.intersects(o.shape)) {
+          return "fixed copper or a keepout";
+        }
+      }
+    }
+    return null;
+  }
+
+  // -- after the routing ------------------------------------------------------------
+
+  /**
+   * The result with each pair routed as one split into its two nets ({@link PairNets}); a pair
+   * whose two nets would cross at an end left open. The pairs' report made again from the split
+   * traces, and the connections counted as the two nets have them.
+   */
+  public static RoutingResult split(RoutingResult r, Joined j) {
+    Map<Integer, List<double[]>> lines = new LinkedHashMap<>(r.polylines);
+    Map<Integer, Integer> wireNet = new LinkedHashMap<>(r.wireNet);
+    Map<Integer, Integer> wireLayer = new LinkedHashMap<>(r.wireLayer);
+    Map<Integer, List<List<double[]>>> drops = new LinkedHashMap<>(r.teardrops);
+    Map<Integer, Double> caps = new LinkedHashMap<>(r.wireCap);
+    List<Pad> vias = new ArrayList<>(r.vias);
+    List<Integer> open = new ArrayList<>(r.unrouted);
+    Set<Integer> openNets = new HashSet<>();
+    for (int w : r.unrouted) {
+      Connection c = r.connections.get(w);
+      if (c != null) {
+        openNets.add(c.netId);
+      }
+    }
+    int nextWire = 1;
+    for (int w : r.polylines.keySet()) {
+      nextWire = Math.max(nextWire, w + 1);
+    }
+    for (int w : r.connections.keySet()) {
+      nextWire = Math.max(nextWire, w + 1);
+    }
+    int nextPad = 0;
+    for (Pad p : r.board.pads) {
+      nextPad = Math.max(nextPad, p.padId + 1);
+    }
+    for (Pad p : r.vias) {
+      nextPad = Math.max(nextPad, p.padId + 1);
+    }
+    Map<Integer, String> laid = new LinkedHashMap<>(); // pair's P net -> how it came out
+    Set<Integer> lost = new HashSet<>();
+    int connections = 0;
+    int routed = 0;
+    for (Fat f : j.fats()) {
+      connections++; // (the pair's two nets have a connection each; the routing counted one)
+      List<Integer> mine = new ArrayList<>();
+      for (var e : r.wireNet.entrySet()) {
+        if (e.getValue() == f.net() && r.polylines.containsKey(e.getKey())) {
+          mine.add(e.getKey());
+        }
+      }
+      List<Pad> myVias = new ArrayList<>();
+      for (Pad v : r.vias) {
+        if (v.netId == f.net()) {
+          myVias.add(v);
+        }
+      }
+      for (int w : mine) {
+        lines.remove(w);
+        wireNet.remove(w);
+        wireLayer.remove(w);
+        drops.remove(w);
+        caps.remove(w);
+      }
+      vias.removeAll(myVias);
+      if (openNets.contains(f.net())) {
+        lost.add(f.pair().p());
+        lost.add(f.pair().n());
+        laid.put(f.pair().p(), "routed as a pair, open");
+        continue;
+      }
+      Chain chain = chain(f, mine, r.polylines, r.wireLayer, myVias);
+      if (chain == null) {
+        lost.add(f.pair().p());
+        lost.add(f.pair().n());
+        laid.put(f.pair().p(), "routed as a pair, but its pieces do not join up: left open");
+        markOpen(r, f, open);
+        routed--;
+        continue;
+      }
+      int side = chain.pLeft();
+      if (side == 0) {
+        lost.add(f.pair().p());
+        lost.add(f.pair().n());
+        laid.put(f.pair().p(), "P and N would cross at an end: left open");
+        markOpen(r, f, open);
+        routed--;
+        continue;
+      }
+      // the vias, two for each: P's on its side of the line
+      List<double[]> pVia = new ArrayList<>();
+      List<double[]> nVia = new ArrayList<>();
+      List<Pad> made = new ArrayList<>();
+      for (int k = 0; k < chain.vias().size(); k++) {
+        Pad v = chain.vias().get(k);
+        double[] c = v.centre();
+        double[] in = chain.endNormal(k);
+        double[] out = chain.startNormal(k + 1);
+        double mx = in[0] + out[0];
+        double my = in[1] + out[1];
+        double len = Math.hypot(mx, my);
+        if (len < 1e-9) {
+          mx = in[0];
+          my = in[1];
+          len = 1.0;
+        }
+        mx /= len;
+        my /= len;
+        double s = side * f.viaHalf();
+        double[] pc = {c[0] + mx * s, c[1] + my * s};
+        double[] nc = {c[0] - mx * s, c[1] - my * s};
+        pVia.add(pc);
+        nVia.add(nc);
+        made.add(Pad.circle(-1, pc[0], pc[1], f.viaD() / 2.0, f.pair().p(), "", v.layers, true));
+        made.add(Pad.circle(-1, nc[0], nc[1], f.viaD() / 2.0, f.pair().n(), "", v.layers, true));
+      }
+      // the two sides of each piece, with a stub to the pad or via at either end
+      End first = chain.reversed() ? f.b() : f.a();
+      End last = chain.reversed() ? f.a() : f.b();
+      List<List<double[]>> pLines = new ArrayList<>();
+      List<List<double[]>> nLines = new ArrayList<>();
+      String bad = null;
+      for (int k = 0; k < chain.lines().size() && bad == null; k++) {
+        List<double[]> line = chain.lines().get(k);
+        boolean head = k == 0;
+        boolean tail = k == chain.lines().size() - 1;
+        // the wide trace, at an end of the pair carried back straight through the launch to the end's middle
+        List<double[]> centre = new ArrayList<>(line);
+        if (head) {
+          centre.add(0, first.mid());
+        }
+        if (tail) {
+          centre.add(last.mid());
+        }
+        List<double[]> pLine = offset(centre, side * f.half());
+        List<double[]> nLine = offset(centre, -side * f.half());
+        if (head) {
+          pLine = launched(pLine, first, first.p());
+          nLine = launched(nLine, first, first.n());
+        } else {
+          pLine.add(0, pVia.get(k - 1));
+          nLine.add(0, nVia.get(k - 1));
+        }
+        if (tail) {
+          pLine = reversed(launched(reversed(pLine), last, last.p()));
+          nLine = reversed(launched(reversed(nLine), last, last.n()));
+        } else {
+          pLine.add(pVia.get(k));
+          nLine.add(nVia.get(k));
+        }
+        bad = laidBadly(f, line, pLine, nLine, head ? first : null, tail ? last : null, made);
+        pLines.add(pLine);
+        nLines.add(nLine);
+      }
+      if (bad != null) {
+        lost.add(f.pair().p());
+        lost.add(f.pair().n());
+        laid.put(f.pair().p(), "routed as a pair, but " + bad + ": left open");
+        markOpen(r, f, open);
+        routed--;
+        continue;
+      }
+      routed++;
+      laid.put(f.pair().p(), "routed as a pair" + (chain.vias().isEmpty() ? "" : ", " + chain.vias().size() + " via pairs"));
+      for (Pad v : made) {
+        v.padId = nextPad++;
+        vias.add(v);
+      }
+      for (int k = 0; k < pLines.size(); k++) {
+        int layer = chain.layers().get(k);
+        int wp = nextWire++;
+        lines.put(wp, pLines.get(k));
+        wireNet.put(wp, f.pair().p());
+        wireLayer.put(wp, layer);
+        int wn = nextWire++;
+        lines.put(wn, nLines.get(k));
+        wireNet.put(wn, f.pair().n());
+        wireLayer.put(wn, layer);
+      }
+    }
+    for (Left l : j.left()) {
+      if (!j.loose()) {
+        connections += l.connections();
+        lost.add(l.pair().p());
+        lost.add(l.pair().n());
+        laid.put(l.pair().p(), "not routed: " + l.why());
+      } else {
+        laid.put(l.pair().p(), "routed as two loose nets: " + l.why());
+      }
+    }
+    RoutingResult.Stats stats = r.stats;
+    stats.connections += connections;
+    stats.routed += routed;
+    RoutingResult out =
+        new RoutingResult(r.board, r.layers, r.connections, lines, wireNet, wireLayer, r.violations, open, vias, drops, stats);
+    out.kept = r.kept;
+    out.wireCap = caps;
+    out.why = r.why;
+    out.viaBlame = r.viaBlame;
+    out.escapes = r.escapes;
+    out.stuck = r.stuck;
+    out.planes = r.planes;
+    out.wirePads = r.wirePads;
+    List<Pairs.Report> reports = new ArrayList<>();
+    Board withPairs = r.board;
+    List<Integer> wires = new ArrayList<>(new TreeSet<>(lines.keySet()));
+    for (Pair pair : withPairs.pairs) {
+      Pairs.Report rep = Pairs.reportOf(withPairs, pair, lost, wires, lines, wireNet, wireLayer, vias);
+      reports.add(rep.withHow(laid.getOrDefault(pair.p(), "")));
+    }
+    out.pairs = List.copyOf(reports);
+    return out;
+  }
+
+  /**
+   * What is wrong with the two sides of a piece of the wide route, or null: they must stay inside
+   * the copper the routing kept clear for the wide trace (its line at its width, the pads and the way
+   * out of an end it starts or stops at, the wide vias at its ends), and apart from each other and
+   * from the other net's vias by the pair's clearance. A route that turns tighter than half the pair's
+   * pitch (round its own end, say) gives sides that do not.
+   */
+
+  static String laidBadly(Fat f, List<double[]> line, List<double[]> pLine, List<double[]> nLine, End head, End tail, List<Pad> vias) {
+    double tt = f.width() + f.clearance() - 1e-6;
+    LineString p = Geo.line(pLine);
+    LineString n = Geo.line(nLine);
+    if (p.distance(n) < tt) {
+      return "its two sides come " + to.etc.rr.util.Num.fixed(Math.max(0.0, p.distance(n) - f.width()), 4) + " mm apart";
+    }
+    for (Pad v : vias) {
+      LineString other = v.netId == f.pair().p() ? n : p;
+      if (other.distance(v.shape) < f.width() / 2.0 + f.clearance() - 1e-6) {
+        return "a side comes too near the other net's via";
+      }
+    }
+    List<Geometry> room = new ArrayList<>();
+    room.add(Geo.buffer(Geo.line(line), (2.0 * f.half() + f.width()) / 2.0 + 5e-4));
+    for (End e : java.util.Arrays.asList(head, tail)) {
+      if (e != null) {
+        room.add(e.p().shape.union(e.n().shape).union(e.area()).convexHull().buffer(5e-4));
+      }
+    }
+    double wideVia = f.viaHalf() + f.viaD() / 2.0 + 5e-4;
+    for (int i = 0; i + 1 < vias.size(); i += 2) {
+      double[] a = vias.get(i).centre();
+      double[] b = vias.get(i + 1).centre();
+      room.add(Geo.buffer(Geo.point((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0), wideVia));
+    }
+    Geometry kept = Geo.union(room);
+    for (LineString side : List.of(p, n)) {
+      // (1 um slack each way: the buffers' polygons and rounding leave slivers and strips 0.3 um
+      // thin where the side lies exactly at the edge; a side off the route leaves far more)
+      Geometry out = Geo.buffer(side, f.width() / 2.0 - 5e-4).difference(kept);
+      if (out.getArea() > 1e-4) {
+        return "a side leaves the room the pair was routed in (the route turns too tightly)"
+            + (Boolean.getBoolean("we.pairs.debug") ? " " + out.getCentroid() + " " + out.getArea() + " line " + Geo.line(line) + " side " + side : "");
+      }
+    }
+    return null;
+  }
+
+  private static List<double[]> reversed(List<double[]> l) {
+    List<double[]> out = new ArrayList<>(l);
+    java.util.Collections.reverse(out);
+    return out;
+  }
+
+  /**
+   * A side of the pair where it leaves an end (its line starting at the end's middle): from its
+   * pad's centre straight out to past the front of both pads ({@link End#past}), then in or out to
+   * its place in the pair ({@link End#settled}), then on along its line from there.
+   */
+  static List<double[]> launched(List<double[]> line, End end, Pad own) {
+    double[] oc = own.centre();
+    double[] f = end.facing();
+    double from = end.along(oc);
+    List<double[]> out = new ArrayList<>();
+    out.add(oc);
+    double[] past = {oc[0] + f[0] * (end.past() - from), oc[1] + f[1] * (end.past() - from)};
+    out.add(past);
+    for (int i = 0; i + 1 < line.size(); i++) {
+      double[] a = line.get(i);
+      double[] b = line.get(i + 1);
+      double ta = end.along(a);
+      double tb = end.along(b);
+      if (ta <= end.settled() && tb > end.settled()) {
+        double t = (end.settled() - ta) / (tb - ta);
+        double[] q = {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t};
+        if (dist(q, past) > 1e-9) {
+          out.add(q);
+        }
+        for (int j = i + 1; j < line.size(); j++) {
+          if (dist(line.get(j), out.get(out.size() - 1)) > 1e-9) {
+            out.add(line.get(j));
+          }
+        }
+        return out;
+      }
+    }
+    // (the line never gets past the launch: straight from the pad to its end)
+    out.add(line.get(line.size() - 1));
+    return out;
+  }
+
+  /**
+   * The line moved {@code by} to its left (to the right where negative), round its bends: each
+   * segment moved along its normal; where the line turns towards that side the two moved segments
+   * meet where they cross (a segment the turn swallows whole left out), where it turns away an arc
+   * round the bend at the distance. Exact where JTS's offset is not (its joins up to 2 um off, which
+   * on 0316 put a trace 0.7 um inside the clearance the wide trace kept).
+   */
+  static List<double[]> offset(List<double[]> line, double by) {
+    List<double[]> pts = new ArrayList<>();
+    for (double[] q : line) {
+      if (pts.isEmpty() || dist(q, pts.get(pts.size() - 1)) > 1e-9) {
+        pts.add(q);
+      }
+    }
+    if (pts.size() < 2) {
+      return new ArrayList<>(pts);
+    }
+    // the segments, each as its moved start, its direction and its length; dropped where swallowed
+    List<double[]> segs = new ArrayList<>(); // {ax, ay, dx, dy, len, original index}
+    for (int k = 0; k + 1 < pts.size(); k++) {
+      double[] a = pts.get(k);
+      double[] b = pts.get(k + 1);
+      double len = dist(a, b);
+      double dx = (b[0] - a[0]) / len;
+      double dy = (b[1] - a[1]) / len;
+      segs.add(new double[] {a[0] - dy * by, a[1] + dx * by, dx, dy, len, k});
+    }
+    boolean changed = true;
+    while (changed && segs.size() > 1) {
+      changed = false;
+      for (int k = 0; k < segs.size(); k++) {
+        double from = 0.0;
+        double to = segs.get(k)[4];
+        if (k > 0 && inner(segs.get(k - 1), segs.get(k), by)) {
+          from = cross(segs.get(k), segs.get(k - 1));
+        }
+        if (k + 1 < segs.size() && inner(segs.get(k), segs.get(k + 1), by)) {
+          to = cross(segs.get(k), segs.get(k + 1));
+        }
+        if (to < from - 1e-12 && k > 0 && k + 1 < segs.size()) {
+          segs.remove(k);
+          changed = true;
+          break;
+        }
+      }
+    }
+    List<double[]> out = new ArrayList<>();
+    double step = Math.PI / 2.0 / QUAD_SEGS;
+    for (int k = 0; k < segs.size(); k++) {
+      double[] sg = segs.get(k);
+      double from = 0.0;
+      double to = sg[4];
+      if (k > 0 && inner(segs.get(k - 1), sg, by)) {
+        from = cross(sg, segs.get(k - 1));
+      }
+      if (k + 1 < segs.size() && inner(sg, segs.get(k + 1), by)) {
+        to = cross(sg, segs.get(k + 1));
+      }
+      if (k == 0 || !inner(segs.get(k - 1), sg, by)) {
+        add(out, new double[] {sg[0] + sg[2] * from, sg[1] + sg[3] * from});
+      }
+      double[] end = {sg[0] + sg[2] * to, sg[1] + sg[3] * to};
+      add(out, end);
+      if (k + 1 < segs.size() && !inner(sg, segs.get(k + 1), by)) {
+        // an arc round the original corner, from this segment's normal to the next one's
+        double[] nx = segs.get(k + 1);
+        double[] corner = pts.get((int) nx[5]);
+        double a0 = Math.atan2(end[1] - corner[1], end[0] - corner[0]);
+        double a1 = Math.atan2(nx[1] - corner[1], nx[0] - corner[0]);
+        double sweep = a1 - a0;
+        while (sweep > Math.PI) {
+          sweep -= 2.0 * Math.PI;
+        }
+        while (sweep < -Math.PI) {
+          sweep += 2.0 * Math.PI;
+        }
+        int n = (int) Math.ceil(Math.abs(sweep) / step);
+        double r = Math.abs(by);
+        for (int t = 1; t < n; t++) {
+          double ang = a0 + sweep * t / n;
+          add(out, new double[] {corner[0] + r * Math.cos(ang), corner[1] + r * Math.sin(ang)});
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Whether the line turns from segment a to segment b towards the side it is moved to. */
+  private static boolean inner(double[] a, double[] b, double by) {
+    double turn = a[2] * b[3] - a[3] * b[2];
+    return turn * by > 1e-12;
+  }
+
+  /** How far along moved segment a the moved segment b's line crosses it. */
+  private static double cross(double[] a, double[] b) {
+    double den = a[2] * b[3] - a[3] * b[2];
+    if (Math.abs(den) < 1e-15) {
+      return 0.0;
+    }
+    double ex = b[0] - a[0];
+    double ey = b[1] - a[1];
+    return (ex * b[3] - ey * b[2]) / den;
+  }
+
+  private static void add(List<double[]> out, double[] q) {
+    if (out.isEmpty() || dist(q, out.get(out.size() - 1)) > 1e-9) {
+      out.add(q);
+    }
+  }
+
+
+  /** The pair's connection counted open. */
+  private static void markOpen(RoutingResult r, Fat f, List<Integer> open) {
+    for (var e : r.connections.entrySet()) {
+      if (e.getValue().netId == f.net() && e.getValue().parent == null && !open.contains(e.getKey())) {
+        open.add(e.getKey());
+      }
+    }
+    java.util.Collections.sort(open);
+  }
+
+  /**
+   * A pair's wide route from one end to the other: its pieces in order, each running away from the
+   * end the chain starts at, with their layers; the vias between them in order; whether it starts
+   * at end b; and on which side of it the positive net runs: 1 left, -1 right, 0 where the two ends
+   * disagree (the nets would cross).
+   */
+  record Chain(List<List<double[]>> lines, List<Integer> layers, List<Pad> vias, boolean reversed, int pLeft) {
+    /** The unit normal to the left at the end of piece k. */
+    double[] endNormal(int k) {
+      List<double[]> l = lines.get(k);
+      return left(l.get(l.size() - 2), l.get(l.size() - 1));
+    }
+
+    /** The unit normal to the left at the start of piece k. */
+    double[] startNormal(int k) {
+      List<double[]> l = lines.get(k);
+      return left(l.get(0), l.get(1));
+    }
+  }
+
+  static double[] left(double[] a, double[] b) {
+    double dx = b[0] - a[0];
+    double dy = b[1] - a[1];
+    double len = Math.hypot(dx, dy);
+    return len < 1e-12 ? new double[] {0, 0} : new double[] {-dy / len, dx / len};
+  }
+
+  /** The pieces of a pair's route put in order from end a (or b) to the other; null if they do not join up. */
+  static Chain chain(Fat f, List<Integer> wires, Map<Integer, List<double[]>> polylines, Map<Integer, Integer> wireLayer, List<Pad> vias) {
+    List<Integer> rest = new ArrayList<>(wires);
+    rest.removeIf(w -> polylines.get(w).size() < 2);
+    if (rest.isEmpty()) {
+      return null;
+    }
+    // start at the piece with an end nearest the middle of end a
+    double[] at = f.a().anchor();
+    boolean reversed = false;
+    double toA = Double.POSITIVE_INFINITY;
+    double toB = Double.POSITIVE_INFINITY;
+    for (int w : rest) {
+      List<double[]> l = polylines.get(w);
+      for (double[] q : List.of(l.get(0), l.get(l.size() - 1))) {
+        toA = Math.min(toA, dist(q, f.a().anchor()));
+        toB = Math.min(toB, dist(q, f.b().anchor()));
+      }
+    }
+    if (toB < toA) {
+      reversed = true;
+      at = f.b().anchor();
+    }
+    List<List<double[]>> lines = new ArrayList<>();
+    List<Integer> layers = new ArrayList<>();
+    List<Pad> chainVias = new ArrayList<>();
+    double tol = 1e-6;
+    while (!rest.isEmpty()) {
+      int pick = -1;
+      boolean flip = false;
+      double near = Double.POSITIVE_INFINITY;
+      for (int w : rest) {
+        List<double[]> l = polylines.get(w);
+        double d0 = dist(l.get(0), at);
+        double d1 = dist(l.get(l.size() - 1), at);
+        if (Math.min(d0, d1) < near) {
+          near = Math.min(d0, d1);
+          pick = w;
+          flip = d1 < d0;
+        }
+      }
+      if (lines.isEmpty() ? near > 0.5 : near > tol + 1e-3) {
+        return null;
+      }
+      List<double[]> l = new ArrayList<>(polylines.get(pick));
+      if (flip) {
+        java.util.Collections.reverse(l);
+      }
+      lines.add(l);
+      layers.add(wireLayer.getOrDefault(pick, 0));
+      rest.remove((Integer) pick);
+      at = l.get(l.size() - 1);
+      if (!rest.isEmpty()) {
+        Pad via = null;
+        double vd = Double.POSITIVE_INFINITY;
+        for (Pad v : vias) {
+          double d = dist(v.centre(), at);
+          if (d < vd) {
+            vd = d;
+            via = v;
+          }
+        }
+        if (via == null || vd > 1e-3) {
+          return null;
+        }
+        chainVias.add(via);
+      }
+    }
+    // which side P is on at each end: at the start, of the way out; at the end, of the way in
+    End first = reversed ? f.b() : f.a();
+    End last = reversed ? f.a() : f.b();
+    List<double[]> all = new ArrayList<>();
+    for (List<double[]> l : lines) {
+      all.addAll(l);
+    }
+    int s0 = side(first, along(all, reach(first)), true);
+    List<double[]> back = new ArrayList<>(all);
+    java.util.Collections.reverse(back);
+    int s1 = side(last, along(back, reach(last)), false);
+    return new Chain(lines, layers, chainVias, reversed, s0 == s1 ? s0 : 0);
+  }
+
+  /** mm along the route from an end at which it is seen from which side it leaves the end. */
+  private static double reach(End end) {
+    return Math.max(1.0, 2.0 * dist(end.p().centre(), end.n().centre()));
+  }
+
+  /** The point {@code at} mm along the points from their first (the last point if they are shorter). */
+  private static double[] along(List<double[]> pts, double at) {
+    double gone = 0.0;
+    for (int i = 0; i + 1 < pts.size(); i++) {
+      double d = dist(pts.get(i), pts.get(i + 1));
+      if (gone + d >= at && d > 0) {
+        double t = (at - gone) / d;
+        double[] a = pts.get(i);
+        double[] b = pts.get(i + 1);
+        return new double[] {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t};
+      }
+      gone += d;
+    }
+    return pts.get(pts.size() - 1);
+  }
+
+  /**
+   * On which side of the route the positive net runs, as seen at an end from the point {@code q} of
+   * the route near it: 1 left, -1 right, 0 if {@code q} lies on the line through the two pads.
+   * Leaving the end ({@code out}) to the side of the normal (P to N turned a quarter to the left), P
+   * is on the left; arriving from that side, on the right.
+   */
+  private static int side(End end, double[] q, boolean out) {
+    double[] p = end.p().centre();
+    double[] n = end.n().centre();
+    double ux = n[0] - p[0];
+    double uy = n[1] - p[1];
+    double s = -uy * (q[0] - end.mid()[0]) + ux * (q[1] - end.mid()[1]); // (q - mid) . normal
+    if (Math.abs(s) < 1e-9) {
+      return 0;
+    }
+    boolean normalSide = s > 0;
+    return normalSide == out ? 1 : -1;
+  }
+
+  private static double dist(double[] a, double[] b) {
+    return Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+
+
+}

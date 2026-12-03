@@ -31,6 +31,22 @@ public record Pair(
   /** The endings of the two names of a pair: positive, negative. */
   static final String[][] ENDINGS = {{"_P", "_N"}, {"+", "-"}};
 
+  /**
+   * mm: the skew limit of a pair whose input gives none: the stricter of the omnibone mainboard's
+   * two (PCIe 0.13, Ethernet 0.15; the user, 2026-12-03). Taken with a warning.
+   */
+  public static final double DEFAULT_SKEW = 0.13;
+
+  /** The most the lengths of the two nets may differ: the input's limit, else {@link #DEFAULT_SKEW}. */
+  public double skewLimit() {
+    return Double.isNaN(skew) ? DEFAULT_SKEW : skew;
+  }
+
+  /** Whether the input gives no skew limit, so that {@link #DEFAULT_SKEW} stands for it. */
+  public boolean skewDefault() {
+    return Double.isNaN(skew);
+  }
+
   /** A pair of which only the names are known. */
   public Pair(String name, int p, int n) {
     this(name, p, n, Double.NaN, Double.NaN, Double.NaN, Map.of());

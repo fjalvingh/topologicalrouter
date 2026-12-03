@@ -102,3 +102,44 @@ The questions asked, then the answers, in the user's words where quoted (also in
 
 The plan above. The patch checked against today's tree (above). The test boards found: of the bench only ulx3s
 has pairs (13), of PCBWorld's 109 only 0316 (one); no other board of `boards/` has any (`perturb/Z3-def` JSON).
+
+### 2026-12-03, night: steps 1 and 2 (the measure; pairs routed as one wide net)
+
+**Step 1, the measure in the router** (`plan.Pairs`): each pair's report has the coupled share (sampled every
+0.05 mm, within 1.5 gaps of the other net's copper on the layer) and the together share (within 5 gaps), as
+`pairs.py`; `Pair.skewLimit()` gives the board's limit or the default 0.13 mm, and the summary warns when the
+default is taken. On 0316 (each net by itself) identical to `pairs.py`: 7 % coupled, 52 % together, skew 2.48.
+`DumpRoute`'s JSON has `skew_limit`, `skew_default`, `coupled`, `together`.
+
+**Step 2, not the port of the first stage but a different way** (`plan.PairNets`, `-Dwe.pairs=true`, off): the
+pair is made one net before the routing and split after it. Why not the port: the first stage's rider needed
+joins into `Paths`, `TopoState`, `Relax` and `Drc` (above), each to be redone against two weeks of changes; a
+wide net needs none, since every stage already handles nets of their own width and clearance and vias of their
+own size. What it costs: the wide trace takes the room of the pair everywhere, also where the two could part
+round an obstacle; that is what a pair should do anyway.
+
+- `join`: a pair qualifies when each net has two pads and the pads of P and N at each end share a trace layer,
+  are at most 1.5 mm apart and nothing lies between. Its end pads: the hull of the two pads and of the way out
+  ("launch": each trace straight out past the front of both pads by half a trace and the clearance, then to the
+  pair's pitch, then half a pitch on), the anchor at its front. Each end faces the side that keeps P on the left
+  (`Pad.facing`; `PlanarMap.build` makes the terminal edges behind it walls). Width 2 x half + w (half = (w +
+  gap) / 2), clearance the pair's, via 2 x viaHalf + D (viaHalf large enough that a stub at a 45-degree turn
+  stays clear of the other via).
+- `split`: the wide trace's pieces are chained from end to end; each side is the line moved half a pitch
+  (an exact offset written for it: JTS's `OffsetCurve` put a join 1.9 um off, a trace 0.7 um inside the
+  clearance on 0316), with the launch at each end and the via pair at each change of layer. Then checked: the
+  two sides apart by the clearance, each inside the wide trace's copper (1 um slack), else the pair is left
+  open with why (a route that turns round its own end, tighter than half the pitch).
+
+**0316 with `-Dwe.pairs=true`**: 54/54, KiCad (zones filled) no error and nothing open; USB_D "routed as a
+pair", 33.851 and 33.850 mm (skew 0.001, against 2.48), 97 % coupled, 100 % together. On the way there KiCad
+showed what the first split did wrong: a trace cutting the other pad's corner where the route left the end at
+a slant (0.0408 mm), then the offset's 0.7 um; hence the launch and the own offset.
+
+Tests: `PairsTest` (2), `PairRoutingTest` (4: routed as a pair; a change of layer as two vias; swapped ends
+left open and said why; pads not side by side left out and reported). With pairs off nothing changes (the
+switch is read in `Options`; `Pad.facing` is null on every other board).
+
+Not done: P/N swap at a connector (the user wants it as an option; it changes the netlist, which a SES cannot
+say: the KiCad plugin's work, or a report of the swap to make by hand); skew tuning (step 5); fan-in at BGA
+(step 3); priority of a pair in the negotiation (the wide net is now one net among others).

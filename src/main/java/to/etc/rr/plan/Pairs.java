@@ -7,9 +7,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.Point;
 import to.etc.rr.board.Board;
 import to.etc.rr.board.Pad;
 import to.etc.rr.board.Pair;
+import to.etc.rr.geom.Geo;
+import to.etc.rr.geom.Spatial;
 import to.etc.rr.realize.Relax;
 
 /**
@@ -34,8 +38,32 @@ public final class Pairs {
    */
   public record Half(int net, boolean routed, double length, List<Integer> layers, int vias) {}
 
-  /** A pair and its two nets as routed. */
-  public record Report(Pair pair, Half p, Half n) {
+  /** mm: the step at which a trace is sampled for {@link Report#coupled} (as {@code tools/pairs.py}). */
+  static final double STEP = 0.05;
+
+  /** A point of a trace is coupled with this many gaps of copper or less to the other net's beside it. */
+  static final double COUPLED = 1.5;
+
+  /** ... and the two run together (side by side, not at the gap) within this many. */
+  static final double TOGETHER = 5.0;
+
+  /**
+   * A pair and its two nets as routed, and how far they run as a pair: {@code coupled} mm of the
+   * two nets' traces (both counted) have the other net's trace beside them on the same layer with at
+   * most {@link #COUPLED} gaps of copper between, {@code together} mm at most {@link #TOGETHER}
+   * gaps (the gap: the pair's, else the clearance of its net). The same measure as {@code
+   * tools/pairs.py}, on the lines as drawn, at each net's drawn width.
+   */
+  public record Report(Pair pair, Half p, Half n, double coupled, double together, String how) {
+    public Report(Pair pair, Half p, Half n, double coupled, double together) {
+      this(pair, p, n, coupled, together, "");
+    }
+
+    /** The same with how the pair was routed ({@code PairNets}: as a pair, left out and why). */
+    public Report withHow(String how) {
+      return new Report(pair, p, n, coupled, together, how);
+    }
+
     /** Whether both nets are routed in full. */
     public boolean routed() {
       return p.routed() && n.routed();
@@ -51,7 +79,19 @@ public final class Pairs {
      * known, and not while a net is open: its length says nothing then.
      */
     public boolean over() {
-      return routed() && differ() > pair.skew() + 1e-9;
+      return routed() && differ() > pair.skewLimit() + 1e-9;
+    }
+
+    /** The share of the two nets' length that runs coupled (0 with no trace). */
+    public double share() {
+      double all = p.length() + n.length();
+      return all > 0 ? coupled / all : 0.0;
+    }
+
+    /** The share that runs together. */
+    public double togetherShare() {
+      double all = p.length() + n.length();
+      return all > 0 ? together / all : 0.0;
     }
   }
 
@@ -88,13 +128,97 @@ public final class Pairs {
     // (in wire order: a sum is the same every run)
     List<Integer> wires = List.copyOf(new TreeSet<>(lines.keySet()));
     for (Pair pair : board.pairs) {
-      out.add(
-          new Report(
-              pair,
-              half(pair.p(), lost, wires, lines, wireNet, wireLayer, vias),
-              half(pair.n(), lost, wires, lines, wireNet, wireLayer, vias)));
+      out.add(reportOf(board, pair, lost, wires, lines, wireNet, wireLayer, vias));
     }
     return out;
+  }
+
+  /** The report of one pair: {@code lost} the nets with something open, {@code wires} in order. */
+  static Report reportOf(
+      Board board,
+      Pair pair,
+      Set<Integer> lost,
+      List<Integer> wires,
+      Map<Integer, List<double[]>> lines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, Integer> wireLayer,
+      List<Pad> vias) {
+    double gap = Double.isNaN(pair.gap()) ? board.rules.clearance(pair.p()) : pair.gap();
+    double[] pn = beside(board, pair.p(), pair.n(), gap, wires, lines, wireNet, wireLayer);
+    double[] np = beside(board, pair.n(), pair.p(), gap, wires, lines, wireNet, wireLayer);
+    return new Report(
+        pair,
+        half(pair.p(), lost, wires, lines, wireNet, wireLayer, vias),
+        half(pair.n(), lost, wires, lines, wireNet, wireLayer, vias),
+        pn[0] + np[0],
+        pn[1] + np[1]);
+  }
+
+  /**
+   * mm of {@code net}'s traces that have a trace of {@code other} beside them on the same layer
+   * with at most {@link #COUPLED} x {@code gap} of copper between, and with at most {@link
+   * #TOGETHER} x {@code gap}: each trace sampled every {@link #STEP} mm, at the middle of each step.
+   */
+  static double[] beside(
+      Board board,
+      int net,
+      int other,
+      double gap,
+      List<Integer> wires,
+      Map<Integer, List<double[]>> lines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, Integer> wireLayer) {
+    Map<Integer, List<Geometry>> theirs = new java.util.TreeMap<>();
+    for (int w : wires) {
+      Integer of = wireNet.get(w);
+      Integer layer = wireLayer.get(w);
+      if (of != null && of == other && layer != null && lines.get(w).size() >= 2) {
+        theirs.computeIfAbsent(layer, k -> new ArrayList<>()).add(Geo.line(lines.get(w)));
+      }
+    }
+    double coupled = 0.0;
+    double together = 0.0;
+    if (theirs.isEmpty()) {
+      return new double[] {0.0, 0.0};
+    }
+    Map<Integer, Spatial.Tree> trees = new java.util.TreeMap<>();
+    for (var e : theirs.entrySet()) {
+      trees.put(e.getKey(), new Spatial.Tree(e.getValue()));
+    }
+    double half = board.rules.drawn(net) / 2.0 + board.rules.drawn(other) / 2.0;
+    double far = TOGETHER * gap;
+    for (int w : wires) {
+      Integer of = wireNet.get(w);
+      Integer layer = wireLayer.get(w);
+      if (of == null || of != net || layer == null || !trees.containsKey(layer)) {
+        continue;
+      }
+      List<Geometry> here = theirs.get(layer);
+      Spatial.Tree tree = trees.get(layer);
+      List<double[]> pts = lines.get(w);
+      for (int k = 0; k + 1 < pts.size(); k++) {
+        double[] a = pts.get(k);
+        double[] b = pts.get(k + 1);
+        double len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        int steps = Math.max(1, (int) Math.ceil(len / STEP));
+        double step = len / steps;
+        for (int i = 0; i < steps; i++) {
+          double t = (i + 0.5) / steps;
+          Point pt = Geo.point(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+          double best = Double.POSITIVE_INFINITY;
+          for (int j : tree.dwithin(pt, half + far)) {
+            best = Math.min(best, pt.distance(here.get(j)) - half);
+          }
+          if (best <= COUPLED * gap) {
+            coupled += step;
+          }
+          if (best <= far) {
+            together += step;
+          }
+        }
+      }
+    }
+    return new double[] {coupled, together};
   }
 
   private static Half half(

@@ -397,8 +397,8 @@ class IoTest {
     }
     assertTrue(Pair.named(Map.of(0, "A_P", 1, "B_N")).isEmpty());
     assertEquals(
-        "3 differential pairs: not routed as pairs yet, each net by itself; reported on after the"
-            + " routing",
+        "3 differential pairs (WARNING: none has a skew limit in the input, the default 0.13 mm is"
+            + " taken): not routed as pairs, each net by itself; reported on after the routing",
         to.etc.rr.cli.Cli.pairsNote(pairs));
     assertEquals("", to.etc.rr.cli.Cli.pairsNote(List.of()));
   }
@@ -448,7 +448,7 @@ class IoTest {
     }
     assertEquals(
         "9 differential pairs (gap 0.203 mm, 0.1 mm in 4 rule areas; width 0.205 mm; skew limit"
-            + " 0.13 to 0.15 mm): not routed as pairs yet, each net by itself; reported on after"
+            + " 0.13 to 0.15 mm): not routed as pairs, each net by itself; reported on after"
             + " the routing",
         to.etc.rr.cli.Cli.pairsNote(pairs));
     assertTrue(
@@ -491,13 +491,15 @@ class IoTest {
     }
     Ran ran = cli(dsn, "--quiet", "--workers", "1", "-o", tmp.resolve("pairs.ses").toString());
     assertEquals(0, ran.status(), ran.out() + ran.err());
-    assertTrue(ran.out().contains("\n2 differential pairs: not routed as pairs yet"), ran.out());
+    assertTrue(
+        ran.out().contains("\n2 differential pairs (WARNING: none has a skew limit in the input, the default 0.13 mm is taken): not routed as pairs"),
+        ran.out());
     assertTrue(
         ran.out().contains("\n  differential pairs, each net routed by itself:\n    /a/TX: P 20.000 mm on ")
             && ran.out().contains("\n    CLK: P 20.000 mm on ")
             && ran.out().contains("; N 15.000 mm on "),
         ran.out());
-    Matcher m = Pattern.compile("CLK: .*; lengths differ by (\\S+) mm\n").matcher(ran.out());
+    Matcher m = Pattern.compile("CLK: .*; lengths differ by (\\S+) mm").matcher(ran.out());
     assertTrue(m.find(), ran.out());
     assertEquals(5.0, Double.parseDouble(m.group(1)), 1e-3);
   }

@@ -1,0 +1,178 @@
+package to.etc.rr;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.LineString;
+import to.etc.rr.board.Board;
+import to.etc.rr.board.Pad;
+import to.etc.rr.board.Pair;
+import to.etc.rr.board.Rules;
+import to.etc.rr.geom.Geo;
+import to.etc.rr.plan.Options;
+import to.etc.rr.plan.PairNets;
+import to.etc.rr.plan.Pairs;
+
+/** Differential pairs routed as pairs ({@link PairNets}). */
+class PairRoutingTest {
+  /**
+   * The pair D (nets 0 and 1, gap 0.2) from two pads at x = 5 to two at x = 25, front only, pads
+   * 0.6 x 0.4 at y = 9.6 and 10.4 (P below); {@code swapped}: at x = 25 N is below. With {@code
+   * wall} a keepout across the front at x = 15. A single net beside it (net 2, y = 4).
+   */
+  static Board pairBoard(boolean swapped, boolean wall) {
+    Set<Integer> front = Set.of(0);
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+    board.netNames.put(0, "D_P");
+    board.netNames.put(1, "D_N");
+    board.netNames.put(2, "S");
+    board.pads.add(Pad.rect(0, 5, 9.6, 0.6, 0.4, 0, 0.0, "J1-1", front));
+    board.pads.add(Pad.rect(1, 5, 10.4, 0.6, 0.4, 1, 0.0, "J1-2", front));
+    board.pads.add(Pad.rect(2, 25, swapped ? 10.4 : 9.6, 0.6, 0.4, 0, 0.0, "U1-1", front));
+    board.pads.add(Pad.rect(3, 25, swapped ? 9.6 : 10.4, 0.6, 0.4, 1, 0.0, "U1-2", front));
+    board.pads.add(Pad.rect(4, 5, 4, 0.6, 0.4, 2, 0.0, "J1-3", front));
+    board.pads.add(Pad.rect(5, 25, 4, 0.6, 0.4, 2, 0.0, "U1-3", front));
+    if (wall) {
+      board.addKeepout(
+          RouterTest.pts(new double[] {14.5, 0}, new double[] {15.5, 0}, new double[] {15.5, 20}, new double[] {14.5, 20}),
+          front);
+    }
+    board.pairs = new ArrayList<>(List.of(new Pair("D", 0, 1, 0.2, 0.2, Double.NaN, Map.of())));
+    return board;
+  }
+
+  static RoutingResult route(Board board) {
+    Options o = new Options();
+    o.pairs = true;
+    return RouterTest.route(board, o);
+  }
+
+  /**
+   * Every two traces of different nets on a layer are apart by the clearance at least, and none
+   * comes nearer a pad of another net than that (the pads as given, not as routed).
+   */
+  static void assertApart(Board given, RoutingResult r) {
+    Rules rules = given.rules;
+    List<Integer> ids = new ArrayList<>(r.polylines.keySet());
+    for (int i = 0; i < ids.size(); i++) {
+      int a = ids.get(i);
+      LineString la = Geo.line(r.polylines.get(a));
+      int na = r.wireNet.get(a);
+      for (int j = i + 1; j < ids.size(); j++) {
+        int b = ids.get(j);
+        if (!r.wireLayer.get(a).equals(r.wireLayer.get(b)) || na == r.wireNet.get(b)) {
+          continue;
+        }
+        double gap = la.distance(Geo.line(r.polylines.get(b))) - rules.width(na) / 2.0 - rules.width(r.wireNet.get(b)) / 2.0;
+        assertTrue(gap >= rules.clearance - 1e-6, "wires " + a + " and " + b + " " + gap + " apart");
+      }
+      for (Pad p : given.pads) {
+        if (p.netId != na && p.on(r.wireLayer.get(a))) {
+          double gap = la.distance(p.shape) - rules.width(na) / 2.0;
+          assertTrue(gap >= rules.clearance - 1e-6, "wire " + a + " " + gap + " from pad " + p.name);
+        }
+      }
+      for (Pad v : r.vias) {
+        if (v.netId != na) {
+          double gap = la.distance(v.shape) - rules.width(na) / 2.0;
+          assertTrue(gap >= rules.clearance - 1e-6, "wire " + a + " " + gap + " from a via of net " + v.netId);
+        }
+      }
+    }
+  }
+
+  /** On one layer: the pair is laid as a pair, its two traces at the gap nearly all the way, every clearance kept. */
+  @Test
+  void aPairIsRoutedAsAPair() {
+    Board board = pairBoard(false, false);
+    RoutingResult r = route(board);
+    assertTrue(r.unrouted.isEmpty(), () -> "open " + r.unrouted);
+    assertEquals(3, r.stats.connections); // (the pair's two and S)
+    assertEquals(3, r.stats.routed);
+    Pairs.Report rep = r.pairs.get(0);
+    assertTrue(rep.routed());
+    assertEquals("routed as a pair", rep.how());
+    assertTrue(rep.share() > 0.9, () -> "coupled " + rep.share());
+    assertTrue(rep.differ() < 0.05, () -> "skew " + rep.differ());
+    assertApart(board, r);
+    // each net's trace runs from its pad to its pad
+    for (int net : List.of(0, 1)) {
+      List<double[]> ends = new ArrayList<>();
+      for (var e : r.polylines.entrySet()) {
+        if (r.wireNet.get(e.getKey()) == net) {
+          ends.add(e.getValue().get(0));
+          ends.add(e.getValue().get(e.getValue().size() - 1));
+        }
+      }
+      for (Pad p : board.pads) {
+        if (p.netId == net) {
+          assertTrue(ends.stream().anyMatch(q -> RouterTest.dist(q, p.centre()) < 1e-6), "no trace ends on " + p.name);
+        }
+      }
+    }
+    assertTrue(r.stats.paired.startsWith("1 differential pair routed as pairs"), r.stats.paired);
+  }
+
+  /** Across a wall on the front: the pair changes layer through two vias side by side, and back. */
+  @Test
+  void aPairChangesLayerThroughAPairOfVias() {
+    Board board = pairBoard(false, true);
+    RoutingResult r = route(board);
+    assertTrue(
+        r.unrouted.isEmpty(),
+        () -> "open " + r.unrouted + " " + r.connections.get(r.unrouted.get(0)).netId + " " + r.stats.paired + " " + r.pairs + " why " + r.why);
+    Pairs.Report rep = r.pairs.get(0);
+    assertTrue(rep.routed());
+    assertEquals(rep.p().vias(), rep.n().vias());
+    assertTrue(rep.p().vias() >= 2);
+    assertEquals(List.of(0, 1), rep.p().layers());
+    assertTrue(rep.share() > 0.7, () -> "coupled " + rep.share());
+    assertApart(board, r);
+  }
+
+  /**
+   * At x = 25 N is where P would arrive: going straight the two would cross. Each end faces the side
+   * that keeps P on the left (no swap of P and N), so with no vias the wide route turns round its own
+   * end, tighter than the pair's pitch: its sides cannot be laid. The pair is left open, both nets,
+   * and said why.
+   */
+  @Test
+  void aPairWhoseNetsWouldCrossIsLeftOpen() {
+    Board board = pairBoard(true, false);
+    Options o = new Options();
+    o.pairs = true;
+    o.vias = false;
+    RoutingResult r = RouterTest.route(board, o);
+    Pairs.Report rep = r.pairs.get(0);
+    assertFalse(rep.routed());
+    assertTrue(rep.how().startsWith("routed as a pair, but ") && rep.how().endsWith(": left open"), rep.how());
+    assertEquals(3, r.stats.connections);
+    assertEquals(1, r.stats.routed); // (the single net S)
+    for (int net : r.wireNet.values()) {
+      assertTrue(net == 2);
+    }
+  }
+
+  /** A pair whose pads are not side by side is not routed, and reported with why. */
+  @Test
+  void aPairThatCannotBeLaidAsOneIsLeftOutAndReported() {
+    Board board = pairBoard(false, false);
+    // N's pad at x = 25 moved far from P's
+    board.pads.set(3, Pad.rect(3, 25, 16, 0.6, 0.4, 1, 0.0, "U1-2", Set.of(0)));
+    RoutingResult r = route(board);
+    Pairs.Report rep = r.pairs.get(0);
+    assertFalse(rep.routed());
+    assertTrue(rep.how().startsWith("not routed: U1-1 and U1-2 are "), rep.how());
+    assertEquals(3, r.stats.connections);
+    assertEquals(1, r.stats.routed);
+    PairNets.Joined loose = PairNets.join(board, true);
+    assertTrue(loose.fats().isEmpty() && loose.left().size() == 1);
+    assertTrue(loose.board() == board); // (nothing to change: the two nets routed as any two)
+  }
+}

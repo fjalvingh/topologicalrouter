@@ -107,6 +107,9 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.negLog` | off | tool | [tools](tools/index.md) |
 | `we.oldText` | off | out | [pads](pads/index.md) |
 | `we.padArcs` | on | default | [pads](pads/index.md) |
+| `we.pairs` | off | candidate | [routing](routing/index.md) |
+| `we.pairs.loose` | off | knob | [routing](routing/index.md) |
+| `we.pairs.debug` | off | tool | [routing](routing/index.md) |
 | `we.planes.count` | on | default | [planes](planes/index.md) |
 | `we.planes.dear` | 1 | candidate | [planes](planes/index.md) |
 | `we.planes.debug` | off | tool | [planes](planes/index.md) |

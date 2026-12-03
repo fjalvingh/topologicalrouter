@@ -42,6 +42,13 @@ public final class Pad {
   /** A via put beside a pad to join it to its net's plane ({@code plan.Fanout}). */
   public boolean fanout;
 
+  /**
+   * The side traces may leave it to, as a unit vector from its centre (null: any side): the edges of
+   * the map round it on the other side are walls ({@code PlanarMap.build}). The end of a
+   * differential pair routed as one ({@code plan.PairNets}) faces so, or its two nets would cross.
+   */
+  public double[] facing;
+
   /** Where traces join it, if not its centroid (which a bent custom pad's is not on). */
   public double[] anchor;
 
@@ -88,6 +95,7 @@ public final class Pad {
     p.boned = boned;
     p.boneOf = boneOf;
     p.stubEnd = stubEnd;
+    p.facing = facing == null ? null : facing.clone();
     return p;
   }
 

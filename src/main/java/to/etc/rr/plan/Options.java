@@ -110,6 +110,9 @@ public final class Options {
    */
   public boolean planeJoin = Boolean.getBoolean("we.planes.join");
 
+  /** T8: differential pairs routed as pairs ({@link PairNets}; {@code -Dwe.pairs=true}). */
+  public boolean pairs = PairNets.ON;
+
   /**
    * A gate narrowed after a rule was broken beside it ({@code Router.penalise}) has its room back
    * before the last fill, which keeps only what is drawn clean.
@@ -216,6 +219,7 @@ public final class Options {
     o.breakoutBack = breakoutBack;
     o.sortPours = sortPours;
     o.planeJoin = planeJoin;
+    o.pairs = pairs;
     o.giveBack = giveBack;
     o.breakout = breakout;
     o.dogboneDepth = dogboneDepth;

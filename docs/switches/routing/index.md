@@ -18,6 +18,9 @@ that a later change can be measured against them again.
 | `we.neg.stall` | 8 | default | The main negotiation stops after this many rounds without a better state. 40, with `t1.cap=1000`: PocketBeagle settled a quarter fewer open, the mainboard no gain and 2.5 to 4 times slower. `plan.Ripup`. |
 | `we.neg.longFirst` | off | out | The main negotiation reroutes the longer connections first. PocketBeagle 172 open over three seeds against 153. |
 | `we.t9.ownVias` | on | default | A plan's new vias keep the hole-to-hole distance between each other (a route went down and up again with its two vias 0.176 mm apart, the holes overlapping). `plan.Context`. |
+| `we.pairs` | off | candidate | Differential pairs are routed as pairs: each pair as one wide trace, laid afterwards as its two traces at the gap. See below. |
+| `we.pairs.loose` | off | knob | With `pairs`: a pair that cannot be routed as one (its pads not side by side at both ends) is routed as two nets by themselves instead of being left open. |
+| `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
 | `we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](../drawing/index.md)). |
@@ -48,6 +51,29 @@ up to N vias, and is kept only if it has less copper, each via counted at its wo
 One run each: km11g-small 220 vias, length ratio 1.079 (was 223, 1.118); ALU 33 vias, 1.088 (2, 1.156). Whether
 the trade is wanted is the user's to say. The mainboard's long detours are not for want of a via (69 and 80
 traces cross MEM-START-L's straight line), so this reaches few of them.
+
+## Differential pairs as pairs: `pairs`
+
+!w Off while it is being tried on more boards: without it each net of a pair is
+!w routed by itself, and only reported on as a pair.
+
+A pair whose two nets each join two pads, with the pads of P and N side by side at both ends (on a layer
+traces are routed on, at most 1.5 mm apart, nothing between them), is routed as one net: one trace as wide as
+the pair (two traces and the gap), with its own clearance, and vias as wide as two vias side by side. Each end
+is a pad of that net: the hull of the two pads and the short way out of them straight ahead, on the side that
+keeps P on the left of the way (so P and N are not swapped; the map's edges behind the end are walls). After
+the routing the wide trace is laid as the pair: each trace leaves its pad straight out, turns to the pair's
+pitch, and follows the wide trace at half the pitch to its side; at a change of layer the wide via becomes two
+vias side by side.
+
+A pair that cannot be laid is left open, both nets, and said why: its pads not side by side (unless
+`pairs.loose`), the wide route open, or the two traces not fitting where the wide one turns tighter than
+half the pitch (round its own end, where P and N would otherwise cross). After the routing each pair's line
+says how it came out, the skew against the limit (0.13 mm where the board gives none, with a warning), and
+the share of its length at the gap (coupled) and within five gaps (together).
+
+PCBWorld 0316 (one pair, USB): routed in full, KiCad no error, the pair 97 % at its gap, the two lengths 0.001
+mm apart; without it 7 % and 2.48 mm.
 
 ## The cost parameters: `--cost NAME=VALUE`
 

@@ -65,7 +65,8 @@ test {
     }
     // Test classes spread over four JVMs: halves the wall time (16.5 s to 8.4 s);
     // more forks gain nothing, the longest class and Gradle's start being the floor.
-    maxParallelForks = 4
+    // (-Pforks=N for fewer: beside long runs, each fork takes up to the heap below)
+    maxParallelForks = (project.findProperty('forks') ?: '4') as int
     maxHeapSize = '4g'
     systemProperty 'java.awt.headless', 'true'
     testLogging {

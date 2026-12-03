@@ -254,10 +254,13 @@ public final class DumpRoute {
       if (!r.pair().areaGap().isEmpty()) {
         m.put("area_gap", r.pair().areaGap());
       }
-      if (!Double.isNaN(r.pair().skew())) {
-        m.put("skew_limit", r.pair().skew());
+      m.put("skew_limit", r.pair().skewLimit());
+      if (r.pair().skewDefault()) {
+        m.put("skew_default", true); // (the input gives none)
       }
       m.put("routed", r.routed());
+      m.put("coupled", r.coupled());
+      m.put("together", r.together());
       m.put("differ", r.differ());
       m.put("over", r.over());
       m.put("p", half(r.p(), result));

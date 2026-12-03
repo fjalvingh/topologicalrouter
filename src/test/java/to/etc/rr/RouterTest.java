@@ -457,17 +457,25 @@ class RouterTest {
     assertEquals(
         List.of(0, 1, 2, 3), List.of(tx.p().net(), tx.n().net(), clk.p().net(), clk.n().net()));
     assertTrue(tx.p().length() >= 20.0 && tx.n().length() >= 20.0);
-    assertFalse(tx.over()); // (no limit is known)
+    assertTrue(tx.pair().skewDefault()); // (no limit is known: the default stands for it)
+    assertEquals(tx.differ() > Pair.DEFAULT_SKEW + 1e-9, tx.over());
     assertTrue(clk.p().length() >= 20.0 && clk.n().length() < 19.0);
     assertTrue(clk.differ() > 1.0 && clk.over());
     String said = to.etc.rr.cli.Cli.pairNote(clk, result.board);
     assertTrue(
         said.startsWith("CLK: P " + Num.fixed(clk.p().length(), 3) + " mm on F.Cu and B.Cu, 2 vias; N ")
-            && said.endsWith(
-                "lengths differ by " + Num.fixed(clk.differ(), 3) + " mm, OVER the limit of 0.5"),
+            && said.contains(
+                "lengths differ by " + Num.fixed(clk.differ(), 3) + " mm, OVER the limit of 0.5; coupled "),
         said);
     said = to.etc.rr.cli.Cli.pairNote(tx, result.board);
-    assertTrue(said.endsWith("lengths differ by " + Num.fixed(tx.differ(), 3) + " mm"), said);
+    assertTrue(
+        said.contains(
+            "lengths differ by "
+                + Num.fixed(tx.differ(), 3)
+                + " mm"
+                + (tx.over() ? ", OVER the limit of 0.13 (the default)" : " (limit 0.13, the default)")
+                + "; coupled "),
+        said);
     // The same routing as without the pairs: they are a report.
     Board single = twoPairBoard();
     single.pairs = new ArrayList<>();

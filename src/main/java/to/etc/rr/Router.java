@@ -29,6 +29,7 @@ import to.etc.rr.geom.Exits;
 import to.etc.rr.geom.Spatial;
 import to.etc.rr.io.Kicad;
 import to.etc.rr.plan.Breakout;
+import to.etc.rr.plan.PairNets;
 import to.etc.rr.plan.Candidates;
 import to.etc.rr.plan.Candidates.Candidate;
 import to.etc.rr.plan.Commit;
@@ -293,6 +294,11 @@ public final class Router {
       to.etc.rr.plan.Pours.Sorted sorted = to.etc.rr.plan.Pours.sort(board);
       board = sorted.board();
       poured = sorted.said();
+    }
+    // T8: each differential pair that can be is routed as one net of its own (plan.PairNets, -Dwe.pairs)
+    PairNets.Joined joinedPairs = options.pairs ? PairNets.join(board) : null;
+    if (joinedPairs != null) {
+      board = joinedPairs.board();
     }
     String necked = "";
     String branched = "";
@@ -897,6 +903,7 @@ public final class Router {
     stats.buriedPads = List.copyOf(named);
     stats.narrowed = narrowed;
     stats.necked = necked;
+    stats.paired = joinedPairs != null ? joinedPairs.said() : "";
     stats.poured = poured;
     // (and how much of each such net is drawn narrower than its class: inside the part, where no
     // trace of its width fits; copper there, a pour or a plane area, is the board's to give)
@@ -1001,6 +1008,9 @@ public final class Router {
     // What became of the differential pairs (plan.Pairs): read from what was drawn, as the above.
     result.pairs =
         List.copyOf(Pairs.report(work, ctx.conns, open, buried, lines, wireNet, wireLayer, vias));
+    if (joinedPairs != null) {
+      result = PairNets.split(result, joinedPairs); // (the pairs' two nets from each wide trace)
+    }
     // What the routing leaves of the plane nets, as the CAD tool will count it (T24, plan.Planes).
     if (PLANES) {
       result.planes =
