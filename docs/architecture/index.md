@@ -1,7 +1,7 @@
 ---
 menu:
   title: Architecture
-  sort: 30
+  sort: 40
 ---
 # Architecture of the Java port
 

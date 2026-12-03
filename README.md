@@ -22,21 +22,17 @@ rules' clearances, rounded corners and teardrops. In detail:
 
 ## What it routes
 
-Three boards of `boards/` as the router leaves them, drawn by its own `--svg` (`rr board.dsn --svg out.svg`; the
-top layer red, the bottom blue). Each connection is routed and the session file checks clean against the board's
-rules; the figures are one run of the defaults on 2026-12-03.
+Real boards as the router leaves them, drawn by its own picture code (the top layer red, the bottom blue); more,
+with the figures, on [the examples page](docs/examples/index.md).
 
-![km11g-big: 396 of 396 connections, 308 vias, 4.5 minutes](screenshots/km11g-big.png)
+![km11g-big: 396 of 396 connections, 308 vias](docs/examples/km11g-big.png)
 
-*km11g-big*, a dense two-layer board of the km11-2 project: 396 of 396 connections, 308 vias, 4.5 minutes.
+*km11g-big*, a dense two-layer board: 396 of 396 connections, 308 vias, 4.5 minutes, the session clean.
 
-![ALU: 409 of 409 connections, 2 vias](screenshots/ALU.png)
+![The omnibone mainboard's BGA: ways out between the balls, and dog-bone vias](docs/examples/mainboard-bga.png)
 
-*ALU*, a large through-hole board: 409 of 409 connections, 2 vias, 18 seconds.
-
-![blinkSP1: 58 of 58 connections, 31 vias](screenshots/blinkSP1.png)
-
-*blinkSP1*, surface-mount parts at fine pitch: 58 of 58 connections, 31 vias, 15 seconds.
+*The 484-ball BGA of the omnibone mainboard*, the board the router is being made for and does not finish yet
+(1217 of 1243 connections).
 
 ## Documentation
 
@@ -47,6 +43,7 @@ why each page is a directory with an `index.md`:
 | Document | What it is for |
 |---|---|
 | [`docs/using/`](docs/using/index.md) | running it, the KiCad workflow, what it does with a board, the command line options, settings, the library |
+| [`docs/examples/`](docs/examples/index.md) | routed boards: pictures of real boards as the router leaves them, with their figures |
 | [`docs/routing-explained/`](docs/routing-explained/index.md) | how the router routes, step by step, with pictures |
 | [`docs/architecture/`](docs/architecture/index.md) | how the code is put together: packages, the pipeline, data flow, threads |
 | [`docs/switches/`](docs/switches/index.md) | the `-Dwe.*` switches, by group, with drawings: what each does, its default, where it stands |

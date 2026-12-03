@@ -1,7 +1,7 @@
 ---
 menu:
   title: Switches
-  sort: 40
+  sort: 50
 ---
 # The router's switches
 

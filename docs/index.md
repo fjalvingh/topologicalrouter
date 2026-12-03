@@ -28,6 +28,8 @@ is a KiCad plugin, so that a board can be routed from inside KiCad.
 
 - [Using the router](using/index.md): running it, the KiCad workflow, what it does with a board (planes,
   widths, ball-grid arrays), the command line options, the settings, using it as a library.
+- [Routed boards](examples/index.md): pictures of real boards as the router leaves them, with their
+  figures, among them a 484-ball BGA.
 - [How the router routes, step by step](routing-explained/index.md): the map, capacity, the search, vias, the
   negotiation, the drawing, with pictures made by the router's own code.
 - [The architecture](architecture/index.md): how the code is put together, the pipeline in detail, the data a

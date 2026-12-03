@@ -1,7 +1,7 @@
 ---
 menu:
   title: How it routes
-  sort: 20
+  sort: 30
 ---
 # How the router routes, step by step
 

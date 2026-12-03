@@ -1,6 +1,6 @@
 ---
 menu:
-  sort: 50
+  sort: 60
 ---
 # The mathematics behind it
 
