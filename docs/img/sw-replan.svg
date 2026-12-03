@@ -1,0 +1,32 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='340' viewBox='0 0 900 340' font-family='sans-serif'>
+<rect width='900' height='340' fill='white'/>
+<text x='20' y='28' font-size='14' font-weight='bold'>we.replan.more: a via at each end where it saves a long way round</text>
+<rect x='20' y='44' width='620' height='240' fill='#f6f6f6' stroke='#555'/>
+<g fill='#d9d9d9' stroke='#aaa'>
+<rect x='200' y='80' width='50' height='30'/><rect x='270' y='80' width='50' height='30'/><rect x='340' y='80' width='50' height='30'/><rect x='410' y='80' width='50' height='30'/>
+<rect x='200' y='130' width='50' height='30'/><rect x='270' y='130' width='50' height='30'/><rect x='340' y='130' width='50' height='30'/><rect x='410' y='130' width='50' height='30'/>
+<rect x='200' y='180' width='50' height='30'/><rect x='270' y='180' width='50' height='30'/><rect x='340' y='180' width='50' height='30'/><rect x='410' y='180' width='50' height='30'/>
+<rect x='200' y='230' width='50' height='30'/><rect x='270' y='230' width='50' height='30'/><rect x='340' y='230' width='50' height='30'/><rect x='410' y='230' width='50' height='30'/>
+</g>
+<g fill='#c9c9c9'>
+<rect x='184' y='112' width='292' height='16'/><rect x='184' y='162' width='292' height='16'/><rect x='184' y='212' width='292' height='16'/>
+</g>
+<text x='240' y='300' font-size='12' fill='#555'>a field of parts: the layer has no way through</text>
+<rect x='60' y='155' width='30' height='30' fill='#e8b86b' stroke='#b07a20'/>
+<rect x='570' y='155' width='30' height='30' fill='#e8b86b' stroke='#b07a20'/>
+<path d='M90,170 L150,170 L180,66 L480,66 L510,170 L570,170' fill='none' stroke='#d0701a' stroke-width='4'/>
+<line x1='125' y1='170' x2='525' y2='170' stroke='#1f5fa8' stroke-width='4' stroke-dasharray='10 5'/>
+<circle cx='125' cy='170' r='10' fill='#e8b86b' stroke='#555'/><circle cx='125' cy='170' r='4' fill='white'/>
+<circle cx='525' cy='170' r='10' fill='#e8b86b' stroke='#555'/><circle cx='525' cy='170' r='4' fill='white'/>
+<text x='660' y='70' font-size='12.5'><tspan fill='#d0701a' font-weight='bold'>orange</tspan>: as the negotiation left it,</text>
+<text x='660' y='88' font-size='12.5'>on its layer, round the field.</text>
+<text x='660' y='118' font-size='12.5'><tspan fill='#1f5fa8' font-weight='bold'>blue dashed</tspan>: replanned with two</text>
+<text x='660' y='136' font-size='12.5'>more vias, straight on another layer.</text>
+<text x='660' y='170' font-size='12.5'>replan.more=N: at most N vias more</text>
+<text x='660' y='188' font-size='12.5'>than the connection had; a connection</text>
+<text x='660' y='206' font-size='12.5'>with none is replanned too when it is</text>
+<text x='660' y='224' font-size='12.5'>over 1.25 times its straight line.</text>
+<text x='660' y='254' font-size='12.5'>replan.worth=P: each added via must</text>
+<text x='660' y='272' font-size='12.5'>save P pitches of trace (default 30).</text>
+<text x='20' y='326' font-size='12'>The negotiation prices a via above any over-full gate, so a connection stays on its layer; the settle's replan is where that is put right.</text>
+</svg>

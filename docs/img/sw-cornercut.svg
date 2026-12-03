@@ -1,0 +1,44 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='440' viewBox='0 0 900 440' font-family='sans-serif'>
+<rect width='900' height='440' fill='white'/>
+<defs><clipPath id='p2'><rect x='460' y='40' width='420' height='320'/></clipPath></defs>
+<!-- Panel 1: one corner -->
+<text x='20' y='28' font-size='14' font-weight='bold'>A square corner, grown for the map</text>
+<polygon points='40,160 295.56,160 340,204.44 340,380 40,380' fill='#e6e6e6'/>
+<rect x='40' y='260' width='200' height='120' fill='#e8b86b' stroke='#b07a20'/>
+<text x='110' y='326' font-size='13'>pad</text>
+<path d='M340,260 A100,100 0 0 0 240,160' fill='none' stroke='#2a7a2a' stroke-width='2' stroke-dasharray='6 4'/>
+<line x1='295.56' y1='160' x2='340' y2='204.44' stroke='#a33' stroke-width='2.2'/>
+<line x1='281.42' y1='160' x2='340' y2='218.58' stroke='#1f5fa8' stroke-width='2.2'/>
+<line x1='240' y1='260' x2='326' y2='174' stroke='#777' stroke-dasharray='2 3'/>
+<circle cx='240' cy='260' r='3' fill='#333'/>
+<line x1='240' y1='270' x2='340' y2='270' stroke='#555'/>
+<text x='268' y='288' font-size='12'>growth</text>
+<text x='352' y='176' font-size='12' fill='#a33'>mitre 1.1</text>
+<text x='352' y='222' font-size='12' fill='#1f5fa8'>cornerCut</text>
+<text x='210' y='150' font-size='12' fill='#2a7a2a'>true offset</text>
+<text x='20' y='408' font-size='12.5'>Grey: the grown shape with the mitre at 1.1 (we.cornerCut=false).</text>
+<text x='20' y='426' font-size='12.5'>It stands a tenth of the growth outside the true, round offset.</text>
+<line x1='450' y1='20' x2='450' y2='430' stroke='#ccc'/>
+<!-- Panel 2: two corners facing -->
+<text x='470' y='28' font-size='14' font-weight='bold'>Two pads corner to corner</text>
+<g clip-path='url(#p2)'>
+<polygon points='440,180 610,180 650,220 650,400 440,400' fill='#d6d6d6' fill-opacity='0.8'/>
+<polygon points='900,225.65 644.35,225.65 604.35,185.65 604.35,0 900,0' fill='#d6d6d6' fill-opacity='0.8'/>
+<polygon points='604.35,180 610,180 650,220 650,225.65 644.35,225.65 604.35,185.65' fill='#c55' fill-opacity='0.75'/>
+<rect x='470' y='270' width='90' height='110' fill='#e8b86b' stroke='#b07a20'/>
+<rect x='694.35' y='30' width='200' height='105.65' fill='#e8b86b' stroke='#b07a20'/>
+<path d='M650,270 A90,90 0 0 0 560,180' fill='none' stroke='#2a7a2a' stroke-width='2' stroke-dasharray='6 4'/>
+<path d='M604.35,135.65 A90,90 0 0 0 694.35,225.65' fill='none' stroke='#2a7a2a' stroke-width='2' stroke-dasharray='6 4'/>
+<line x1='597.28' y1='180' x2='650' y2='232.72' stroke='#1f5fa8' stroke-width='2'/>
+<line x1='604.35' y1='172.93' x2='657.07' y2='225.65' stroke='#1f5fa8' stroke-width='2'/>
+</g>
+<line x1='646' y1='222' x2='720' y2='290' stroke='#a33'/>
+<text x='724' y='296' font-size='12' fill='#a33'>mitres overlap:</text>
+<text x='724' y='311' font-size='12' fill='#a33'>one shape, no gate</text>
+<line x1='612' y1='200' x2='560' y2='120' stroke='#1f5fa8'/>
+<text x='478' y='100' font-size='12' fill='#1f5fa8'>cuts: a gate as</text>
+<text x='478' y='115' font-size='12' fill='#1f5fa8'>wide as the true gap</text>
+<text x='470' y='384' font-size='12.5'>The true offsets (dashed) leave a gap a trace's centre line may</text>
+<text x='470' y='402' font-size='12.5'>pass. With the mitre at 1.1 the map measures every such gap two</text>
+<text x='470' y='420' font-size='12.5'>tenths of the growth narrow; cut where the offset is, it does not.</text>
+</svg>

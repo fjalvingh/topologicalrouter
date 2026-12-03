@@ -1,0 +1,67 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='720' viewBox='0 0 900 720' font-family='sans-serif'>
+<rect width='900' height='720' fill='white'/>
+<defs><marker id='ar' markerWidth='10' markerHeight='10' refX='5' refY='9' orient='auto'><path d='M0,0 L10,0 L5,10 z' fill='#555' transform='rotate(-90 5 5)'/></marker></defs>
+<text x='20' y='28' font-size='14' font-weight='bold'>After the settle: the drawing, its repair, and the switches at each step (blue)</text>
+<!-- drawing -->
+<rect x='30' y='44' width='440' height='86' rx='8' fill='#fde8e8' stroke='#555'/>
+<text x='42' y='66' font-size='14' font-weight='bold'>Draw (Relax), layer by layer</text>
+<text x='42' y='86' font-size='12.5'>each wire pulled taut; checked; discs added where it</text>
+<text x='42' y='104' font-size='12.5'>broke a rule, drawn again (the drawing's own rounds);</text>
+<text x='42' y='122' font-size='12.5'>each time the early exact step first mends what is a few um short</text>
+<text x='490' y='66' font-size='12.5' fill='#1f5fa8'>t1.relaxRounds (4), t1.corridor, t1.corridorEmpty,</text>
+<text x='490' y='84' font-size='12.5' fill='#1f5fa8'>t9.guardOnward, t1.withdraw and the disc experiments;</text>
+<text x='490' y='102' font-size='12.5' fill='#1f5fa8'>exact.early, exact.earlyMost</text>
+<line x1='250' y1='130' x2='250' y2='150' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<!-- decision -->
+<polygon points='250,154 360,190 250,226 140,190' fill='#f2f2f2' stroke='#555'/>
+<text x='196' y='186' font-size='12.5'>a rule broken,</text>
+<text x='196' y='202' font-size='12.5'>rounds left?</text>
+<text x='370' y='186' font-size='12'>no</text>
+<line x1='360' y1='190' x2='850' y2='190' stroke='#555' stroke-width='1.5'/>
+<line x1='850' y1='190' x2='850' y2='520' stroke='#555' stroke-width='1.5'/>
+<line x1='850' y1='520' x2='474' y2='520' stroke='#555' stroke-width='1.5' marker-end='url(#ar)'/>
+<text x='490' y='212' font-size='12.5' fill='#1f5fa8'>t1.drcRounds: at most this many repair rounds (8)</text>
+<text x='258' y='244' font-size='12'>yes</text>
+<line x1='250' y1='226' x2='250' y2='250' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<!-- repair round -->
+<rect x='20' y='254' width='860' height='238' rx='10' fill='#fbf7ec' stroke='#c9a227' stroke-dasharray='6 4'/>
+<text x='34' y='272' font-size='12.5' fill='#8a6d10'>one repair round</text>
+<rect x='30' y='280' width='440' height='44' rx='6' fill='#fff' stroke='#888'/>
+<text x='42' y='300' font-size='13' font-weight='bold'>Penalise</text>
+<text x='42' y='317' font-size='12.5'>the gate at each violation narrowed, its history raised</text>
+<text x='490' y='306' font-size='12.5' fill='#1f5fa8'>t1.penLoad (only a gate the wires take room on)</text>
+<line x1='250' y1='324' x2='250' y2='336' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<rect x='30' y='340' width='440' height='44' rx='6' fill='#fff' stroke='#888'/>
+<text x='42' y='360' font-size='13' font-weight='bold'>Negotiate a few rounds</text>
+<text x='42' y='377' font-size='12.5'>5 rounds; none with --fast or with t1.gentle</text>
+<text x='490' y='358' font-size='12.5' fill='#1f5fa8'>t9.repRip, t9.repOrder, t9.repBlk, t9.repOld,</text>
+<text x='490' y='376' font-size='12.5' fill='#1f5fa8'>t1.repairOrder, t1.blockers</text>
+<line x1='250' y1='384' x2='250' y2='396' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<rect x='30' y='400' width='440' height='44' rx='6' fill='#fff' stroke='#888'/>
+<text x='42' y='420' font-size='13' font-weight='bold'>Legalise</text>
+<text x='42' y='437' font-size='12.5'>no gate over capacity: wires tried elsewhere, else ripped</text>
+<text x='490' y='426' font-size='12.5' fill='#1f5fa8'>t9.repLegal (try; rip with --fast)</text>
+<line x1='250' y1='444' x2='250' y2='456' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<rect x='30' y='460' width='440' height='26' rx='6' fill='#fde8e8' stroke='#888'/>
+<text x='42' y='478' font-size='13' font-weight='bold'>Draw again (as above)</text>
+<path d='M30,473 H12 V190 H136' fill='none' stroke='#555' stroke-width='1.5' marker-end='url(#ar)'/>
+<text x='490' y='478' font-size='12.5' fill='#1f5fa8'>t1.bestRepair: go back to the best round</text>
+<!-- after -->
+<rect x='30' y='500' width='440' height='44' rx='6' fill='#f2f2f2' stroke='#555'/>
+<text x='42' y='520' font-size='13' font-weight='bold'>Drop</text>
+<text x='42' y='537' font-size='12.5'>what still breaks a rule is taken out (left open)</text>
+<line x1='250' y1='544' x2='250' y2='556' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<rect x='30' y='560' width='440' height='44' rx='6' fill='#f2f2f2' stroke='#555'/>
+<text x='42' y='580' font-size='13' font-weight='bold'>Refine, give back the room</text>
+<text x='42' y='597' font-size='12.5'>narrowed gates get their room back</text>
+<text x='490' y='586' font-size='12.5' fill='#1f5fa8'>giveBack.drawn: kept only if it still draws clean</text>
+<line x1='250' y1='604' x2='250' y2='616' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<rect x='30' y='620' width='440' height='44' rx='6' fill='#f2f2f2' stroke='#555'/>
+<text x='42' y='640' font-size='13' font-weight='bold'>Last fill, slide</text>
+<text x='42' y='657' font-size='12.5'>what fits now and draws clean goes in</text>
+<text x='490' y='646' font-size='12.5' fill='#1f5fa8'>(the late exact step runs later, on the kept routing)</text>
+<line x1='250' y1='664' x2='250' y2='676' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<rect x='30' y='680' width='440' height='30' rx='6' fill='#f2f2f2' stroke='#555'/>
+<text x='42' y='700' font-size='13' font-weight='bold'>Plane joins (end of the variant)</text>
+<text x='490' y='700' font-size='12.5' fill='#1f5fa8'>planes.join and its knobs</text>
+</svg>

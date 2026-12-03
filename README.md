@@ -25,6 +25,7 @@ In detail: [`../WeaveEngine/docs/design.md`](../WeaveEngine/docs/design.md).
 | this file | installing, running, settings, tests |
 | [`docs/architecture.md`](docs/architecture.md) | how the code is put together: packages, the pipeline, data flow, threads |
 | [`docs/development.md`](docs/development.md) | how to change the router: measuring, parity tests, fixtures, style |
+| [`docs/switches.md`](docs/switches.md) | the `-Dwe.*` switches, by group, with drawings: what each does, its default, where it stands |
 | [`PORTING.md`](PORTING.md) | how the Python was translated, library by library and module by module, the end-to-end comparison, and what was changed when the Java went its own way |
 | [`improvement-plan-1.md`](improvement-plan-1.md) | an assessment of route quality and vias, and the planned work |
 | [`bench/results-java.md`](bench/results-java.md) | the Java against the Python on the six original boards of `boards/` |
@@ -240,44 +241,14 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--fast` | quicker and less thorough: what costs most time for what it gains is left out (at most 2 variants raced unless `--portfolio` says otherwise; the repair rips a wire of an over-full gap without first trying it elsewhere, and does not negotiate again after a rule was broken), and more connections may stay open. Without it the router does all it can |
 | `--quiet`, `--seed N` | no progress bar; the random seed (it changes nothing by itself, see the design, section 22) |
 
-A few behaviours are set by Java system properties (`-D...`), each on or off
-by default as said: `we.severity` (on: a rule the KiCad project sets to
-"ignore" is not kept), `we.bridge` (on: a pad no trace can leave joined by a
-straight trace to the nearest pad of its net), `we.exact.early` (on: the
-drawing mended where it falls short of the rules by at most 5 um),
-`we.padArcs` (on: a pad with rounded corners is taken as large as its copper
-is, not as the polygon the DSN gives, which lies a few um inside it; this is
-what lets a margin as small as the default pass KiCad's DRC), `we.roundPads`
-(on: a round pad's 16-sided polygon lies with a side, not a corner, towards
-its neighbours in a row, a column or a diagonal, so the gap between two balls
-is measured as it is), `we.bridge.merged` (on: two pads of one net so near
-that no trace passes between them are joined by a straight trace, where that
-takes no room from anything else), `we.endsAlways` (on: a trace wider than the
-pad it ends on is narrowed there also on a board whose KiCad files hold no
-local rules), `we.viaWideEnd` (on: a via keeps other traces as far off as the
-trace of its net that ends on it needs, where that trace is wider than the
-via), `we.neckShut` (on: where a part's pads cannot be reached at the normal
-width, the traces that end inside its courtyard are narrowed in there, never
-below the board's minimum width), `we.grownBase` (on: near the edge of a rule
-area a gap's room is counted for the trace width its copper was grown for),
-`we.endsLeast` (on: a trace's end on a pad narrower than the board's normal
-trace may be as narrow as the board's minimum width), `we.cornerCut` (on: a
-square corner of the copper as the map grows it is cut where the round offset
-is, so the gap between two pads' corners is measured as it is),
-`we.arrayMarks` (on: a ball-grid part is taken for an array also where its
-footprint has corner marks of no net off the lattice), `we.planes.count` (on:
-the report on the plane nets, see above); off and still being judged:
-`we.exact`, `we.exitEdge`, `we.inflateRound=8` with `we.inflateRoundAll`,
-`we.wideNarrow=1` (a trace wider than the board's normal one pays for each gap
-that only a normal trace fits), `we.atRule` (a passage that is exactly as wide
-as the rules ask takes its trace: the map and the capacity at the rule itself,
-the margin kept where there is room for it), `we.planes.join` (a group of a
-plane net's pads that the routing has cut off from the rest is routed to it as
-a connection), `we.giveBack.drawn` (room given back to narrowed gaps only if
-the board then still draws cleanly), `we.replan.more=N` (a connection planned
-again may take N more vias where each saves much trace) and `we.planes.dear=K`
-(another net's trace counts K times its length on a layer that holds a plane
-net's only pour).
+Further behaviours are set by Java system properties, `-Dwe.NAME=VALUE`: some
+hundred switches, most of them on by default with `=false` as the way back
+(`we.padArcs`, `we.cornerCut`, `we.bridge`, ...), some off and still being
+judged (`we.atRule=true`, `we.planes.join=true`, `we.giveBack.drawn=true`,
+`we.wideNarrow=1`, `we.replan.more=N`, ...), some measured and kept only to
+repeat the measurement, and tools that change no routing. A switch that is off
+is turned on by `=true` only. All of them, grouped by the step they change and
+with drawings, are in [`docs/switches.md`](docs/switches.md).
 
 Options may be abbreviated to a unique prefix and written `--opt=value`, as
 with Python's argparse.

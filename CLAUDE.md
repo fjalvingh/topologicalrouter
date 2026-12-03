@@ -4,6 +4,8 @@ The README covers the router, its options and the benchmarks.
 `docs/architecture.md` covers the pipeline and the packages; `docs/routing-explained.md` explains the ideas
 step by step with pictures (the map, capacity, the search, vias, the drawing).
 `docs/development.md` explains how a change is judged.
+`docs/switches.md` lists every `-Dwe.*` switch by group, with its default and status (pages in `docs/switches/`):
+when a switch is added, or becomes a default, or is taken out, change its line there too.
 `improvement-plan-1.md` records the route-quality work and the real boards (section 5; section 9 is the
 short account of 2026-11-25 to 2026-12-03 with a table of where each board stands).
 This file holds the working rules and where things stand; the journal of how it got there, with every

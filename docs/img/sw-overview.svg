@@ -1,0 +1,63 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600' font-family='sans-serif'>
+<rect width='900' height='600' fill='white'/>
+<defs><marker id='ar' markerWidth='10' markerHeight='10' refX='5' refY='9' orient='auto'><path d='M0,0 L10,0 L5,10 z' fill='#555' transform='rotate(-90 5 5)'/></marker></defs>
+<text x='30' y='28' font-size='15' font-weight='bold'>Where the switches act: the router's steps (left) and the groups of switches that change them (right)</text>
+<!-- 1 -->
+<rect x='30' y='44' width='330' height='56' rx='8' fill='#f2f2f2' stroke='#555' stroke-width='1.2'/>
+<text x='42' y='66' font-size='14' font-weight='bold'>Read the board</text>
+<text x='42' y='86' font-size='12.5'>DSN, .kicad_pcb, .kicad_pro, .kicad_dru</text>
+<line x1='360' y1='72' x2='400' y2='72' stroke='#999' stroke-dasharray='4 3'/>
+<text x='410' y='66' font-size='13' font-weight='bold' fill='#1f5fa8'>Pads and exits</text>
+<text x='410' y='86' font-size='12.5'>severity, padArcs, roundPads, arrayMarks, oldText</text>
+<line x1='195' y1='100' x2='195' y2='116' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<!-- 2 -->
+<rect x='30' y='120' width='330' height='56' rx='8' fill='#f2f2f2' stroke='#555' stroke-width='1.2'/>
+<text x='42' y='142' font-size='14' font-weight='bold'>Prepare</text>
+<text x='42' y='162' font-size='12.5'>widths, bridges, where a trace leaves a pad</text>
+<line x1='360' y1='148' x2='400' y2='148' stroke='#999' stroke-dasharray='4 3'/>
+<text x='410' y='142' font-size='13' font-weight='bold' fill='#1f5fa8'>Widths <tspan fill='#333' font-weight='normal' font-size='12.5'>endsAlways, endsLeast, neckShut, viaWideEnd, ringApart</tspan></text>
+<text x='410' y='162' font-size='13' font-weight='bold' fill='#1f5fa8'>Pads and exits <tspan fill='#333' font-weight='normal' font-size='12.5'>bridge, bridge.merged, edgeAnchor, exitEdge</tspan></text>
+<line x1='195' y1='176' x2='195' y2='192' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<!-- 3 -->
+<rect x='30' y='196' width='330' height='56' rx='8' fill='#f2f2f2' stroke='#555' stroke-width='1.2'/>
+<text x='42' y='218' font-size='14' font-weight='bold'>The map of each layer</text>
+<text x='42' y='238' font-size='12.5'>copper grown, free space triangulated, gates</text>
+<line x1='360' y1='224' x2='400' y2='224' stroke='#999' stroke-dasharray='4 3'/>
+<text x='410' y='218' font-size='13' font-weight='bold' fill='#1f5fa8'>The map</text>
+<text x='410' y='238' font-size='12.5'>cornerCut, mitreLimit, inflateRound, grownBase, atRule</text>
+<line x1='195' y1='252' x2='195' y2='268' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<!-- the race -->
+<rect x='20' y='272' width='860' height='238' rx='10' fill='#fbf7ec' stroke='#c9a227' stroke-width='1.5' stroke-dasharray='6 4'/>
+<text x='34' y='292' font-size='12.5' fill='#8a6d10'>each of the variants of the race</text>
+<!-- 4 -->
+<rect x='30' y='300' width='330' height='56' rx='8' fill='#ffffff' stroke='#555' stroke-width='1.2'/>
+<text x='42' y='322' font-size='14' font-weight='bold'>Route</text>
+<text x='42' y='342' font-size='12.5'>search, commit, negotiate, settle</text>
+<line x1='360' y1='328' x2='400' y2='328' stroke='#999' stroke-dasharray='4 3'/>
+<text x='410' y='322' font-size='13' font-weight='bold' fill='#1f5fa8'>Routing</text>
+<text x='410' y='342' font-size='12.5'>neg.stall, wideNarrow, replan.more, t9.ownVias, the t1 experiments</text>
+<line x1='195' y1='356' x2='195' y2='372' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<!-- 5 -->
+<rect x='30' y='376' width='330' height='56' rx='8' fill='#fde8e8' stroke='#555' stroke-width='1.2'/>
+<text x='42' y='398' font-size='14' font-weight='bold'>Draw, and repair what breaks a rule</text>
+<text x='42' y='418' font-size='12.5'>Relax and its discs; penalise, legalise, again</text>
+<line x1='360' y1='404' x2='400' y2='404' stroke='#999' stroke-dasharray='4 3'/>
+<text x='410' y='398' font-size='13' font-weight='bold' fill='#1f5fa8'>Drawing and repair <tspan fill='#333' font-weight='normal' font-size='12.5'>t1.corridor, drcRounds, t9.repLegal, giveBack.drawn</tspan></text>
+<text x='410' y='418' font-size='13' font-weight='bold' fill='#1f5fa8'>Exact <tspan fill='#333' font-weight='normal' font-size='12.5'>exact.early, exact.earlyMost (in every drawing)</tspan></text>
+<line x1='195' y1='432' x2='195' y2='448' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<!-- 6 -->
+<rect x='30' y='452' width='330' height='50' rx='8' fill='#ffffff' stroke='#555' stroke-width='1.2'/>
+<text x='42' y='472' font-size='14' font-weight='bold'>End of a variant</text>
+<text x='42' y='490' font-size='12.5'>last fill; the plane nets counted and joined</text>
+<line x1='360' y1='477' x2='400' y2='477' stroke='#999' stroke-dasharray='4 3'/>
+<text x='410' y='472' font-size='13' font-weight='bold' fill='#1f5fa8'>Planes</text>
+<text x='410' y='490' font-size='12.5'>planes.count, planes.join, planes.dear (in every search)</text>
+<line x1='195' y1='510' x2='195' y2='526' stroke='#555' stroke-width='2' marker-end='url(#ar)'/>
+<!-- 7 -->
+<rect x='30' y='530' width='330' height='50' rx='8' fill='#f2f2f2' stroke='#555' stroke-width='1.2'/>
+<text x='42' y='551' font-size='14' font-weight='bold'>Finish the kept routing</text>
+<text x='42' y='569' font-size='12.5'>diagnosis, smoothing, exact (we.exact), SES</text>
+<rect x='400' y='530' width='480' height='50' rx='8' fill='#ffffff' stroke='#777' stroke-dasharray='5 3'/>
+<text x='412' y='551' font-size='13' font-weight='bold' fill='#1f5fa8'>Tools <tspan fill='#333' font-weight='normal' font-size='12.5'>(any step; most change no routing)</tspan></text>
+<text x='412' y='569' font-size='12.5'>stopAt, stageTimes, check.*, negLog, t1.split, t9.replay</text>
+</svg>

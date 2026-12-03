@@ -1,0 +1,71 @@
+# Routing: the search, the negotiation and the settle
+
+[All switches](../switches.md)
+
+Each variant of the race routes the whole board in four phases (`routing-explained.md`, section 9): candidates
+and selection, commit, negotiate (over-full gates priced up round by round, their wires ripped and searched
+again), settle (no gate over capacity, then refine, fill, untangle, unvia, replan, rescue). Most switches here
+are experiments of to-do item T1, results that jump between runs: all measured, none kept. They are listed so
+that a later change can be measured against them again.
+
+| Switch | Default | Status | What it does |
+|---|---|---|---|
+| `we.neg.stall` | 8 | default | The main negotiation stops after this many rounds without a better state. 40, with `t1.cap=1000`: PocketBeagle settled a quarter fewer open, the mainboard no gain and 2.5 to 4 times slower. `plan.Ripup`. |
+| `we.neg.longFirst` | off | out | The main negotiation reroutes the longer connections first. PocketBeagle 172 open over three seeds against 153. |
+| `we.t9.ownVias` | on | default | A plan's new vias keep the hole-to-hole distance between each other (a route went down and up again with its two vias 0.176 mm apart, the holes overlapping). `plan.Context`. |
+| `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
+| `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
+| `we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](drawing.md)). |
+| `we.t1.cap` | 0 | out | The main negotiation's price cap, in crossing penalties (0: as the cost parameters say). At 100: the negotiation ends with fewer open, the end result does not follow. |
+| `we.t1.hist` | 0 | out | The main negotiation's history step (0: as the cost parameters say). Tried at 3 times, with `t1.cap`; as above. |
+| `we.t1.judge` | 0 | out | N > 0: every N rounds the negotiation's state is judged by legalising it, and the best judged is kept. Worse on three subsets, slower. |
+| `we.t1.judgeStall` | off | out | With `t1.judge`: the stall counts rounds without a better judged one. |
+| `we.t1.ripExcess` | off | out | An over-full gate loses only as many wires as it is over by, not all. Worse on the union subset. |
+| `we.t1.blockers` | 0 | out | When what blocks an open connection is ripped: 0 always, 1 not in the repair's negotiations, 2 only when no gate is over-full. Worse. |
+| `we.t1.squeeze` | 0 | out | N > 0: a via that squeezes a wire alone on a gate under one trace wide for N rounds has its connection ripped. The bench a little better, the mainboard over three seeds 321 per variant against 317, a quarter slower. |
+| `we.t1.viaRoom` | 0 | out | N > 0: a via keeps room for N wires from each corner of its triangle. A subset better (29 -> 13), the perturbed bench worse (km11g-big 225 -> 284). `topo.Kernel`. |
+| `we.wideNarrow` | 0 | candidate | A price in the search for a wide trace in a narrow gate: see [widths](widths.md). |
+| `we.planes.dear` | 1 | candidate | A price in the search for a trace on a plane's only layer: see [planes](planes.md). |
+
+The evidence for the `t1` switches: `notes/07-night-2026-11-22.md`, from "The night of 2026-11-23 to 24"; all
+of them as one patch in `build/eval-2026-11-17/t1/night-t1-all.patch`.
+
+## A via where it saves a long way round: `replan.more`
+
+![replan.more: two vias in place of a long way round](../img/sw-replan.svg)
+
+The negotiation prices a via above anything an over-full gate ever costs, so that a connection does not change
+layer before its own layer is sorted out. The settle's `Ripup.replan` plans connections again afterwards, but
+it gave a connection no more vias than it had, and skipped those with none. So a connection that went round a
+field of parts on its layer stayed there, where the designers drop to an inner layer and go straight (Glasgow:
+48 mm for 23; 24 nets at 1.5 times the designers' length or more). With `replan.more=N` a replanned plan may add
+up to N vias, and is kept only if it has less copper, each via counted at its worth plus `replan.worth` pitches.
+One run each: km11g-small 220 vias, length ratio 1.079 (was 223, 1.118); ALU 33 vias, 1.088 (2, 1.156). Whether
+the trade is wanted is the user's to say. The mainboard's long detours are not for want of a via (69 and 80
+traces cross MEM-START-L's straight line), so this reaches few of them.
+
+## The cost parameters: `--cost NAME=VALUE`
+
+The search's and the negotiation's numbers are fields of `topo.CostParams` (design sections 9 and 20). Only the
+bench program takes them: `bench.DumpRoute ... --cost maxRounds=200 --cost viaTries=4` (the Python's names,
+`pres_fac`, work too). They are the defaults below, but four are scaled by the board's median pad pitch
+(`CostParams.forMap`), and `viaCost` follows from them.
+
+| Parameter | Default | What it is |
+|---|---|---|
+| `presFac` | 0.5 | weight of a gate's present over-use |
+| `presGrowth` | 1.5 | multiplied in per negotiation round (the variants race with different values) |
+| `histInc` | 1.0 | history added per unit of over-use and round |
+| `wD` | 0.5 | weight of demand |
+| `lambdaX`, `lambdaSever`, `lambdaConf` | 2, 50, 5 x pitch | per air-wire crossing, per severed net, per crossing of two candidates (selection) |
+| `crossPenalty` | 10 x pitch | per crossing in the relaxed search; `presCap` = 10 x this is the most an over-full gate ever costs |
+| `viaCost` | 1.7 x `presCap` | per via: more than an over-full gate ever costs |
+| `K`, `kReroute`, `alpha` | 6, 2, 0.5 | candidates per connection, per reroute, and their cost slack over the shortest |
+| `maxRounds` | 100 | the main negotiation's round limit (the stall ends it sooner) |
+| `restarts` | 3 | random restarts of the selection |
+| `hWeight` | 1.0 | the A* heuristic's weight (the variants race with different values) |
+| `batch` | 1 | connections rerouted against one snapshot, in parallel (larger: no gain) |
+| `maxVias`, `viaTries` | 4, 8 | vias a connection may take; plans per placement (one more each time its via did not fit) |
+| `unviaSweeps`, `unviaTrade` | 3, 10 | sweeps of `Ripup.unvia` per settle, and the copper it may pay per via taken away, in via worths |
+
+`DumpRoute --race-all` races every variant to its end instead of stopping at the first heat that connects all.

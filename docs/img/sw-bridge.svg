@@ -1,0 +1,54 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='360' viewBox='0 0 900 360' font-family='sans-serif'>
+<rect width='900' height='360' fill='white'/>
+<defs><marker id='ar' markerWidth='8' markerHeight='8' refX='4' refY='7' orient='auto'><path d='M0,0 L8,0 L4,8 z' fill='#a33' transform='rotate(-90 4 4)'/></marker></defs>
+<!-- Panel A: bridge.merged -->
+<text x='14' y='26' font-size='14' font-weight='bold'>bridge.merged: two pads, one shape</text>
+<rect x='40' y='64' width='220' height='120' rx='30' fill='#d6d6d6' fill-opacity='0.8'/>
+<rect x='70' y='94' width='60' height='60' fill='#e8b86b' stroke='#b07a20'/>
+<rect x='170' y='94' width='60' height='60' fill='#e8b86b' stroke='#b07a20'/>
+<text x='92' y='129' font-size='12'>A</text><text x='192' y='129' font-size='12'>A</text>
+<path d='M100,154 C100,250 200,250 200,154' fill='none' stroke='#a33' stroke-width='2' stroke-dasharray='6 3'/>
+<text x='60' y='238' font-size='12' fill='#a33'>without: out and back round the shape</text>
+<rect x='130' y='116' width='40' height='16' fill='#7fa7d8'/>
+<text x='112' y='56' font-size='12' fill='#1f5fa8'>with: a straight trace</text>
+<text x='14' y='290' font-size='12'>The two pads' grown copper meets, so the map</text>
+<text x='14' y='306' font-size='12'>has no way between them. A straight trace joins</text>
+<text x='14' y='322' font-size='12'>them before routing, where it lies within what</text>
+<text x='14' y='338' font-size='12'>the two pads shut off already.</text>
+<line x1='296' y1='14' x2='296' y2='350' stroke='#ccc'/>
+<!-- Panel B: bridge -->
+<text x='308' y='26' font-size='14' font-weight='bold'>bridge: a pad no trace can leave</text>
+<rect x='330' y='60' width='240' height='70' fill='#d6d6d6' fill-opacity='0.8'/>
+<rect x='330' y='176' width='240' height='70' fill='#d6d6d6' fill-opacity='0.8'/>
+<rect x='520' y='60' width='50' height='186' fill='#d6d6d6' fill-opacity='0.8'/>
+<rect x='360' y='76' width='40' height='38' fill='#c9c9c9' stroke='#999'/>
+<rect x='430' y='76' width='40' height='38' fill='#c9c9c9' stroke='#999'/>
+<rect x='360' y='192' width='40' height='38' fill='#c9c9c9' stroke='#999'/>
+<rect x='430' y='192' width='40' height='38' fill='#c9c9c9' stroke='#999'/>
+<rect x='530' y='134' width='30' height='38' fill='#c9c9c9' stroke='#999'/>
+<rect x='470' y='136' width='34' height='34' fill='#e8b86b' stroke='#b07a20'/>
+<rect x='356' y='136' width='34' height='34' fill='#e8b86b' stroke='#b07a20'/>
+<text x='481' y='158' font-size='12'>B</text><text x='367' y='158' font-size='12'>B</text>
+<rect x='390' y='146' width='80' height='14' fill='#7fa7d8'/>
+<text x='308' y='290' font-size='12'>Grey: other nets' copper as grown in the map.</text>
+<text x='308' y='306' font-size='12'>The right pad B has no gap to leave by. It is</text>
+<text x='308' y='322' font-size='12'>joined by a straight trace at its net's width to</text>
+<text x='308' y='338' font-size='12'>the nearest pad of its net, if every clearance holds.</text>
+<line x1='592' y1='14' x2='592' y2='350' stroke='#ccc'/>
+<!-- Panel C: edgeAnchor / exitEdge -->
+<text x='604' y='26' font-size='14' font-weight='bold'>edgeAnchor: a pad across the edge</text>
+<rect x='604' y='160' width='284' height='110' fill='#eef3e8'/>
+<line x1='604' y1='160' x2='888' y2='160' stroke='#333' stroke-width='2'/>
+<text x='800' y='152' font-size='12'>board edge</text>
+<text x='800' y='290' font-size='12' fill='#555'>on the board</text>
+<rect x='700' y='96' width='60' height='130' fill='#e8b86b' stroke='#b07a20'/>
+<circle cx='730' cy='161' r='5' fill='#a33'/>
+<text x='644' y='88' font-size='12' fill='#a33'>its middle: on the edge</text>
+<circle cx='730' cy='193' r='5' fill='#1f5fa8'/>
+<line x1='730' y1='193' x2='730' y2='262' stroke='#1f5fa8' stroke-width='3'/>
+<text x='768' y='198' font-size='12' fill='#1f5fa8'>anchor: middle of</text>
+<text x='768' y='213' font-size='12' fill='#1f5fa8'>the copper on board</text>
+<text x='604' y='306' font-size='12'>A trace from the pad's middle would cross the</text>
+<text x='604' y='322' font-size='12'>edge; it starts in the middle of the part on the</text>
+<text x='604' y='338' font-size='12'>board. exitEdge: the way out keeps off the edge.</text>
+</svg>

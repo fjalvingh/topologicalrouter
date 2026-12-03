@@ -1,0 +1,33 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='360' viewBox='0 0 900 360' font-family='sans-serif'>
+<rect width='900' height='360' fill='white'/>
+<defs><clipPath id='up'><rect x='0' y='40' width='900' height='250'/></clipPath></defs>
+<text x='20' y='28' font-size='14' font-weight='bold'>we.t1.corridor: a disc the repair adds is a wish, held only as far as the wire's corridor lets it move</text>
+<!-- the wire's corridor: its triangles -->
+<polygon points='40,120 220,110 400,125 580,110 760,120 760,270 670,280 490,270 310,280 130,270 40,270' fill='#fbf3d0'/>
+<g stroke='#bbb' stroke-width='1'>
+<line x1='40' y1='120' x2='130' y2='270'/><line x1='130' y1='270' x2='220' y2='110'/><line x1='220' y1='110' x2='310' y2='280'/>
+<line x1='310' y1='280' x2='400' y2='125'/><line x1='400' y1='125' x2='490' y2='270'/><line x1='490' y1='270' x2='580' y2='110'/>
+<line x1='580' y1='110' x2='670' y2='280'/><line x1='670' y1='280' x2='760' y2='120'/>
+</g>
+<polyline points='40,120 220,110 400,125 580,110 760,120' fill='none' stroke='#555' stroke-width='1.6'/>
+<polyline points='40,270 130,270 310,280 490,270 670,280 760,270' fill='none' stroke='#555' stroke-width='1.6'/>
+<g fill='#e8b86b' stroke='#b07a20'>
+<circle cx='220' cy='110' r='9'/><circle cx='400' cy='125' r='9'/><circle cx='580' cy='110' r='9'/>
+<circle cx='130' cy='270' r='9'/><circle cx='310' cy='280' r='9'/><circle cx='490' cy='270' r='9'/><circle cx='670' cy='280' r='9'/>
+</g>
+<!-- the neighbour above -->
+<line x1='40' y1='66' x2='760' y2='66' stroke='#9bc79b' stroke-width='8'/>
+<text x='770' y='70' font-size='12' fill='#2a7a2a'>a neighbour's wire</text>
+<!-- the disc -->
+<circle cx='400' cy='300' r='155' fill='#c55' fill-opacity='0.08' stroke='#c55' stroke-dasharray='6 4' clip-path='url(#up)'/>
+<text x='560' y='306' font-size='12' fill='#a33'>the repair's disc (its centre below)</text>
+<!-- the wire: before, uncapped, capped -->
+<polyline points='40,200 760,200' fill='none' stroke='#7fa7d8' stroke-width='3' stroke-dasharray='3 4'/>
+<path d='M40,200 C150,198 230,150 290,95 C340,52 460,52 510,95 C570,150 650,198 760,200' fill='none' stroke='#c55' stroke-width='3'/>
+<path d='M40,200 C150,199 250,160 300,147 C340,140 460,140 500,147 C550,160 650,199 760,200' fill='none' stroke='#1f5fa8' stroke-width='3.5'/>
+<text x='770' y='204' font-size='12' fill='#1f5fa8'>as drawn first</text>
+<text x='770' y='120' font-size='12' fill='#555'>the corridor's side:</text>
+<text x='770' y='135' font-size='12' fill='#555'>gates it does not cross</text>
+<text x='20' y='336' font-size='12.5'><tspan fill='#c55' font-weight='bold'>red</tspan>: the disc held in full; the wire leaves its corridor across a gate it does not cross, into the neighbour's room.</text>
+<text x='20' y='354' font-size='12.5'><tspan fill='#1f5fa8' font-weight='bold'>blue</tspan>: the disc held only up to the corridor's side, less what the wire keeps from it (default).</text>
+</svg>

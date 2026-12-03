@@ -1,0 +1,18 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='300' viewBox='0 0 900 300' font-family='sans-serif'>
+<rect width='900' height='300' fill='white'/>
+<defs><marker id='ar' markerWidth='8' markerHeight='8' refX='4' refY='7' orient='auto'><path d='M0,0 L8,0 L4,8 z' fill='#1f5fa8' transform='rotate(-90 4 4)'/></marker></defs>
+<text x='20' y='28' font-size='14' font-weight='bold'>The exact step: a corner pushed by what it is short of the rule</text>
+<rect x='300' y='170' width='120' height='90' fill='#e8b86b' stroke='#b07a20'/>
+<text x='340' y='222' font-size='13'>pad</text>
+<path d='M300,124 H420 A46,46 0 0 1 466,170 V260' fill='none' stroke='#2a7a2a' stroke-width='1.6' stroke-dasharray='6 4'/>
+<text x='474' y='240' font-size='12' fill='#2a7a2a'>the rule: clearance plus</text>
+<text x='474' y='255' font-size='12' fill='#2a7a2a'>half the trace</text>
+<polyline points='60,80 400,140 640,60' fill='none' stroke='#c55' stroke-width='3' stroke-dasharray='8 4'/>
+<polyline points='60,80 404,118 640,60' fill='none' stroke='#1f5fa8' stroke-width='3'/>
+<line x1='400' y1='140' x2='403' y2='123' stroke='#1f5fa8' stroke-width='2' marker-end='url(#ar)'/>
+<circle cx='400' cy='140' r='4' fill='#c55'/>
+<text x='60' y='146' font-size='12.5' fill='#c55'>as drawn: its corner short of the rule by a few um</text>
+<text x='520' y='118' font-size='12.5' fill='#1f5fa8'>pushed away by what is</text>
+<text x='520' y='134' font-size='12.5' fill='#1f5fa8'>missing and a little more</text>
+<text x='20' y='286' font-size='12'>(centre lines; the shortfall drawn hundreds of times too large.) The trace's two ends stay; a push is kept only if the layer is no worse for it.</text>
+</svg>
