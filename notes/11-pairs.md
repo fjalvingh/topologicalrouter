@@ -438,3 +438,11 @@ pairs, tuned, 94 % coupled; before open at its spread vias), PCIE_MPU_TX (port, 
 not reached). Open: MPU_PCIE_RX (open; was laid), ETH_TRD3 and TRD0 ("P and N would cross at an end"). Tests:
 282, all passing. The whole board: `mainboard-pairs2` (`mainboard-pairs1`, on the jar before the condition
 fix, stopped after 30 minutes).
+
+**ETH_TRD3 and TRD0, "P and N would cross at an end"** (the pairs alone, e8027ad, with `-Dwe.pairs.debug`, which
+now prints the ends and the route there): at the jack's end, fanned in, facing down (0.38, -0.92), the drawn
+route goes from the anchor straight back up over the end's own pins and leads (43.11,-75.26 to 46.86,-72.71)
+and round. The map walls the end pad behind its anchor (`PlanarMap`, a pad with `facing`), so the route leaves
+by the front; but the drawing (`Relax`) lets a trace run over copper of its own net, and the end pad is the
+wide net's: pulled tight, the trace cuts back across it. To do: in the drawing, an end of a pair is not the
+wide net's to run over except at its front. Both pairs were open before as well.

@@ -1446,7 +1446,19 @@ public final class PairNets {
       if (side == 0) {
         lost.add(f.pair().p());
         lost.add(f.pair().n());
-        laid.put(f.pair().p(), "P and N would cross at an end: left open");
+        String dbgc = ""; // (with -Dwe.pairs.debug: the ends and the route)
+        if (Boolean.getBoolean("we.pairs.debug")) {
+          for (End e : List.of(first, last)) {
+            dbgc += " [end mid " + java.util.Arrays.toString(e.mid()) + " facing " + java.util.Arrays.toString(e.facing()) + " anchor " + java.util.Arrays.toString(e.anchor()) + " P " + java.util.Arrays.toString(e.pAt()) + " N " + java.util.Arrays.toString(e.nAt()) + " fanned " + e.fanned() + " port " + e.port() + "]";
+          }
+          for (int k = 0; k < chain.lines().size(); k++) {
+            List<double[]> l = chain.lines().get(k);
+            StringBuilder sb = new StringBuilder(" L" + chain.layers().get(k) + ":");
+            for (double[] q : l) sb.append(String.format(" (%.2f,%.2f)", q[0], q[1]));
+            dbgc += sb;
+          }
+        }
+        laid.put(f.pair().p(), "P and N would cross at an end: left open" + dbgc);
         markOpen(r, f, open);
         dropLeads(r, f, leadWires, lines, wireNet, wireLayer, drops, caps, vias, open);
         continue;
