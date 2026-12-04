@@ -77,7 +77,9 @@ signals and KiCad's count.
   alone on the mainboard. About 37 hours in that order; no step starts after UNTIL (default Saturday 08:30).
   `mainboard-j2` was killed (signal 9, 2026-12-04 10:32, after 19 min; no result): with it and `-e2` (2 x 16 GB)
   ran the pairs work's ulx3s, tests and subset beside them, too much at once. Runs again (the same `mb2.sh`,
-  jar and switches) beside the night's `mainboard-g2`, when that starts.
+  jar and switches) beside the night's `mainboard-g2`, when that starts. After the night: Glasgow and CPArti
+  with and without `-Dwe.pairs` on 4474f68 (`night4/after.sh`: `glasgow-p0`/`-q0`, `cparti-p0`/`-q0`), the
+  first runs of those boards with pairs.
 - **The pairs phase, a question:** a pair only a few millimetres long (ulx3s /usb/FTD 2.8 mm, /usb/FPD, FPDI_CLK
   from its balls to the coupling capacitors beside U1, 2 mm) cannot be laid as a pair and stays open by the rule
   "not routed but reported": should such a pair be routed as two loose nets instead (`11-pairs.md`, "Too
