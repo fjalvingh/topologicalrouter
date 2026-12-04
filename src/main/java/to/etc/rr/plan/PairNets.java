@@ -565,7 +565,8 @@ public final class PairNets {
       fats.add(new Fat(pair, net, made[0], made[1], half, width, viaHalf, viaD, drill, between, leadNets, (ps.size() - 1) + (ns.size() - 1)));
       if (Boolean.getBoolean("we.pairs.debug")) {
         for (End e : made) {
-          System.out.println("pair " + pair.name() + " end " + e.p().name + "/" + e.n().name + (e.port() ? " port" : e.fanned() ? " fanned" : " direct") + " mid " + java.util.Arrays.toString(e.mid()) + " facing " + java.util.Arrays.toString(e.facing()) + " anchor " + java.util.Arrays.toString(e.anchor()));
+          System.out.println("pair " + pair.name() + " end " + e.p().name + "/" + e.n().name + (e.port() ? " port" : e.fanned() ? " fanned" : " direct") + " mid " + java.util.Arrays.toString(e.mid()) + " facing " + java.util.Arrays.toString(e.facing()) + " anchor " + java.util.Arrays.toString(e.anchor())
+              + " P " + e.p().name + " at " + java.util.Arrays.toString(e.p().centre()) + " N " + e.n().name + " at " + java.util.Arrays.toString(e.n().centre()));
         }
       }
       if (portsNow) {

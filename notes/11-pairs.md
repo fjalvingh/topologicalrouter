@@ -593,3 +593,9 @@ port, inside the rectangle corner's clearance; the lead's search finds every gap
 ("U1-B4' -> U1-B4: no way at all"). Tried: every port farther out (`portOut` 0.5 and 1.0 mm): PCIE_FPGA_TX laid
 in full and tuned (72 and 80 %), but 14/23 against 19 (MPU_PCIE_CLK and RX open, ETH_TRD2's moved port has P and
 N cross). Taken out. A port would have to leave its leads a way in from where their balls' ways out end.
+The ports, by the debug line (it now names the port pads and where they stand): P's (U1-B4') at (142.70, -136.55),
+N's (U1-A4') at (142.30, -136.55), right as the sides are drawn; B4's way out up the channel to the right of A4,
+ending 0.3 mm from P's port; N's lead from A4 up to the left. On the drawn copper nothing lies between P's port
+and B4's way out, yet the pairs alone say "U1-B4' -> U1-B4: no way but across other traces; 1 trace in the way"
+(the whole board: "no way at all"). What the search sees there is still to find (the topology at the port,
+not the drawing).
