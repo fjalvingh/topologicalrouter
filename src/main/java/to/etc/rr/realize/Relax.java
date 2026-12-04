@@ -1870,9 +1870,13 @@ public final class Relax {
     Spatial.Tree tree = new Spatial.Tree(lines);
     Rules rules = board.rules;
     List<Pad> vias = new ArrayList<>();
+    Set<Integer> faced = new HashSet<>();
     for (Pad p : board.padsOn(pmap.layer)) {
       if (p.isVia) {
         vias.add(p);
+      }
+      if (p.facing != null) {
+        faced.add(p.padId);
       }
     }
     double widestHalf = 0.0;
@@ -1912,6 +1916,11 @@ public final class Relax {
         pmap.attached.put("_free_prepared", free);
       }
       Integer pad = endPad(pmap, line, first);
+      if (pad != null && faced.contains(pad)) {
+        // (the end of a differential pair routed as one: the trace leaves it by its front, and the
+        // pad holds the pair's pins and leads behind that, which its two sides may not cross)
+        continue;
+      }
       Geometry ownPad = pad == null ? null : pmap.freeSpace.inflatedPads().get(pad);
       // (A trace wider than the base one, or of a class that asks more clearance, keeps that much
       // more from the copper the free space was cut out for: the pad beside its own.)

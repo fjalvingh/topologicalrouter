@@ -446,3 +446,10 @@ and round. The map walls the end pad behind its anchor (`PlanarMap`, a pad with 
 by the front; but the drawing (`Relax`) lets a trace run over copper of its own net, and the end pad is the
 wide net's: pulled tight, the trace cuts back across it. To do: in the drawing, an end of a pair is not the
 wide net's to run over except at its front. Both pairs were open before as well.
+
+The cut back is `Relax.mergePressedEnds`: a wire end pressed against a corner of its pad's keep-off ring loses
+that corner and runs from the pad straight to its next vertex, "over its own pad". A pair's end pad holds its
+pins and leads behind the anchor; a wire end on a pad with a facing is now left as it is. The pairs alone:
+**17/23** (15), ETH_TRD0 laid (96 % coupled, tuned); ETH_TRD3 now "its two sides come 0.0799 mm apart" at a
+sharp turn by its via near the module; `LocalCheck` nothing short. Only pads with a facing (a pair's ends) are
+touched: without pairs nothing changes. Tests: 282, all passing.
