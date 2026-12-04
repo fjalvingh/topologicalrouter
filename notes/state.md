@@ -16,12 +16,15 @@ by side (necked leads), ports for nets of more pads and ends nothing else serves
 pairs prized in legalising, P/N swap at a connector (`pairs.swap`, off), a last check of each pair's copper by
 the rules where it is (`pairs.check`, on). ulx3s, its 13 pairs alone: 10 laid (9 in full), KiCad no error from
 them; the whole ulx3s 413/464 with pairs (423/463 without; the difference is the pairs left out by rule).
-Mainboard, its nine pairs alone: 15/23 connections (e8027ad), the custom rules kept. The whole mainboard with
-pairs (`mainboard-pairs0`, 2026-12-04): 1207/1253, but 52 KiCad clearance errors on the two pairs laid from a
-port; their three causes are fixed (a lead routed necked and drawn wide, P and N measured at the lead's width,
-the custom rules not knowing a pair's nets: `11-pairs.md`), the run again: `mainboard-pairs2`. Open: a route
-that turns back at a via (`pairs.noTurnBack`, a candidate), FPDI_CLK on ulx3s, ETH_TRD3/TRD0 ("P and N would
-cross at an end").
+Mainboard, its nine pairs alone: 17/23 connections (0c2db66; KiCad on that session: no clearance error, one
+skew error, PCIE_FPGA_TX, a pad not reached). The whole mainboard with pairs: `mainboard-pairs0` 1207/1253 with
+52 KiCad clearance errors; after the fixes (`mainboard-pairs2`, e8027ad) 1205/1243, **no clearance error**, 36
+of 2358 open, 3 skew errors. Two of those (tuned pairs) came from KiCad measuring a side inside its via
+straight from the centre; the tuner and the report now measure as KiCad does (`CadLength`, 2930652). A way
+out's dangling tail on a pair's lead is cut (`cutBones`, 96dd26d, bench byte-identical). Open: ETH_TRD3 (its
+sides 0.08 mm apart at a sharp turn by a via), MPU_PCIE_RX (a rule area's edge judged one way in the routing
+and the other in the check), ETH_TRD2/TRD0 on the whole board ("no trace can leave an end of it"), a port's
+P/N order from its balls and not their ways out, FPDI_CLK on ulx3s, `pairs.noTurnBack` (a candidate).
 
 ## The baselines, with today's defaults
 
@@ -53,7 +56,7 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | ulx3s KiCad 1 to 5 open (was 25 to 27); km11g-small GND joined | the perturbed bench, the large boards |
 | `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | km11g-small: the last fill could keep nothing in 3 variants of 8 without it | the perturbed bench, the large boards (it changes signal routing too) |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | km11g-small 220 vias, length ratio 1.079 (223, 1.118); ALU 33 vias, 1.088 (2, 1.156) | whether the trade is wanted (the user); Glasgow |
-| `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the whole mainboard without a KiCad error (`mainboard-pairs2`), the perturbed ulx3s, Glasgow |
+| `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | a whole mainboard with all fixes (`mainboard-pairs3`), the perturbed ulx3s, Glasgow |
 | `-Dwe.pairs.noTurnBack` | with `pairs`: no turning back at a via | mainboard pairs alone, one run: 12/23 against 14 | perturbed runs |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard not worse, no gain | the user's decision |
 
