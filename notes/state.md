@@ -13,11 +13,15 @@ work of the last days: exactness against the rule (T18, `-Dwe.atRule`), planes c
 decision of 2026-12-03; `-Dwe.pairs`, off; the plan, the answers and every measurement in `11-pairs.md`).
 Done: a pair as one wide net split into its two traces, pairs of vias, fan-in at ends whose pads are not side
 by side (necked leads), ports for nets of more pads and ends nothing else serves, the skew tuned by meanders,
-pairs prized in legalising. ulx3s, its 13 pairs alone: 10 laid (9 in full), KiCad no error from them; the
-whole ulx3s 412/464 with pairs (423/463 without; the difference is the pairs left out by rule). Mainboard,
-its nine pairs alone: 13/23 connections, four pairs in full (none without ports). Open: a route that
-turns back at a via (`pairs.noTurnBack`, a candidate), leads to a port that must cross the other net's lead,
-FPDI_CLK on ulx3s, P/N swap (not begun), the whole mainboard with pairs.
+pairs prized in legalising, P/N swap at a connector (`pairs.swap`, off), a last check of each pair's copper by
+the rules where it is (`pairs.check`, on). ulx3s, its 13 pairs alone: 10 laid (9 in full), KiCad no error from
+them; the whole ulx3s 413/464 with pairs (423/463 without; the difference is the pairs left out by rule).
+Mainboard, its nine pairs alone: 15/23 connections (e8027ad), the custom rules kept. The whole mainboard with
+pairs (`mainboard-pairs0`, 2026-12-04): 1207/1253, but 52 KiCad clearance errors on the two pairs laid from a
+port; their three causes are fixed (a lead routed necked and drawn wide, P and N measured at the lead's width,
+the custom rules not knowing a pair's nets: `11-pairs.md`), the run again: `mainboard-pairs2`. Open: a route
+that turns back at a via (`pairs.noTurnBack`, a candidate), FPDI_CLK on ulx3s, ETH_TRD3/TRD0 ("P and N would
+cross at an end").
 
 ## The baselines, with today's defaults
 
@@ -49,7 +53,7 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | ulx3s KiCad 1 to 5 open (was 25 to 27); km11g-small GND joined | the perturbed bench, the large boards |
 | `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | km11g-small: the last fill could keep nothing in 3 variants of 8 without it | the perturbed bench, the large boards (it changes signal routing too) |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | km11g-small 220 vias, length ratio 1.079 (223, 1.118); ALU 33 vias, 1.088 (2, 1.156) | whether the trade is wanted (the user); Glasgow |
-| `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone (above, `11-pairs.md`) | the perturbed ulx3s, the whole mainboard, Glasgow |
+| `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the whole mainboard without a KiCad error (`mainboard-pairs2`), the perturbed ulx3s, Glasgow |
 | `-Dwe.pairs.noTurnBack` | with `pairs`: no turning back at a via | mainboard pairs alone, one run: 12/23 against 14 | perturbed runs |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard not worse, no gain | the user's decision |
 
