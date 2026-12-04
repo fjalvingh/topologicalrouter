@@ -63,6 +63,26 @@ and vias, the difference of the two lengths against the skew limit (0.13 mm
 where the board gives none, with a warning that the default is taken), and the
 share of its length at its gap (coupled) and within five gaps (together).
 
+With `-Dwe.pairs=true` each pair is routed as one trace as wide as the pair and
+split into its two traces after the routing, at the pair's gap all the way,
+changing layer through two vias side by side. Where an end's two pads are not
+side by side (a pin between them, two balls of a grid), each net leaves its pad
+by a short lead of its own to the place where the pair starts; where a net has
+more than two pads or no such place is found, the pair starts at a place in
+front of the part and its nets' pads are routed to it as ordinary traces. A
+pair outranks a single net where the two compete for room. After the routing
+the shorter trace of a pair whose lengths differ by more than its skew limit
+gets a meander. The pair's line says how it was laid ("routed as a pair, 1 via
+pairs, from a port at one end, tuned") or why not.
+
+!w A pair that cannot be laid as a pair is left open, both its nets, and its
+!w line says why ("too short to be laid as a pair", "P and N would cross at an
+!w end", "no place near them to meet"): it is not routed as two loose nets.
+!w With `-Dwe.pairs.swap=true` P and N may change places at a connector where an
+!w end would otherwise face away from the other; the routing cannot change the
+!w netlist, so the line says where to swap them, and until then KiCad finds the
+!w two nets shorted there.
+
 ## Using it with KiCad
 
 ### The steps
