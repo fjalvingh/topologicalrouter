@@ -457,3 +457,10 @@ touched: without pairs nothing changes. Tests: 282, all passing.
 ETH_TRD3's sides at its via by the module (a turn of about 115 degrees: in along (0.96, -0.27), out along
 (-0.17, 0.98)): tried, the vias set farther apart (1.25 to 2 times, as for a side near the other net's via)
 also where the two sides come too near each other: 0.0799 -> 0.1273 mm, 0.203 asked; still open. Taken out.
+
+MPU_PCIE_RX, laid before the condition fix, is now "routed as a pair, open": its wide connection "broke a rule
+there: clearance (0.4689 mm where 0.508 is asked), with pad RN1401-8" (0.307 half the wide trace + 0.201). Now
+of DiffPair-100 to the rules, the wide net may come to 0.1 inside the NECK_ areas; the check after the
+routing asks 0.2 of it where it is not. A planning place and a checked stretch at an area's edge that see
+different rules: the same kind as the 0.05 shorts of the subset and, likely, part of the 14 to 23 connections
+of the mainboard controls that "broke a rule". Not the pairs' own; to look at with T18.
