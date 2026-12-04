@@ -495,3 +495,20 @@ Seen with it: PCIE_MPU_TX_P at U1-B8 has a dangling track (subset 1.5 mm, whole 
 `track_dangling`). The routed lead from the ball runs B8 -> (146,138) -> (146,136.5), the port; the side's
 lead comes in from the pair and ends on its middle, (146.086, 137.568), so the piece to the port dangles. N
 (A8) is joined at its port as meant. To look at.
+
+The dangling track: the routing's own. U1-B8 (second row) gets a way out (`Breakout`) into the channel to its
+left, x = 146 between A7 and A8, out to (146, 136.5); A8 (outer row) one straight out at x = 146.5. The port
+put P (B8's net) on the right of N. The lead from P's port cannot cross N's, so it goes round A8, between the
+rows, and joins B8's way out from the side, on its stub, at (146.086, 137.568). `Router` keeps a way out
+whole when a trace ends on its stub (`used.contains(b.stub())`), so 1.07 mm of it led nowhere. Now
+(`-Dwe.cutBones`, on) a way out joined on its stub and not at its end is drawn only as far as the farthest
+trace meets it (a dog-bone keeps its stub: its via stays). The pairs alone (`w16`): the same 17/23;
+PCIE_MPU_TX tuned, coupled 95 %; KiCad: its dangling track gone, no skew error on it; left: PCIE_FPGA_TX's
+(a pad not reached).
+
+Better still, and to do: the port's P/N order from where the ways out of its balls end, not from the balls:
+here the balls put P right (lateral -0.19 against 0.19), their ways out left (1.04 against 0.57). The ways out
+are laid in the routing (`Router`), after the pairs are joined; the port would have to know the channels
+`Dogbone.assign` gives.
+The bench (the nine boards of `boards/`, old jar 2930652 against the new, without pairs): all nine SES
+byte-identical. Tests 286.

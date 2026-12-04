@@ -1361,6 +1361,9 @@ public final class PairNets {
       for (var e : r.wireNet.entrySet()) {
         if (f.leadNets().contains(e.getValue()) && r.polylines.containsKey(e.getKey())) {
           leadWires.add(e.getKey());
+          if (Boolean.getBoolean("we.pairs.debug")) {
+            System.out.println("pair lead wire " + e.getKey() + " of " + f.pair().p() + " net " + e.getValue() + " " + pts(r.polylines.get(e.getKey())));
+          }
         }
       }
       boolean wideOne = false;
@@ -1641,6 +1644,9 @@ public final class PairNets {
                 rest = new ArrayList<>(all.subList(0, all.size() - m + 1));
               }
               sides.set(k, rest);
+              if (Boolean.getBoolean("we.pairs.debug")) {
+                System.out.println("pair lead " + (side2 == 0 ? "P" : "N") + " of " + f.pair().p() + (e == first ? " first" : " last") + " port " + e.port() + " width " + e.leadWidth() + " lead " + pts(lead) + " part " + pts(leadPart));
+              }
               int wl = nextWire++;
               lines.put(wl, leadPart);
               wireNet.put(wl, side2 == 0 ? f.pair().p() : f.pair().n());
@@ -2211,5 +2217,13 @@ public final class PairNets {
       }
     }
     return out;
+  }
+
+  private static String pts(List<double[]> l) {
+    StringBuilder sb = new StringBuilder("[");
+    for (double[] q : l) {
+      sb.append(String.format(java.util.Locale.ROOT, "(%.3f,%.3f)", q[0], q[1]));
+    }
+    return sb.append(']').toString();
   }
 }

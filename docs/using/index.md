@@ -219,7 +219,8 @@ only between the balls outside it, one trace to a channel. Its way out is laid
 before routing, as a designer would: a short trace from the ball diagonally
 into a channel and straight out along it to a pitch past the outer row, each
 ball with a channel of its own, turned towards where its net goes. The router
-routes the ball's connections from the end of that trace. This is done first,
+routes the ball's connections from the end of that trace (where a trace joins
+it on the way instead, the rest of it is left off). This is done first,
 so the dog-bone and plane vias keep clear of the channels in use. The balls
 of the outer row get a trace straight out to the same line, so that every
 ball out to the dog-bone depth has copper out of the array before the routing

@@ -85,6 +85,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.bridge.merged` | on | default | [pads](pads/index.md) |
 | `we.check`, `we.check.local`, `we.check.locate`, `we.check.vias` | off | tool | [tools](tools/index.md) |
 | `we.cornerCut` | on | default | [map](map/index.md) |
+| `we.cutBones` | on | default | [drawing](drawing/index.md) |
 | `we.edgeAnchor` | on | default | [pads](pads/index.md) |
 | `we.endsAlways` | on | default | [widths](widths/index.md) |
 | `we.endsLeast` | on | default | [widths](widths/index.md) |

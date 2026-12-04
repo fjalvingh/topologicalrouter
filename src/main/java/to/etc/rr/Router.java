@@ -708,7 +708,7 @@ public final class Router {
       }
       w += 1;
       for (Dogbone.Bone b : bones) {
-        lines.put(w, b.line());
+        lines.put(w, CUT_BONES && byIdW.containsKey(b.via()) && !byIdW.get(b.via()).isVia ? cutBone(b, ctx, lines, used) : b.line());
         wireNet.put(w, b.net());
         wireLayer.put(w, b.layer());
         if (b.cap() < Double.POSITIVE_INFINITY) {
@@ -1932,6 +1932,93 @@ public final class Router {
   static Set<Integer> redundant(
       Context ctx, Map<Integer, List<double[]>> lines, Set<Integer> vias) {
     return redundant(ctx, lines, vias, List.of());
+  }
+
+  /** Whether a way out is cut where its routes join it ({@code -Dwe.cutBones}, on). */
+  static final boolean CUT_BONES = !"false".equals(System.getProperty("we.cutBones"));
+
+  /**
+   * The line of a way out as it is drawn (not a dog-bone's: its via stays): in full, unless the
+   * traces of its net end on its stub and none at its end (the round where it stops): then from the ball
+   * only as far along as the farthest of them joins it. The rest would lead nowhere (mainboard,
+   * PCIE_MPU_TX_P at U1-B8, its lead joining the way out from the side: 1.07 mm of it dangling).
+   */
+  static List<double[]> cutBone(Dogbone.Bone b, Context ctx, Map<Integer, List<double[]>> lines, Set<Integer> used) {
+    List<double[]> line = b.line();
+    if (line.size() < 2 || used.contains(b.via()) || !used.contains(b.stub())) {
+      return line;
+    }
+    List<double[]> joins = new ArrayList<>();
+    for (var e : ctx.conns.entrySet()) {
+      Connection c = e.getValue();
+      List<double[]> l = lines.get(e.getKey());
+      if (l == null || l.isEmpty() || c.layer == null || c.layer != b.layer()) {
+        continue;
+      }
+      if (c.src == b.stub()) {
+        joins.add(l.get(0));
+      }
+      if (c.dst == b.stub()) {
+        joins.add(l.get(l.size() - 1));
+      }
+    }
+    return cutAt(line, joins);
+  }
+
+  /** {@code line} from its start as far along as the farthest of {@code joins} meets it (in full if none). */
+  static List<double[]> cutAt(List<double[]> line, List<double[]> joins) {
+    double reach = -1.0;
+    for (double[] q : joins) {
+      reach = Math.max(reach, along(line, q));
+    }
+    double total = 0.0;
+    for (int i = 0; i + 1 < line.size(); i++) {
+      total += Math.hypot(line.get(i + 1)[0] - line.get(i)[0], line.get(i + 1)[1] - line.get(i)[1]);
+    }
+    if (reach < 0.0 || reach >= total - 1e-6) {
+      return line;
+    }
+    List<double[]> out = new ArrayList<>();
+    out.add(line.get(0));
+    double s = 0.0;
+    for (int i = 0; i + 1 < line.size(); i++) {
+      double[] a = line.get(i);
+      double[] c = line.get(i + 1);
+      double len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      if (s + len >= reach - 1e-9) {
+        double t = len < 1e-12 ? 0.0 : (reach - s) / len;
+        double[] q = {a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t};
+        if (Math.hypot(q[0] - out.get(out.size() - 1)[0], q[1] - out.get(out.size() - 1)[1]) > 1e-9) {
+          out.add(q);
+        }
+        return out.size() < 2 ? line : out;
+      }
+      s += len;
+      out.add(c);
+    }
+    return line;
+  }
+
+  /** How far along {@code line} the point of it nearest {@code q} lies. */
+  private static double along(List<double[]> line, double[] q) {
+    double best = Double.POSITIVE_INFINITY;
+    double at = 0.0;
+    double s = 0.0;
+    for (int i = 0; i + 1 < line.size(); i++) {
+      double[] a = line.get(i);
+      double[] c = line.get(i + 1);
+      double dx = c[0] - a[0];
+      double dy = c[1] - a[1];
+      double len2 = dx * dx + dy * dy;
+      double t = len2 < 1e-18 ? 0.0 : Math.max(0.0, Math.min(1.0, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / len2));
+      double d = Math.hypot(a[0] + dx * t - q[0], a[1] + dy * t - q[1]);
+      if (d < best - 1e-12) {
+        best = d;
+        at = s + t * Math.sqrt(len2);
+      }
+      s += Math.sqrt(len2);
+    }
+    return at;
   }
 
   /** {@code bones}: the ball, stub and via of each are one piece of copper already. */
