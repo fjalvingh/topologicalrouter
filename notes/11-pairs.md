@@ -519,3 +519,6 @@ degrees there; N's side leaves its via backwards 0.31 mm and P's passes beside i
 on the pairs alone (f6dc22f's jar): SES byte-identical to without, 17/23: the plan's gates 0.5 mm from the
 via (`Context.turnsBack`) do not show the turn the drawing makes. To look at: judge the turn by the drawn
 route, or farther gates.
+Tried: `noTurnBack` with the gates judged 1.0 and 1.5 mm from the via (not 0.5): the pairs alone 15/23 both
+(17), MPU_PCIE_CLK open, MPU_PCIE_RX "its vias, set apart where it turns, come too near other copper", ETH_TRD3
+unchanged. Taken out.
