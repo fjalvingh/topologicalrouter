@@ -1080,7 +1080,9 @@ public final class PairNets {
           continue;
         }
         double[] anchor0 = {spot[0] + f[0] * start, spot[1] + f[1] * start};
-        Geometry out = exitOf(anchor0, f, half, width);
+        // (a way out a wide trace's width long: a fan-in place facing a gap too narrow a little
+        // ahead, between two pins of a connector's next row, leaves the pair no way: mainboard ETH_TRD0)
+        Geometry out = exitOf(anchor0, f, half, width, FAN_EXIT);
         if ((inside != null && !inside.covers(out)) || between(board, pads, obstacles, out, p, n, layers) != null) {
           no[3]++;
           continue;
@@ -1109,14 +1111,22 @@ public final class PairNets {
    * end would be cut off).
    */
   static Geometry exitOf(double[] anchor, double[] f, double half, double width) {
+    return exitOf(anchor, f, half, width, 0.5);
+  }
+
+  /** The wide trace's first {@code reach} of its width out of an end at {@code anchor}, facing {@code f}. */
+  static Geometry exitOf(double[] anchor, double[] f, double half, double width, double reach) {
     double w = 2.0 * half + width;
-    double[] to = {anchor[0] + f[0] * w / 2.0, anchor[1] + f[1] * w / 2.0};
+    double[] to = {anchor[0] + f[0] * w * reach, anchor[1] + f[1] * w * reach};
     return Geo.buffer(Geo.line(List.of(anchor, to)), w / 2.0);
   }
 
   static Geometry exit(End e, double half, double width) {
     return exitOf(e.anchor(), e.facing(), half, width);
   }
+
+  /** How far ahead of a fan-in place the way must be free, in the wide trace's width ({@code -Dwe.pairs.fanExit}). */
+  static final double FAN_EXIT = Double.parseDouble(System.getProperty("we.pairs.fanExit", "1.0"));
 
   /** A fanned-in end and the shape of its pad. */
   record Fanned(End end, Polygon shape) {}

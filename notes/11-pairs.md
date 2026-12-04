@@ -363,3 +363,16 @@ things looked at: (1) a test board with those two clearances and a gap that take
 join makes were of no class and nameless to the custom rules (`Locals` keeps its own class and name maps; the
 mainboard's rules name DiffPair-100 in the U1 escape area and at the pins): now of their pair's class and name
 (`pairs.locals`, on with pairs). Mainboard pairs alone with it: byte-identical SES. So neither is the cause.
+
+**The fan-in's way out** (`pairs.fanExit`, 1.0): a fan-in place must have the way free a wide trace's width
+ahead (was half): ETH_TRD0's place faced pin 16 of the jack's third row 0.85 mm ahead. Mainboard pairs alone:
+14/23 (13); MPU_PCIE_RX now tuned (skew 0.000), ETH_TRD0 past the row but open at the next obstacle.
+
+**The 0.05 short is not the pairs'.** The violation's point (a debug print in `Diagnosis`; `Router.whole`
+copies a violation without its pad, so the note names the nearest copper) is 0.23 mm from J1601-1's corner:
+the pad is right. Routed from the DSN alone (no KiCad files) the nine pairs: no rule broken, 15/25, ETH_TRD3
+and TRD0 laid (97, 98 %). With the board and project files but no `.kicad_dru`: 9/23 and the same 0.05 short
+for ordinary nets of the 0.2 classes too (/power/EXT_IN against R41-2, C52-2, U10-1; a ball's lead against
+U6-5; 0.2935 where 0.3435). Every pad met belongs to a net `RouteSome` takes off (its pads become net -1), so it
+may be the subset tool's: to see on the whole board (`mainboard-pairs0`). Tests for both clearances
+(`aPairKeepsItsClassClearanceNotTheBoards`, `aPairKeepsAHolesClearance`): left open as they should be.

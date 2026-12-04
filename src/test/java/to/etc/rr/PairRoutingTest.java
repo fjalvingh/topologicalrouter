@@ -11,6 +11,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.LineString;
 import to.etc.rr.board.Board;
+import to.etc.rr.board.Obstacle;
 import to.etc.rr.board.Pad;
 import to.etc.rr.board.Pair;
 import to.etc.rr.board.Rules;
@@ -224,6 +225,43 @@ class PairRoutingTest {
       for (int k = 6; k <= 7; k++) {
         double gap = l.distance(board.pads.get(k).shape) - board.rules.width(net) / 2.0;
         assertTrue(gap >= 0.2 - 1e-6, "net " + net + " " + gap + " from " + board.pads.get(k).name + "; " + r.pairs.get(0).how());
+      }
+    }
+  }
+
+  /**
+   * The same gap between two holes (copper obstacles of no net that ask 0.2 mm themselves, as a
+   * connector's locating holes ask the hole clearance) on a board of 0.15, the pair's class 0.15
+   * too: whatever is laid keeps the holes' 0.2.
+   */
+  @Test
+  void aPairKeepsAHolesClearance() {
+    Board board = pairBoard(false, false);
+    board.rules.clearance = 0.15;
+    board.rules.netClearance.put(0, 0.2);
+    board.rules.netClearance.put(1, 0.2);
+    List<org.locationtech.jts.geom.Polygon> holes = List.of(
+        (org.locationtech.jts.geom.Polygon) Geo.box(14.5, 0, 15.5, 9.525),
+        (org.locationtech.jts.geom.Polygon) Geo.box(14.5, 10.475, 15.5, 20));
+    for (var h : holes) {
+      Obstacle ob = new Obstacle(h, -1, null);
+      ob.clearance = 0.2;
+      ob.copper = true;
+      board.obstacles.add(ob);
+    }
+    Options o = new Options();
+    o.pairs = true;
+    o.vias = false;
+    RoutingResult r = RouterTest.route(board, o);
+    for (var e : r.polylines.entrySet()) {
+      int net = r.wireNet.get(e.getKey());
+      if (net != 0 && net != 1) {
+        continue;
+      }
+      LineString l = Geo.line(e.getValue());
+      for (var h : holes) {
+        double gap = l.distance(h) - board.rules.width(net) / 2.0;
+        assertTrue(gap >= 0.2 - 1e-6, "net " + net + " " + gap + " from a hole; " + r.pairs.get(0).how());
       }
     }
   }
