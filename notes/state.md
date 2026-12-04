@@ -15,7 +15,7 @@ Done: a pair as one wide net split into its two traces, pairs of vias, fan-in at
 by side (necked leads), ports for nets of more pads and ends nothing else serves, the skew tuned by meanders,
 pairs prized in legalising. ulx3s, its 13 pairs alone: 10 laid (9 in full), KiCad no error from them; the
 whole ulx3s 412/464 with pairs (423/463 without; the difference is the pairs left out by rule). Mainboard,
-its nine pairs alone: 14/23 connections, four pairs in full, tuned (none without ports). Open: a route that
+its nine pairs alone: 13/23 connections, four pairs in full (none without ports). Open: a route that
 turns back at a via (`pairs.noTurnBack`, a candidate), leads to a port that must cross the other net's lead,
 FPDI_CLK on ulx3s, P/N swap (not begun), the whole mainboard with pairs.
 

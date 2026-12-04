@@ -324,3 +324,13 @@ run says little (the order of the routing moves): left off until perturbed runs.
 **FPDI_CLK (ulx3s)** is the too-short case again: its balls A17/B18 and its coupling capacitors C44/C45 stand
 2 mm apart at U1's edge; with the ports now facing the other end, no place is left between the two. It joins
 /usb/FTD and /usb/FPD in the question for the user (`state.md`). Tests 277.
+
+The swap on the mainboard's nine pairs: as first written (swap wherever the ends then face each other better)
+it swapped ETH_TRD3 at J1603 (laid 97 %) and, wrongly reported, three pairs "at U1" (a port end's P is its port
+pad, of a lead net: the report now looks for N's net on an end's P), 10/23. A swap is a netlist change the
+user has to make, so now only where without it an end faces away from the other end (the points 2 mm out no
+nearer than the two middles) and with it neither does: on these nine pairs never, the SES byte-identical to the
+run without the switch. That run, the code as it stands (the ports facing the other end): **13/23**, laid
+MPU_PCIE_RX (96 % coupled, 2 via pairs, skew 0.080 untuned), ETH_TRD1, ETH_TRD2 (96 %, tuned), PCIE_REFCLK
+(42 %, tuned), PCIE_FPGA_TX with a ball not reached; open PCIE_MPU_TX, ETH_TRD3, ETH_TRD0 ("routed as a pair,
+open": a connection of the wide net left open), MPU_PCIE_CLK (its spread vias meet other copper).

@@ -291,8 +291,9 @@ public final class PairNets {
           }
         }
       }
-      // P and N swapped at a connector's end where that lets the two ends face each other better
-      // (-Dwe.pairs.swap): that end's P is then N's pad, and so it stays to the split, which reports it
+      // P and N swapped at a connector's end where without it an end faces away from the other and
+      // with it neither does (-Dwe.pairs.swap): that end's P is then N's pad, and so it stays to the
+      // split, which reports it. (A swap is a change of the netlist to make: only where it is needed.)
       boolean[] swappedAt = new boolean[2];
       if (why == null && SWAP) {
         double[] ma = middle(two[0][0], two[0][1]);
@@ -300,13 +301,14 @@ public final class PairNets {
         double[] va = normal(two[0][0], two[0][1]);
         double[] vb = normal(two[1][0], two[1][1]);
         double now = gap(ma, va, mb, vb, 2.0);
+        double apart = dist(ma, mb); // (two ends facing each other come nearer than this)
         int pick = -1;
         for (int i = 1; i >= 0; i--) {
           if (!swappable(two[i][0], two[i][1])) {
             continue;
           }
           double g = i == 0 ? gap(ma, new double[] {-va[0], -va[1]}, mb, vb, 2.0) : gap(ma, va, mb, new double[] {-vb[0], -vb[1]}, 2.0);
-          if (g < now - 1e-6) {
+          if (now >= apart && g < apart - 1e-6 && g < now) {
             now = g;
             pick = i;
           }
@@ -1393,7 +1395,7 @@ public final class PairNets {
       End first = chain.reversed() ? f.b() : f.a();
       End last = chain.reversed() ? f.a() : f.b();
       // (an end whose P is N's pad: P and N swapped there, PairNets.join)
-      String swapped = first.p() != null && first.p().netId != f.pair().p() ? part(first.p()) : last.p() != null && last.p().netId != f.pair().p() ? part(last.p()) : null;
+      String swapped = first.p() != null && first.p().netId == f.pair().n() ? part(first.p()) : last.p() != null && last.p().netId == f.pair().n() ? part(last.p()) : null;
       if (side == 0) {
         lost.add(f.pair().p());
         lost.add(f.pair().n());
