@@ -159,6 +159,45 @@ class PairRoutingTest {
     }
   }
 
+  /**
+   * The same with P and N allowed to change places at a connector ({@code -Dwe.pairs.swap}): the
+   * pair is laid, P's trace on the connector J1's N pin, and the report says to swap them there.
+   */
+  @Test
+  void aPairWhoseNetsWouldCrossIsSwappedAtItsConnectorWhenAllowed() {
+    boolean was = PairNets.SWAP;
+    PairNets.SWAP = true;
+    try {
+      Board board = pairBoard(true, false);
+      Options o = new Options();
+      o.pairs = true;
+      o.vias = false;
+      RoutingResult r = RouterTest.route(board, o);
+      Pairs.Report rep = r.pairs.get(0);
+      assertTrue(rep.routed(), rep.how());
+      assertTrue(rep.how().contains("P and N swapped at J1"), rep.how());
+      // P's trace ends on J1-2 (5, 10.4), N's on J1-1 (5, 9.6)
+      boolean pOnN = false;
+      boolean nOnP = false;
+      for (var e : r.polylines.entrySet()) {
+        int net = r.wireNet.get(e.getKey());
+        for (double[] q : List.of(e.getValue().get(0), e.getValue().get(e.getValue().size() - 1))) {
+          if (Math.hypot(q[0] - 5, q[1] - 10.4) < 0.3) {
+            pOnN |= net == 0;
+            assertTrue(net != 1, "N's trace on its own pin at the connector");
+          }
+          if (Math.hypot(q[0] - 5, q[1] - 9.6) < 0.3) {
+            nOnP |= net == 1;
+            assertTrue(net != 0, "P's trace on its own pin at the connector");
+          }
+        }
+      }
+      assertTrue(pOnN && nOnP);
+    } finally {
+      PairNets.SWAP = was;
+    }
+  }
+
   /** A pair whose pads are not side by side is not routed, and reported with why. */
   @Test
   void aPairThatCannotBeLaidAsOneIsLeftOutAndReported() {

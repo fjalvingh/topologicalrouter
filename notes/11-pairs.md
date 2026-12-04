@@ -302,3 +302,25 @@ the tune counted the lead.
 ulx3s pairs alone with all this: 9 laid in full plus USB_FPGA_D (74 %), KiCad 0 errors. FPDI_CLK, laid from a
 port at one stage tonight, is not now (its port finds no place: probably FPDI_D0's reserved room, whose end
 moved with the margin fix). Tests 276.
+
+## 2026-12-04, early morning: P/N swap, no turning back, the short pairs
+
+**P and N swapped at a connector** (`-Dwe.pairs.swap`, off; the user's answer 5). In `join`, before the ends
+are made: if an end is a connector's (reference J, P, X, CN or CON and a number, the two pins within `NEAR`)
+and swapping its two pins lets the two ends face each other better (the points 2 mm out of each end's middle
+nearer together), that end is made with P's place on N's pin. Such an end gets no port (a port's lead nets
+follow the pads' nets). The split sees an end whose P is N's pad and reports "P and N swapped at J1: swap them
+there in the netlist"; the SES has P's trace on the pin that is N's until the netlist is changed, so KiCad
+reports a short there until then. A first try swapped at the split, where the two ways disagreed: no use, the
+ends had faced for the unswapped order and the route turned round its own end. Test:
+`aPairWhoseNetsWouldCrossIsSwappedAtItsConnectorWhenAllowed`. Not yet tried on a real board.
+
+**No turning back at a via** (`-Dwe.pairs.noTurnBack`, a candidate): `Context.commit` refuses a prized net's
+plan that turns by more than 120 degrees at a new via (the ways in and out seen from gates 0.5 mm off), and
+`Paths.place` plans again with that via point struck. Mainboard, nine pairs alone, one run: 12/23 against 14;
+MPU_PCIE_CLK no longer turns back but its spread vias then meet other copper, ETH_TRD3 and ETH_TRD0 open. One
+run says little (the order of the routing moves): left off until perturbed runs.
+
+**FPDI_CLK (ulx3s)** is the too-short case again: its balls A17/B18 and its coupling capacitors C44/C45 stand
+2 mm apart at U1's edge; with the ports now facing the other end, no place is left between the two. It joins
+/usb/FTD and /usb/FPD in the question for the user (`state.md`). Tests 277.

@@ -51,6 +51,35 @@ public final class PairNets {
   /** A pair that cannot be routed as a pair is routed as two loose nets ({@code -Dwe.pairs.loose=true}), not left out. */
   public static final boolean LOOSE = Boolean.getBoolean("we.pairs.loose");
 
+  /**
+   * Where a pair would cross at an end, P and N may change places there if the end is a
+   * connector's ({@code -Dwe.pairs.swap=true}, off; the user, 2026-12-03: "By default no, but add an
+   * option that allows it"). The routing cannot change the netlist: the pair is laid swapped, its
+   * positive net's trace on the connector's negative pin, and the report says where to swap them.
+   */
+  public static boolean SWAP = Boolean.getBoolean("we.pairs.swap"); // (not final: a test sets it)
+
+  /** A connector's reference: J, P, X, CN or CON and a number. */
+  static final java.util.regex.Pattern CONNECTOR = java.util.regex.Pattern.compile("(J|P|X|CN|CON)[0-9]+");
+
+  /** The part a pad belongs to, from its name (part-pin). */
+  static String part(Pad pad) {
+    int dash = pad.name.lastIndexOf('-');
+    return dash > 0 ? pad.name.substring(0, dash) : pad.name;
+  }
+
+  /** Whether P and N may change places at an end of these two pads: two pins of one connector, near each other. */
+  static boolean swappable(Pad p, Pad n) {
+    return SWAP && p.shape.distance(n.shape) <= NEAR && part(p).equals(part(n)) && CONNECTOR.matcher(part(p)).matches();
+  }
+
+  /** How far apart the points r mm out of the two ends' middles are, each end facing its normal turned by its sign. */
+  private static double gap(double[] ma, double[] va, double[] mb, double[] vb, double r) {
+    return Math.min(
+        Math.hypot(ma[0] + va[0] * r - mb[0] + vb[0] * r, ma[1] + va[1] * r - mb[1] + vb[1] * r),
+        Math.hypot(ma[0] - va[0] * r - mb[0] - vb[0] * r, ma[1] - va[1] * r - mb[1] - vb[1] * r));
+  }
+
   /** mm: the most copper between the two pads of an end for the two to be one end of the pair. */
   public static final double NEAR = 1.5;
 
@@ -262,6 +291,31 @@ public final class PairNets {
           }
         }
       }
+      // P and N swapped at a connector's end where that lets the two ends face each other better
+      // (-Dwe.pairs.swap): that end's P is then N's pad, and so it stays to the split, which reports it
+      boolean[] swappedAt = new boolean[2];
+      if (why == null && SWAP) {
+        double[] ma = middle(two[0][0], two[0][1]);
+        double[] mb = middle(two[1][0], two[1][1]);
+        double[] va = normal(two[0][0], two[0][1]);
+        double[] vb = normal(two[1][0], two[1][1]);
+        double now = gap(ma, va, mb, vb, 2.0);
+        int pick = -1;
+        for (int i = 1; i >= 0; i--) {
+          if (!swappable(two[i][0], two[i][1])) {
+            continue;
+          }
+          double g = i == 0 ? gap(ma, new double[] {-va[0], -va[1]}, mb, vb, 2.0) : gap(ma, va, mb, new double[] {-vb[0], -vb[1]}, 2.0);
+          if (g < now - 1e-6) {
+            now = g;
+            pick = i;
+          }
+        }
+        if (pick >= 0) {
+          two[pick] = new Pad[] {two[pick][1], two[pick][0]};
+          swappedAt[pick] = true;
+        }
+      }
       End[] ends = new End[2];
       Pad[] endPads = new Pad[2];
       Ported[] ports = new Ported[2];
@@ -349,7 +403,7 @@ public final class PairNets {
                   no = no + ", and no place near them to meet";
                 }
               }
-              if (e == null && portsNow) {
+              if (e == null && portsNow && !swappedAt[i]) {
                 // (a port is placed when the other end is made: it must face that end's start)
                 portWhy[i] = no;
                 no = null;
@@ -1336,6 +1390,10 @@ public final class PairNets {
         continue;
       }
       int side = chain.pLeft();
+      End first = chain.reversed() ? f.b() : f.a();
+      End last = chain.reversed() ? f.a() : f.b();
+      // (an end whose P is N's pad: P and N swapped there, PairNets.join)
+      String swapped = first.p() != null && first.p().netId != f.pair().p() ? part(first.p()) : last.p() != null && last.p().netId != f.pair().p() ? part(last.p()) : null;
       if (side == 0) {
         lost.add(f.pair().p());
         lost.add(f.pair().n());
@@ -1347,8 +1405,6 @@ public final class PairNets {
       // copper of the pair laid outside the room its routing kept must keep the clearance from all
       // other copper as it stands
       Clear clear = (g, net, layer) -> PairTune.clear(j.given(), g, net, layer, lines, wireNet, wireLayer, widths, drops, vias);
-      End first = chain.reversed() ? f.b() : f.a();
-      End last = chain.reversed() ? f.a() : f.b();
       List<double[]> pVia = null;
       List<double[]> nVia = null;
       List<Pad> made = null;
@@ -1456,7 +1512,8 @@ public final class PairNets {
           "routed as a pair"
               + (chain.vias().isEmpty() ? "" : ", " + chain.vias().size() + " via pairs")
               + (f.leadNets().isEmpty() ? "" : ", from a port at " + (f.a().port() && f.b().port() ? "both ends" : "one end"))
-              + (leadsOpen == 0 ? "" : "; " + leadsOpen + " of its pads not reached"));
+              + (leadsOpen == 0 ? "" : "; " + leadsOpen + " of its pads not reached")
+              + (swapped == null ? "" : "; P and N swapped at " + swapped + ": swap them there in the netlist"));
       for (Pad v : made) {
         v.padId = nextPad++;
         vias.add(v);
@@ -1585,14 +1642,6 @@ public final class PairNets {
     return out;
   }
 
-  /**
-   * What is wrong with the two sides of a piece of the wide route, or null: they must stay inside
-   * the copper the routing kept clear for the wide trace (its line at its width, the pads and the way
-   * out of an end it starts or stops at, the wide vias at its ends), and apart from each other and
-   * from the other net's vias by the pair's clearance. A route that turns tighter than half the pair's
-   * pitch (round its own end, say) gives sides that do not.
-   */
-
   /** Whether copper of a net on a layer keeps its clearance from all other copper of the routing. */
   @FunctionalInterface
   interface Clear {
@@ -1604,6 +1653,13 @@ public final class PairNets {
 
   static final String NEAR_VIA = "a side comes too near the other net's via";
 
+  /**
+   * What is wrong with the two sides of a piece of the wide route, or null: they must stay inside
+   * the copper the routing kept clear for the wide trace (its line at its width, the pads and the way
+   * out of an end it starts or stops at, the wide vias at its ends), and apart from each other and
+   * from the other net's vias by the pair's clearance. A route that turns tighter than half the pair's
+   * pitch (round its own end, say) gives sides that do not.
+   */
   static String laidBadly(Fat f, List<double[]> line, List<double[]> pLine, List<double[]> nLine, End head, End tail, List<Pad> vias) {
     return laidBadly(f, line, pLine, nLine, head, tail, vias, -1, null);
   }
@@ -1813,7 +1869,6 @@ public final class PairNets {
   }
 
 
-  /** The pair's connection counted open. */
   /** A pair not laid: the traces and vias of its leads to its ports go too, their connections open. */
   private static void dropLeads(
       RoutingResult r,

@@ -65,6 +65,10 @@ signals and KiCad's count.
   `Z4-join`, `Z4-replan` against `Z3-def`); the mainboard (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`,
   then `-r0`, `-r1` with `replan.more=2`); Glasgow and CPArti (`-j0`, `-r0`, `-e0`); then `giveBack.drawn`
   alone on the mainboard. About 37 hours in that order; no step starts after UNTIL (default Saturday 08:30).
+- **The pairs phase, a question:** a pair only a few millimetres long (ulx3s /usb/FTD 2.8 mm, /usb/FPD, FPDI_CLK
+  from its balls to the coupling capacitors beside U1, 2 mm) cannot be laid as a pair and stays open by the rule
+  "not routed but reported": should such a pair be routed as two loose nets instead (`11-pairs.md`, "Too
+  short to be laid")?
 - **After the night:** which of `atRule`, `planes.join`, `giveBack.drawn`, `replan.more` become defaults;
   `wideNarrow`.
 - **The pairs phase:** the questions are answered (`11-pairs.md`); left to confirm: the default skew 0.13 mm
