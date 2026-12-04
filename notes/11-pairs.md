@@ -169,3 +169,16 @@ ball); USB_FPGA_D and USB_FPGA_PULL_D (3 and 6 pads); /usb/FTD and /usb/FPD (the
 and straight back: at a U-turn P and N would swap, no two vias let them; left open as it should).
 
 Test `PairRoutingTest.aPairWithAPinBetweenItsPadsIsFannedIn` (a ground pin between, pitch 0.5).
+
+**Later the same night.** (1) The pair's traces were written at the nets' own width (ulx3s 0.127 mm) though
+laid for the pair's (0.2 mm): the gap came out 0.32 where 0.25 is asked. Now each wire can carry its own
+width (`RoutingResult.wireWidth`, `Ses.Routed.wireWidth`), and the coupled measure takes it. (2) An end
+whose way out runs into copper 0.15 mm ahead (the AC capacitors, their other pads) passed the clearance
+check but left the wide trace no room to start: the end was "buried" (no edge of the map reaches it). Each
+end now needs room for the wide trace ahead of its anchor (`exitOf`). (3) The FPGA balls: 0.4 mm balls at 0.8
+mm leave 0.4 mm, the pair's 0.2 mm trace needs 0.454: the leads may neck down to the nets' own width (0.127
+needs 0.381), and run across to a lane between two columns, out along it, and across to their place; the
+lane nearest the place's own side first (else N's lead crossed P's). ulx3s pairs alone: **9 of 13 laid**,
+KiCad no error from our traces. FPDI_D1 and D0 come out at skew 2.1 and 1.3 mm (N's ball two rows deeper:
+the escape itself; step 5). Left: FPDI_CLK (A17/B18, no place), the two multi-pad USB pairs, the two USB pairs
+whose route turns back at a via.

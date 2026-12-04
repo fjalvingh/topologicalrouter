@@ -128,12 +128,15 @@ public final class Pairs {
     // (in wire order: a sum is the same every run)
     List<Integer> wires = List.copyOf(new TreeSet<>(lines.keySet()));
     for (Pair pair : board.pairs) {
-      out.add(reportOf(board, pair, lost, wires, lines, wireNet, wireLayer, vias));
+      out.add(reportOf(board, pair, lost, wires, lines, wireNet, wireLayer, vias, Double.NaN));
     }
     return out;
   }
 
-  /** The report of one pair: {@code lost} the nets with something open, {@code wires} in order. */
+  /**
+   * The report of one pair: {@code lost} the nets with something open, {@code wires} in order;
+   * {@code width} the width the two nets' traces are drawn at (NaN: each net's own).
+   */
   static Report reportOf(
       Board board,
       Pair pair,
@@ -142,10 +145,13 @@ public final class Pairs {
       Map<Integer, List<double[]>> lines,
       Map<Integer, Integer> wireNet,
       Map<Integer, Integer> wireLayer,
-      List<Pad> vias) {
+      List<Pad> vias,
+      double width) {
     double gap = Double.isNaN(pair.gap()) ? board.rules.clearance(pair.p()) : pair.gap();
-    double[] pn = beside(board, pair.p(), pair.n(), gap, wires, lines, wireNet, wireLayer);
-    double[] np = beside(board, pair.n(), pair.p(), gap, wires, lines, wireNet, wireLayer);
+    double half =
+        Double.isNaN(width) ? board.rules.drawn(pair.p()) / 2.0 + board.rules.drawn(pair.n()) / 2.0 : width;
+    double[] pn = beside(pair.p(), pair.n(), gap, half, wires, lines, wireNet, wireLayer);
+    double[] np = beside(pair.n(), pair.p(), gap, half, wires, lines, wireNet, wireLayer);
     return new Report(
         pair,
         half(pair.p(), lost, wires, lines, wireNet, wireLayer, vias),
@@ -157,13 +163,14 @@ public final class Pairs {
   /**
    * mm of {@code net}'s traces that have a trace of {@code other} beside them on the same layer
    * with at most {@link #COUPLED} x {@code gap} of copper between, and with at most {@link
-   * #TOGETHER} x {@code gap}: each trace sampled every {@link #STEP} mm, at the middle of each step.
+   * #TOGETHER} x {@code gap}: each trace sampled every {@link #STEP} mm, at the middle of each step;
+   * {@code half} the two traces' half widths together.
    */
   static double[] beside(
-      Board board,
       int net,
       int other,
       double gap,
+      double half,
       List<Integer> wires,
       Map<Integer, List<double[]>> lines,
       Map<Integer, Integer> wireNet,
@@ -185,7 +192,6 @@ public final class Pairs {
     for (var e : theirs.entrySet()) {
       trees.put(e.getKey(), new Spatial.Tree(e.getValue()));
     }
-    double half = board.rules.drawn(net) / 2.0 + board.rules.drawn(other) / 2.0;
     double far = TOGETHER * gap;
     for (int w : wires) {
       Integer of = wireNet.get(w);

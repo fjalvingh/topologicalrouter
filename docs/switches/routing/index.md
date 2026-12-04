@@ -70,7 +70,9 @@ vias side by side.
 Where the two pads of an end are not side by side with a clear way out ahead (a pin between them, as
 a connector's ground pin; another pad ahead; more than 1.5 mm apart), the end is **fanned in**
 (`pairs.fan`, on): the pair meets at a free place near the pads, at its pitch, and each net reaches it by a
-short lead of its own, straight or with one bend. The end's pad is then the two pads, the two leads and the
+short lead of its own: straight, with one bend, or across to a lane, out along it and across (between the
+balls of a grid). Where no place is found at the pair's width, the leads are necked down to the nets' own
+width. The end and the way on from it must leave the wide trace room to start. The end's pad is then the two pads, the two leads and the
 start of the pair, so a pin between them stays outside it. Which of P and N runs on the left is chosen for
 the whole pair, preferring the side that needs fewer fanned ends.
 
@@ -82,9 +84,10 @@ says how it came out, the skew against the limit (0.13 mm where the board gives 
 the share of its length at the gap (coupled) and within five gaps (together).
 
 PCBWorld 0316 (one pair, USB): routed in full, KiCad no error, the pair 97 % at its gap, the two lengths 0.001
-mm apart; without it 7 % and 2.48 mm. ulx3s, its 13 pairs alone: 7 laid (the four HDMI pairs fanned in past
-the connector's ground pins), KiCad no error from them; not yet: pairs at the FPGA's balls, nets of three pads
-or more, and two USB pairs whose route turns back at a via.
+mm apart; without it 7 % and 2.48 mm. ulx3s, its 13 pairs alone: 9 laid (the four HDMI pairs fanned in past
+the connector's ground pins, two at the FPGA's balls with a necked lead between them), KiCad no error from
+them; not yet: one more at the balls, nets of three pads or more, and two USB pairs whose route turns back at
+a via. The traces of a pair are written at the pair's width (`diff_pair_width`), not the net's.
 
 ## The cost parameters: `--cost NAME=VALUE`
 

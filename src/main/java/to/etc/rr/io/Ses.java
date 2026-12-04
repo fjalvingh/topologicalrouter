@@ -52,6 +52,14 @@ public final class Ses {
       return Map.of();
     }
 
+    /**
+     * Wire id -> the width it is written with, where that is not its net's (the traces of a
+     * differential pair routed as one: the pair's width).
+     */
+    default Map<Integer, Double> wireWidth() {
+      return Map.of();
+    }
+
     List<Pad> vias();
 
     /** Wire id -> its teardrops (six points each, see {@code realize.Teardrop}). */
@@ -318,7 +326,11 @@ public final class Ses {
         List<List<double[]>> runs = new ArrayList<>();
         List<String> widths = new ArrayList<>();
         double cap = result.wireCap().getOrDefault(wire, Double.POSITIVE_INFINITY);
-        if (!board.rules.local()) {
+        Double own = result.wireWidth().get(wire);
+        if (own != null) {
+          runs.add(line);
+          widths.add(n(own, factor));
+        } else if (!board.rules.local()) {
           runs.add(line);
           widths.add(
               Double.isInfinite(cap) ? width : n(board.rules.cappedIn(net, index, 0L, cap), factor));
