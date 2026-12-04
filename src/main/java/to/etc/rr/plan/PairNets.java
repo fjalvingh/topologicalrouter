@@ -1605,6 +1605,8 @@ public final class PairNets {
                 vias);
         if (added > 0.0) {
           laid.put(f.pair().p(), laid.get(f.pair().p()) + ", tuned");
+        } else {
+          laid.put(f.pair().p(), laid.get(f.pair().p()) + ", not tuned: no room beside the shorter trace for its meander");
         }
       }
     }

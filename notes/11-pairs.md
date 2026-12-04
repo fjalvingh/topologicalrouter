@@ -334,3 +334,12 @@ run without the switch. That run, the code as it stands (the ports facing the ot
 MPU_PCIE_RX (96 % coupled, 2 via pairs, skew 0.080 untuned), ETH_TRD1, ETH_TRD2 (96 %, tuned), PCIE_REFCLK
 (42 %, tuned), PCIE_FPGA_TX with a ball not reached; open PCIE_MPU_TX, ETH_TRD3, ETH_TRD0 ("routed as a pair,
 open": a connection of the wide net left open), MPU_PCIE_CLK (its spread vias meet other copper).
+
+**The whole ulx3s with pairs** (jar of 12f0cd8 plus the tree of the morning, `-Xmx5g`, 2 workers, 59 min):
+**413/464** (412 with the ports jar, 423/463 without pairs), 507 vias, SES measure OK. Laid: FPDI_D2, D1, D0,
+the four GPDI pairs (skew 0.000 to 0.035 but FPDI_D1, 2.124 and not tuned); USB_FPGA_D laid with 4 pads not
+reached; open: FPDI_CLK (no port place, too short), USB_FPGA_PULL_D (ends 15 mm apart), /usb/FTD and /usb/FPD
+(too short), USB_FTDI_D ("its vias, set apart where it turns, come too near other copper", laid and tuned in
+the subset). KiCad: 25 clearance and 7 shorting errors, every one a no-net polygon of a footprint (RP1-RP3,
+D9, D51, D52: the board's own, as before) against a power trace or its own pad: none from a pair. KiCad's
+pairs measure: 8 pairs, coupled 67 % of the length, together 93 %, skew median 0.01, most 2.12 (FPDI_D1).
