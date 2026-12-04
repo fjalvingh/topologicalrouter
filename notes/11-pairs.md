@@ -522,3 +522,21 @@ route, or farther gates.
 Tried: `noTurnBack` with the gates judged 1.0 and 1.5 mm from the via (not 0.5): the pairs alone 15/23 both
 (17), MPU_PCIE_CLK open, MPU_PCIE_RX "its vias, set apart where it turns, come too near other copper", ETH_TRD3
 unchanged. Taken out.
+
+## 2026-12-04, evening: the whole mainboard with `CadLength` and `cutBones` (`mainboard-pairs3`)
+
+`mainboard-pairs3` (f6dc22f: `CadLength` and `cutBones`; `-Dwe.pairs`, `--heat 4`, `-Xmx8g`, 3:15 beside
+the night's runs, RSS 9.5 GB): **1205/1243**, as pairs2, the same connections open with the same causes.
+KiCad: **skew errors 3 -> 1**, no other error; 36 of 2358 open (36). PCIE_MPU_TX and ETH_TRD1, tuned, now within
+KiCad's limit (pairs2: 0.394 and 0.459 mm). The error left is PCIE_FPGA_TX's (1.28 mm): a pad not reached, so
+not tuned. Pairs as in pairs2: MPU_PCIE_CLK, PCIE_MPU_TX, PCIE_REFCLK, ETH_TRD1 laid and tuned (coupled 95, 96,
+43, 97 %); PCIE_FPGA_TX a pad not reached; MPU_PCIE_RX and ETH_TRD3 open; ETH_TRD2 and TRD0 "no trace can
+leave an end of it".
+
+The pairs line of `pairs.py` (skew median 0.38 mm, pairs2 0.00) sums the segments plainly; KiCad's DRC is the
+measure that counts, and it now agrees with the router's report.
+
+Dangling tracks (KiCad warnings, 11 as in pairs2): on the pairs PCIE_MPU_TX_P (146, 136.92) and PCIE_FPGA_TX_P
+(143, 136.92) one of 0.4241 mm each. The same 0.4241 mm tail, at U1's outer rows, is in every run without pairs
+too (d30: USB_UART_RXD, DRV_EN_S4; d31: FPGA_ALIVE, SB15, FPGA-TS2-L; j0: four): the way-out drawing's,
+not the pairs'. To look at apart from T8.

@@ -21,7 +21,9 @@ skew error, PCIE_FPGA_TX, a pad not reached). The whole mainboard with pairs: `m
 52 KiCad clearance errors; after the fixes (`mainboard-pairs2`, e8027ad) 1205/1243, **no clearance error**, 36
 of 2358 open, 3 skew errors. Two of those (tuned pairs) came from KiCad measuring a side inside its via
 straight from the centre; the tuner and the report now measure as KiCad does (`CadLength`, 2930652). A way
-out's dangling tail on a pair's lead is cut (`cutBones`, 96dd26d, bench byte-identical). Open: ETH_TRD3 (a
+out's dangling tail on a pair's lead is cut (`cutBones`, 96dd26d, bench byte-identical). With both
+(`mainboard-pairs3`): 1205/1243 as before, KiCad **1 skew error** (PCIE_FPGA_TX, a pad not reached, not tuned),
+no other error. Open: ETH_TRD3 (a
 turn back of about 160 degrees at its via, which `pairs.noTurnBack` does not see), MPU_PCIE_RX (a rule area's edge judged one way in the routing
 and the other in the check), ETH_TRD2/TRD0 on the whole board ("no trace can leave an end of it"), FPDI_CLK on ulx3s, `pairs.noTurnBack` (a candidate).
 
@@ -55,7 +57,7 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | ulx3s KiCad 1 to 5 open (was 25 to 27); km11g-small GND joined | the perturbed bench, the large boards |
 | `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | km11g-small: the last fill could keep nothing in 3 variants of 8 without it | the perturbed bench, the large boards (it changes signal routing too) |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | km11g-small 220 vias, length ratio 1.079 (223, 1.118); ALU 33 vias, 1.088 (2, 1.156) | whether the trade is wanted (the user); Glasgow |
-| `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | a whole mainboard with all fixes (`mainboard-pairs3`), the perturbed ulx3s, Glasgow |
+| `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the perturbed ulx3s, Glasgow (the whole mainboard with all fixes: `mainboard-pairs3`, above) |
 | `-Dwe.pairs.noTurnBack` | with `pairs`: no turning back at a via | mainboard pairs alone, one run: 12/23 against 14 | perturbed runs |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard not worse, no gain | the user's decision |
 
@@ -72,8 +74,8 @@ signals and KiCad's count.
   then `-r0`, `-r1` with `replan.more=2`); Glasgow and CPArti (`-j0`, `-r0`, `-e0`); then `giveBack.drawn`
   alone on the mainboard. About 37 hours in that order; no step starts after UNTIL (default Saturday 08:30).
   `mainboard-j2` was killed (signal 9, 2026-12-04 10:32, after 19 min; no result): with it and `-e2` (2 x 16 GB)
-  ran the pairs work's ulx3s, tests and subset beside them, too much at once. To run again after
-  `mainboard-pairs3`.
+  ran the pairs work's ulx3s, tests and subset beside them, too much at once. Runs again (the same `mb2.sh`,
+  jar and switches) beside the night's `mainboard-g2`, when that starts.
 - **The pairs phase, a question:** a pair only a few millimetres long (ulx3s /usb/FTD 2.8 mm, /usb/FPD, FPDI_CLK
   from its balls to the coupling capacitors beside U1, 2 mm) cannot be laid as a pair and stays open by the rule
   "not routed but reported": should such a pair be routed as two loose nets instead (`11-pairs.md`, "Too
