@@ -453,3 +453,7 @@ pins and leads behind the anchor; a wire end on a pad with a facing is now left 
 **17/23** (15), ETH_TRD0 laid (96 % coupled, tuned); ETH_TRD3 now "its two sides come 0.0799 mm apart" at a
 sharp turn by its via near the module; `LocalCheck` nothing short. Only pads with a facing (a pair's ends) are
 touched: without pairs nothing changes. Tests: 282, all passing.
+
+ETH_TRD3's sides at its via by the module (a turn of about 115 degrees: in along (0.96, -0.27), out along
+(-0.17, 0.98)): tried, the vias set farther apart (1.25 to 2 times, as for a side near the other net's via)
+also where the two sides come too near each other: 0.0799 -> 0.1273 mm, 0.203 asked; still open. Taken out.
