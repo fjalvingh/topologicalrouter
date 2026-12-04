@@ -181,6 +181,9 @@ public final class PairNets {
       return null;
     }
     Rules rules = board.rules.copy();
+    if (rules.locals != null) {
+      rules.locals.netNames = new LinkedHashMap<>(rules.locals.netNames); // (Locals.copy shares it)
+    }
     Board b = board.shallowCopy();
     b.rules = rules;
     b.pads = new ArrayList<>(board.pads);
@@ -557,6 +560,7 @@ public final class PairNets {
       if (cls != null) {
         rules.netClass.put(net, cls);
       }
+      inLocals(rules, pair.p(), net);
       fats.add(new Fat(pair, net, made[0], made[1], half, width, viaHalf, viaD, drill, between, leadNets, (ps.size() - 1) + (ns.size() - 1)));
       if (Boolean.getBoolean("we.pairs.debug")) {
         for (End e : made) {
@@ -774,7 +778,29 @@ public final class PairNets {
     if (rules.netClass.containsKey(from)) {
       rules.netClass.put(to, rules.netClass.get(from));
     }
+    inLocals(rules, from, to);
   }
+
+  /**
+   * A net made for the routing of a pair (its wide net, a lead net) is to the custom rules what the
+   * net it stands for is: of its class, by its name (mainboard: rules for class DiffPair-100 in the
+   * U1 escape area and at the pins). (-Dwe.pairs.locals=false: of no class, nameless, as before.)
+   */
+  static void inLocals(Rules rules, int from, int to) {
+    if (rules.locals == null || !LOCALS) {
+      return;
+    }
+    String c = rules.locals.netClass.get(from);
+    if (c != null) {
+      rules.locals.netClass.put(to, c);
+    }
+    String n = rules.locals.netNames.get(from);
+    if (n != null) {
+      rules.locals.netNames.put(to, n);
+    }
+  }
+
+  static final boolean LOCALS = !"false".equals(System.getProperty("we.pairs.locals"));
 
   /** A port end: the end, the wide net's pad (the meeting rectangle) and the pads of P's and N's ports. */
   record Ported(End end, Pad rect, Pad pPort, Pad nPort) {}

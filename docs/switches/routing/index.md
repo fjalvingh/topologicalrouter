@@ -26,6 +26,7 @@ that a later change can be measured against them again.
 | `we.pairs.tune` | on | knob | With `pairs`: the shorter trace of a pair over its skew limit is lengthened by a meander (see below). |
 | `we.pairs.tune.high` | 1.0 | knob | With `pairs.tune`: mm, the highest bump of a meander. |
 | `we.pairs.swap` | off | knob | With `pairs`: where it lets a pair's two ends face each other better, P and N change places at a connector's end (a part J, P, X, CN or CON and a number, its two pins near each other). The routing cannot change the netlist: P's trace ends on the connector's N pin, and the pair's report says to swap them there. |
+| `we.pairs.locals` | on | default | With `pairs`: the nets made for the routing of a pair (its wide net, the leads to its ports) are to the custom rules of the class and name of the net they stand for. Mainboard pairs: the same SES. |
 | `we.pairs.noTurnBack` | off | candidate | With `pairs`: a pair's route may not turn back (by more than 120 degrees) at a via; the search plans again without that via. |
 | `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |

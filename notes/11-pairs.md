@@ -356,3 +356,10 @@ The end's pad holds both pins, the leads and the meeting rectangle, but its edge
 (`PlanarMap`), so the trace cannot leave from the pins. What breaks at pin 1, 0.05 mm short in both places, is
 not found yet (the wide net's copper is gone once it is open: a picture needs a tool that keeps it). A fan-in
 place should also be judged by whether the wide trace can get out from it (TRD0).
+
+The 0.05 is the difference of the mainboard's two clearances (kicad_default 0.15, DiffPair-100 0.2). Two
+things looked at: (1) a test board with those two clearances and a gap that takes the wide trace only at 0.15
+(`aPairKeepsItsClassClearanceNotTheBoards`): the pair is left open, nothing laid too near; (2) the nets the
+join makes were of no class and nameless to the custom rules (`Locals` keeps its own class and name maps; the
+mainboard's rules name DiffPair-100 in the U1 escape area and at the pins): now of their pair's class and name
+(`pairs.locals`, on with pairs). Mainboard pairs alone with it: byte-identical SES. So neither is the cause.

@@ -198,6 +198,36 @@ class PairRoutingTest {
     }
   }
 
+  /**
+   * The pair's class asks 0.2 mm, the board 0.15 (mainboard: DiffPair-100 and kicad_default). Two
+   * blocks across the board leave a gap of 0.95 mm at x = 15: room for the wide trace (0.6) at
+   * 0.15 a side, not at 0.2. Whatever is laid keeps the class's 0.2 from them.
+   */
+  @Test
+  void aPairKeepsItsClassClearanceNotTheBoards() {
+    Board board = pairBoard(false, false);
+    board.rules.clearance = 0.15;
+    board.rules.netClearance.put(0, 0.2);
+    board.rules.netClearance.put(1, 0.2);
+    board.pads.add(Pad.rect(6, 15, 9.525 / 2.0, 1.0, 9.525, -1, 0.0, "B1-1", Set.of(0)));
+    board.pads.add(Pad.rect(7, 15, 10.475 + 9.525 / 2.0, 1.0, 9.525, -1, 0.0, "B1-2", Set.of(0)));
+    Options o = new Options();
+    o.pairs = true;
+    o.vias = false;
+    RoutingResult r = RouterTest.route(board, o);
+    for (var e : r.polylines.entrySet()) {
+      int net = r.wireNet.get(e.getKey());
+      if (net != 0 && net != 1) {
+        continue;
+      }
+      LineString l = Geo.line(e.getValue());
+      for (int k = 6; k <= 7; k++) {
+        double gap = l.distance(board.pads.get(k).shape) - board.rules.width(net) / 2.0;
+        assertTrue(gap >= 0.2 - 1e-6, "net " + net + " " + gap + " from " + board.pads.get(k).name + "; " + r.pairs.get(0).how());
+      }
+    }
+  }
+
   /** A pair whose pads are not side by side is not routed, and reported with why. */
   @Test
   void aPairThatCannotBeLaidAsOneIsLeftOutAndReported() {
