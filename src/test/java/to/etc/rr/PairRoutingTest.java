@@ -241,8 +241,8 @@ class PairRoutingTest {
     board.rules.netClearance.put(0, 0.2);
     board.rules.netClearance.put(1, 0.2);
     List<org.locationtech.jts.geom.Polygon> holes = List.of(
-        (org.locationtech.jts.geom.Polygon) Geo.box(14.5, 0, 15.5, 9.525),
-        (org.locationtech.jts.geom.Polygon) Geo.box(14.5, 10.475, 15.5, 20));
+        Geo.box(14.5, 0, 15.5, 9.525),
+        Geo.box(14.5, 10.475, 15.5, 20));
     for (var h : holes) {
       Obstacle ob = new Obstacle(h, -1, null);
       ob.clearance = 0.2;
