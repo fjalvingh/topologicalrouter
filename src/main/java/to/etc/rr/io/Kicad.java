@@ -2122,36 +2122,36 @@ public final class Kicad {
     switch (e) {
       case Dru.Literal lit -> {
         int v = lit.value() ? 1 : 0;
-        return (a, b) -> v;
+        return (lx, a, b) -> v;
       }
       case Dru.Not n -> {
         Locals.Cond inner = compile(n.inner(), l, kicad, on);
-        return (a, b) -> {
-          int v = inner.eval(a, b);
+        return (lx, a, b) -> {
+          int v = inner.eval(lx, a, b);
           return v == 2 ? 2 : 1 - v;
         };
       }
       case Dru.And and -> {
         Locals.Cond x = compile(and.left(), l, kicad, on);
         Locals.Cond y = compile(and.right(), l, kicad, on);
-        return (a, b) -> {
-          int u = x.eval(a, b);
+        return (lx, a, b) -> {
+          int u = x.eval(lx, a, b);
           if (u == 0) {
             return 0;
           }
-          int v = y.eval(a, b);
+          int v = y.eval(lx, a, b);
           return v == 0 ? 0 : u == 1 && v == 1 ? 1 : 2;
         };
       }
       case Dru.Or or -> {
         Locals.Cond x = compile(or.left(), l, kicad, on);
         Locals.Cond y = compile(or.right(), l, kicad, on);
-        return (a, b) -> {
-          int u = x.eval(a, b);
+        return (lx, a, b) -> {
+          int u = x.eval(lx, a, b);
           if (u == 1) {
             return 1;
           }
-          int v = y.eval(a, b);
+          int v = y.eval(lx, a, b);
           return v == 1 ? 1 : u == 0 && v == 0 ? 0 : 2;
         };
       }
@@ -2160,9 +2160,9 @@ public final class Kicad {
         String what = Dru.FUNCTIONS.get(call.function().toLowerCase(java.util.Locale.ROOT));
         String arg = call.argument();
         if (what.equals("class")) {
-          return (a, b) -> {
+          return (lx, a, b) -> {
             Locals.Side s = first ? a : b;
-            return s.kind() < 0 ? 0 : Dru.matches(arg, l.classOf(s.net())) ? 1 : 0;
+            return s.kind() < 0 ? 0 : Dru.matches(arg, lx.classOf(s.net())) ? 1 : 0;
           };
         }
         long mask = 0;
@@ -2200,7 +2200,7 @@ public final class Kicad {
         }
         long m = mask;
         boolean whole = what.equals("enclosed");
-        return (a, b) -> {
+        return (lx, a, b) -> {
           Locals.Side s = first ? a : b;
           if (s.kind() < 0) {
             return 0;
@@ -2217,7 +2217,7 @@ public final class Kicad {
         String value = cmp.value();
         String prop = cmp.property().toLowerCase(java.util.Locale.ROOT);
         int pattern = prop.equals("netname") ? l.name(value) : -1;
-        return (a, b) -> {
+        return (lx, a, b) -> {
           Locals.Side s = first ? a : b;
           if (s.kind() < 0) {
             return 0;
@@ -2232,9 +2232,9 @@ public final class Kicad {
                 v = Dru.matches(value, names[s.kind()]) ? 1 : 0;
               }
             }
-            case "netclass" -> v = Dru.matches(value, l.classOf(s.net())) ? 1 : 0;
-            case "netname" -> v = Dru.matches(value, l.nameOf(s.net())) ? 1 : 0;
-            default -> v = s.layer() >= 0 && s.layer() < l.layerNames.size() && Dru.matches(value, l.layerNames.get(s.layer())) ? 1 : 0;
+            case "netclass" -> v = Dru.matches(value, lx.classOf(s.net())) ? 1 : 0;
+            case "netname" -> v = Dru.matches(value, lx.nameOf(s.net())) ? 1 : 0;
+            default -> v = s.layer() >= 0 && s.layer() < lx.layerNames.size() && Dru.matches(value, lx.layerNames.get(s.layer())) ? 1 : 0;
           }
           return v == 2 ? 2 : equal ? v : 1 - v;
         };

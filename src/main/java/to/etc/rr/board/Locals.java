@@ -85,7 +85,11 @@ public final class Locals {
 
   /** A condition: true, false or unknown ({@link #T}, {@link #F}, {@link #U}) for a pair. */
   public interface Cond {
-    int eval(Side a, Side b);
+    /**
+     * T, F or U for items {@code a} and {@code b}, the nets' classes and names as {@code l} has them
+     * (the rules' own copy, which may know nets made after the rules were read: a pair's).
+     */
+    int eval(Locals l, Side a, Side b);
   }
 
   /**
@@ -577,7 +581,7 @@ public final class Locals {
         if (Double.isNaN(rule.clearance) || !rule.on(a.layer)) {
           continue;
         }
-        int v = or(rule.cond.eval(a, b), rule.cond.eval(b, a));
+        int v = or(rule.cond.eval(this, a, b), rule.cond.eval(this, b, a));
         if (v == F) {
           continue;
         }
@@ -603,7 +607,7 @@ public final class Locals {
         if (Double.isNaN(rule.clearance) || !rule.on(a.layer)) {
           continue;
         }
-        if (or(rule.cond.eval(a, b), rule.cond.eval(b, a)) == T) {
+        if (or(rule.cond.eval(this, a, b), rule.cond.eval(this, b, a)) == T) {
           return Math.max(rule.clearance, floor) + r.margin;
         }
       }
@@ -637,7 +641,7 @@ public final class Locals {
       if (!rule.width() || !rule.on(layer)) {
         continue;
       }
-      if (rule.cond.eval(a, NONE) == T) {
+      if (rule.cond.eval(this, a, NONE) == T) {
         if (!Double.isNaN(rule.optWidth)) {
           w = Math.min(w, rule.optWidth);
         }
@@ -664,7 +668,7 @@ public final class Locals {
       if (!rule.width() || !rule.on(layer)) {
         continue;
       }
-      if (rule.cond.eval(a, NONE) == T) {
+      if (rule.cond.eval(this, a, NONE) == T) {
         return Double.isNaN(rule.minWidth) ? 0.0 : rule.minWidth;
       }
     }
@@ -681,7 +685,7 @@ public final class Locals {
     Side a = new Side(net, TRACK, -1, 0L, 0L, all);
     double least = 0.0;
     for (Rule rule : rules) {
-      if (!Double.isNaN(rule.minWidth) && rule.cond.eval(a, NONE) != F) {
+      if (!Double.isNaN(rule.minWidth) && rule.cond.eval(this, a, NONE) != F) {
         least = Math.max(least, rule.minWidth);
       }
     }

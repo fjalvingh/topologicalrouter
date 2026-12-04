@@ -1126,6 +1126,13 @@ public final class PairNets {
     return exitOf(e.anchor(), e.facing(), half, width);
   }
 
+  /**
+   * Whether a pair's copper as drawn is measured against all other copper by the rules where it is
+   * before it is kept ({@link PairCheck}; {@code -Dwe.pairs.check}, on): a pair that breaks one is
+   * left open, as one whose sides do not fit.
+   */
+  static final boolean CHECK = !"false".equals(System.getProperty("we.pairs.check"));
+
   /** How far ahead of a fan-in place the way must be free, in the wide trace's width ({@code -Dwe.pairs.fanExit}). */
   static final double FAN_EXIT = Double.parseDouble(System.getProperty("we.pairs.fanExit", "1.0"));
 
@@ -1352,7 +1359,7 @@ public final class PairNets {
         }
       }
       for (var e : r.wireNet.entrySet()) {
-        if (f.leadNets().contains(e.getValue())) {
+        if (f.leadNets().contains(e.getValue()) && r.polylines.containsKey(e.getKey())) {
           leadWires.add(e.getKey());
         }
       }
@@ -1542,6 +1549,41 @@ public final class PairNets {
         markOpen(r, f, open);
         dropLeads(r, f, leadWires, lines, wireNet, wireLayer, drops, caps, vias, open);
         continue;
+      }
+      // the last word: the pair's copper as drawn, against all other copper, by the rules where it is
+      if (CHECK) {
+        Rules rr = r.board.rules;
+        PairCheck.Copper ours = new PairCheck.Copper(rr);
+        for (int k = 0; k < pLines.size(); k++) {
+          int layer = chain.layers().get(k);
+          End h = k == 0 ? first : null;
+          End t = k == pLines.size() - 1 ? last : null;
+          for (Drawn d : drawn(f, pLines.get(k), h, t, true)) {
+            ours.line(d.line(), f.pair().p(), layer, d.width());
+          }
+          for (Drawn d : drawn(f, nLines.get(k), h, t, false)) {
+            ours.line(d.line(), f.pair().n(), layer, d.width());
+          }
+        }
+        int nl = j.given().layers.size();
+        for (Pad v : made) {
+          ours.pad(v, to.etc.rr.board.Locals.VIA, nl, "");
+        }
+        for (int w : leadWires) {
+          if (lines.containsKey(w)) {
+            ours.lineAs(lines.get(w), wireNet.get(w), r.wireNet.get(w), wireLayer.get(w), caps.getOrDefault(w, Double.POSITIVE_INFINITY));
+          }
+        }
+        String broke =
+            PairCheck.breaks(rr, ours, Set.of(f.pair().p(), f.pair().n()), j.given().pads, vias, nl, lines, wireNet, wireLayer, widths, caps, widthNet, j.given().netNames);
+        if (broke != null) {
+          lost.add(f.pair().p());
+          lost.add(f.pair().n());
+          laid.put(f.pair().p(), "routed as a pair, but " + broke + ": left open");
+          markOpen(r, f, open);
+          dropLeads(r, f, leadWires, lines, wireNet, wireLayer, drops, caps, vias, open);
+          continue;
+        }
       }
       routed += Math.max(0, f.real() - leadsOpen);
       if (leadsOpen > 0) {
