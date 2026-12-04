@@ -72,8 +72,12 @@ more than two pads or no such place is found, the pair starts at a place in
 front of the part and its nets' pads are routed to it as ordinary traces. A
 pair outranks a single net where the two compete for room. After the routing
 the shorter trace of a pair whose lengths differ by more than its skew limit
-gets a meander. The pair's line says how it was laid ("routed as a pair, 1 via
-pairs, from a port at one end, tuned") or why not.
+gets a meander. Before a pair is kept, its two traces, their leads and vias are
+measured as they will be drawn against all other copper, by the rules that hold
+where each piece is (the custom rules as well as the classes). The pair's line
+says how it was laid ("routed as a pair, 1 via pairs, from a port at one end,
+tuned") or why not ("its copper comes 0.1510 mm from pad C40-1 where the rules
+ask 0.2000").
 
 !w A pair that cannot be laid as a pair is left open, both its nets, and its
 !w line says why ("too short to be laid as a pair", "P and N would cross at an
