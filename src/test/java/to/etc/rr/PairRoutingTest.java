@@ -163,8 +163,8 @@ class PairRoutingTest {
   @Test
   void aPairThatCannotBeLaidAsOneIsLeftOutAndReported() {
     Board board = pairBoard(false, false);
-    // N's pad at x = 25 moved far from P's
-    board.pads.set(3, Pad.rect(3, 25, 16, 0.6, 0.4, 1, 0.0, "U1-2", Set.of(0)));
+    // N's pad at x = 25 moved far from P's (9 mm: a port is no use there either)
+    board.pads.set(3, Pad.rect(3, 25, 19, 0.6, 0.4, 1, 0.0, "U1-2", Set.of(0)));
     RoutingResult r = route(board);
     Pairs.Report rep = r.pairs.get(0);
     assertFalse(rep.routed());
@@ -205,5 +205,44 @@ class PairRoutingTest {
     assertTrue(rep.differ() < 0.05, () -> "skew " + rep.differ());
     assertTrue(r.unrouted.isEmpty(), () -> "open " + r.unrouted);
     assertApart(board, r);
+  }
+
+  /**
+   * Each net of the pair has a third pad, a protection diode's (x = 21, 3 mm off the pair's line, P's
+   * below and N's above): the end at x = 25 has more pads of its nets than the two side by side. The
+   * pair starts at a port there: the pair is laid, each diode joined to its net, every connection
+   * routed and every clearance kept.
+   */
+  @Test
+  void aPairWithMorePadsStartsAtAPort() {
+    Board board = pairBoard(false, false);
+    board.pads.add(Pad.rect(6, 21, 6.5, 0.6, 0.4, 0, 0.0, "D1-1", Set.of(0)));
+    board.pads.add(Pad.rect(7, 21, 13.5, 0.6, 0.4, 1, 0.0, "D2-1", Set.of(0)));
+    PairNets.Joined j = PairNets.join(board);
+    assertEquals(1, j.fats().size(), j.said());
+    assertTrue(j.fats().get(0).a().port() || j.fats().get(0).b().port(), "a port");
+    RoutingResult r = route(board);
+    Pairs.Report rep = r.pairs.get(0);
+    assertTrue(rep.routed(), () -> rep.how() + " buried " + r.stats.buriedPads + " why " + r.why);
+    assertTrue(rep.how().contains("from a port"), rep.how());
+    assertEquals(5, r.stats.connections); // (two each of the pair's nets, and S)
+    assertTrue(r.unrouted.isEmpty(), () -> "open " + r.unrouted + " " + r.why);
+    assertEquals(5, r.stats.routed);
+    assertApart(board, r);
+    // every pad of the pair's nets has a trace of its net ending on it
+    for (Pad p : board.pads) {
+      if (p.netId > 1) {
+        continue;
+      }
+      boolean on = false;
+      for (var e : r.polylines.entrySet()) {
+        if (r.wireNet.get(e.getKey()) == p.netId) {
+          List<double[]> l = e.getValue();
+          on |= p.shape.distance(Geo.point(l.get(0)[0], l.get(0)[1])) < 1e-6
+              || p.shape.distance(Geo.point(l.get(l.size() - 1)[0], l.get(l.size() - 1)[1])) < 1e-6;
+        }
+      }
+      assertTrue(on, "no trace ends on " + p.name);
+    }
   }
 }

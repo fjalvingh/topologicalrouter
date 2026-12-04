@@ -548,12 +548,19 @@ public final class Ripup {
       if (count.isEmpty()) {
         break;
       }
+      // the connection in the most over-full gates, one of a net that is not prized first
       int worst = -1;
+      boolean worstPrized = false;
+      Set<Integer> prized = ctx.board.prized;
       for (var e : count.entrySet()) {
+        boolean pr = !prized.isEmpty() && prized.contains(ctx.conns.get(e.getKey()).netId);
         if (worst < 0
-            || e.getValue() > count.get(worst)
-            || (e.getValue().equals(count.get(worst)) && e.getKey() > worst)) {
+            || (worstPrized && !pr)
+            || (worstPrized == pr
+                && (e.getValue() > count.get(worst)
+                    || (e.getValue().equals(count.get(worst)) && e.getKey() > worst)))) {
           worst = e.getKey();
+          worstPrized = pr;
         }
       }
       ctx.rip(worst);

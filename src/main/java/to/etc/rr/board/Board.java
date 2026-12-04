@@ -75,6 +75,12 @@ public final class Board {
    */
   public List<Pair> pairs = new ArrayList<>();
 
+  /**
+   * Nets the routing keeps before others where a gate has more than room for (a differential pair
+   * routed as one: {@code plan.PairNets}; the user, 2026-12-03: a pair counts for more than a net).
+   */
+  public Set<Integer> prized = Set.of();
+
   public Board(Polygon outline) {
     this.outline = outline;
   }
@@ -109,6 +115,7 @@ public final class Board {
     b.planeTraceKeepouts = planeTraceKeepouts;
     b.components = components;
     b.pairs = pairs;
+    b.prized = prized;
     return b;
   }
 

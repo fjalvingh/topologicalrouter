@@ -194,3 +194,36 @@ coupling means little) be routed as two loose nets instead?
 39:34, 511 vias. With pairs (b0d93bb): 346, 311 vias, and no dog-bone under U1 at all (221 without): the
 balls of FPDI_D2 went into its end pad, and `Dogbone.fields` and `Escape` take a part's grid only if every
 pad the part lists is there. The joined board's parts now list only the pads still there.
+
+## 2026-12-04, night: ports, pairs before nets, ends apart
+
+**Ports** (`PairNets.portIn`, `-Dwe.pairs.ports`, on with pairs). A net of the pair with more than two pads
+(ulx3s USB_FPGA_D: six a net, FPGA balls, series resistors, ESD diode, pull resistors), and an end neither a
+straight way out nor a fan-in serves, starts at a port: a rectangle at the pair's pitch, as deep as the wide
+trace's round end (half its width; a shallower one let the end come nearer the ports than the clearance, the
+exit check made its front a wall and the pad was buried), with one clearance behind it a pad of the pair's
+width for P and one for N. Each net's pads of that end are a net of their own for the routing (a lead net,
+the real net's rules), joined to its port; after the routing their traces and vias go back to the real net
+and each side of the pair runs on to its port. The two ends of a net of more pads: the two couples (a P pad
+and its nearest N pad) farthest apart; the other pads to the nearer end. An end's couple more than 8 mm
+apart is not an end (USB_FPGA_PULL_D: its diodes 15 mm apart; it was laid with leads of 7 mm each and left
+them open).
+
+**Ends of different pairs overlapped**: each pair's ends were checked against the original board only. The
+ends are now looked for on a copy that holds the ends already made (FPDI_D2 lost its way when PULL_D's end
+was fanned in beside it). **Two passes**: first the pairs that need no port, then the others, a port kept
+out of the hull (and the clearance round it) of the ends of every short pair made (< 8 mm). Without that
+the FPDI_CLK port stood in FPDI_D0's way to its capacitors.
+
+**Pairs before nets in legalising** (`Board.prized`, set by `join`): where a gate is over-full, a connection
+of a net that is not a pair's is ripped first (the user, 2026-12-03, "a pair counts for more than a single
+net"). Empty without pairs: nothing else changes. On the ulx3s subset it changed nothing (there the pairs
+stood in each other's way).
+
+**The joined board's parts** list only the pads still there (b9a9cc1): without it the FPGA got no dog-bones.
+
+ulx3s, 13 pairs alone (`RouteSome`, 2 workers): **10 laid** (8 before), all connections of the laid ones
+routed, KiCad no error from our copper. FPDI_CLK from a port: 71 % coupled, skew 0.589. Not laid:
+USB_FPGA_D (no place for a port near U1-D15/E15, four rows in), USB_FPGA_PULL_D (ends 15 mm apart),
+/usb/FTD and /usb/FPD (too short, `tooShort`). Tests: 274, all passing (new: `aPairWithMorePadsStartsAtAPort`;
+the not-side-by-side test now 9 mm apart, as 6 mm is laid from a port).
