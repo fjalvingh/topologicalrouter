@@ -182,3 +182,10 @@ lane nearest the place's own side first (else N's lead crossed P's). ulx3s pairs
 KiCad no error from our traces. FPDI_D1 and D0 come out at skew 2.1 and 1.3 mm (N's ball two rows deeper:
 the escape itself; step 5). Left: FPDI_CLK (A17/B18, no place), the two multi-pad USB pairs, the two USB pairs
 whose route turns back at a via.
+
+**Too short to be laid.** /usb/FTD has its connector on the front and its series resistors on the back, 2.8
+mm away; the two ends' ways out overlap and leave no room for a pair of vias, so the wide route went down a
+via and straight back (P and N would swap). /usb/FPD has its resistors on the back behind the connector,
+facing away. `PairNets.tooShort` now refuses such a pair before routing, with why. By the user's rule ("not
+routed but reported") they stay open. **For the user:** should a pair this short (a few millimetres, where
+coupling means little) be routed as two loose nets instead?

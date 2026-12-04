@@ -166,7 +166,7 @@ public final class PairNets {
       String why = null;
       Pad[][] two = new Pad[2][];
       if (ps.size() != 2 || ns.size() != 2) {
-        why = "P has " + ps.size() + " pads, N " + ns.size() + "; routed as a pair with two each";
+        why = "P has " + ps.size() + " pads and N " + ns.size() + "; only nets of two pads each are routed as a pair yet";
       } else {
         // each pad of P with the nearer pad of N, the other with the other
         boolean straight =
@@ -280,6 +280,9 @@ public final class PairNets {
           why = first;
         }
       }
+      if (why == null) {
+        why = tooShort(ends, endPads, board, rules, pair, half);
+      }
       if (why != null) {
         left.add(new Left(pair, why, Math.max(0, ps.size() - 1) + Math.max(0, ns.size() - 1)));
         if (!loose) {
@@ -331,6 +334,11 @@ public final class PairNets {
         rules.netClass.put(net, cls);
       }
       fats.add(new Fat(pair, net, made[0], made[1], half, width, viaHalf, viaD, drill, between));
+      if (Boolean.getBoolean("we.pairs.debug")) {
+        for (End e : made) {
+          System.out.println("pair " + pair.name() + " end " + e.p().name + "/" + e.n().name + (e.fanned() ? " fanned" : " direct") + " mid " + java.util.Arrays.toString(e.mid()) + " facing " + java.util.Arrays.toString(e.facing()) + " anchor " + java.util.Arrays.toString(e.anchor()));
+        }
+      }
     }
     if (fats.isEmpty() && (left.isEmpty() || loose)) {
       return new Joined(board, fats, left, loose);
@@ -344,6 +352,45 @@ public final class PairNets {
     pads.addAll(added);
     b.pads = pads;
     return new Joined(b, fats, left, loose);
+  }
+
+  /**
+   * Why a pair whose two ends were found is still not to be laid as one, or null: each end's way out
+   * must point to the other end with room between the two anchors, for a pair of vias where the
+   * two ends share no layer. (ulx3s: a USB connector on the front 2.8 mm from its series resistors on
+   * the back, the two ways out overlapping; another with the resistors behind the connector.)
+   */
+  static String tooShort(End[] ends, Pad[] endPads, Board board, Rules rules, Pair pair, double half) {
+    End a = ends[0];
+    End b = ends[1];
+    Set<Integer> la = layersOf(board, endPads[0]);
+    Set<Integer> lb = layersOf(board, endPads[1]);
+    boolean share = false;
+    for (int l : la) {
+      share |= lb.contains(l);
+    }
+    double viaD = Math.max(rules.viaDiameter(pair.p()), rules.viaDiameter(pair.n()));
+    double need = share ? 0.0 : 2.0 * half + viaD;
+    double ab = (b.anchor()[0] - a.anchor()[0]) * a.facing()[0] + (b.anchor()[1] - a.anchor()[1]) * a.facing()[1];
+    double ba = (a.anchor()[0] - b.anchor()[0]) * b.facing()[0] + (a.anchor()[1] - b.anchor()[1]) * b.facing()[1];
+    double apart = dist(a.mid(), b.mid());
+    if ((ab < need || ba < need) && apart < 3.0 * FAN_REACH) {
+      return "too short to be laid as a pair: its ends, "
+          + to.etc.rr.util.Num.fixed(apart, 2)
+          + " mm apart, leave no room between their ways out"
+          + (share ? "" : " for a pair of vias");
+    }
+    return null;
+  }
+
+  private static Set<Integer> layersOf(Board board, Pad p) {
+    Set<Integer> out = new java.util.TreeSet<>();
+    for (int l = 0; l < board.layers.size(); l++) {
+      if (p.on(l)) {
+        out.add(l);
+      }
+    }
+    return out;
   }
 
   /** The unit normal of an end: from P to N turned a quarter to the left. */
