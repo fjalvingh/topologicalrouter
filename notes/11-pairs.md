@@ -584,3 +584,11 @@ leads keep none either (w30, KiCad: 1 skew error, PCIE_FPGA_TX; no other error; 
 
 ulx3s, its 13 pairs alone, f6dc22f against w28's jar with `noTurnBack`: the same 26/36, the same pairs laid. Tests 288.
 Without pairs nothing of this acts (`board.prized` is only filled by `PairNets`).
+
+PCIE_FPGA_TX, "1 of its pads not reached": the pair starts at a port in front of U1-A4 (N, outer row) and B4 (P,
+second row), 1.75 mm out. P's port pad is closed in: the wide end's rectangle one clearance in front of it,
+N's port one clearance beside it; B4's way out runs up the channel between A4 and A5 and ends 0.3 mm from P's
+port, inside the rectangle corner's clearance; the lead's search finds every gap round the port too narrow
+("U1-B4' -> U1-B4: no way at all"). Tried: every port farther out (`portOut` 0.5 and 1.0 mm): PCIE_FPGA_TX laid
+in full and tuned (72 and 80 %), but 14/23 against 19 (MPU_PCIE_CLK and RX open, ETH_TRD2's moved port has P and
+N cross). Taken out. A port would have to leave its leads a way in from where their balls' ways out end.
