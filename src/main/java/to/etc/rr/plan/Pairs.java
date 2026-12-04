@@ -14,7 +14,6 @@ import to.etc.rr.board.Pad;
 import to.etc.rr.board.Pair;
 import to.etc.rr.geom.Geo;
 import to.etc.rr.geom.Spatial;
-import to.etc.rr.realize.Relax;
 
 /**
  * What became of the board's differential pairs ({@link Pair}) in a routing: for each of its two
@@ -31,7 +30,8 @@ public final class Pairs {
    * One net of a pair as it was routed.
    *
    * @param routed none of its connections is open, and none of its pads out of reach
-   * @param length mm of its traces as drawn, from pad to pad, each connection's in full (the
+   * @param length mm of its traces as KiCad measures them ({@link CadLength}: the part inside a
+   *     via or pad of its own counted straight from the centre), each connection's in full (the
    *     dog-bone stubs with them; a via's own height not)
    * @param layers the layers its traces are on, in order
    * @param vias the vias it has
@@ -154,8 +154,8 @@ public final class Pairs {
     double[] np = beside(pair.n(), pair.p(), gap, half, wires, lines, wireNet, wireLayer);
     return new Report(
         pair,
-        half(pair.p(), lost, wires, lines, wireNet, wireLayer, vias),
-        half(pair.n(), lost, wires, lines, wireNet, wireLayer, vias),
+        half(board, pair.p(), lost, wires, lines, wireNet, wireLayer, vias),
+        half(board, pair.n(), lost, wires, lines, wireNet, wireLayer, vias),
         pn[0] + np[0],
         pn[1] + np[1]);
   }
@@ -228,6 +228,7 @@ public final class Pairs {
   }
 
   private static Half half(
+      Board board,
       int net,
       Set<Integer> lost,
       List<Integer> wires,
@@ -235,14 +236,14 @@ public final class Pairs {
       Map<Integer, Integer> wireNet,
       Map<Integer, Integer> wireLayer,
       List<Pad> vias) {
-    double length = 0.0;
     Set<Integer> layers = new TreeSet<>();
+    List<Integer> own = new ArrayList<>();
     for (int w : wires) {
       Integer of = wireNet.get(w);
       if (of == null || of != net) {
         continue;
       }
-      length += Relax.polylineLength(lines.get(w));
+      own.add(w);
       Integer layer = wireLayer.get(w);
       if (layer != null) {
         layers.add(layer);
@@ -252,6 +253,8 @@ public final class Pairs {
     for (Pad v : vias) {
       count += v.netId == net ? 1 : 0;
     }
+    // (as KiCad measures it for the skew: CadLength)
+    double length = CadLength.of(own, lines, wireLayer, PairNets.ownCopper(net, board.pads, vias));
     return new Half(net, !lost.contains(net), length, List.copyOf(layers), count);
   }
 }

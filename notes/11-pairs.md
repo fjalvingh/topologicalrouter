@@ -468,3 +468,30 @@ of the mainboard controls that "broke a rule". Not the pairs' own; to look at wi
 The whole ulx3s with pairs, jar of be96b8a and of 0c2db66 (the custom-rules fix, `PairCheck`, the end not
 pulled across): **413/464, SES byte-identical** to the run of the morning (2 workers, `-Xmx5g`, 52 to 54 min).
 ulx3s has no custom rules, the check finds nothing, and no end's wire there was pressed straight.
+
+**The whole mainboard with pairs, `mainboard-pairs2`** (e8027ad: the custom rules see a pair's nets, `PairCheck`;
+`--heat 4`, `-Xmx8g`, 4:01): **1205/1243** (pairs0 1207/1253), KiCad **no clearance error** (pairs0: 52), 36 of
+2358 open (44), 3 skew errors (2). Pairs: MPU_PCIE_CLK, PCIE_MPU_TX, PCIE_REFCLK, ETH_TRD1 laid and tuned;
+PCIE_FPGA_TX a pad not reached; MPU_PCIE_RX and ETH_TRD3 open; ETH_TRD2 and TRD0 "no trace can leave an end of
+it" (the whole board: their ends crowded). KiCad's pairs line: 5 pairs, coupled median 95 %.
+
+The skew errors: PCIE_FPGA_TX (not reached, so not tuned: 1.26 mm) and two pairs we tuned to 0.000:
+PCIE_MPU_TX 0.394 mm, ETH_TRD1 0.459 mm. KiCad's length (`LENGTH_DELAY_CALCULATION`, master, read for this):
+the segments of a layer chained where exactly two ends meet; a chain that ends inside a via of its net
+(anywhere in it) or at a pad's position counts from that centre straight to where it leaves the copper; a
+via its height through the stackup (here F.Cu to B.Cu 1.5862: the dielectrics, the inner copper, both outer
+coppers' halves); the pad-to-die length on top. Emulated in Python (`scratchpad/kl/klen.py`, pcbnew 10.0.8)
+it gives KiCad's four lengths to the micrometre (71.1124, 71.5064, 75.4389, 75.8978). Where a side meets its
+via it first runs about 0.18 mm inside the via, then turns: ETH_TRD1_P (95.97, 78.30) -> (95.86, 78.44) ->
+(103.71, 78.25). Straightened, the outer side of the turn loses up to 0.25 mm a via end, the inner 0.02.
+Pad-to-die lengths (J1604 3.71/3.72) and the in-pad parts here are nearly equal.
+
+Now `CadLength` measures a side as KiCad does (chains, the clipping in own vias and pads; no via heights or
+pad-to-die, equal or unknown), for the tuning and for the pairs report. The pairs alone again (`w13`): the same
+pairs laid, 17/23; KiCad on that session: skew errors 2 -> 1 (ETH_TRD1 0.154 gone; PCIE_FPGA_TX, not
+reached, stays). Tests 284.
+
+Seen with it: PCIE_MPU_TX_P at U1-B8 has a dangling track (subset 1.5 mm, whole board 0.42; KiCad
+`track_dangling`). The routed lead from the ball runs B8 -> (146,138) -> (146,136.5), the port; the side's
+lead comes in from the pair and ends on its middle, (146.086, 137.568), so the piece to the port dangles. N
+(A8) is joined at its port as meant. To look at.

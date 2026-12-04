@@ -1674,8 +1674,9 @@ public final class PairNets {
         if (f.real() != 2) {
           continue; // (a net of more pads: its length is not the pair's)
         }
-        double lp = PairTune.length(sw.get(2), lines);
-        double ln = PairTune.length(sw.get(3), lines);
+        // (as KiCad measures them: the part of a side inside its via counts straight from the centre)
+        double lp = CadLength.of(sw.get(2), lines, wireLayer, ownCopper(f.pair().p(), j.given().pads, vias));
+        double ln = CadLength.of(sw.get(3), lines, wireLayer, ownCopper(f.pair().n(), j.given().pads, vias));
         double by = Math.abs(lp - ln);
         if (by <= f.pair().skewLimit()) {
           continue;
@@ -2195,4 +2196,20 @@ public final class PairNets {
   }
 
 
+
+  /** The pads and vias of {@code net}. */
+  static List<Pad> ownCopper(int net, List<Pad> pads, List<Pad> vias) {
+    List<Pad> out = new ArrayList<>();
+    for (Pad p : pads) {
+      if (p.netId == net) {
+        out.add(p);
+      }
+    }
+    for (Pad v : vias) {
+      if (v.netId == net) {
+        out.add(v);
+      }
+    }
+    return out;
+  }
 }
