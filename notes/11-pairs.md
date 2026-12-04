@@ -506,9 +506,8 @@ trace meets it (a dog-bone keeps its stub: its via stays). The pairs alone (`w16
 PCIE_MPU_TX tuned, coupled 95 %; KiCad: its dangling track gone, no skew error on it; left: PCIE_FPGA_TX's
 (a pad not reached).
 
-Better still, and to do: the port's P/N order from where the ways out of its balls end, not from the balls:
-here the balls put P right (lateral -0.19 against 0.19), their ways out left (1.04 against 0.57). The ways out
-are laid in the routing (`Router`), after the pairs are joined; the port would have to know the channels
-`Dogbone.assign` gives.
+Not to do instead: choosing the port's P/N order. It is the pair's (`sigma`, one for both ends), and the other
+end, the connector's pads J1604-122/124, fixes it; at U1 the balls' ways out have it the other way, so one lead
+must go round the other (or the two swap: `pairs.swap`, at a connector only).
 The bench (the nine boards of `boards/`, old jar 2930652 against the new, without pairs): all nine SES
 byte-identical. Tests 286.
