@@ -540,3 +540,47 @@ Dangling tracks (KiCad warnings, 11 as in pairs2): on the pairs PCIE_MPU_TX_P (1
 (143, 136.92) one of 0.4241 mm each. The same 0.4241 mm tail, at U1's outer rows, is in every run without pairs
 too (d30: USB_UART_RXD, DRV_EN_S4; d31: FPGA_ALIVE, SB15, FPGA-TS2-L; j0: four): the way-out drawing's,
 not the pairs'. To look at apart from T8.
+
+## 2026-12-04, evening: a pair's vias where it turns (25a93c2)
+
+The pairs alone (`mb18.nets`, `RouteSome`, 2.5 min a run) after `mainboard-pairs3`:
+
+| Run | What | Result |
+|---|---|---|
+| w16 (f6dc22f) | as committed | 17/23; ETH_TRD3 "sides 0.0799 apart", MPU_PCIE_RX open |
+| w20 | the via axis judged 0.8 mm along each piece | 17/23; ETH_TRD3 now fails at its 115 degree turn ("sides 0.1938 apart") |
+| w21 | + vias spread also for sides too near | 17/23; ETH_TRD3 "vias set apart come too near other copper" (taken out again) |
+| w23 | + `noTurnBack` judged by the taut string, at 90 degrees | 17/23; MPU_PCIE_RX laid (94 %), PCIE_MPU_TX lost ("vias set apart") |
+| w28 | + the outer side bent round the other via (`wrap`) | **19/23**; MPU_PCIE_CLK 96 %, MPU_PCIE_RX 97 %, PCIE_MPU_TX 96 %, all tuned; ETH_TRD3 open |
+| w29 | w28 without `noTurnBack` | 17/23; MPU_PCIE_RX open, ETH_TRD3 "sides 0.1912 apart" |
+| s-*1, s-*2 | seeds 1 and 2, old against w28 | 17 and 19 on both seeds, the same pairs |
+
+**The axis.** ETH_TRD3's sides came 0.0799 mm apart not from a turn back of the route: the route ran nearly
+straight through the via (the plan's gates: cos 0.94). The drawn wide line ended at the via in an arc 1 um long
+(Relax), and the via pair's axis, the bisector of the two pieces' normals at the via, was taken from those 1 um
+segments: it came out along the way, N's via 0.31 mm ahead, N's side turning back to it. Now the normals are
+taken from the point 0.8 mm along each piece (`viaHalf + viaD`).
+
+**Turns.** With the axis right, ETH_TRD3 failed where its route really turns, 115 degrees (in from the west, out
+north). The vias' spacing (`viaHalf`) is made for turns up to a quarter; past that the inner via stands behind
+the turn and the outer side passes it. `noTurnBack` did not see it: it judged the way by the middle of the
+first gate 0.5 mm away, and a long gate's middle lay 5 mm south of where the route crosses it. Now the way in and
+out is the string pulled taut through the route's gates from the via (a funnel; a corner nearer than 0.5 mm
+is passed), and the limit is a quarter (cos 0), not 120 degrees. On: ETH_TRD3 finds no route without such a
+turn and is open (it was open before as well, laid badly).
+
+**The outer side.** At PCIE_MPU_TX's 62 degree turn (the route `noTurnBack` gave it) the outer side passed the
+inner via 0.013 mm too near: `viaHalf` keeps that clear only to about 53 degrees; spreading the vias put them
+into other copper. Now a side that passes the other net's via of its turn is bent round it at the clearance
+(`wrapped`: the tangent polygon of a circle the via's 16-gon reach plus half the width plus the clearance).
+First tried against the via's circle: 0.0001 too near the 16-gon (`Pad.circlePolygon` is drawn round the
+circle, 2 % out).
+
+**Teardrops.** KiCad on w28: skew errors 2: PCIE_FPGA_TX (not reached) and PCIE_REFCLK 0.857 mm, which the
+router had tuned to 0.000. The difference was teardrops: the leads of a pair from its port are routed as nets
+of their own and got teardrops at their vias, which the SES carries as fans of tracks and KiCad counts in the
+length (P 5 of them, N 6; `klen.py`: raw P 42.19 N 42.78). The pair's sides already got none. Now a laid pair's
+leads keep none either (w30, KiCad: 1 skew error, PCIE_FPGA_TX; no other error; 8 pairs coupled median 95 %).
+
+ulx3s, its 13 pairs alone, f6dc22f against w28's jar with `noTurnBack`: the same 26/36, the same pairs laid. Tests 288.
+Without pairs nothing of this acts (`board.prized` is only filled by `PairNets`).

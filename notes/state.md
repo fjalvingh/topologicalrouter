@@ -23,9 +23,12 @@ of 2358 open, 3 skew errors. Two of those (tuned pairs) came from KiCad measurin
 straight from the centre; the tuner and the report now measure as KiCad does (`CadLength`, 2930652). A way
 out's dangling tail on a pair's lead is cut (`cutBones`, 96dd26d, bench byte-identical). With both
 (`mainboard-pairs3`): 1205/1243 as before, KiCad **1 skew error** (PCIE_FPGA_TX, a pad not reached, not tuned),
-no other error. Open: ETH_TRD3 (a
-turn back of about 160 degrees at its via, which `pairs.noTurnBack` does not see), MPU_PCIE_RX (a rule area's edge judged one way in the routing
-and the other in the check), ETH_TRD2/TRD0 on the whole board ("no trace can leave an end of it"), FPDI_CLK on ulx3s, `pairs.noTurnBack` (a candidate).
+no other error. Then (25a93c2) the via pair's axis judged along the pieces, no turn sharper than a quarter at
+a pair's via (`pairs.noTurnBack`, now on, judged by the taut string), the outer side bent round the other via
+(`pairs.wrap`, on), no teardrops on a laid pair's leads: the pairs alone 19/23 (17; MPU_PCIE_RX laid), KiCad one
+skew error (PCIE_FPGA_TX). Open: ETH_TRD3 (no route without a sharp turn at its via), PCIE_FPGA_TX (a pad not
+reached), ETH_TRD2/TRD0 on the whole board ("no trace can leave an end of it"), FPDI_CLK on ulx3s; the whole
+mainboard with 25a93c2 to run.
 
 ## The baselines, with today's defaults
 
@@ -58,7 +61,6 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | km11g-small: the last fill could keep nothing in 3 variants of 8 without it | the perturbed bench, the large boards (it changes signal routing too) |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | km11g-small 220 vias, length ratio 1.079 (223, 1.118); ALU 33 vias, 1.088 (2, 1.156) | whether the trade is wanted (the user); Glasgow |
 | `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the perturbed ulx3s, Glasgow (the whole mainboard with all fixes: `mainboard-pairs3`, above) |
-| `-Dwe.pairs.noTurnBack` | with `pairs`: no turning back at a via | mainboard pairs alone, one run: 12/23 against 14 | perturbed runs |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard not worse, no gain | the user's decision |
 
 With `planes.join` the count of open connections has the plane groups in it and the controls' has not: compare
