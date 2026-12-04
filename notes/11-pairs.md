@@ -599,3 +599,11 @@ ending 0.3 mm from P's port; N's lead from A4 up to the left. On the drawn coppe
 and B4's way out, yet the pairs alone say "U1-B4' -> U1-B4: no way but across other traces; 1 trace in the way"
 (the whole board: "no way at all"). What the search sees there is still to find (the topology at the port,
 not the drawing).
+
+The whole ulx3s with pairs on 25a93c2 (`u10`, `-Xmx5g`, `--workers 2`, 48 min): **412/464** (u9, before
+`CadLength` and the vias at a turn: 413), 8 pairs laid as before. FPDI_D0 not tuned this time ("no room beside
+the shorter trace", 2.456 mm; u9: FPDI_D1), USB_FTDI_D "P and N would cross at an end" (u9: its vias set apart
+came too near other copper). KiCad (with the board named: without it `kicad_check.sh` takes the mainboard): no
+clearance, shorting or width error on a pair's net; clearance 26, shorting 5 (the night's ulx3s runs without
+pairs: 20 to 27, 4 to 8); skew 1 (FPDI_D0); the solder-mask bridges are the footprints' own. Pairs line: 8 pairs,
+coupled 67 % of the length.
