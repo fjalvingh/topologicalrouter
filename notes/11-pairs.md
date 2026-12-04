@@ -227,3 +227,15 @@ routed, KiCad no error from our copper. FPDI_CLK from a port: 71 % coupled, skew
 USB_FPGA_D (no place for a port near U1-D15/E15, four rows in), USB_FPGA_PULL_D (ends 15 mm apart),
 /usb/FTD and /usb/FPD (too short, `tooShort`). Tests: 274, all passing (new: `aPairWithMorePadsStartsAtAPort`;
 the not-side-by-side test now 9 mm apart, as 6 mm is laid from a port).
+
+**Ports farther out** (`PORT_REACH`, `-Dwe.pairs.portReach`, 8 mm): with the FPDI pairs' room reserved, a
+port for USB_FPGA_D (U1-D15/E15, four rows in) found no place within 4 mm; at 8 mm it stands beside the
+ball grid (147.08, -83.0) and the pair is laid from ports at both ends, 74 % coupled, skew 1.299, one via
+pair. ulx3s pairs alone: **11 of 13 laid**, 28/36 connections.
+
+**Whole ulx3s, b9a9cc1 (the parts fix, before ports)**, `-Xmx5g`, 2 workers: 411/464 in 38:28, 497 vias,
+215 dog-bones under U1 (the run without pairs: 423/463, 221). 8 pairs laid, 5 left out (their ~20
+connections open by the rule); FPDI_D0 open, USB_FTDI_D refused by the side check (laid on the subset).
+KiCad: no error from a pair's copper. Both runs have the `<no net>` footprint-polygon errors of RP1-3, D9,
+D51 (old); new in this one is GPDI_UTIL against GPDI_SCL, two single nets, 0.1261 where 0.127 is asked
+(0.9 um; the router's own, not the pairs').

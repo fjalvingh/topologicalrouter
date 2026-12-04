@@ -643,6 +643,9 @@ public final class PairNets {
   /** mm: the most copper between the P and N pads of an end that starts at a port (not a pair there). */
   static final double PORT_APART = 2.0 * 4.0;
 
+  /** mm: how far past an end's pads a port is looked for (its leads are traces as any: farther than a fan-in's). */
+  static final double PORT_REACH = Double.parseDouble(System.getProperty("we.pairs.portReach", "8"));
+
   /** What an end costs in the choice of P's side: a straight one nothing, a fanned one 1, a port 3. */
   static int cost(End e) {
     return e.port() ? 3 : e.fanned() ? 1 : 0;
@@ -694,7 +697,7 @@ public final class PairNets {
    * The routing joins P's pads of this end to P's port by traces of their own (through vias, out of
    * a ball grid, as any net), and N's to N's. After the routing each side of the pair runs on across
    * the clearance to its port: no other trace fits through a gap of one clearance. Of the places in
-   * 16 directions up to {@link #FAN_REACH} past the pads' front, the nearest facing the other end the
+   * 16 directions up to {@link #PORT_REACH} past the pads' front, the nearest facing the other end the
    * most; null where none is free.
    */
   static Ported portIn(Board board, Pair pair, Pad p, Pad n, int sigma, boolean atB, double[] toward, double half, double width, double clearance) {
@@ -716,7 +719,7 @@ public final class PairNets {
     }
     int layer = layers.iterator().next();
     Set<Integer> on = Set.of(layer);
-    Geometry reach = Geo.buffer(p.shape.union(n.shape), FAN_REACH + 4.0);
+    Geometry reach = Geo.buffer(p.shape.union(n.shape), PORT_REACH + 4.0);
     List<Pad> pads = new ArrayList<>();
     for (Pad q : board.pads) {
       if (q.shape.intersects(reach)) {
@@ -749,7 +752,7 @@ public final class PairNets {
         }
       }
       double from = Math.max(0.0, Math.ceil((front + behind + width / 2.0 + clearance) / 0.25) * 0.25);
-      for (double d = from; d <= from + FAN_REACH + 1e-9; d += 0.25) {
+      for (double d = from; d <= from + PORT_REACH + 1e-9; d += 0.25) {
         double[] spot = {mid[0] + f[0] * d, mid[1] + f[1] * d};
         List<double[]> corners = new ArrayList<>();
         for (double[] at : new double[][] {{0, -lat}, {start, -lat}, {start, lat}, {0, lat}, {0, -lat}}) {

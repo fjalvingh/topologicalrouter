@@ -22,6 +22,7 @@ that a later change can be measured against them again.
 | `we.pairs.loose` | off | knob | With `pairs`: a pair that cannot be routed as one (its pads not side by side at both ends) is routed as two nets by themselves instead of being left open. |
 | `we.pairs.fan` | on | knob | With `pairs`: an end whose pads are not side by side with a clear way out is fanned in (see below); off, such a pair is left out. |
 | `we.pairs.ports` | on | knob | With `pairs`: an end that no straight way out or fan-in serves, or with more pads of the pair's nets near it, starts at a port (see below); off, such a pair is left out. |
+| `we.pairs.portReach` | 8 | knob | With `pairs`: mm past an end's pads a port is looked for. |
 | `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
@@ -80,7 +81,7 @@ the whole pair, preferring the side that needs fewer fanned ends.
 Where neither serves, and where a net of the pair has more than two pads (a protection diode, a termination,
 two pins of a part), an end **starts at a port** (`pairs.ports`, on). The two ends are the two places where a
 pad of P and the nearest pad of N lie farthest apart; every other pad belongs to the end it is nearer. At a
-port end the pair starts at a free place near those pads, as a short rectangle at its pitch, with one
+port end the pair starts at a free place up to 8 mm past those pads (`pairs.portReach`), as a short rectangle at its pitch, with one
 clearance behind it a small pad for P and one for N where their traces leave the pair. The routing joins each
 net's pads of that end to its port by traces of their own, through vias where need be, as any net; afterwards
 each trace of the pair runs on across the clearance to its port. The pairs that need no port are made first,
@@ -99,10 +100,10 @@ says how it came out, the skew against the limit (0.13 mm where the board gives 
 the share of its length at the gap (coupled) and within five gaps (together).
 
 PCBWorld 0316 (one pair, USB): routed in full, KiCad no error, the pair 97 % at its gap, the two lengths 0.001
-mm apart; without it 7 % and 2.48 mm. ulx3s, its 13 pairs alone: 10 laid (the four HDMI pairs fanned in
+mm apart; without it 7 % and 2.48 mm. ulx3s, its 13 pairs alone: 11 laid (the four HDMI pairs fanned in
 past the connector's ground pins, two at the FPGA's balls with a necked lead between them, one from a port in
-front of the balls), KiCad no error from them; not laid: a USB pair of six pads a net whose port finds no
-place, one whose diodes at the far end lie 15 mm apart, and two USB pairs 3 mm and 0.4 mm long between a
+front of the balls, a USB pair of six pads a net from ports at both ends), KiCad no error from them; not
+laid: one whose diodes at the far end lie 15 mm apart, and two USB pairs 3 mm and 0.4 mm long between a
 connector on the front and resistors on the back. The traces of a pair are written at the pair's width (`diff_pair_width`), not the net's.
 
 ## The cost parameters: `--cost NAME=VALUE`

@@ -111,6 +111,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.pairs.loose` | off | knob | [routing](routing/index.md) |
 | `we.pairs.fan` | on | knob | [routing](routing/index.md) |
 | `we.pairs.ports` | on | knob | [routing](routing/index.md) |
+| `we.pairs.portReach` | 8 | knob | [routing](routing/index.md) |
 | `we.pairs.debug` | off | tool | [routing](routing/index.md) |
 | `we.planes.count` | on | default | [planes](planes/index.md) |
 | `we.planes.dear` | 1 | candidate | [planes](planes/index.md) |
