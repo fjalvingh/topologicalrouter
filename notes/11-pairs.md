@@ -464,3 +464,7 @@ of DiffPair-100 to the rules, the wide net may come to 0.1 inside the NECK_ area
 routing asks 0.2 of it where it is not. A planning place and a checked stretch at an area's edge that see
 different rules: the same kind as the 0.05 shorts of the subset and, likely, part of the 14 to 23 connections
 of the mainboard controls that "broke a rule". Not the pairs' own; to look at with T18.
+
+The whole ulx3s with pairs, jar of be96b8a and of 0c2db66 (the custom-rules fix, `PairCheck`, the end not
+pulled across): **413/464, SES byte-identical** to the run of the morning (2 workers, `-Xmx5g`, 52 to 54 min).
+ulx3s has no custom rules, the check finds nothing, and no end's wire there was pressed straight.
