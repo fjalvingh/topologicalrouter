@@ -72,6 +72,13 @@ public final class Rules {
   public Map<Integer, String> netClass = new LinkedHashMap<>();
 
   /**
+   * Nets whose traces are as wide as {@link #netWidth} says everywhere: no local rule, neck-down or
+   * narrowing changes it (the wide net of a differential pair, {@code plan.PairNets}: its width is the
+   * copper of the two traces and the gap the pair is drawn as).
+   */
+  public java.util.Set<Integer> fixedWidth = new java.util.HashSet<>();
+
+  /**
    * Rules that hold only in places or for some items (a {@code .kicad_dru}, the neck-downs of fine
    * pitch parts); null: none. See {@link #local}.
    */
@@ -101,6 +108,7 @@ public final class Rules {
     r.minWidth = minWidth;
     r.netDrawn = new LinkedHashMap<>(netDrawn);
     r.netClass = new LinkedHashMap<>(netClass);
+    r.fixedWidth = new java.util.HashSet<>(fixedWidth);
     r.locals = locals == null ? null : locals.copy();
     return r;
   }

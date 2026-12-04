@@ -60,6 +60,15 @@ public final class Ses {
       return Map.of();
     }
 
+    /**
+     * Wire id -> the net whose rules give its width where that is not its own net's (a lead of a
+     * differential pair routed as a net of its own, {@code plan.PairNets}: drawn as it was routed,
+     * necked or narrowed as that net was, not at the pair net's width).
+     */
+    default Map<Integer, Integer> widthNet() {
+      return Map.of();
+    }
+
     List<Pad> vias();
 
     /** Wire id -> its teardrops (six points each, see {@code realize.Teardrop}). */
@@ -327,13 +336,15 @@ public final class Ses {
         List<String> widths = new ArrayList<>();
         double cap = result.wireCap().getOrDefault(wire, Double.POSITIVE_INFINITY);
         Double own = result.wireWidth().get(wire);
+        int as = result.widthNet().getOrDefault(wire, net); // (the net it is drawn as)
+        String asWidth = as == net ? width : n(board.rules.drawn(as), factor);
         if (own != null) {
           runs.add(line);
           widths.add(n(own, factor));
         } else if (!board.rules.local()) {
           runs.add(line);
           widths.add(
-              Double.isInfinite(cap) ? width : n(board.rules.cappedIn(net, index, 0L, cap), factor));
+              Double.isInfinite(cap) ? asWidth : n(board.rules.cappedIn(as, index, 0L, cap), factor));
         } else {
           line = board.rules.locals.split(line, index);
           int from = 0;
@@ -342,7 +353,7 @@ public final class Ses {
             double[] a = line.get(k);
             double[] b = line.get(k + 1);
             long mask = board.rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, index);
-            String w = n(board.rules.cappedIn(net, index, mask, cap), factor);
+            String w = n(board.rules.cappedIn(as, index, mask, cap), factor);
             if (was != null && !w.equals(was)) {
               runs.add(line.subList(from, k + 1));
               widths.add(was);
@@ -351,7 +362,7 @@ public final class Ses {
             was = w;
           }
           runs.add(line.subList(from, line.size()));
-          widths.add(was == null ? width : was);
+          widths.add(was == null ? asWidth : was);
         }
         for (int k = 0; k < runs.size(); k++) {
           // Points that coincide after rounding would make zero-length segments.
@@ -372,8 +383,8 @@ public final class Ses {
             double[] at = poly.get(0);
             double drawn =
                 board.rules.local()
-                    ? board.rules.drawnIn(net, index, board.rules.maskAt(at[0], at[1], index))
-                    : board.rules.drawn(net);
+                    ? board.rules.drawnIn(as, index, board.rules.maskAt(at[0], at[1], index))
+                    : board.rules.drawn(as);
             for (Track t : teardropTracks(poly, drawn)) {
               String ax = n(t.start()[0], factor);
               String ay = n(t.start()[1], factor);

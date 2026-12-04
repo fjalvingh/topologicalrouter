@@ -35,6 +35,9 @@ public final class RoutingResult implements Ses.Routed {
 
   /** Wire id -> the width it is drawn and written at where not its net's ({@link Ses.Routed#wireWidth}). */
   public Map<Integer, Double> wireWidth = Map.of();
+
+  /** Wire id -> the net it is drawn as where not its own ({@link Ses.Routed#widthNet}). */
+  public Map<Integer, Integer> widthNet = Map.of();
   public final List<Drc.Violation> violations;
   public final List<Integer> unrouted;
   public final List<Pad> vias;
@@ -214,6 +217,7 @@ public final class RoutingResult implements Ses.Routed {
     r.kept = kept;
     r.wireCap = wireCap;
     r.wireWidth = wireWidth;
+    r.widthNet = widthNet;
     r.why = why;
     r.pairs = pairs;
     r.planes = planes;
@@ -264,6 +268,11 @@ public final class RoutingResult implements Ses.Routed {
   @Override
   public Map<Integer, Double> wireWidth() {
     return wireWidth;
+  }
+
+  @Override
+  public Map<Integer, Integer> widthNet() {
+    return widthNet;
   }
 
   @Override

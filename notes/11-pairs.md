@@ -376,3 +376,40 @@ for ordinary nets of the 0.2 classes too (/power/EXT_IN against R41-2, C52-2, U1
 U6-5; 0.2935 where 0.3435). Every pad met belongs to a net `RouteSome` takes off (its pads become net -1), so it
 may be the subset tool's: to see on the whole board (`mainboard-pairs0`). Tests for both clearances
 (`aPairKeepsItsClassClearanceNotTheBoards`, `aPairKeepsAHolesClearance`): left open as they should be.
+
+## 2026-12-04, morning: the whole mainboard with pairs, and copper laid outside the rules
+
+`mainboard-pairs0` (01d6bbe, `-Dwe.pairs=true`, `--heat 4`, `-Xmx8g`, 4:17, 9.6 GB resident): **1207/1253**
+connections (the controls `mainboard-d30..d32` without pairs: 1217, 1217, 1214 of 1243; the join changes the
+count). Laid: PCIE_REFCLK (port at one end, tuned 0.000, 39 % coupled), ETH_TRD2 (tuned, 97 %), ETH_TRD1 (97 %,
+skew 0.144 of 0.15), PCIE_FPGA_TX (a ball not reached). Open: MPU_PCIE_CLK and MPU_PCIE_RX (spread vias too
+near other copper), PCIE_MPU_TX and ETH_TRD0 (open), ETH_TRD3 (its sides 0.1525 apart). 16 connections "broke a
+rule" (the controls 14, 22, 23): the 0.05 short of the subset is not seen on the whole board as such.
+
+**KiCad: 52 clearance errors** (the controls: none), every one on PCIE_REFCLK and PCIE_FPGA_TX, the two laid from
+a port: P to N of REFCLK 0.151 where the class asks 0.2 (B.Cu, at the U1 end), REFCLK_P to PCIE_FPGA_TX_P
+0.15-0.19, REFCLK_P to the GND pads of C1555 and C1539 under U1 at 0.131 where "U1 ball field clearance" asks
+0.15, REFCLK_N to C40/C41 (GND, on the back) at 0.16. KiCad's pairs measure: 4 pairs, 86 % coupled.
+
+A scratch check that asks the router's own local rules (`tools/src/.../bench/LocalCheck.java`: each segment of
+the session against the pads and the other traces, `Rules.pair` at its place) finds the same gaps short: the
+router laid copper its own rules forbid. Two causes:
+
+- **A lead routed narrow, drawn wide.** `Router.neck` narrows inside U1 (to 0.165) the nets with a pad there;
+  after the join those are the lead nets of a port, not P and N. The lead was routed at 0.165, handed back to
+  P and written at P's width, 0.205: 0.02 a side short, exactly the 0.131 against 0.151. Now the result keeps
+  for each lead's wire the net it was routed as (`RoutingResult.widthNet`, `Ses.Routed.widthNet`), and the
+  session writes it at that net's widths, place by place (necked, or narrowed by `Router.reach`, as routed).
+- **P and N measured at the lead's width.** `laidBadly` held the two sides of a piece apart by the narrowest
+  lead's width plus the clearance over the whole piece, but only the leads are drawn that narrow: the rest is
+  at the pair's width. Now each side as it is drawn (`drawn`: the leads at theirs, the rest at the pair's).
+- Also: no local rule changes a wide net's width any more (`Rules.fixedWidth`, honoured by `Locals.width` and
+  its signature, and skipped by `Router.reach`). Since `pairs.locals` the "Diff pairs at full width" rule had
+  made the wide net 0.2 inside U1 (the neck 0.165, raised to the rule's minimum) where it is 0.614 of copper.
+  The wide traces of the subset run kept every clearance either way (a debug print): a fault waiting, not the
+  one seen.
+
+The pairs alone with all three (`RouteSome`, `mb18.nets`): 14/23; the 0.15-rule shorts gone (PCIE_MPU_TX's port
+lead through the ball field, 63 segments at 0.131 against U1-A13 and the like). What `LocalCheck` still finds
+there is against pads the subset tool takes off (net -1, held at 0.15): C40, C43. Tests: 279, all passing. The
+whole board again: `mainboard-pairs1`.

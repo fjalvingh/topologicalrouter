@@ -520,6 +520,9 @@ public final class Locals {
    */
   String signature(Rules r, int net) {
     StringBuilder s = new StringBuilder(classOf(net)).append('|').append(r.clearance(net)).append('|');
+    if (r.fixedWidth.contains(net)) {
+      s.append("w|");
+    }
     for (String p : names) {
       s.append(to.etc.rr.io.Dru.matches(p, nameOf(net)) ? '1' : '0');
     }
@@ -615,6 +618,9 @@ public final class Locals {
   /** The width of a net's trace in the areas of {@code mask} on {@code layer}. */
   public double width(Rules r, int net, int layer, long mask) {
     double w = r.width(net);
+    if (r.fixedWidth.contains(net)) {
+      return w;
+    }
     for (var e : necks.entrySet()) {
       if ((mask & (1L << e.getKey())) != 0) {
         w = Math.min(w, e.getValue());

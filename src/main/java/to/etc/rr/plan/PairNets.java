@@ -554,6 +554,7 @@ public final class PairNets {
       double viaHalf =
           Math.max(Math.max(half, turn), Math.max((viaD + between) / 2.0, (drill + rules.holeToHole) / 2.0)) + 1e-4;
       rules.netWidth.put(net, 2.0 * half + width);
+      rules.fixedWidth.add(net); // (two traces and their gap: no local rule narrows that)
       rules.netClearance.put(net, between);
       rules.netVia.put(net, new double[] {2.0 * viaHalf + viaD, 2.0 * viaHalf + drill});
       String cls = rules.netClass.get(pair.p());
@@ -1303,10 +1304,13 @@ public final class PairNets {
     Set<Integer> lost = new HashSet<>();
     int connections = 0;
     int routed = 0;
-    // the lead nets' traces and vias go back to the pair's nets they are part of
+    // the lead nets' traces and vias go back to the pair's nets they are part of (a trace drawn as
+    // its lead net was routed: necked, say, where the lead had a pad in a ball field)
+    Map<Integer, Integer> widthNet = new LinkedHashMap<>(r.widthNet);
     for (var e : j.realNet().entrySet()) {
       for (var w : wireNet.entrySet()) {
         if (w.getValue().intValue() == e.getKey()) {
+          widthNet.put(w.getKey(), e.getKey());
           w.setValue(e.getValue());
         }
       }
@@ -1664,6 +1668,7 @@ public final class PairNets {
     out.kept = r.kept;
     out.wireCap = caps;
     out.wireWidth = widths;
+    out.widthNet = widthNet;
     out.why = r.why;
     out.viaBlame = r.viaBlame;
     out.escapes = r.escapes;
@@ -1709,17 +1714,17 @@ public final class PairNets {
    * it keeps the clearance from all other copper on {@code layer}.
    */
   static String laidBadly(Fat f, List<double[]> line, List<double[]> pLine, List<double[]> nLine, End head, End tail, List<Pad> vias, int layer, Clear clear) {
-    double least = f.width();
-    for (End e : java.util.Arrays.asList(head, tail)) {
-      if (e != null) {
-        least = Math.min(least, e.leadWidth());
-      }
-    }
-    double tt = least + f.clearance() - 1e-6;
     LineString p = Geo.line(pLine);
     LineString n = Geo.line(nLine);
-    if (p.distance(n) < tt) {
-      return "its two sides come " + to.etc.rr.util.Num.fixed(Math.max(0.0, p.distance(n) - f.width()), 4) + " mm apart"
+    // (each side as it is drawn: its leads at their width, the rest at the pair's)
+    double apart = Double.POSITIVE_INFINITY;
+    for (Drawn a : drawn(f, pLine, head, tail, true)) {
+      for (Drawn b : drawn(f, nLine, head, tail, false)) {
+        apart = Math.min(apart, a.line().distance(b.line()) - (a.width() + b.width()) / 2.0);
+      }
+    }
+    if (apart < f.clearance() - 1e-6) {
+      return "its two sides come " + to.etc.rr.util.Num.fixed(Math.max(0.0, apart), 4) + " mm apart"
           + (Boolean.getBoolean("we.pairs.debug") ? " ends " + (head == null ? "-" : java.util.Arrays.toString(head.mid()) + "/" + java.util.Arrays.toString(head.facing()) + "/" + java.util.Arrays.toString(head.anchor()) + " fanned " + head.fanned()) + " ; " + (tail == null ? "-" : java.util.Arrays.toString(tail.mid()) + "/" + java.util.Arrays.toString(tail.facing()) + "/" + java.util.Arrays.toString(tail.anchor()) + " fanned " + tail.fanned()) + " at " + java.util.Arrays.toString(org.locationtech.jts.operation.distance.DistanceOp.nearestPoints(p, n)) + " line " + Geo.line(line) + " P " + p + " N " + n : "");
     }
     for (Pad v : vias) {
@@ -1757,6 +1762,38 @@ public final class PairNets {
       }
     }
     return null;
+  }
+
+  /** A stretch of a side and the width it is drawn at. */
+  record Drawn(LineString line, double width) {}
+
+  /**
+   * A side of a piece as {@code split} draws it: where it starts at {@code head} or stops at {@code
+   * tail} with a lead narrower than the pair, that lead (the side's first or last points, as many as
+   * the lead has) at the lead's width, the rest at the pair's.
+   */
+  static List<Drawn> drawn(Fat f, List<double[]> side, End head, End tail, boolean isP) {
+    int from = 0;
+    int to = side.size();
+    List<Drawn> out = new ArrayList<>();
+    if (head != null && head.leadWidth() < f.width() - 1e-9) {
+      int m = Math.min((isP ? head.pLead() : head.nLead()).size(), side.size());
+      if (m >= 2) {
+        out.add(new Drawn(Geo.line(side.subList(0, m)), head.leadWidth()));
+        from = m - 1;
+      }
+    }
+    if (tail != null && tail.leadWidth() < f.width() - 1e-9) {
+      int m = Math.min((isP ? tail.pLead() : tail.nLead()).size(), side.size() - from);
+      if (m >= 2) {
+        out.add(new Drawn(Geo.line(side.subList(side.size() - m, side.size())), tail.leadWidth()));
+        to = side.size() - m + 1;
+      }
+    }
+    if (to - from >= 2) {
+      out.add(new Drawn(Geo.line(side.subList(from, to)), f.width()));
+    }
+    return out;
   }
 
   private static List<double[]> reversed(List<double[]> l) {

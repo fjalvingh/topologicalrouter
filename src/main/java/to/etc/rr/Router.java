@@ -1820,7 +1820,7 @@ public final class Router {
     }
     TreeSet<Integer> left = new TreeSet<>();
     for (int p : buried) {
-      if (netOf.get(p) >= 0) {
+      if (netOf.get(p) >= 0 && !rules.fixedWidth.contains(netOf.get(p))) {
         left.add(netOf.get(p));
       }
     }
