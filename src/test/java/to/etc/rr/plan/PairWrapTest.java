@@ -42,4 +42,18 @@ class PairWrapTest {
     List<double[]> ends = List.of(new double[] {-2, 0}, new double[] {0.1, -0.1});
     assertSame(ends, PairNets.wrapped(ends, new double[] {0, -0.4}, 0.5));
   }
+
+  @Test
+  void aPiecesPointsInsideItsViaAreDroppedSoItLeavesStraightFromTheCentre() {
+    // a relaxed arc a few um long at the via, then the piece runs north
+    List<double[]> line = new java.util.ArrayList<>(List.of(new double[] {0, 0}, new double[] {0.001, 0.001}, new double[] {0.0012, 0.003}, new double[] {0, 2}));
+    PairNets.trimmed(line, 0.225, true);
+    assertEquals(2, line.size());
+    assertEquals(0.0, line.get(0)[1], 1e-12);
+    assertEquals(2.0, line.get(1)[1], 1e-12);
+    List<double[]> end = new java.util.ArrayList<>(List.of(new double[] {0, 2}, new double[] {0, 1}, new double[] {0.0012, 0.003}, new double[] {0, 0}));
+    PairNets.trimmed(end, 0.225, false);
+    assertEquals(3, end.size()); // (the point 1 mm out stays)
+    assertEquals(1.0, end.get(1)[1], 1e-12);
+  }
 }

@@ -1528,6 +1528,17 @@ public final class PairNets {
           boolean tail = k == chain.lines().size() - 1;
           // the wide trace, at an end of the pair carried back straight through the launch to the end's middle
           List<double[]> centre = new ArrayList<>(line);
+          if (TRIM_VIA) {
+            // (where the piece starts or ends at a via, what it does inside the via's radius, a
+            // relaxed arc a few um long, would turn the sides' first points: ETH_TRD1 at J1603, N's
+            // side brought back round P's 0.011 mm too near; from the via's centre straight on)
+            if (!head) {
+              trimmed(centre, f.viaD() / 2.0, true);
+            }
+            if (!tail) {
+              trimmed(centre, f.viaD() / 2.0, false);
+            }
+          }
           if (head) {
             centre.add(0, first.mid());
           }
@@ -1777,6 +1788,28 @@ public final class PairNets {
   @FunctionalInterface
   interface Clear {
     boolean ok(Geometry copper, int net, int layer);
+  }
+
+  /**
+   * Whether a piece's centre line is taken straight from a via's centre to its first point outside
+   * the via ({@link #trimmed}; {@code -Dwe.pairs.trimVia}, on).
+   */
+  static final boolean TRIM_VIA = !"false".equals(System.getProperty("we.pairs.trimVia"));
+
+  /**
+   * Drops the points of {@code line} after its first ({@code atStart}) or before its last that lie
+   * within {@code r} of that end, keeping two points at least: the line runs from the end straight to
+   * its first point outside.
+   */
+  static void trimmed(List<double[]> line, double r, boolean atStart) {
+    while (line.size() > 2) {
+      int end = atStart ? 0 : line.size() - 1;
+      int next = atStart ? 1 : line.size() - 2;
+      if (dist(line.get(end), line.get(next)) >= r) {
+        return;
+      }
+      line.remove(next);
+    }
   }
 
   /**

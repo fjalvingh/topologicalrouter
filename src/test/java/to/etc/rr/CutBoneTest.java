@@ -27,4 +27,9 @@ class CutBoneTest {
     // the farthest join counts
     assertArrayEquals(new double[] {0.5, 1.5}, Router.cutAt(WAY, List.of(new double[] {0.4, 0.6}, new double[] {0.5, 1.5})).get(2), 1e-9);
   }
+
+  @Test
+  void aRouteJoiningOnlyAtTheBallLeavesNoneOfIt() {
+    assertEquals(0, Router.cutAt(WAY, List.of(new double[] {0, 0})).size());
+  }
 }

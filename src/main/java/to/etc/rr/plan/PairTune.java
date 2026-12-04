@@ -76,6 +76,20 @@ public final class PairTune {
     Rules rules = given.rules;
     // legs apart by a trace and its clearance (to itself, a hair more)
     double s = width + clearance + 1e-3;
+    // the net's own pads and vias: a bump on them KiCad does not count (a trace inside its pad or via
+    // counts straight from the centre, CadLength): mainboard ETH_TRD0 met at J1601-10, 1.5 mm across,
+    // its first bump inside the pad, 0.31 mm short
+    List<Pad> own = new ArrayList<>();
+    for (Pad q : given.pads) {
+      if (q.netId == net) {
+        own.add(q);
+      }
+    }
+    for (Pad q : vias) {
+      if (q.netId == net) {
+        own.add(q);
+      }
+    }
     for (int n = Math.max(1, (int) Math.ceil(by / (2.0 * MOST_HIGH) - 1e-9)); n <= MOST_BUMPS; n++) {
       double h = by / (2.0 * n);
       if (h < LEAST_HIGH) {
@@ -103,7 +117,7 @@ public final class PairTune {
           for (double t = margin; t + span <= len - margin + 1e-9; t += STEP) {
             List<double[]> bumps = bumps(a, u, v, t, n, s, h);
             LineString path = Geo.line(bumps);
-            if (!fits(given, path, width, clearance, layer, near, rules)) {
+            if (!fits(given, path, width, clearance, layer, near, rules) || onOwn(path, own, layer)) {
               continue;
             }
             List<double[]> out = new ArrayList<>(l.subList(0, i + 1));
@@ -116,6 +130,16 @@ public final class PairTune {
       }
     }
     return 0.0;
+  }
+
+  /** Whether {@code path} (a meander's bumps) touches copper of its own net on {@code layer}. */
+  private static boolean onOwn(LineString path, List<Pad> own, int layer) {
+    for (Pad q : own) {
+      if (q.on(layer) && path.intersects(q.shape)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** The bumps' points: from {@code t} along the stretch, out by h, along s, back, along s, ... */

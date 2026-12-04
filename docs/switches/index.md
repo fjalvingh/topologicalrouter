@@ -86,6 +86,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.check`, `we.check.local`, `we.check.locate`, `we.check.vias` | off | tool | [tools](tools/index.md) |
 | `we.cornerCut` | on | default | [map](map/index.md) |
 | `we.cutBones` | on | default | [drawing](drawing/index.md) |
+| `we.cutBones.whole` | on | default | [drawing](drawing/index.md) |
 | `we.edgeAnchor` | on | default | [pads](pads/index.md) |
 | `we.endsAlways` | on | default | [widths](widths/index.md) |
 | `we.endsLeast` | on | default | [widths](widths/index.md) |
@@ -122,6 +123,8 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.pairs.noTurnBack` | on | default | [routing](routing/index.md) |
 | `we.pairs.wrap` | on | default | [routing](routing/index.md) |
 | `we.pairs.joinNear` | on | default | [routing](routing/index.md) |
+| `we.pairs.keepExits` | on | default | [routing](routing/index.md) |
+| `we.pairs.trimVia` | on | default | [routing](routing/index.md) |
 | `we.pairs.debug` | off | tool | [routing](routing/index.md) |
 | `we.planes.count` | on | default | [planes](planes/index.md) |
 | `we.planes.dear` | 1 | candidate | [planes](planes/index.md) |

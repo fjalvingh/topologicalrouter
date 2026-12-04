@@ -28,7 +28,13 @@ a pair's via (`pairs.noTurnBack`, now on, judged by the taut string), the outer 
 (`pairs.wrap`, on), no teardrops on a laid pair's leads: the pairs alone 19/23 (17; MPU_PCIE_RX laid), KiCad one
 skew error (PCIE_FPGA_TX). A lead whose port and way-out end stand too near for the routing's map is joined
 straight after the routing (`pairs.joinNear`): PCIE_FPGA_TX laid and tuned, the pairs alone 20/23 on three seeds,
-KiCad no error. Open: ETH_TRD3 (no route without a sharp turn at its via), ETH_TRD2/TRD0 on the whole board ("no trace can leave an end of it"), FPDI_CLK on ulx3s. The whole mainboard on 25a93c2 (`mainboard-pairs4`): 1206/1243,
+KiCad no error. With the plane vias made (`RouteSome -Dfanout=true`, as on the whole board) ETH_TRD2/TRD0
+were buried by ground vias in front of their J1603 ends: the vias now keep out of a pair end's way out
+(`pairs.keepExits`), a side starts straight from its via's centre (`pairs.trimVia`), a meander keeps off
+its own pads (`PairTune`), a way out joined only at its ball is left out (`cutBones.whole`, bench
+byte-identical): the subset with plane vias 36/39 on three seeds (32), 8 of 9 pairs, KiCad no error.
+Open: ETH_TRD3 (no route without a sharp turn at its via), FPDI_CLK on ulx3s; the whole mainboard with all
+of it to run. The whole mainboard on 25a93c2 (`mainboard-pairs4`): 1206/1243,
 KiCad 1 skew error (PCIE_FPGA_TX) and no other; PCIE_MPU_TX lost there to the board's other nets (pairs3 laid it).
 
 ## The baselines, with today's defaults

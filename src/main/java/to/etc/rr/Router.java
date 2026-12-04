@@ -708,7 +708,11 @@ public final class Router {
       }
       w += 1;
       for (Dogbone.Bone b : bones) {
-        lines.put(w, CUT_BONES && byIdW.containsKey(b.via()) && !byIdW.get(b.via()).isVia ? cutBone(b, ctx, lines, used) : b.line());
+        List<double[]> drawn = CUT_BONES && byIdW.containsKey(b.via()) && !byIdW.get(b.via()).isVia ? cutBone(b, ctx, lines, used) : b.line();
+        if (drawn.size() < 2) {
+          continue; // (its routes join it at the ball: none of it leads anywhere)
+        }
+        lines.put(w, drawn);
         wireNet.put(w, b.net());
         wireLayer.put(w, b.layer());
         if (b.cap() < Double.POSITIVE_INFINITY) {
@@ -1937,6 +1941,9 @@ public final class Router {
   /** Whether a way out is cut where its routes join it ({@code -Dwe.cutBones}, on). */
   static final boolean CUT_BONES = !"false".equals(System.getProperty("we.cutBones"));
 
+  /** Whether a way out its routes join only at the ball is left out whole ({@code -Dwe.cutBones.whole}, on). */
+  static final boolean CUT_WHOLE = !"false".equals(System.getProperty("we.cutBones.whole"));
+
   /**
    * The line of a way out as it is drawn (not a dog-bone's: its via stays): in full, unless the
    * traces of its net end on its stub and none at its end (the round where it stops): then from the ball
@@ -1965,11 +1972,18 @@ public final class Router {
     return cutAt(line, joins);
   }
 
-  /** {@code line} from its start as far along as the farthest of {@code joins} meets it (in full if none). */
+  /**
+   * {@code line} from its start as far along as the farthest of {@code joins} meets it (in full if
+   * none; empty if they all meet it at its start: mainboard PCIE_MPU_TX_P, the lead from its port
+   * straight to U1-B8, the ball's way out 1.5 mm up the channel dangling).
+   */
   static List<double[]> cutAt(List<double[]> line, List<double[]> joins) {
     double reach = -1.0;
     for (double[] q : joins) {
       reach = Math.max(reach, along(line, q));
+    }
+    if (reach >= 0.0 && reach < 1e-6 && CUT_WHOLE) {
+      return List.of();
     }
     double total = 0.0;
     for (int i = 0; i + 1 < line.size(); i++) {

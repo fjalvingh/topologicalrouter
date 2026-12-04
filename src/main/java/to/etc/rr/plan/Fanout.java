@@ -516,7 +516,7 @@ public final class Fanout {
     for (int i = 0; i < board.layers.size(); i++) {
       anchors.add(Exits.anchors(board, i));
     }
-    Result f = fanout(board, Map.of(), Map.of(), Map.of(), List.of(), anchors);
+    Result f = fanout(board, Map.of(), Map.of(), Map.of(), pairExits(board), anchors);
     if (why != null) {
       why.addAll(f.why());
     }
@@ -557,6 +557,41 @@ public final class Fanout {
     Board out = board.shallowCopy();
     out.pads = pads;
     return new Dogbone.Result(out, bones, "");
+  }
+
+  /**
+   * Whether the vias to the planes keep out of the way the trace of a pair routed as one leaves its
+   * ends ({@link #pairExits}; {@code -Dwe.pairs.keepExits}, on).
+   */
+  static final boolean PAIR_EXITS = !"false".equals(System.getProperty("we.pairs.keepExits"));
+
+  /**
+   * The way out of each end of a pair routed as one ({@code PairNets}: a pad facing one way, its
+   * anchor where the pair's trace starts), as copper of the pair's net to keep clear of: the trace's
+   * width from the anchor on along the facing, as far as that width ({@code PairNets.exitOf}, as a
+   * fan-in place is judged by). The end is made on the empty board; a via to a plane placed after
+   * it in front of it would leave no trace a way out (the mainboard's ETH_TRD2 and TRD0, fanned in at
+   * the pins of J1603 among its ground pins: "no trace can leave an end of it").
+   */
+  static List<Shape> pairExits(Board board) {
+    List<Shape> out = new ArrayList<>();
+    if (!PAIR_EXITS) {
+      return out;
+    }
+    for (Pad p : board.pads) {
+      Double w = p.facing == null || p.anchor == null ? null : board.rules.netWidth.get(p.netId);
+      if (w == null) {
+        continue;
+      }
+      double[] to = {p.anchor[0] + p.facing[0] * w, p.anchor[1] + p.facing[1] * w};
+      Geometry g = Geo.buffer(Geo.line(List.of(p.anchor, to)), w / 2.0);
+      for (int l = 0; l < board.layers.size(); l++) {
+        if (p.on(l)) {
+          out.add(new Shape(g, p.netId, l));
+        }
+      }
+    }
+    return out;
   }
 
   /**

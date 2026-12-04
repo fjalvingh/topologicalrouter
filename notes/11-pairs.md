@@ -647,3 +647,38 @@ lengths, and the pair is tuned.
 The pairs alone (`mb18.nets`): **20/23 on seeds 0, 1 and 2** (19 before): PCIE_FPGA_TX laid in full and
 tuned (74 %). KiCad (w37): **no error** (w30: the one skew error, PCIE_FPGA_TX), the two dangling tracks
 gone. ulx3s's 13 pairs alone: SES byte-identical (26/36). Without pairs nothing of this acts.
+
+## 2026-12-05, night: ETH_TRD2/TRD0 with the plane vias; a side's start at a via; meanders off own pads; whole ways out
+
+**The subset with the plane vias.** On the whole mainboard ETH_TRD2 and TRD0 are "not routed: no trace can
+leave an end of it", on the pairs alone (`mb18.nets`) laid. The difference: `RouteSome` makes no vias to the
+planes unless `-Dfanout=true`. With them (f1, 81ae528) the subset reproduces it in 3 minutes: 32/39, both
+pairs out, their fanned ends at J1603 (J1603-11/9, J1603-12/10, a 0.4 mm connector among ground pins)
+"buried": the vias placed for the ground pins (`Fanout.before`, on the empty board, after the pair ends
+are made) stand in front of the ends, no gate of theirs open.
+
+1. **The plane vias keep out of a pair end's way out** (`pairs.keepExits`, on; `Fanout.pairExits`): each
+   pair end (a pad facing one way, its anchor where the wide trace starts) gives `Fanout.before` the wide
+   trace's copper from the anchor on, its width long, as copper of the pair's net to keep clear of. f2:
+   **34/39**, ETH_TRD2 and TRD0 laid; but ETH_TRD1 now "its two sides come 0.1887 mm apart" (seeds 1, 2 the
+   same: 34 against 32). All plane pads still found a place (697 vias, 0 left, as before).
+2. **A side's start at a via** (`pairs.trimVia`, on): ETH_TRD1's new route turns 70 degrees at a via;
+   the piece's centre line leaves the via in a relaxed arc 3 um long heading north-east before it runs north,
+   and the sides' first points are offset from that arc's direction: N's side starts rotated and comes back
+   round, 0.011 mm too near P's. The same slip as the via axis (25a93c2), now in the offset itself. Now the
+   points of a piece within the via's radius of a via end are dropped (`trimmed`): from the centre straight
+   to the first point outside, which KiCad measures so anyway. g0/g1/g2 (seeds 0, 1, 2, plane vias):
+   **36/39** each, 8 of 9 pairs laid (only ETH_TRD3 open); without plane vias 20/23 as before.
+3. **Meanders off own copper**: KiCad on g0: one skew error, ETH_TRD0 0.307 mm (the router: tuned, 0.000).
+   `klen.py`: at J1601-10 (a through-hole pad 1.524 mm across) N's meander starts at the pad, its first
+   bump inside the pad (points 0.41 and 0.62 mm from the centre): KiCad counts the pad end straight from its
+   centre, so the bump's length is lost. Now a meander's bumps may not touch the net's own pads or vias
+   (`PairTune.onOwn`). h0: **KiCad no error**; w39 (no plane vias): no error.
+4. **A way out its routes join only at the ball** (h0: PCIE_MPU_TX_P's U1-B8 way out, 1.5 mm up the channel,
+   dangling; the lead from the port runs straight onto the ball): `cutAt` kept it whole when the farthest join
+   was at its start. Now such a way out is left out (`cutBones.whole`, on). Acts on any net: the bench boards
+   byte-identical.
+
+Bench (9 boards, 81ae528 against all four): byte-identical. ulx3s's pairs alone: 26/36, the same report;
+SES differs (a meander placed elsewhere: pair length 128 -> 127 mm a net), KiCad the same counts, no skew
+error. Tests 290.

@@ -32,6 +32,8 @@ that a later change can be measured against them again.
 | `we.pairs.noTurnBack` | on | default | With `pairs`: a pair's route may not turn by more than 90 degrees at a via (the sharpest turn its two vias are spaced for), judged by the trace pulled taut through the route's gates; the search plans again without that via. |
 | `we.pairs.wrap` | on | default | With `pairs`: where a pair turns at a via, the side on the outside of the turn, which passes the other net's via, is bent round that via at the clearance. |
 | `we.pairs.joinNear` | on | default | With `pairs`: a port's lead left open whose two ends lie at most 1 mm apart is joined by a straight piece where that keeps the clearance (see below). |
+| `we.pairs.keepExits` | on | default | With `pairs`: the vias to the planes, placed on the empty board, keep out of the way the pair's trace leaves each end (its width, as far as its width), else no trace could leave a fanned end among ground pins. |
+| `we.pairs.trimVia` | on | default | With `pairs`: where a piece of the pair starts or ends at a via, its line is taken straight from the via's centre to its first point outside the via before the two traces are offset from it. |
 | `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
@@ -110,7 +112,8 @@ than the pair's limit (the fan-in of an end, a bend), the shorter gets a meander
 square bumps outward, away from its partner, as many as needed (at most 1 mm high, `pairs.tune.high`; none
 lower than 0.1 mm), each as high as makes the two lengths equal. A meander goes only where its copper keeps
 the clearance from all other copper of the finished routing (traces, teardrops, pads, vias, keepouts, the
-board's edge); where no stretch has the room, the skew stays and is reported. The pair's line then says
+board's edge), and off the net's own pads and vias (KiCad measures a trace inside them straight from
+their centre, so a bump there would not count); where no stretch has the room, the skew stays and is reported. The pair's line then says
 "tuned".
 
 In the negotiation a pair counts for more than a single net: where a gate has more than room for, the

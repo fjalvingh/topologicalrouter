@@ -83,7 +83,7 @@ repository is to become public (the user, 2026-12-03), so nothing secret goes in
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (288 on 2026-12-04, all passing; about 7 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (290 on 2026-12-05, all passing; about 7 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example
