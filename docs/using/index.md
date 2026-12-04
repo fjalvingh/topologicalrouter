@@ -65,14 +65,17 @@ share of its length at its gap (coupled) and within five gaps (together).
 
 With `-Dwe.pairs=true` each pair is routed as one trace as wide as the pair and
 split into its two traces after the routing, at the pair's gap all the way,
-changing layer through two vias side by side. Where an end's two pads are not
+changing layer through two vias side by side, where the route turns by no more
+than a quarter (the trace on the outside of the turn bends round the other
+net's via). Where an end's two pads are not
 side by side (a pin between them, two balls of a grid), each net leaves its pad
 by a short lead of its own to the place where the pair starts; where a net has
 more than two pads or no such place is found, the pair starts at a place in
 front of the part and its nets' pads are routed to it as ordinary traces. A
 pair outranks a single net where the two compete for room. After the routing
 the shorter trace of a pair whose lengths differ by more than its skew limit
-gets a meander. Before a pair is kept, its two traces, their leads and vias are
+gets a meander, the lengths measured as KiCad measures them; a pair laid as a
+pair gets no teardrops, whose tracks KiCad would count in its lengths. Before a pair is kept, its two traces, their leads and vias are
 measured as they will be drawn against all other copper, by the rules that hold
 where each piece is (the custom rules as well as the classes). The pair's line
 says how it was laid ("routed as a pair, 1 via pairs, from a port at one end,

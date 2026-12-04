@@ -1177,20 +1177,27 @@ public final class Context {
   }
 
   /**
-   * T8 experiment ({@code -Dwe.pairs.noTurnBack}, off): a pair routed as one may not turn back at a
-   * via ({@link #turnsBack}). Mainboard, its nine pairs alone, one run: 12/23 against 14 (one pair no
-   * longer turning back, another open instead); to be judged over perturbed runs.
+   * T8 ({@code -Dwe.pairs.noTurnBack}, on): a pair routed as one may not turn sharper than a quarter at
+   * a via ({@link #turnsBack}). Mainboard, its nine pairs alone (three seeds): 19/23 against 17
+   * (MPU_PCIE_RX laid; ETH_TRD3, which turned 115 degrees, open instead of laid badly); ulx3s's pairs
+   * alone unchanged.
    */
-  static final boolean NO_TURN_BACK = Boolean.getBoolean("we.pairs.noTurnBack");
-
-  /** Turns sharper than this (its cosine) at a new via are turning back. */
-  static final double BACK = -0.5;
+  static final boolean NO_TURN_BACK = !"false".equals(System.getProperty("we.pairs.noTurnBack"));
 
   /**
-   * Whether the plan turns back at a new via (by more than 120 degrees): the way into it and the
-   * way out of it seen from gates at least {@link #BACK_SEEN} mm from it. A differential pair routed
-   * as one wide net cannot be laid so (T8, {@code PairNets}): at a turn back its two vias stand
-   * along the way, and each side would pass the other's via at half the pair's pitch.
+   * Turns sharper than this (its cosine) at a new via are turning back: a quarter, the sharpest the
+   * pair's two vias are spaced for ({@code PairNets}: their axis at most 45 degrees off each side).
+   */
+  static final double BACK = 0.0;
+
+  /**
+   * Whether the plan turns sharper than {@link #BACK} at a new via: the way into it and the way out
+   * of it as the drawn trace will take them, the string through the gates pulled taut from the via
+   * ({@link #leaves}). A differential pair routed as one wide net cannot be laid so (T8, {@code
+   * PairNets}): its two vias stand along the way, and a side passes the other's via or comes back
+   * along the other side. (The gates' middles do not show it: a long gate's middle may lie mm off
+   * where the trace crosses it; ETH_TRD3 on the mainboard came in from the west, its gate's middle
+   * 5 mm south.)
    */
   boolean turnsBack(Plan how) {
     for (int i = 0; i < how.joints.size() && i + 1 < how.routes.size(); i++) {
@@ -1199,47 +1206,143 @@ public final class Context {
         continue;
       }
       double[] v = j.point();
-      double[] in = seen(how.routes.get(i), v, true);
-      double[] out = seen(how.routes.get(i + 1), v, false);
+      double[] in = leaves(how.routes.get(i), v, true);
+      double[] out = leaves(how.routes.get(i + 1), v, false);
       if (in == null || out == null) {
         continue;
       }
-      double ax = v[0] - in[0];
-      double ay = v[1] - in[1];
-      double bx = out[0] - v[0];
-      double by = out[1] - v[1];
-      double la = Math.hypot(ax, ay);
-      double lb = Math.hypot(bx, by);
-      if (la > 1e-9 && lb > 1e-9 && (ax * bx + ay * by) / (la * lb) < BACK) {
+      double c = -(in[0] * out[0] + in[1] * out[1]); // (the way in is the reverse of leaving by it)
+      if (Boolean.getBoolean("we.pairs.debug")) {
+        System.out.println("turnsBack? via " + java.util.Arrays.toString(v) + " in " + java.util.Arrays.toString(in) + " out " + java.util.Arrays.toString(out) + " cos " + c);
+      }
+      if (c < BACK) {
         return true;
       }
     }
     return false;
   }
 
-  /** mm: how far from a via the gates are that show which way a route goes into it and out. */
+  /** mm: how far from a via the taut string is followed to see which way the trace leaves it. */
   static final double BACK_SEEN = 0.5;
 
-  /** The middle of the gate of {@code r} nearest its end ({@code last}) or start at least {@link #BACK_SEEN} from v. */
-  private double[] seen(Route r, double[] v, boolean last) {
+  /**
+   * The unit direction in which the taut string through the gates of {@code r} leaves {@code v}, from
+   * its end ({@code last}) or its start; null if it has no gates. The string is pulled taut through
+   * each gate (the funnel of its two corners); a corner nearer {@code v} than {@link #BACK_SEEN} is
+   * passed and the string followed on from it.
+   */
+  double[] leaves(Route r, double[] v, boolean last) {
     if (r == null || r.steps == null || r.steps.isEmpty()) {
       return null;
     }
     PlanarMap m = layers.get(Math.max(0, Math.min(layers.size() - 1, indexOf(r.layer)))).pmap;
-    double[] found = null;
+    List<double[][]> gates = new ArrayList<>();
     int n = r.steps.size();
     for (int k = 0; k < n; k++) {
       int e = r.steps.get(last ? n - 1 - k : k).edge();
-      if (e < 0 || 2 * e + 1 >= m.edgeMid.length) {
+      if (e < 0 || 2 * e + 1 >= m.edgeV.length) {
         continue;
       }
-      double[] mid = {m.edgeMid[2 * e], m.edgeMid[2 * e + 1]};
-      found = mid;
-      if (Math.hypot(mid[0] - v[0], mid[1] - v[1]) >= BACK_SEEN) {
-        return mid;
-      }
+      int a = m.edgeV[2 * e];
+      int b = m.edgeV[2 * e + 1];
+      gates.add(new double[][] {{m.vx[a], m.vy[a]}, {m.vx[b], m.vy[b]}});
     }
-    return found;
+    if (gates.isEmpty()) {
+      return null;
+    }
+    double[] apex = v;
+    int from = 0;
+    while (true) {
+      double[] corner = null;
+      int at = gates.size();
+      double[] lv = null; // (the funnel's left and right corners, from the apex)
+      double[] rv = null;
+      double[] lp = null;
+      double[] rp = null;
+      int li = from; // (the gates their corners came from)
+      int ri = from;
+      for (int k = from; k < gates.size() && corner == null; k++) {
+        double[][] g = gates.get(k);
+        if (same(g[0], apex) || same(g[1], apex)) {
+          continue; // (a gate at the corner the string bends round)
+        }
+        double[] mid = {(g[0][0] + g[1][0]) / 2.0 - apex[0], (g[0][1] + g[1][1]) / 2.0 - apex[1]};
+        double[] p0 = {g[0][0] - apex[0], g[0][1] - apex[1]};
+        double[] p1 = {g[1][0] - apex[0], g[1][1] - apex[1]};
+        boolean firstLeft = cross(mid, p0) > 0;
+        double[] l = firstLeft ? p0 : p1;
+        double[] rr = firstLeft ? p1 : p0;
+        double[] lAt = firstLeft ? g[0] : g[1];
+        double[] rAt = firstLeft ? g[1] : g[0];
+        if (lv == null) {
+          lv = l;
+          rv = rr;
+          lp = lAt;
+          rp = rAt;
+          li = k;
+          ri = k;
+          continue;
+        }
+        if (cross(rv, rr) >= 0) { // (the right side narrows)
+          if (cross(lv, rr) > 0) {
+            corner = lp; // (the whole gate left of the funnel: the string bends round its left corner)
+            at = li + 1;
+          } else {
+            rv = rr;
+            rp = rAt;
+            ri = k;
+          }
+        }
+        if (corner == null && cross(lv, l) <= 0) { // (the left side narrows)
+          if (cross(rv, l) < 0) {
+            corner = rp;
+            at = ri + 1;
+          } else {
+            lv = l;
+            lp = lAt;
+            li = k;
+          }
+        }
+      }
+      double[] to;
+      if (corner != null) {
+        to = corner;
+      } else {
+        // (no corner: the string goes on through the last gate, within the funnel, as its middle shows)
+        double[][] g = gates.get(gates.size() - 1);
+        double[] mid = {(g[0][0] + g[1][0]) / 2.0 - apex[0], (g[0][1] + g[1][1]) / 2.0 - apex[1]};
+        if (lv != null && cross(lv, mid) > 0) {
+          to = lp;
+        } else if (rv != null && cross(rv, mid) < 0) {
+          to = rp;
+        } else {
+          to = new double[] {mid[0] + apex[0], mid[1] + apex[1]};
+        }
+      }
+      double dx = to[0] - v[0];
+      double dy = to[1] - v[1];
+      double len = Math.hypot(dx, dy);
+      if (corner == null || len >= BACK_SEEN || at >= gates.size() - 1) {
+        double ax = to[0] - apex[0];
+        double ay = to[1] - apex[1];
+        double al = Math.hypot(ax, ay);
+        if (apex == v) {
+          return al < 1e-9 ? null : new double[] {ax / al, ay / al};
+        }
+        // (past a corner near the via: the way out seen from the via to where the string goes on)
+        return len < 1e-9 ? null : new double[] {dx / len, dy / len};
+      }
+      apex = corner;
+      from = at;
+    }
+  }
+
+  private static boolean same(double[] a, double[] b) {
+    return Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+  }
+
+  private static double cross(double[] a, double[] b) {
+    return a[0] * b[1] - a[1] * b[0];
   }
 
   private int indexOf(int layerIndex) {

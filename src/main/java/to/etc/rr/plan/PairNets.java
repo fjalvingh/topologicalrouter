@@ -1485,8 +1485,8 @@ public final class PairNets {
         for (int k = 0; k < chain.vias().size(); k++) {
           Pad v = chain.vias().get(k);
           double[] c = v.centre();
-          double[] in = chain.endNormal(k);
-          double[] out = chain.startNormal(k + 1);
+          double[] in = chain.endNormal(k, f.viaHalf() + f.viaD());
+          double[] out = chain.startNormal(k + 1, f.viaHalf() + f.viaD());
           double mx = in[0] + out[0];
           double my = in[1] + out[1];
           double len = Math.hypot(mx, my);
@@ -1549,9 +1549,23 @@ public final class PairNets {
             pLine.add(pVia.get(k));
             nLine.add(nVia.get(k));
           }
+          if (WRAP) {
+            // a side that passes the other net's via of this turn goes round it at the clearance
+            // (from the via's shape, a 16-gon round its circle: Pad.circlePolygon)
+            double round = f.viaD() / 2.0 / Math.cos(Math.PI / 16.0) + f.width() / 2.0 + f.clearance() + 1e-4;
+            for (int q = 0; q < chain.vias().size(); q++) {
+              if (q == k - 1 || q == k) {
+                pLine = wrapped(pLine, nVia.get(q), round);
+                nLine = wrapped(nLine, pVia.get(q), round);
+              }
+            }
+          }
           bad = laidBadly(f, line, pLine, nLine, head ? first : null, tail ? last : null, made, chain.layers().get(k), clear);
           pLines.add(pLine);
           nLines.add(nLine);
+        }
+        if (bad != null && Boolean.getBoolean("we.pairs.debug")) {
+          System.out.println("pair " + f.pair().name() + " spread " + spread + ": " + bad);
         }
         if (bad == null || !bad.startsWith(NEAR_VIA)) {
           break;
@@ -1623,6 +1637,10 @@ public final class PairNets {
       }
       for (int w : leadWires) {
         sw.get(j.realNet().get(r.wireNet.get(w)) == f.pair().p() ? 2 : 3).add(w);
+        // A laid pair has no teardrops: its sides get none, and its leads' (routed as nets of their
+        // own) would be lengths KiCad counts and the tuning does not (a teardrop goes to the SES as a
+        // fan of tracks): the mainboard's PCIE_REFCLK, P's leads 5 of them and N's 6, 0.86 mm apart.
+        drops.remove(w);
       }
       for (int k = 0; k < pLines.size(); k++) {
         int layer = chain.layers().get(k);
@@ -1752,6 +1770,95 @@ public final class PairNets {
   @FunctionalInterface
   interface Clear {
     boolean ok(Geometry copper, int net, int layer);
+  }
+
+  /**
+   * Where the route turns at a via, the inner side's via stands behind the turn and the outer side
+   * passes it (by {@code viaHalf}, kept clear up to a turn of about 50 degrees): the outer side is bent
+   * round it ({@link #wrapped}; {@code -Dwe.pairs.wrap}, on). Mainboard, PCIE_MPU_TX at a 62 degree
+   * turn: 0.013 mm too near.
+   */
+  static final boolean WRAP = !"false".equals(System.getProperty("we.pairs.wrap"));
+
+  /**
+   * {@code line} with the part of it inside the circle of radius {@code r} round {@code c} replaced by
+   * the arc of that circle on the side the line passes; unchanged if it does not enter the circle, or
+   * if an end of it lies inside.
+   */
+  static List<double[]> wrapped(List<double[]> line, double[] c, double r) {
+    int n = line.size();
+    if (n < 2 || dist(line.get(0), c) < r || dist(line.get(n - 1), c) < r) {
+      return line;
+    }
+    // the first segment that comes inside, and the last
+    int first = -1;
+    int last = -1;
+    for (int i = 0; i + 1 < n; i++) {
+      if (segDist(line.get(i), line.get(i + 1), c) < r) {
+        if (first < 0) {
+          first = i;
+        }
+        last = i;
+      }
+    }
+    if (first < 0) {
+      return line;
+    }
+    double[] in = crossing(line.get(first), line.get(first + 1), c, r, true);
+    double[] out = crossing(line.get(last), line.get(last + 1), c, r, false);
+    // the side: where the chord's middle lies from the centre (the line passes there)
+    double mx = (in[0] + out[0]) / 2.0 - c[0];
+    double my = (in[1] + out[1]) / 2.0 - c[1];
+    double a0 = Math.atan2(in[1] - c[1], in[0] - c[0]);
+    double a1 = Math.atan2(out[1] - c[1], out[0] - c[0]);
+    double sweep = a1 - a0;
+    while (sweep > Math.PI) {
+      sweep -= 2 * Math.PI;
+    }
+    while (sweep < -Math.PI) {
+      sweep += 2 * Math.PI;
+    }
+    // (the short way round passes the chord's side unless the chord runs through the centre's far side)
+    double am = a0 + sweep / 2.0;
+    if (Math.cos(am) * mx + Math.sin(am) * my < 0) {
+      sweep = sweep > 0 ? sweep - 2 * Math.PI : sweep + 2 * Math.PI;
+    }
+    List<double[]> res = new ArrayList<>(line.subList(0, first + 1));
+    res.add(in);
+    // (a polygon of the circle's tangents from in to out: its corners halfway between, a little out)
+    int steps = Math.max(1, (int) Math.ceil(Math.abs(sweep) / (Math.PI / 18)));
+    double rr = r / Math.cos(Math.abs(sweep) / steps / 2.0);
+    for (int i = 1; i <= steps; i++) {
+      double a = a0 + sweep * (i - 0.5) / steps;
+      res.add(new double[] {c[0] + rr * Math.cos(a), c[1] + rr * Math.sin(a)});
+    }
+    res.add(out);
+    res.addAll(line.subList(last + 1, n));
+    return res;
+  }
+
+  /** The distance of {@code c} from the segment a-b. */
+  private static double segDist(double[] a, double[] b, double[] c) {
+    double dx = b[0] - a[0];
+    double dy = b[1] - a[1];
+    double l2 = dx * dx + dy * dy;
+    double t = l2 < 1e-18 ? 0.0 : Math.max(0.0, Math.min(1.0, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2));
+    return Math.hypot(a[0] + t * dx - c[0], a[1] + t * dy - c[1]);
+  }
+
+  /** Where segment a-b crosses the circle: entering it ({@code entering}) or leaving it. */
+  private static double[] crossing(double[] a, double[] b, double[] c, double r, boolean entering) {
+    double dx = b[0] - a[0];
+    double dy = b[1] - a[1];
+    double fx = a[0] - c[0];
+    double fy = a[1] - c[1];
+    double qa = dx * dx + dy * dy;
+    double qb = 2 * (fx * dx + fy * dy);
+    double qc = fx * fx + fy * fy - r * r;
+    double d = Math.sqrt(Math.max(0.0, qb * qb - 4 * qa * qc));
+    double t = entering ? (-qb - d) / (2 * qa) : (-qb + d) / (2 * qa);
+    t = Math.max(0.0, Math.min(1.0, t));
+    return new double[] {a[0] + t * dx, a[1] + t * dy};
   }
 
   /** How far apart a pair's two vias are tried, in their distance in the wide via. */
@@ -2055,16 +2162,35 @@ public final class PairNets {
    * disagree (the nets would cross).
    */
   record Chain(List<List<double[]>> lines, List<Integer> layers, List<Pad> vias, boolean reversed, int pLeft) {
-    /** The unit normal to the left at the end of piece k. */
-    double[] endNormal(int k) {
+    /** The unit normal to the left at the end of piece k, the way seen from {@code seen} mm before it. */
+    double[] endNormal(int k, double seen) {
       List<double[]> l = lines.get(k);
-      return left(l.get(l.size() - 2), l.get(l.size() - 1));
+      double[] e = l.get(l.size() - 1);
+      return left(back(l, l.size() - 1, -1, seen), e);
     }
 
-    /** The unit normal to the left at the start of piece k. */
-    double[] startNormal(int k) {
+    /** The unit normal to the left at the start of piece k, the way seen from {@code seen} mm after it. */
+    double[] startNormal(int k, double seen) {
       List<double[]> l = lines.get(k);
-      return left(l.get(0), l.get(1));
+      return left(l.get(0), back(l, 0, 1, seen));
+    }
+
+    /**
+     * The first point of {@code l} from {@code from} on (by {@code step}) at least {@code seen} mm from
+     * it, or the last there is: where the drawn line ends in a short arc round its via (Relax), its
+     * last segment may point any way (ETH_TRD3 on the mainboard: 1 um long, its two vias set along the
+     * way and a side turned back).
+     */
+    private static double[] back(List<double[]> l, int from, int step, double seen) {
+      double[] e = l.get(from);
+      double[] q = l.get(from + step);
+      for (int i = from + step; i >= 0 && i < l.size(); i += step) {
+        q = l.get(i);
+        if (dist(q, e) >= seen) {
+          break;
+        }
+      }
+      return q;
     }
   }
 
