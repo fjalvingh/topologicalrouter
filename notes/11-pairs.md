@@ -254,3 +254,51 @@ given board, vias, keepouts, inside the edge clearance.
 ulx3s pairs alone: FPDI_D1 2.121 -> 0.000 (coupled 62 -> 51 %), FPDI_D0 1.378 -> 0.000 (72 -> 64 %), FPDI_CLK
 0.589 -> 0.000 (71 -> 69 %), USB_FTDI_D 1.485 -> 0.000 (97 -> 96 %); KiCad no error from our copper, its pairs
 measure skew median 0.00, most 0.50 (USB_FPGA_D, six pads a net, not tuned). Tests: `PairTuneTest` (2).
+
+## 2026-12-04, night: the mainboard's nine pairs
+
+The 18 pair nets alone (`RouteSome`, `mb18.nets`: the nine pairs of `pairs2/f19`; the 19th net of that set is
+not known any more), 2 workers, `-Xmx5g`. Without ports: **no pair laid**, every end refused ("a pin lies in
+the way out, and no place near to meet"). With ports (3af955b): 3 laid and tuned, each with a pad not
+reached, and those were tuned with incomplete lengths (now not: a pair with a pad not reached is not tuned).
+
+What was wrong, in order:
+
+- **A lead's copper on its own pad counted as a trace beside it.** The CM connector's pins are 0.2 x 0.7 mm
+  at 0.4 mm, ground pins 0.2 mm beside P and N: a lead along its pin was refused against the neighbours and
+  the other pad of the end. The check now takes the lead's copper less its own pad.
+- **The leads were as wide as the pair (0.205 on a 0.2 pin).** New third try: no wider than the narrower
+  pad less twice the margin (0.198), as any trace ends on its pad.
+- **The margin twice.** `between` gave a pad `apart(net, max(own, keep))` with `keep` the pair's clearance,
+  which holds the margin; `apart` added it again (0.202 asked where 0.201 is the rule). Now the larger of
+  `apart(net, own)` and `keep`. Every end and port check was 1 um too strict.
+- **Ports in a pin field.** At the Ethernet jack four pairs' ports stood in a 2 x 2 block between its pins,
+  and leads to the pins inside found no way at all. A port's rectangle (its base and front) keeps out of the
+  hull of its part's pads; its corners and small ports may touch it (at a ball grid's edge).
+- **A port that does not face the other end.** Placed against the other end's middle, a port stood past the
+  other end's start ("too short"). A port is now made after the other end, facing that end's anchor, which
+  must face it, with a wide trace's width between; "too short" is judged inside the choice, and where nothing
+  serves in the port pass, once more without fan-ins.
+- **Sharp turns at a via pair.** Where a side passes the other net's via, the vias are tried 1.25 to 2 times
+  farther apart, kept only where they and the sides clear all copper as routed (`PairTune.clear`); a side
+  outside the room the routing kept is laid where its copper outside clears everything. A route that turns
+  back at a via (mainboard MPU_PCIE_CLK: down and straight back) cannot be laid: at a U-turn the two vias
+  stand along the way and each side passes the other's via at half the pitch. The search has no heading at
+  a via; to forbid that turn for a wide net is the router's work (not done).
+- Tried and taken out: an end facing away from the other end costing more than a port (ulx3s USB_FTDI_D went
+  from 97 % to 90 % coupled through a port; its turn round the end works).
+
+Mainboard, the nine pairs alone, now: **14/23 connections**; laid: ETH_TRD1, ETH_TRD2 (96 % coupled, tuned to
+0.000), ETH_TRD3 (94 %, tuned), PCIE_REFCLK (49 %, tuned); PCIE_MPU_TX (98 %) and PCIE_FPGA_TX laid with a ball
+not reached (its lead from U1-B8/B4 to the port: no way); open: MPU_PCIE_CLK (U-turn at a via), ETH_TRD0
+(sides at a via), MPU_PCIE_RX (its wide trace breaks a clearance with a resistor network). KiCad: no error
+from the pairs' own geometry; 66 clearance errors all on PCIE_REFCLK's leads on B.Cu under U1 at 0.15-0.16
+where KiCad asks 0.2 of the parts on the back (C43, FB1, R39, U7): the router takes "U1 ball field
+clearance" (both items in U1's courtyard: 0.15) for parts on the other side too, which KiCad does not; to look
+at on the whole board, where ordinary nets run there too. KiCad's pairs measure: 6 pairs, coupled 86 % of the
+length (median 90 %, 4 of 6 at 80 % or more); 5 skew errors, all on pairs with a pad not reached or before
+the tune counted the lead.
+
+ulx3s pairs alone with all this: 9 laid in full plus USB_FPGA_D (74 %), KiCad 0 errors. FPDI_CLK, laid from a
+port at one stage tonight, is not now (its port finds no place: probably FPDI_D0's reserved room, whose end
+moved with the margin fix). Tests 276.

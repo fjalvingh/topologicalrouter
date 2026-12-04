@@ -76,7 +76,8 @@ a connector's ground pin; another pad ahead; more than 1.5 mm apart), the end is
 (`pairs.fan`, on): the pair meets at a free place near the pads, at its pitch, and each net reaches it by a
 short lead of its own: straight, with one bend, or across to a lane, out along it and across (between the
 balls of a grid). Where no place is found at the pair's width, the leads are necked down to the nets' own
-width. The end and the way on from it must leave the wide trace room to start. The end's pad is then the two pads, the two leads and the
+width, and where that does not fit either, to the width of the narrower pad less the margin (a connector's
+pins as narrow as the gaps between them); a lead's copper on its own pad counts as pad. The end and the way on from it must leave the wide trace room to start. The end's pad is then the two pads, the two leads and the
 start of the pair, so a pin between them stays outside it. Which of P and N runs on the left is chosen for
 the whole pair, preferring the side that needs fewer fanned ends.
 
@@ -86,7 +87,10 @@ pad of P and the nearest pad of N lie farthest apart; every other pad belongs to
 port end the pair starts at a free place up to 8 mm past those pads (`pairs.portReach`), as a short rectangle at its pitch, with one
 clearance behind it a small pad for P and one for N where their traces leave the pair. The routing joins each
 net's pads of that end to its port by traces of their own, through vias where need be, as any net; afterwards
-each trace of the pair runs on across the clearance to its port. The pairs that need no port are made first,
+each trace of the pair runs on across the clearance to its port. A port is placed once the other end is
+made: it faces that end's start, which faces it in turn, with room for the wide trace between; where the
+wide trace starts it keeps out of the pin field (the hull of the pads) of its own part. The pairs that need
+no port are made first,
 and a port keeps out of the room between the ends of a short one (less than 8 mm), and the clearance round
 it. An end whose P and N pads are more than 8 mm apart is not an end of a pair.
 
@@ -101,6 +105,10 @@ board's edge); where no stretch has the room, the skew stays and is reported. Th
 In the negotiation a pair counts for more than a single net: where a gate has more than room for, the
 connections of other nets are taken out first.
 
+Where the route turns sharply at a change of layer, the two vias are set farther apart (up to twice), and
+where a side leaves the room the routing kept, it is still laid if it keeps the clearance from all other
+copper as routed. A route that turns back at a via cannot be laid as a pair.
+
 A pair that cannot be laid is left open, both nets, and said why: its pads at an end too far apart, no place
 near an end (unless `pairs.loose`), its two ends too near to lay a pair between them (where they share no
 layer, too near for a pair of vias), the wide route open, or the two traces not fitting where the wide
@@ -113,7 +121,8 @@ PCBWorld 0316 (one pair, USB): routed in full, KiCad no error, the pair 97 % at 
 mm apart; without it 7 % and 2.48 mm. ulx3s, its 13 pairs alone: 11 laid (the four HDMI pairs fanned in
 past the connector's ground pins, two at the FPGA's balls with a necked lead between them, one from a port in
 front of the balls, a USB pair of six pads a net from ports at both ends), four of them tuned from skews of
-0.6 to 2.1 mm to 0.000, KiCad no error from them; not
+0.6 to 2.1 mm to 0.000, KiCad no error from them (FPDI_CLK, laid from a port in front of the balls at one
+stage, is not laid now: its port finds no place); not
 laid: one whose diodes at the far end lie 15 mm apart, and two USB pairs 3 mm and 0.4 mm long between a
 connector on the front and resistors on the back. The traces of a pair are written at the pair's width (`diff_pair_width`), not the net's.
 

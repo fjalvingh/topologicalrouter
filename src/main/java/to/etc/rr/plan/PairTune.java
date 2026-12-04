@@ -99,7 +99,7 @@ public final class PairTune {
           if (v == null) {
             continue;
           }
-          List<Geometry> near = near(given, net, layer, a, b, h + width + clearance + 1.0, lines, wireNet, wireLayer, widths, drops, vias, rules, w);
+          List<Geometry> near = near(given, net, layer, a, b, h + width + clearance + 1.0, lines, wireNet, wireLayer, widths, drops, vias, rules, w, true);
           for (double t = margin; t + span <= len - margin + 1e-9; t += STEP) {
             List<double[]> bumps = bumps(a, u, v, t, n, s, h);
             LineString path = Geo.line(bumps);
@@ -171,7 +171,8 @@ public final class PairTune {
       Map<Integer, List<List<double[]>>> drops,
       List<Pad> vias,
       Rules rules,
-      int self) {
+      int self,
+      boolean ownBlocks) {
     Envelope env = new Envelope(a[0], b[0], a[1], b[1]);
     env.expandBy(reach);
     List<Geometry> out = new ArrayList<>();
@@ -185,6 +186,9 @@ public final class PairTune {
         continue;
       }
       int on = wireNet.get(w);
+      if (on == net && !ownBlocks) {
+        continue;
+      }
       double wd = widths.containsKey(w) ? widths.get(w) : rules.width(on);
       out.add(Geo.buffer(l, wd / 2.0 + (on == net ? 0.0 : rules.between(net, on))));
       for (List<double[]> d : drops.getOrDefault(w, List.of())) {
@@ -209,6 +213,45 @@ public final class PairTune {
       }
     }
     return out;
+  }
+
+  /**
+   * Whether copper of {@code net} on {@code layer} keeps its clearance from all other copper of the
+   * routing as it stands (traces, teardrops, the given board's pads, vias, keepouts, the edge); the
+   * net's own copper may touch it. For copper of a pair laid outside the room its routing kept.
+   */
+  public static boolean clear(
+      Board given,
+      Geometry copper,
+      int net,
+      int layer,
+      Map<Integer, List<double[]>> lines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, Integer> wireLayer,
+      Map<Integer, Double> widths,
+      Map<Integer, List<List<double[]>>> drops,
+      List<Pad> vias) {
+    if (copper.isEmpty()) {
+      return true;
+    }
+    Envelope e = copper.getEnvelopeInternal();
+    double[] a = {e.getMinX(), e.getMinY()};
+    double[] b = {e.getMaxX(), e.getMaxY()};
+    List<Geometry> near = near(given, net, layer, a, b, 1.0, lines, wireNet, wireLayer, widths, drops, vias, given.rules, -1, false);
+    // (0.5 um slack, as everywhere the pair's copper is checked)
+    Geometry c = Geo.buffer(copper, -5e-4);
+    if (c.isEmpty()) {
+      return true;
+    }
+    if (given.outline != null && !given.outline.buffer(-given.rules.edgeClearanceOrDefault()).covers(c)) {
+      return false;
+    }
+    for (Geometry g : near) {
+      if (g.intersects(c)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static boolean fits(Board given, LineString path, double width, double clearance, int layer, List<Geometry> near, Rules rules) {
