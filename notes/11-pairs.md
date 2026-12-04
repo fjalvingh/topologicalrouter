@@ -538,8 +538,9 @@ measure that counts, and it now agrees with the router's report.
 
 Dangling tracks (KiCad warnings, 11 as in pairs2): on the pairs PCIE_MPU_TX_P (146, 136.92) and PCIE_FPGA_TX_P
 (143, 136.92) one of 0.4241 mm each. The same 0.4241 mm tail, at U1's outer rows, is in every run without pairs
-too (d30: USB_UART_RXD, DRV_EN_S4; d31: FPGA_ALIVE, SB15, FPGA-TS2-L; j0: four): the way-out drawing's,
-not the pairs'. To look at apart from T8.
+too (d30: USB_UART_RXD, DRV_EN_S4; d31: FPGA_ALIVE, SB15, FPGA-TS2-L; j0: four): not the pairs'. Each is
+the way out of a ball whose connection stayed open (d30 USB_UART_RXD: "U8-20 -> U1-B21: no room in 8 gaps"),
+kept whole; KiCad flags its last piece, (160, 136.92) to (160, 136.5). A start for finishing by hand, not a fault.
 
 ## 2026-12-04, evening: a pair's vias where it turns (25a93c2)
 
