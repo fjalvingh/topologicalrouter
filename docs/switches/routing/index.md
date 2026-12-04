@@ -25,6 +25,7 @@ that a later change can be measured against them again.
 | `we.pairs.portReach` | 8 | knob | With `pairs`: mm past an end's pads a port is looked for. |
 | `we.pairs.tune` | on | knob | With `pairs`: the shorter trace of a pair over its skew limit is lengthened by a meander (see below). |
 | `we.pairs.tune.high` | 1.0 | knob | With `pairs.tune`: mm, the highest bump of a meander. |
+| `we.pairs.noTurnBack` | off | candidate | With `pairs`: a pair's route may not turn back (by more than 120 degrees) at a via; the search plans again without that via. |
 | `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |

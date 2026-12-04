@@ -1167,10 +1167,88 @@ public final class Context {
    * whether the result will do; if it says no, that too leaves nothing changed.
    */
   public boolean commit(Connection conn, Plan how, Predicate<List<Connection>> within) {
+    if (NO_TURN_BACK && !board.prized.isEmpty() && board.prized.contains(conn.netId) && turnsBack(how)) {
+      return false; // (a pair routed as one cannot turn back at a via: Paths.place plans again without it)
+    }
     checkTouched("before commit of " + conn.wireId);
     boolean done = commitPlan(conn, how, within);
     checkTouched((done ? "after commit of " : "after failed commit of ") + conn.wireId);
     return done;
+  }
+
+  /**
+   * T8 experiment ({@code -Dwe.pairs.noTurnBack}, off): a pair routed as one may not turn back at a
+   * via ({@link #turnsBack}). Mainboard, its nine pairs alone, one run: 12/23 against 14 (one pair no
+   * longer turning back, another open instead); to be judged over perturbed runs.
+   */
+  static final boolean NO_TURN_BACK = Boolean.getBoolean("we.pairs.noTurnBack");
+
+  /** Turns sharper than this (its cosine) at a new via are turning back. */
+  static final double BACK = -0.5;
+
+  /**
+   * Whether the plan turns back at a new via (by more than 120 degrees): the way into it and the
+   * way out of it seen from gates at least {@link #BACK_SEEN} mm from it. A differential pair routed
+   * as one wide net cannot be laid so (T8, {@code PairNets}): at a turn back its two vias stand
+   * along the way, and each side would pass the other's via at half the pair's pitch.
+   */
+  boolean turnsBack(Plan how) {
+    for (int i = 0; i < how.joints.size() && i + 1 < how.routes.size(); i++) {
+      Plan.Joint j = how.joints.get(i);
+      if (!j.isVia()) {
+        continue;
+      }
+      double[] v = j.point();
+      double[] in = seen(how.routes.get(i), v, true);
+      double[] out = seen(how.routes.get(i + 1), v, false);
+      if (in == null || out == null) {
+        continue;
+      }
+      double ax = v[0] - in[0];
+      double ay = v[1] - in[1];
+      double bx = out[0] - v[0];
+      double by = out[1] - v[1];
+      double la = Math.hypot(ax, ay);
+      double lb = Math.hypot(bx, by);
+      if (la > 1e-9 && lb > 1e-9 && (ax * bx + ay * by) / (la * lb) < BACK) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** mm: how far from a via the gates are that show which way a route goes into it and out. */
+  static final double BACK_SEEN = 0.5;
+
+  /** The middle of the gate of {@code r} nearest its end ({@code last}) or start at least {@link #BACK_SEEN} from v. */
+  private double[] seen(Route r, double[] v, boolean last) {
+    if (r == null || r.steps == null || r.steps.isEmpty()) {
+      return null;
+    }
+    PlanarMap m = layers.get(Math.max(0, Math.min(layers.size() - 1, indexOf(r.layer)))).pmap;
+    double[] found = null;
+    int n = r.steps.size();
+    for (int k = 0; k < n; k++) {
+      int e = r.steps.get(last ? n - 1 - k : k).edge();
+      if (e < 0 || 2 * e + 1 >= m.edgeMid.length) {
+        continue;
+      }
+      double[] mid = {m.edgeMid[2 * e], m.edgeMid[2 * e + 1]};
+      found = mid;
+      if (Math.hypot(mid[0] - v[0], mid[1] - v[1]) >= BACK_SEEN) {
+        return mid;
+      }
+    }
+    return found;
+  }
+
+  private int indexOf(int layerIndex) {
+    for (int i = 0; i < layers.size(); i++) {
+      if (layers.get(i).index == layerIndex) {
+        return i;
+      }
+    }
+    return 0;
   }
 
   private boolean commitPlan(Connection conn, Plan how, Predicate<List<Connection>> within) {

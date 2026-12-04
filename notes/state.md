@@ -1,6 +1,6 @@
 # Where the work stands
 
-Rewritten when something changes; not a diary (the journal is). State of 2026-12-03, evening. Run directories are
+Rewritten when something changes; not a diary (the journal is). State of 2026-12-04, early morning. Run directories are
 under `build/eval-2026-11-17/` unless they start with `build/perturb/`; they survive a reset, not `./gradlew clean`.
 "Per variant" is the sum of open connections over the eight raced variants, the fairer comparison; "KiCad" is
 KiCad's count of open connections with the zones filled.
@@ -9,8 +9,15 @@ KiCad's count of open connections with the zones filled.
 
 The common boards route fully first; the mainboard is the next phase and must not get worse (`decisions.md`). The
 work of the last days: exactness against the rule (T18, `-Dwe.atRule`), planes cut by traces (T24,
-`-Dwe.planes.join`), long ways round (T26). **The next phase is differential pairs routed as pairs** (T8, the
-user's decision of 2026-12-03): the plan, the test boards and the questions are in `11-pairs.md`.
+`-Dwe.planes.join`), long ways round (T26). **Now: differential pairs routed as pairs** (T8, the user's
+decision of 2026-12-03; `-Dwe.pairs`, off; the plan, the answers and every measurement in `11-pairs.md`).
+Done: a pair as one wide net split into its two traces, pairs of vias, fan-in at ends whose pads are not side
+by side (necked leads), ports for nets of more pads and ends nothing else serves, the skew tuned by meanders,
+pairs prized in legalising. ulx3s, its 13 pairs alone: 10 laid (9 in full), KiCad no error from them; the
+whole ulx3s 412/464 with pairs (423/463 without; the difference is the pairs left out by rule). Mainboard,
+its nine pairs alone: 14/23 connections, four pairs in full, tuned (none without ports). Open: a route that
+turns back at a via (`pairs.noTurnBack`, a candidate), leads to a port that must cross the other net's lead,
+FPDI_CLK on ulx3s, P/N swap (not begun), the whole mainboard with pairs.
 
 ## The baselines, with today's defaults
 
@@ -42,6 +49,8 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | ulx3s KiCad 1 to 5 open (was 25 to 27); km11g-small GND joined | the perturbed bench, the large boards |
 | `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | km11g-small: the last fill could keep nothing in 3 variants of 8 without it | the perturbed bench, the large boards (it changes signal routing too) |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | km11g-small 220 vias, length ratio 1.079 (223, 1.118); ALU 33 vias, 1.088 (2, 1.156) | whether the trade is wanted (the user); Glasgow |
+| `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone (above, `11-pairs.md`) | the perturbed ulx3s, the whole mainboard, Glasgow |
+| `-Dwe.pairs.noTurnBack` | with `pairs`: no turning back at a via | mainboard pairs alone, one run: 12/23 against 14 | perturbed runs |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard not worse, no gain | the user's decision |
 
 With `planes.join` the count of open connections has the plane groups in it and the controls' has not: compare
@@ -49,14 +58,13 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **The night's runs, prepared, not started** (`night3/night.sh [UNTIL]`, jar `night3/we-f.jar`, the tree of
+- **The night's runs, started 2026-12-04 0:00** as agreed (`night3/night.sh [UNTIL]`, jar `night3/we-f.jar`, the tree of
   2026-12-03 before the rename): sets A = `atRule` (names `-e`), G = `giveBack.drawn` (`-g`), J = `atRule` +
   `planes.join` + `giveBack.drawn` (`-j`). In order: PCBWorld, PocketBeagle and ulx3s (eight variants, three
   seeds; ulx3s also with `planes.dear`, `t26-k-p8s*`); the perturbed bench (`Z4-atrule`, `Z4-giveback`,
   `Z4-join`, `Z4-replan` against `Z3-def`); the mainboard (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`,
   then `-r0`, `-r1` with `replan.more=2`); Glasgow and CPArti (`-j0`, `-r0`, `-e0`); then `giveBack.drawn`
-  alone on the mainboard. About 37 hours in that order; no step starts after UNTIL (default Saturday 08:30). **To
-  start only when the user confirms the window** (said: about 0:00, to Saturday 2026-12-05 10:00).
+  alone on the mainboard. About 37 hours in that order; no step starts after UNTIL (default Saturday 08:30).
 - **After the night:** which of `atRule`, `planes.join`, `giveBack.drawn`, `replan.more` become defaults;
   `wideNarrow`.
 - **The pairs phase:** the questions are answered (`11-pairs.md`); left to confirm: the default skew 0.13 mm
