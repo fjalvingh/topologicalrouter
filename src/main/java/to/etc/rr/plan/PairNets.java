@@ -1580,6 +1580,12 @@ public final class PairNets {
         dropLeads(r, f, leadWires, lines, wireNet, wireLayer, drops, caps, vias, open);
         continue;
       }
+      if (JOIN_NEAR && leadsOpen > 0) {
+        leadsOpen -= joinNear(r, j, f, chain, pLines, nLines, clear, lines, wireNet, wireLayer, widthNet, leadWires, open, nextWire);
+        for (int w : lines.keySet()) {
+          nextWire = Math.max(nextWire, w + 1);
+        }
+      }
       // the last word: the pair's copper as drawn, against all other copper, by the rules where it is
       if (CHECK) {
         Rules rr = r.board.rules;
@@ -1601,7 +1607,7 @@ public final class PairNets {
         }
         for (int w : leadWires) {
           if (lines.containsKey(w)) {
-            ours.lineAs(lines.get(w), wireNet.get(w), r.wireNet.get(w), wireLayer.get(w), caps.getOrDefault(w, Double.POSITIVE_INFINITY));
+            ours.lineAs(lines.get(w), wireNet.get(w), widthNet.getOrDefault(w, r.wireNet.get(w)), wireLayer.get(w), caps.getOrDefault(w, Double.POSITIVE_INFINITY));
           }
         }
         String broke =
@@ -1637,7 +1643,7 @@ public final class PairNets {
         sideWires.put(f, sw); // (a pair with a pad not reached is not tuned: its lengths are not the pair's)
       }
       for (int w : leadWires) {
-        sw.get(j.realNet().get(r.wireNet.get(w)) == f.pair().p() ? 2 : 3).add(w);
+        sw.get(wireNet.get(w) == f.pair().p() ? 2 : 3).add(w); // (wireNet: already the pair's nets)
         // A laid pair has no teardrops: its sides get none, and its leads' (routed as nets of their
         // own) would be lengths KiCad counts and the tuning does not (a teardrop goes to the SES as a
         // fan of tracks): the mainboard's PCIE_REFCLK, P's leads 5 of them and N's 6, 0.86 mm apart.
@@ -1771,6 +1777,108 @@ public final class PairNets {
   @FunctionalInterface
   interface Clear {
     boolean ok(Geometry copper, int net, int layer);
+  }
+
+  /**
+   * Whether an open lead whose two ends stand near is joined by a straight piece ({@link #joinNear};
+   * {@code -Dwe.pairs.joinNear}, on with pairs).
+   */
+  static final boolean JOIN_NEAR = !"false".equals(System.getProperty("we.pairs.joinNear"));
+
+  /** mm: how far apart the two ends of an open lead may be for {@link #joinNear}. */
+  static final double JOIN_REACH = 1.0;
+
+  /**
+   * A port is placed before the ways out of the ball grid are made; where a ball's way out then ends
+   * a little beside its port (mainboard PCIE_FPGA_TX: U1-B4's 0.3 mm from P's port), the two ends'
+   * copper as the routing's map grows it is one piece, with the other net's port and lead and the
+   * pair's rectangle round it: the map has no passage between them, and the lead is open though a
+   * straight piece would join them. Each open lead of a laid pair whose ends lie within {@link
+   * #JOIN_REACH} gets that piece where it keeps the clearance from all other copper as it stands and
+   * from the other side of the pair as it will be drawn. The piece is drawn as its lead (necked where
+   * the lead would be). Returns how many leads were joined.
+   */
+  private static int joinNear(
+      RoutingResult r,
+      Joined j,
+      Fat f,
+      Chain chain,
+      List<List<double[]>> pLines,
+      List<List<double[]>> nLines,
+      Clear clear,
+      Map<Integer, List<double[]>> lines,
+      Map<Integer, Integer> wireNet,
+      Map<Integer, Integer> wireLayer,
+      Map<Integer, Integer> widthNet,
+      List<Integer> leadWires,
+      List<Integer> open,
+      int nextWire) {
+    Map<Integer, Pad> byId = new HashMap<>();
+    for (Pad q : r.board.pads) {
+      byId.put(q.padId, q);
+    }
+    Rules rules = r.board.rules;
+    int joined = 0;
+    for (var e : new java.util.TreeMap<>(r.connections).entrySet()) {
+      Connection c = e.getValue();
+      if (c.parent != null || !f.leadNets().contains(c.netId) || !open.contains(e.getKey())) {
+        continue;
+      }
+      Pad a = byId.get(c.src);
+      Pad b = byId.get(c.dst);
+      if (a == null || b == null) {
+        continue;
+      }
+      double[] ca = a.centre();
+      double[] cb = b.centre();
+      if (dist(ca, cb) > JOIN_REACH) {
+        continue;
+      }
+      int layer = -1;
+      for (int l = 0; l < r.board.layers.size() && layer < 0; l++) {
+        if (a.on(l) && b.on(l) && r.board.traces(l)) {
+          layer = l;
+        }
+      }
+      if (layer < 0) {
+        continue;
+      }
+      int real = j.realNet().get(c.netId);
+      List<double[]> seg = List.of(ca, cb);
+      // (judged at the widest the lead is drawn anywhere along it)
+      double width = 0.0;
+      for (double t : new double[] {0.0, 0.5, 1.0}) {
+        double x = ca[0] + (cb[0] - ca[0]) * t;
+        double y = ca[1] + (cb[1] - ca[1]) * t;
+        width = Math.max(width, rules.local() ? rules.cappedIn(c.netId, layer, rules.maskAt(x, y, layer), Double.POSITIVE_INFINITY) : rules.drawn(c.netId));
+      }
+      Geometry copper = Geo.buffer(Geo.line(seg), width / 2.0);
+      if (!clear.ok(copper, real, layer)) {
+        continue;
+      }
+      List<List<double[]>> other = real == f.pair().p() ? nLines : pLines;
+      boolean near = false;
+      for (int k = 0; k < other.size() && !near; k++) {
+        if (chain.layers().get(k) == layer) {
+          near = Geo.line(other.get(k)).distance(Geo.line(seg)) < width / 2.0 + f.width() / 2.0 + Math.max(f.clearance(), rules.clearance(real)) - 1e-9;
+        }
+      }
+      if (near) {
+        continue;
+      }
+      int w = nextWire++;
+      lines.put(w, new ArrayList<>(seg));
+      wireNet.put(w, real);
+      wireLayer.put(w, layer);
+      widthNet.put(w, c.netId);
+      leadWires.add(w);
+      open.remove(e.getKey());
+      joined++;
+      if (Boolean.getBoolean("we.pairs.debug")) {
+        System.out.println("pair " + f.pair().name() + " lead " + a.name + " -> " + b.name + " joined straight, " + String.format("%.3f", dist(ca, cb)) + " mm");
+      }
+    }
+    return joined;
   }
 
   /**

@@ -854,7 +854,14 @@ public final class Cli {
                     + ")");
           }
           if (crossed > 0) {
-            parts.add(crossed + (crossed == 1 ? " trace" : " traces") + " in the way");
+            // (which, up to three: a pair's lead in the way of the other's is told apart so)
+            List<String> which = new ArrayList<>();
+            for (Diagnosis.Blocker b : o.blockers()) {
+              if (b.kind() == Diagnosis.Kind.WIRE && which.size() < 3 && !which.contains(said(b, names))) {
+                which.add(said(b, names));
+              }
+            }
+            parts.add(crossed + (crossed == 1 ? " trace" : " traces") + " in the way (" + String.join(", ", which) + (crossed > which.size() ? ", ..." : "") + ")");
           }
           return String.join("; ", parts);
         }

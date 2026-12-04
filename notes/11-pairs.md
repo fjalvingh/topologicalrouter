@@ -622,3 +622,28 @@ second gently), so the quarter-turn limit did not forbid it; the board's other n
 port this time. The open single nets differ in 20 of 30 from pairs3 (the usual run-to-run motion, `mainboard
 run noise`). One run each: the whole board says no more than "no worse"; the pairs alone (19/23, three seeds)
 are the measure of the change.
+
+## 2026-12-04, night: PCIE_FPGA_TX's lead, the port and the way out as one piece (`joinNear`)
+
+The open lead "U1-B4' -> U1-B4: no way but across other traces; 1 trace in the way": the open note now names
+the traces in the way (up to three; `Cli.whyNote`): "a trace of PCIE_FPGA_TX_N (to b)", N's lead. The gates
+round the two ends (`RouteSome -Dround=`): P's port (142.70, -136.55) has gates only down to A4's grown
+copper; B4's way-out end (143.0, -136.5, the pad `U1-B4>` that stands for the ball) only up and right, to
+the open space past the rectangle's corner and to the GND balls. The two are 0.30 mm apart: their copper as
+the map grows it (half a trace and the clearance) overlaps, and with A4, the way out up the channel and the
+pair's rectangle it is one hole in the free space, with no gate between port and way-out end. The way from
+the port into the pocket under it leads round A4's left only, across N's lead from A4 to its port. In the
+drawing nothing lies between: a straight 0.3 mm piece keeps the clearance (0.236 mm from the rectangle's
+corner, which the sides replace anyway).
+
+The port is placed before the ways out are made (`portIn` sees the balls, not where B4's way out will end),
+so the place cannot be judged there; tried before: every port farther out (`portOut`), which lost three
+other pairs. Now (`pairs.joinNear`, on with pairs) after the routing, for a laid pair, each open lead whose
+two ends lie within 1 mm is joined by a straight piece when it keeps the clearance from all other copper as it
+stands (`PairTune.clear`, the class clearance, stricter than the 0.1 mm in NECK_U1) and from the other side
+of the pair as it will be drawn; drawn as its lead net (necked as that one). The piece then counts in the
+lengths, and the pair is tuned.
+
+The pairs alone (`mb18.nets`): **20/23 on seeds 0, 1 and 2** (19 before): PCIE_FPGA_TX laid in full and
+tuned (74 %). KiCad (w37): **no error** (w30: the one skew error, PCIE_FPGA_TX), the two dangling tracks
+gone. ulx3s's 13 pairs alone: SES byte-identical (26/36). Without pairs nothing of this acts.

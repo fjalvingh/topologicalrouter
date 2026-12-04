@@ -31,6 +31,7 @@ that a later change can be measured against them again.
 | `we.pairs.locals` | on | default | With `pairs`: the nets made for the routing of a pair (its wide net, the leads to its ports) are to the custom rules of the class and name of the net they stand for (mainboard: a pair's leads keep the pairs' 0.2 mm in the U1 escape area, where every other net may come to 0.15). |
 | `we.pairs.noTurnBack` | on | default | With `pairs`: a pair's route may not turn by more than 90 degrees at a via (the sharpest turn its two vias are spaced for), judged by the trace pulled taut through the route's gates; the search plans again without that via. |
 | `we.pairs.wrap` | on | default | With `pairs`: where a pair turns at a via, the side on the outside of the turn, which passes the other net's via, is bent round that via at the clearance. |
+| `we.pairs.joinNear` | on | default | With `pairs`: a port's lead left open whose two ends lie at most 1 mm apart is joined by a straight piece where that keeps the clearance (see below). |
 | `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
@@ -98,7 +99,11 @@ made: it faces that end's start, which faces it in turn, with room for the wide 
 wide trace starts it keeps out of the pin field (the hull of the pads) of its own part. The pairs that need
 no port are made first,
 and a port keeps out of the room between the ends of a short one (less than 8 mm), and the clearance round
-it. An end whose P and N pads are more than 8 mm apart is not an end of a pair.
+it. An end whose P and N pads are more than 8 mm apart is not an end of a pair. A port is placed before the
+ways out of a ball grid are made; where a ball's way out then ends a little beside its port, the routing's
+map sees the two as one piece of copper with no passage between them, and that lead stays open. After the
+routing such a lead, its ends at most 1 mm apart, is joined by a straight piece where that keeps the
+clearance from all other copper and from the pair's other trace (`pairs.joinNear`, on).
 
 **The skew** (`pairs.tune`, on): where the two traces of a pair of two pads a net differ in length by more
 than the pair's limit (the fan-in of an end, a bend), the shorter gets a meander on a straight stretch of it:
