@@ -118,9 +118,9 @@ public final class PairNets {
   public record Left(Pair pair, String why, int connections) {}
 
   /** The board with the pairs joined, the pairs so routed, and those left out (or loose). */
-  public record Joined(Board board, List<Fat> fats, List<Left> left, boolean loose, Map<Integer, Integer> realNet) {
+  public record Joined(Board board, List<Fat> fats, List<Left> left, boolean loose, Map<Integer, Integer> realNet, Board given) {
     public Joined(Board board, List<Fat> fats, List<Left> left, boolean loose) {
-      this(board, fats, left, loose, Map.of());
+      this(board, fats, left, loose, Map.of(), board);
     }
 
     /** A line for the log: what was joined and what was not. */
@@ -535,7 +535,7 @@ public final class PairNets {
       prized.add(f.net());
     }
     b.prized = prized;
-    return new Joined(b, fats, left, loose, realNet);
+    return new Joined(b, fats, left, loose, realNet, board);
   }
 
   /**
@@ -1149,6 +1149,7 @@ public final class PairNets {
         }
       }
     }
+    Map<Fat, List<List<Integer>>> sideWires = new LinkedHashMap<>(); // fat -> P's pair-width wires, N's, P's all, N's all
     for (Fat f : j.fats()) {
       // What the routing counted of this pair (the wide net's connection and the leads') gives way
       // to the pair's own: each net's pads less one, routed when the pair is laid and its pads reached.
@@ -1346,6 +1347,11 @@ public final class PairNets {
         v.padId = nextPad++;
         vias.add(v);
       }
+      List<List<Integer>> sw = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+      sideWires.put(f, sw);
+      for (int w : leadWires) {
+        sw.get(j.realNet().get(r.wireNet.get(w)) == f.pair().p() ? 2 : 3).add(w);
+      }
       for (int k = 0; k < pLines.size(); k++) {
         int layer = chain.layers().get(k);
         // a lead narrower than the pair is a trace of its own
@@ -1371,6 +1377,7 @@ public final class PairNets {
               wireNet.put(wl, side2 == 0 ? f.pair().p() : f.pair().n());
               wireLayer.put(wl, layer);
               widths.put(wl, e.leadWidth());
+              sw.get(2 + side2).add(wl);
             }
           }
         }
@@ -1384,6 +1391,46 @@ public final class PairNets {
         wireNet.put(wn, f.pair().n());
         wireLayer.put(wn, layer);
         widths.put(wn, f.width());
+        sw.get(0).add(wp);
+        sw.get(1).add(wn);
+        sw.get(2).add(wp);
+        sw.get(3).add(wn);
+      }
+    }
+    // the skew: the shorter net of a pair of two pads a net lengthened by a meander (step 5)
+    if (PairTune.ON) {
+      for (var e : sideWires.entrySet()) {
+        Fat f = e.getKey();
+        List<List<Integer>> sw = e.getValue();
+        if (f.real() != 2) {
+          continue; // (a net of more pads: its length is not the pair's)
+        }
+        double lp = PairTune.length(sw.get(2), lines);
+        double ln = PairTune.length(sw.get(3), lines);
+        double by = Math.abs(lp - ln);
+        if (by <= f.pair().skewLimit()) {
+          continue;
+        }
+        boolean pShort = lp < ln;
+        double added =
+            PairTune.lengthen(
+                j.given(),
+                pShort ? f.pair().p() : f.pair().n(),
+                pShort ? f.pair().n() : f.pair().p(),
+                f.width(),
+                f.clearance(),
+                by,
+                sw.get(pShort ? 0 : 1),
+                sw.get(pShort ? 3 : 2),
+                lines,
+                wireNet,
+                wireLayer,
+                widths,
+                drops,
+                vias);
+        if (added > 0.0) {
+          laid.put(f.pair().p(), laid.get(f.pair().p()) + ", tuned");
+        }
       }
     }
     for (Left l : j.left()) {

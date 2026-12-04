@@ -239,3 +239,18 @@ connections open by the rule); FPDI_D0 open, USB_FTDI_D refused by the side chec
 KiCad: no error from a pair's copper. Both runs have the `<no net>` footprint-polygon errors of RP1-3, D9,
 D51 (old); new in this one is GPDI_UTIL against GPDI_SCL, two single nets, 0.1261 where 0.127 is asked
 (0.9 um; the router's own, not the pairs').
+
+## 2026-12-04, night: the skew (step 5)
+
+`plan.PairTune` (`-Dwe.pairs.tune`, on with pairs), run at the end of `PairNets.split`: a laid pair of two
+pads a net (its lead traces to a port counted) whose two lengths differ by more than its limit gets, on a
+straight stretch of the shorter trace, n square bumps outward (away from the partner), legs a trace and its
+clearance apart, each 2h longer with h = skew / 2n: the fewest bumps whose height is at most 1 mm
+(`pairs.tune.high`) and at least 0.1 mm (lower is noise: at 0.02 a test pad 0.1 mm off took twelve bumps 0.04
+high), at the first place (stretches in order, 0.05 mm steps) where the copper, 0.5 um thinner, touches none
+of the other copper grown by its clearance: traces (the own net's other wires by 0), teardrops, pads of the
+given board, vias, keepouts, inside the edge clearance.
+
+ulx3s pairs alone: FPDI_D1 2.121 -> 0.000 (coupled 62 -> 51 %), FPDI_D0 1.378 -> 0.000 (72 -> 64 %), FPDI_CLK
+0.589 -> 0.000 (71 -> 69 %), USB_FTDI_D 1.485 -> 0.000 (97 -> 96 %); KiCad no error from our copper, its pairs
+measure skew median 0.00, most 0.50 (USB_FPGA_D, six pads a net, not tuned). Tests: `PairTuneTest` (2).

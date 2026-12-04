@@ -23,6 +23,8 @@ that a later change can be measured against them again.
 | `we.pairs.fan` | on | knob | With `pairs`: an end whose pads are not side by side with a clear way out is fanned in (see below); off, such a pair is left out. |
 | `we.pairs.ports` | on | knob | With `pairs`: an end that no straight way out or fan-in serves, or with more pads of the pair's nets near it, starts at a port (see below); off, such a pair is left out. |
 | `we.pairs.portReach` | 8 | knob | With `pairs`: mm past an end's pads a port is looked for. |
+| `we.pairs.tune` | on | knob | With `pairs`: the shorter trace of a pair over its skew limit is lengthened by a meander (see below). |
+| `we.pairs.tune.high` | 1.0 | knob | With `pairs.tune`: mm, the highest bump of a meander. |
 | `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
@@ -88,6 +90,14 @@ each trace of the pair runs on across the clearance to its port. The pairs that 
 and a port keeps out of the room between the ends of a short one (less than 8 mm), and the clearance round
 it. An end whose P and N pads are more than 8 mm apart is not an end of a pair.
 
+**The skew** (`pairs.tune`, on): where the two traces of a pair of two pads a net differ in length by more
+than the pair's limit (the fan-in of an end, a bend), the shorter gets a meander on a straight stretch of it:
+square bumps outward, away from its partner, as many as needed (at most 1 mm high, `pairs.tune.high`; none
+lower than 0.1 mm), each as high as makes the two lengths equal. A meander goes only where its copper keeps
+the clearance from all other copper of the finished routing (traces, teardrops, pads, vias, keepouts, the
+board's edge); where no stretch has the room, the skew stays and is reported. The pair's line then says
+"tuned".
+
 In the negotiation a pair counts for more than a single net: where a gate has more than room for, the
 connections of other nets are taken out first.
 
@@ -102,7 +112,8 @@ the share of its length at the gap (coupled) and within five gaps (together).
 PCBWorld 0316 (one pair, USB): routed in full, KiCad no error, the pair 97 % at its gap, the two lengths 0.001
 mm apart; without it 7 % and 2.48 mm. ulx3s, its 13 pairs alone: 11 laid (the four HDMI pairs fanned in
 past the connector's ground pins, two at the FPGA's balls with a necked lead between them, one from a port in
-front of the balls, a USB pair of six pads a net from ports at both ends), KiCad no error from them; not
+front of the balls, a USB pair of six pads a net from ports at both ends), four of them tuned from skews of
+0.6 to 2.1 mm to 0.000, KiCad no error from them; not
 laid: one whose diodes at the far end lie 15 mm apart, and two USB pairs 3 mm and 0.4 mm long between a
 connector on the front and resistors on the back. The traces of a pair are written at the pair's width (`diff_pair_width`), not the net's.
 
