@@ -343,3 +343,16 @@ reached; open: FPDI_CLK (no port place, too short), USB_FPGA_PULL_D (ends 15 mm 
 the subset). KiCad: 25 clearance and 7 shorting errors, every one a no-net polygon of a footprint (RP1-RP3,
 D9, D51, D52: the board's own, as before) against a power trace or its own pad: none from a pair. KiCad's
 pairs measure: 8 pairs, coupled 67 % of the length, together 93 %, skew median 0.01, most 2.12 (FPDI_D1).
+
+**Open at the Ethernet jack J1601** (mainboard pairs alone). J1601's pins are 1.524 mm round (pin 1 square) in
+three rows 2.54 mm apart, at 2.032 mm in a row: between rows 1 and 2 there is 1.016 mm, exactly a wide pair
+trace (0.616) and its clearance on both sides; between rows 2 and 3 (1.8 mm pins) 0.88, too little. ETH_TRD2
+and TRD1 (pins 2/3, 4/5 in row 1) start direct, facing out of the jack, and are laid. ETH_TRD3 (8/9, row 2)
+is fanned in to a place between rows 2 and 3, facing down through the wide gap of row 3: its wide connection is
+open, "it has room by the count of the gaps, but its trace broke a rule there: clearance (0.458 mm where 0.508
+is asked), with pad J1601-1"; PCIE_MPU_TX the same 0.458/0.508 against RN1405-1. ETH_TRD0 (10/11) faces into
+the gap between pins 15 and 16 of row 3 (0.74 mm): "no room in 6 gaps". Not `wideNarrow` (with it the same).
+The end's pad holds both pins, the leads and the meeting rectangle, but its edges behind the anchor are walls
+(`PlanarMap`), so the trace cannot leave from the pins. What breaks at pin 1, 0.05 mm short in both places, is
+not found yet (the wide net's copper is gone once it is open: a picture needs a tool that keeps it). A fan-in
+place should also be judged by whether the wide trace can get out from it (TRD0).
