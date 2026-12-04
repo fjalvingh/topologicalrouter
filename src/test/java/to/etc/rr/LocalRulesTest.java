@@ -104,6 +104,27 @@ class LocalRulesTest {
   }
 
   /**
+   * A net made after the rules were read (a differential pair's lead or wide net) and given its
+   * pair's class in the copy of the rules the routing uses is of that class to the custom rules:
+   * in the mainboard's escape area it keeps the pairs' 0.2, not the 0.15 of every other net.
+   */
+  @Test
+  void aNetMadeAfterTheRulesIsOfTheClassItIsGiven() throws Exception {
+    Design design = Dsn.readDsn("boards-large/omnibone-mainboard.dsn");
+    Rules rules = design.board.rules.copy();
+    int pair = design.netIds.get("/mpu/ETH_TRD0_N");
+    int power = design.netIds.get("+1V8");
+    int made = 100000;
+    rules.netClearance.put(made, rules.clearance(pair));
+    long escape = rules.maskAt(130, -165, 0);
+    assertEquals(0.15, rules.pair(Rules.track(made, 0, escape), Rules.track(power, 0, escape)), 1e-9);
+    rules.locals.netClass.put(made, rules.locals.classOf(pair));
+    assertEquals(0.2, rules.pair(Rules.track(made, 0, escape), Rules.track(power, 0, escape)), 1e-9);
+    // (the rules as read do not know it)
+    assertEquals("Default", design.board.rules.locals.classOf(made));
+  }
+
+  /**
    * What a fixed item is inflated by ({@code Locals.View.owed}): all it asks where the class
    * clearances hold; where a rule lets the differential pairs closer (the neck-down at the FPGA's
    * pins), only the pairs' clearance: every other net carries the rest itself, and inflating the

@@ -413,3 +413,28 @@ The pairs alone with all three (`RouteSome`, `mb18.nets`): 14/23; the 0.15-rule 
 lead through the ball field, 63 segments at 0.131 against U1-A13 and the like). What `LocalCheck` still finds
 there is against pads the subset tool takes off (net -1, held at 0.15): C40, C43. Tests: 279, all passing. The
 whole board again: `mainboard-pairs1`.
+
+**The custom rules did not know a pair's nets.** `PairCheck` (below) caught on the pairs alone what the two
+fixes left: PCIE_REFCLK_P's port lead on B.Cu 0.151 from C40 (GND, on the back, in the U1 escape area) where
+the rules ask 0.2. The rules' own answer for P there is 0.201 (`RuleProbe`, a scratch tool beside
+`LocalCheck`), for its lead net 0.151: the conditions of the custom rules are compiled once, when the board is
+read, and read classes and names from that `Locals`; the join gives a pair's nets their class in the copy the
+routing uses. So to the rules every lead and wide net was of no class, and "U1 escape area clearance" (0.15 for
+every net but DiffPair-100) held for them. That is also why `pairs.locals` changed nothing. A condition now
+takes the `Locals` it is asked in (`Locals.Cond.eval(l, a, b)`). Without pairs, byte-identical: the mainboard's
+18 pair nets as single nets (`RouteSome`, 19/23 either way). Test: `aNetMadeAfterTheRulesIsOfTheClassItIsGiven`.
+
+**The last word, `PairCheck`** (`pairs.check`, on): before a pair is kept, its copper as the session will draw
+it (the sides by their parts, the leads at their widths, the vias, the port leads as their lead nets were
+routed) against the pads, vias and every other trace by `Rules.pair` where each stretch is; a pair that breaks
+one is left open and reported ("its copper comes 0.1510 mm from pad C40-1 where the rules ask 0.2000"). On the
+pairs alone, before the condition fix, it left PCIE_REFCLK open (12/23); after it, nothing to catch. Tests:
+`PairCheckTest` (2). A lead net's wire without a trace no longer counts as one of the pair's (it crashed the
+tune once the pairs were laid differently).
+
+The pairs alone with everything (e8027ad): **15/23**, `LocalCheck` nothing short. Laid: MPU_PCIE_CLK (2 via
+pairs, tuned, 94 % coupled; before open at its spread vias), PCIE_MPU_TX (port, 2 via pairs, tuned, 94 %; before
+54 % with a ball not reached), PCIE_REFCLK (44 %, tuned), ETH_TRD2 and TRD1 (96 %, tuned), PCIE_FPGA_TX (a ball
+not reached). Open: MPU_PCIE_RX (open; was laid), ETH_TRD3 and TRD0 ("P and N would cross at an end"). Tests:
+282, all passing. The whole board: `mainboard-pairs2` (`mainboard-pairs1`, on the jar before the condition
+fix, stopped after 30 minutes).
