@@ -351,6 +351,39 @@ public final class PairNets {
     }
     pads.addAll(added);
     b.pads = pads;
+    // The parts list only the pads that are still there (a part's ball grid with the balls of a pair
+    // taken into its end is still a grid, with a gap: Dogbone and Escape ask every listed pad to be
+    // there, and without this left the whole of an FPGA without its dog-bones, ulx3s 423 -> 346).
+    Set<Integer> there = new HashSet<>();
+    for (Pad p : pads) {
+      there.add(p.padId);
+    }
+    List<to.etc.rr.board.Component> parts = new ArrayList<>();
+    for (to.etc.rr.board.Component c : board.components) {
+      boolean all = true;
+      for (int id : c.pads) {
+        all &= there.contains(id);
+      }
+      if (all) {
+        parts.add(c);
+        continue;
+      }
+      to.etc.rr.board.Component d = new to.etc.rr.board.Component(c.reference);
+      d.value = c.value;
+      d.footprint = c.footprint;
+      d.side = c.side;
+      d.x = c.x;
+      d.y = c.y;
+      d.rotation = c.rotation;
+      d.outlines = c.outlines;
+      for (int id : c.pads) {
+        if (there.contains(id)) {
+          d.pads.add(id);
+        }
+      }
+      parts.add(d);
+    }
+    b.components = parts;
     return new Joined(b, fats, left, loose);
   }
 

@@ -189,3 +189,8 @@ via and straight back (P and N would swap). /usb/FPD has its resistors on the ba
 facing away. `PairNets.tooShort` now refuses such a pair before routing, with why. By the user's rule ("not
 routed but reported") they stay open. **For the user:** should a pair this short (a few millimetres, where
 coupling means little) be routed as two loose nets instead?
+
+**The whole board's loss.** ulx3s without pairs, the same jar and settings (`-Xmx5g`, 2 workers): 423/463 in
+39:34, 511 vias. With pairs (b0d93bb): 346, 311 vias, and no dog-bone under U1 at all (221 without): the
+balls of FPDI_D2 went into its end pad, and `Dogbone.fields` and `Escape` take a part's grid only if every
+pad the part lists is there. The joined board's parts now list only the pads still there.
