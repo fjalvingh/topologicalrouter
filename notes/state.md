@@ -27,8 +27,8 @@ no other error. Then (25a93c2) the via pair's axis judged along the pieces, no t
 a pair's via (`pairs.noTurnBack`, now on, judged by the taut string), the outer side bent round the other via
 (`pairs.wrap`, on), no teardrops on a laid pair's leads: the pairs alone 19/23 (17; MPU_PCIE_RX laid), KiCad one
 skew error (PCIE_FPGA_TX). Open: ETH_TRD3 (no route without a sharp turn at its via), PCIE_FPGA_TX (a pad not
-reached), ETH_TRD2/TRD0 on the whole board ("no trace can leave an end of it"), FPDI_CLK on ulx3s; the whole
-mainboard with 25a93c2 to run.
+reached), ETH_TRD2/TRD0 on the whole board ("no trace can leave an end of it"), FPDI_CLK on ulx3s. The whole mainboard on 25a93c2 (`mainboard-pairs4`): 1206/1243,
+KiCad 1 skew error (PCIE_FPGA_TX) and no other; PCIE_MPU_TX lost there to the board's other nets (pairs3 laid it).
 
 ## The baselines, with today's defaults
 

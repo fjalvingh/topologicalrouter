@@ -607,3 +607,18 @@ came too near other copper). KiCad (with the board named: without it `kicad_chec
 clearance, shorting or width error on a pair's net; clearance 26, shorting 5 (the night's ulx3s runs without
 pairs: 20 to 27, 4 to 8); skew 1 (FPDI_D0); the solder-mask bridges are the footprints' own. Pairs line: 8 pairs,
 coupled 67 % of the length.
+
+## 2026-12-04, night: the whole mainboard on 25a93c2 (`mainboard-pairs4`)
+
+`mainboard-pairs4` (25a93c2's tree, `-Dwe.pairs`, `--heat 4`, `-Xmx8g`, 3:12, RSS 9.4 GB): **1206/1243**
+(pairs3: 1205). KiCad: 1 skew error (PCIE_FPGA_TX, a pad not reached, 1.24 mm), no other error; 36 of 2358
+open (36). Pairs laid and tuned: MPU_PCIE_CLK (95 %), PCIE_REFCLK (40 %), ETH_TRD1 (96 %, now on F.Cu alone,
+pairs3 with a via pair); PCIE_FPGA_TX a pad not reached as before; ETH_TRD2/TRD0 "no trace can leave an end";
+MPU_PCIE_RX and ETH_TRD3 open as before. **PCIE_MPU_TX open** (pairs3: laid with 2 via pairs, 96 %): its wide
+net "J1604-122/J1604-124 -> U1-B8/U1-A8: no way but across other traces; no room in 1 gap (F.Cu, between the
+plane via of U1-A10 and its port); 5 traces in the way", its two leads open with it. A routing loss, not a
+laying one: pairs3's route through its two vias turned little (the SES: through the first nearly straight, the
+second gently), so the quarter-turn limit did not forbid it; the board's other nets took the gap before the
+port this time. The open single nets differ in 20 of 30 from pairs3 (the usual run-to-run motion, `mainboard
+run noise`). One run each: the whole board says no more than "no worse"; the pairs alone (19/23, three seeds)
+are the measure of the change.
