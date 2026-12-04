@@ -21,8 +21,8 @@ skew error, PCIE_FPGA_TX, a pad not reached). The whole mainboard with pairs: `m
 52 KiCad clearance errors; after the fixes (`mainboard-pairs2`, e8027ad) 1205/1243, **no clearance error**, 36
 of 2358 open, 3 skew errors. Two of those (tuned pairs) came from KiCad measuring a side inside its via
 straight from the centre; the tuner and the report now measure as KiCad does (`CadLength`, 2930652). A way
-out's dangling tail on a pair's lead is cut (`cutBones`, 96dd26d, bench byte-identical). Open: ETH_TRD3 (its
-sides 0.08 mm apart at a sharp turn by a via), MPU_PCIE_RX (a rule area's edge judged one way in the routing
+out's dangling tail on a pair's lead is cut (`cutBones`, 96dd26d, bench byte-identical). Open: ETH_TRD3 (a
+turn back of about 160 degrees at its via, which `pairs.noTurnBack` does not see), MPU_PCIE_RX (a rule area's edge judged one way in the routing
 and the other in the check), ETH_TRD2/TRD0 on the whole board ("no trace can leave an end of it"), FPDI_CLK on ulx3s, `pairs.noTurnBack` (a candidate).
 
 ## The baselines, with today's defaults

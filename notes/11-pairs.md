@@ -511,3 +511,11 @@ end, the connector's pads J1604-122/124, fixes it; at U1 the balls' ways out hav
 must go round the other (or the two swap: `pairs.swap`, at a connector only).
 The bench (the nine boards of `boards/`, old jar 2930652 against the new, without pairs): all nine SES
 byte-identical. Tests 286.
+
+ETH_TRD3, "its two sides come 0.0799 mm apart": a turn back at its via. The via pair's axis is the bisector of
+the two ways' normals (`split`); it stands about 10 degrees off the way in on this layer (P's via at
+(110.41, -89.33), N's at (110.10, -88.48), the way in along (0.17, -0.985)), so the route turns about 160
+degrees there; N's side leaves its via backwards 0.31 mm and P's passes beside it. `-Dwe.pairs.noTurnBack`
+on the pairs alone (f6dc22f's jar): SES byte-identical to without, 17/23: the plan's gates 0.5 mm from the
+via (`Context.turnsBack`) do not show the turn the drawing makes. To look at: judge the turn by the drawn
+route, or farther gates.
