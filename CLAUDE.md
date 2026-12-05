@@ -31,9 +31,9 @@ part you need, not all of it.
 **The documentation is published** at https://etc.to/software/rubberrouter/, the user's website. It is made by
 sigeto from `~/git/fjalvingh.github.io`, whose `site/content/software/rubberrouter/include.txt` fetches `docs/`
 from this repository's `main` on GitHub. **The site is built only when its own repository gets a push** (GitHub
-Actions, "Build and publish site"), not when this one does. So after pushing a change to `docs/`, rebuild it:
-`cd ~/git/fjalvingh.github.io && gh run rerun $(gh run list -L 1 --json databaseId -q '.[0].databaseId')`,
-then check the page on etc.to. Never push the site repository; that is the user's.
+Actions, "Build and publish site"), not when this one does. **The user pushes `main` and rebuilds the site
+themselves** (2026-12-05): commit the `docs/` change, check it with `tools/docs-check.sh`, and say it is ready;
+do not push or rerun the site's workflow. Never push the site repository; that is the user's.
 
 `docs/` has one directory with an `index.md` a page, the pictures beside it, menu order by front matter (`menu:
 sort:` from 10 by 10), and links that stay inside `docs/`. Only how the router is used and how it works goes there.
