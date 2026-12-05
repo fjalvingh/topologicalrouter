@@ -2780,3 +2780,24 @@ pairs not routed as pairs; every run clean. Four side by side took 3:50 to 4:23 
 - **A via at 30 mm** (`v30`): 227 per variant against 246, KiCad 23 against 25, 88 more vias (4.6 %), the same
   copper, fewer detours (39 against 49) and wound traces (8 against 14). One seed: within the ±25 of one run;
   seeds 1 and 2 of `c` and `v30` started 15:28 and 15:33 (`mb-t28-cs1`, `-v30s1`, `-cs2`, `-v30s2`).
+
+### A via at 30 mm over three seeds (2026-12-05, 15:28 to 19:44)
+
+| Seed | Control `c`: per variant, KiCad open, vias, length mm, > 2x straight, wound > 360 | `v30`: the same |
+|---|---|---|
+| 0 | 246, 25 in 25, 1893, 32241, 49, 14 | **227**, 23 in 19, 1981, 32284, 39, 8 |
+| 1 | 240, 22 in 19, 1926, 31631, 47, 8 | **217**, 24 in 21, 1907, 32753, 39, 8 |
+| 2 | 248, 28 in 26, 1894, 32483, 47, 5 | **203**, 22 in 20, 1909, 30808, 42, 6 |
+| mean | 244.7, 25.0, 1904, 32118, 47.7, 9.0 | **215.7**, 23.0, 1932, 31948, 40.0, 7.3 |
+
+Over the 24 variants: 30.58 open a variant (sd 5.9) against **26.96 (sd 4.2)**, -3.62 with a standard error of
+1.48 (z -2.45); fewer on every seed, and the worst variant 35 against 47. Vias +1.5 %, copper the same, a sixth
+fewer traces over twice their straight line. KiCad 23.0 open signals against 25.0 (one seed more). Routed of
+1243: 1217 / 1220 / 1214 against 1219 / 1218 / 1220. Every run clean; 8 or 9 `skew_out_of_range` (pairs off).
+MEM-START-L 218 to 255 mm in all six (the designers' 213); FPGA_MODE_SLAVE goes long now and then either way
+(control seed 2: 708 mm; v30 seed 1: 411).
+
+**So:** the via's price of 170 pitches (110 mm here) costs the mainboard about 29 open per variant; at 30 mm
+(about 46 pitches) it routes more with no more vias to speak of. Not yet tried: other prices (15, 50), the price
+as pitches in `CostParams.forMap` (so that it scales by board), and the bench, PCBWorld and the other BGA boards,
+before it can be a default. Machine idle after this set (the user, 2026-12-05).

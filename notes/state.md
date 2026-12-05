@@ -68,6 +68,8 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 
 | Switch | What it does | Measured | Owed |
 |---|---|---|---|
+| `--cost viaCost=30` | a via costs 30 mm in the search, not 170 pad pitches (110 mm on the mainboard) | mainboard three seeds 215.7 per variant against 244.7 (z -2.45), KiCad 23.0 against 25.0, vias +1.5 % (2026-12-05) | other prices; as pitches in `forMap`; bench, PCBWorld, other BGA boards |
+| `-Dwe.layerDir` | a direction per layer | mainboard 320 per variant (K 1), 276 with `viaCost=30`: worse | off |
 | `-Dwe.atRule` | a passage exactly as wide as the rules ask takes its trace; routed vias at the rule | ulx3s 463 of 463 on three seeds; PCBWorld 108; bench: blinkSP1, km11g-small better, km11g-big worse (6 complete to 3); mainboard 264 per variant on three seeds (252), KiCad 23.3 signals (25.0), seed 1 much worse (the night of 2026-12-04, `09-stock-taking.md`) | the losses are noise (km11g-big z +0.8, mainboard z +0.75; 2026-12-05, `09-stock-taking.md`): the user's decision |
 | `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | with `atRule` + `giveBack.drawn` (J): ulx3s KiCad 1 to 2 open (25 to 26), PocketBeagle 3 / 4 / 1 (8 / 8 / 6), CPArti 63 (79), Glasgow 25 (31); mainboard 254.7 per variant (252.3), KiCad 22.0 signals (25.0) | the user's decision (recommended a default with `giveBack.drawn`) |
 | `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | perturbed bench, PCBWorld, PocketBeagle: identical; mainboard alone 245 / 236 / 246 per variant (251 / 248 / 258), fewer in 13 variants of 24, more in none | the user's decision (recommended a default) |
