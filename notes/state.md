@@ -70,8 +70,8 @@ next runs of each board are the new baselines.
 
 | Switch | What it does | Measured | Owed |
 |---|---|---|---|
-| `--cost viaCost=30` | a via costs 30 mm in the search, not 170 pad pitches (110 mm on the mainboard) | mainboard three seeds 215.7 per variant against 244.7 (z -2.45), KiCad 23.0 against 25.0, vias +1.5 % (2026-12-05) | other prices; as pitches in `forMap`; bench, PCBWorld, other BGA boards |
-| `-Dwe.layerDir` | a direction per layer | mainboard 320 per variant (K 1), 276 with `viaCost=30`: worse | off |
+| `-Dwe.viaPitches=N` | a via costs N median pad pitches in every search, not 170 (`--cost viaCost=30` on the mainboard = 46) | mainboard three seeds with `viaCost=30`: 215.7 per variant against 244.7 (z -2.45), KiCad 23.0 against 25.0, vias +1.5 % (2026-12-05) | the night of 2026-12-05 to 06 (`night5/night.sh`): PCBWorld at 30, 46, 70; perturbed bench at the same; mainboard seeds 0, 1 at 46; ulx3s, Glasgow, CPArti at 46 |
+| `-Dwe.tieDeclared` | a footprint's copper between pads of two nets is a net tie only where the footprint declares one; else whole, of no net (T27) | IoTest, RouterTest | ulx3s whole run after the night (`night5/after.sh`): KiCad's errors at RP1 to RP3 gone? |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | perturbed bench: ALU 36 vias for 10 % less copper, RAM Selector +54 vias for -9 %, omnibone-bareboard -8 vias for +31 %, km11g-big worse; with J on the mainboard 238 / 270 (two seeds), KiCad 21 / 21; Glasgow KiCad 21 (J 25) | whether the trade is wanted (the user) |
 | `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the perturbed ulx3s, Glasgow (the whole mainboard with all fixes: `mainboard-pairs3`, above) |
 | `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets (commit, reroute, fill) | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged; the pairs' losses first |
@@ -82,9 +82,10 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **The via price (T26):** `--cost viaCost=30` gains on the mainboard over three seeds (215.7 per variant against
-  244.7, z -2.45; `09-stock-taking.md`). To become a default it is owed other prices (15, 50), the price in pad
-  pitches (`CostParams.forMap`), and the bench, PCBWorld, Glasgow, CPArti and ulx3s: the user's go for those runs.
+- **The via price (T26):** `-Dwe.viaPitches=N` (2026-12-05) prices a via in pad pitches. The night of
+  2026-12-05 to 06 measures it at 30, 46 and 70 (`night5/night.sh`); then the choice of a default.
+- **T27 (the solder jumpers):** the teardrops' fault mended (always on, bench byte-identical); `tieDeclared`
+  waits on its ulx3s run (`night5/after.sh`, after the night).
 - **The pairs phase (T8):** next is Glasgow's escape at U8 with pairs (53 of its 108 open there); `pairs` stays
   off until it does not cost the board's other nets.
 - **The site:** `main` is pushed and the site rebuilt by the user (2026-12-05).

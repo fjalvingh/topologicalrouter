@@ -117,6 +117,14 @@ public final class CostParams {
   }
 
   /** Section 20 defaults, scaled by the median pad pitch. */
+  /**
+   * T26 ({@code -Dwe.viaPitches=N}, 0: off): a via costs N median pad pitches of trace in every
+   * search, in place of 1.7 {@link #presCap} (170 pitches, 110 mm on the mainboard). At 170 any
+   * way round on one layer up to that long is cheaper than a via; the mainboard routed 29 fewer
+   * connections open a variant at 30 mm (46 pitches) over three seeds, for 1.5 % more vias.
+   */
+  public static final double VIA_PITCHES = Double.parseDouble(System.getProperty("we.viaPitches", "0"));
+
   public static CostParams forMap(PlanarMap pmap) {
     return forMap(pmap, Map.of());
   }
@@ -136,7 +144,7 @@ public final class CostParams {
     // rip-up sorts that layer out, and changes layer only if its route there is still over-full in
     // several places at the highest price; with a cheap via it would change layer in the first
     // round, before anything has been sorted out (12.7).
-    params.viaCost = 1.7 * params.presCap();
+    params.viaCost = VIA_PITCHES > 0.0 ? VIA_PITCHES * pitch : 1.7 * params.presCap();
     for (var e : overrides.entrySet()) {
       params.set(e.getKey(), e.getValue());
     }

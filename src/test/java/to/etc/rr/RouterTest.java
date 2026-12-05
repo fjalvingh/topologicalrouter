@@ -1289,6 +1289,43 @@ class RouterTest {
   }
 
   /**
+   * T27: a solder jumper's bridge, copper of no net that overlaps both its pads a little (ulx3s RP1 to
+   * RP3), is kept clear of by every trace, its own pads' too, as KiCad measures it: a trace that lands
+   * on such a pad keeps the clearance from the bridge inside the pad as well. The pads stay reachable.
+   */
+  @Test
+  void aTraceLandingOnAJumperPadKeepsClearOfItsBridge() {
+    Board board = Board.rectangle(20, 12, new Rules(0.2, 0.15), List.of("F.Cu"));
+    // the jumper: two pads 1.4 x 1.29 mm, 1.935 mm apart, its bridge 0.9 x 0.9 between them, 0.13 into each
+    board.pads.add(Pad.rect(0, 10, 5.0325, 1.4, 1.29, 0));
+    board.pads.add(Pad.rect(1, 10, 6.9675, 1.4, 1.29, 1));
+    org.locationtech.jts.geom.Polygon bridge = Geo.box(9.55, 5.55, 10.45, 6.45);
+    Obstacle whole = new Obstacle(bridge, -1, null);
+    whole.copper = true;
+    board.obstacles.add(whole);
+    // the far ends to the side, so that each trace meets its pad from the side, as on ulx3s, and its
+    // teardrop fills along the pad up to the bridge
+    board.pads.add(Pad.rect(2, 16, 5.0, 0.8, 0.8, 0));
+    board.pads.add(Pad.rect(3, 16, 7.0, 0.8, 0.8, 1));
+    RoutingResult result = route(board);
+    assertEquals(List.of(), result.unrouted);
+    for (var e : result.polylines.entrySet()) {
+      double half = board.rules.width(result.wireNet.get(e.getKey())) / 2.0;
+      double d = Geo.line(e.getValue()).distance(bridge);
+      assertTrue(d >= board.rules.clearance + half - 1.1e-3, "wire " + e.getKey() + " " + d + " from the bridge");
+    }
+    int drops = 0;
+    for (var e : result.teardrops.entrySet()) {
+      for (List<double[]> ring : e.getValue()) {
+        double d = Geo.polygon(ring).distance(bridge);
+        assertTrue(d >= board.rules.clearance - 1.1e-3, "teardrop of wire " + e.getKey() + " " + d + " from the bridge");
+        drops++;
+      }
+    }
+    assertTrue(drops > 0, "no teardrop made");
+  }
+
+  /**
    * T26, a direction per layer ({@code Router.LAYER_DIR}): the routed layers alternate, the first
    * across; on a layer a search pays K times its move across the layer's direction on top of its
    * length, so a connection that runs across costs about its plain way on the across layer and

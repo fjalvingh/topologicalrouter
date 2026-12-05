@@ -959,6 +959,35 @@ class IoTest {
   }
 
   /**
+   * T27: copper of a footprint is a net tie only where the footprint says so ({@code
+   * net_tie_pad_groups}); a solder jumper's bridge (ulx3s RP1 to RP3) is not one, and KiCad measures
+   * it whole. With {@code -Dwe.tieDeclared=true} it stays whole on the board.
+   */
+  @Test
+  void onlyAFootprintThatDeclaresANetTieMakesItsCopperOne() throws Exception {
+    String pcb =
+        """
+        (kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (footprint "R_0805" (layer "F.Cu") (at 5 5)
+            (property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))
+            (net_tie_pad_groups "1, 2")
+            (fp_poly (pts (xy -0.9 -0.1) (xy 0.9 -0.1) (xy 0.9 0.1) (xy -0.9 0.1)) (stroke (width 0)) (fill yes) (layer "F.Cu")))
+          (footprint "Jumper_NC" (layer "F.Cu") (at 9 5)
+            (property "Reference" "JP1" (at 0 0 0) (layer "F.SilkS"))
+            (fp_poly (pts (xy -0.4 -0.5) (xy 0.4 -0.5) (xy 0.4 0.5) (xy -0.4 0.5)) (stroke (width 0.1)) (fill yes) (layer "F.Cu")))
+        )
+        """;
+    withBoard("ties", pcb);
+    Kicad.KicadBoard k = Kicad.readKicad(tmp.resolve("ties.dsn").toString());
+    List<String> got = new ArrayList<>();
+    for (Kicad.Copper c : k.copper) {
+      got.add(c.what() + " " + c.tie());
+    }
+    assertEquals(List.of("a drawing of R1 true", "a drawing of JP1 false"), got);
+  }
+
+  /**
    * Copper joining pads of two nets (a net tie) is of no net to KiCad: every trace keeps clear of
    * it, its pads apart.
    */

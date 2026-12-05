@@ -160,7 +160,22 @@ public final class Kicad {
   }
 
   /** Copper that is not a pad: its shape, canonical layer and what it is. */
-  public record Copper(Geometry shape, String layer, String what) {}
+  /**
+   * Copper that is no pad: a drawing or a text. {@code tie}: drawn in a footprint that declares a net
+   * tie ({@code net_tie_pad_groups}), so that KiCad lets the pads' nets touch it (T27).
+   */
+  /**
+   * T27 ({@code -Dwe.tieDeclared=true}, a candidate): copper of a footprint that joins two nets is a
+   * net tie only where the footprint declares one ({@code net_tie_pad_groups}), as in KiCad; off,
+   * every such copper is taken as a tie (its pads cut out of it, its nets let touch it).
+   */
+  public static final boolean TIE_DECLARED = Boolean.getBoolean("we.tieDeclared");
+
+  public record Copper(Geometry shape, String layer, String what, boolean tie) {
+    public Copper(Geometry shape, String layer, String what) {
+      this(shape, layer, what, false);
+    }
+  }
 
   /**
    * Solder mask left open on purpose: its shape, canonical copper layer, and whether the board's
@@ -435,7 +450,7 @@ public final class Kicad {
       } else if (kind.equals("gr_text") || kind.equals("gr_text_box")) {
         text(item, place(0.0, 0.0, 0.0), out, kind, 0.0, "");
       } else if (kind.startsWith("gr_")) {
-        drawing(item, place(0.0, 0.0, 0.0), out, kind, "");
+        drawing(item, place(0.0, 0.0, 0.0), out, kind, "", false);
       }
     }
     return out;
@@ -729,7 +744,7 @@ public final class Kicad {
           || ("property".equals(head) && child(x, "layer") != null)) {
         text(x, place, out, (String) head, angle, ref);
       } else if (Dsn.str(head).startsWith("fp_")) {
-        drawing(x, place, out, (String) head, ref);
+        drawing(x, place, out, (String) head, ref, child(item, "net_tie_pad_groups") != null);
         List<String> on = layers(x);
         for (int side = 0; side < 2; side++) {
           if (on.contains(side == 0 ? "F.CrtYd" : "B.CrtYd")) {
@@ -1066,7 +1081,7 @@ public final class Kicad {
   }
 
   private static void drawing(
-      List<Object> item, Place place, KicadBoard out, String kind, String ref) {
+      List<Object> item, Place place, KicadBoard out, String kind, String ref, boolean tie) {
     List<String> names = layers(item);
     List<String> copper = new ArrayList<>();
     List<String> bared = new ArrayList<>();
@@ -1096,7 +1111,7 @@ public final class Kicad {
     }
     String what = !ref.isEmpty() ? "a drawing of " + ref : "a drawing";
     for (String layer : copper) {
-      out.copper.add(new Copper(shape, layer, what));
+      out.copper.add(new Copper(shape, layer, what, tie));
     }
   }
 
@@ -1572,8 +1587,11 @@ public final class Kicad {
       said.add(holes + " holes kept clear");
     }
     // Copper that is not a pad: its net is that of the pads it touches. One that joins two nets is
-    // a net tie, of no net to KiCad: every trace keeps clear of the part of it outside those pads
-    // (the check lets the tied nets touch it, as KiCad does).
+    // of no net to KiCad. In a footprint that declares a net tie KiCad lets the tied nets touch it:
+    // the pads are cut out of it and every trace keeps clear of the rest (the check lets the tied
+    // nets touch it). Else it is measured whole, against the traces of its pads' nets too: a solder
+    // jumper's bridge, which reaches into its two pads (ulx3s RP1 to RP3; T27), stays whole, and a
+    // trace or teardrop that lands on such a pad keeps clear of the part inside the pad as well.
     List<Pad> pads = new ArrayList<>(board.pads);
     List<Polygon> padShapes = new ArrayList<>();
     for (Pad p : pads) {
@@ -1599,7 +1617,8 @@ public final class Kicad {
       for (Pad p : touched) {
         nets.add(p.netId);
       }
-      if (nets.size() > 1) {
+      boolean tie = nets.size() > 1 && (cu.tie() || !TIE_DECLARED);
+      if (tie) {
         List<Geometry> ts = new ArrayList<>();
         for (Pad p : touched) {
           ts.add(p.shape);
@@ -1612,7 +1631,7 @@ public final class Kicad {
       int net = nets.size() == 1 ? nets.iterator().next() : -1;
       int at = board.obstacles.size();
       Dsn.addObstacle(board, shape, net, Set.of(i), 0.0, true);
-      if (nets.size() > 1) {
+      if (tie) {
         for (Obstacle o : board.obstacles.subList(at, board.obstacles.size())) {
           o.tied = Set.copyOf(nets);
         }

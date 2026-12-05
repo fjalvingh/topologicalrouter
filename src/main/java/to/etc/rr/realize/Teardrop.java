@@ -344,10 +344,26 @@ public final class Teardrop {
       beyondK = i == 0 ? a : Relax.pyMax(beyondK, a);
     }
     Spatial.Tree treeK = keepouts.isEmpty() ? null : new Spatial.Tree(keepShapes);
+    // (copper of another net, or of none, that reaches into a pad or comes within the clearance of
+    // it: a solder jumper's bridge, measured whole, T27; copper tied to the pad's net is the pad's)
+    List<Obstacle> foreign = new ArrayList<>();
+    List<Geometry> foreignShapes = new ArrayList<>();
+    double beyondF = 0.0;
+    for (Obstacle o : board.obstaclesOn(layer)) {
+      if (o.copper || o.netId >= 0) {
+        foreign.add(o);
+        foreignShapes.add(o.shape);
+        beyondF = Math.max(beyondF, Math.max(rules.widestClearance(), rules.apart(o.netId, o.clearance)));
+      }
+    }
+    Spatial.Tree treeF = foreign.isEmpty() ? null : new Spatial.Tree(foreignShapes);
+    final double beyondForeign = beyondF;
     Map<Integer, Geometry> bare = new LinkedHashMap<>();
     final double beyondKeep = beyondK;
     // The part of a pad that a teardrop may cover as the pad's own copper: all of it, less where it
-    // lies in a keepout or closer to one than the keepout's clearance.
+    // lies in a keepout or closer to one than the keepout's clearance, and less where foreign copper
+    // reaches into it or comes closer than the clearance (what lies there is added copper, and keeps
+    // its distance as any is made to).
     Function<Pad, Geometry> ownCopper =
         pad ->
             bare.computeIfAbsent(
@@ -359,6 +375,15 @@ public final class Teardrop {
                       Obstacle o = keepouts.get(i);
                       if (pad.shape.distance(o.shape) < rules.apart(-1, o.clearance)) {
                         zone.add(Inflate.inflate(o.shape, rules.apart(-1, o.clearance)));
+                      }
+                    }
+                  }
+                  if (treeF != null) {
+                    for (int i : treeF.dwithin(pad.shape, beyondForeign)) {
+                      Obstacle o = foreign.get(i);
+                      double apart = Math.max(rules.clearance(pad.netId), rules.apart(o.netId, o.clearance));
+                      if (o.netId != pad.netId && !o.tied.contains(pad.netId) && pad.shape.distance(o.shape) < apart) {
+                        zone.add(Inflate.inflate(o.shape, apart));
                       }
                     }
                   }

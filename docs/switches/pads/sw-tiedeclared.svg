@@ -1,0 +1,43 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='450' viewBox='0 0 900 450' font-family='sans-serif'>
+<rect width='900' height='450' fill='white'/>
+<text x='20' y='28' font-size='14' font-weight='bold'>A solder jumper's bridge: what the router saw, and what KiCad measures</text>
+<!-- panel 1: cut -->
+<g transform='translate(40,50)'>
+  <text x='0' y='0' font-size='13' font-weight='bold'>Taken as a net tie: the pads cut out</text>
+  <g transform='translate(70,25)'>
+    <!-- pad 1 (top), pad 2 (bottom): 140 x 129 px (1.4 x 1.29 mm, 100 px/mm), gap 64.5 -->
+    <rect x='0' y='0' width='140' height='129' rx='16' fill='#e8a33d'/>
+    <rect x='0' y='193.5' width='140' height='129' rx='16' fill='#e8a33d'/>
+    <!-- bridge 90 x 90 from y 116 to 206.5: only the part between the pads -->
+    <rect x='25' y='129' width='90' height='64.5' fill='#7a7a7a'/>
+    <rect x='25' y='116' width='90' height='13' fill='none' stroke='#7a7a7a' stroke-dasharray='3,3'/>
+    <rect x='25' y='193.5' width='90' height='13' fill='none' stroke='#7a7a7a' stroke-dasharray='3,3'/>
+    <!-- trace from the left, teardrop fan into pad 1 up to near the bridge -->
+    <path d='M-60,64 L-10,64' stroke='#c0392b' stroke-width='13' stroke-linecap='round'/>
+    <path d='M-10,58 L22,4 L22,127 Z' fill='#c0392b' opacity='0.85'/>
+    <circle cx='22' cy='122' r='20' fill='none' stroke='#222' stroke-width='1.5'/>
+  </g>
+  <text x='0' y='372' font-size='12'>The strip inside the pads (dashed) is not seen: the teardrop fills</text>
+  <text x='0' y='388' font-size='12'>the pad up to it, 0.01 mm away, or onto it (a short).</text>
+</g>
+<!-- panel 2: whole -->
+<g transform='translate(480,50)'>
+  <text x='0' y='0' font-size='13' font-weight='bold'>Copper of no net, whole (as KiCad has it)</text>
+  <g transform='translate(70,25)'>
+    <rect x='0' y='0' width='140' height='129' rx='16' fill='#e8a33d'/>
+    <rect x='0' y='193.5' width='140' height='129' rx='16' fill='#e8a33d'/>
+    <!-- clearance zone around the whole bridge -->
+    <rect x='5' y='96' width='130' height='130.5' rx='20' fill='none' stroke='#2e6fb5' stroke-width='1.5' stroke-dasharray='5,3'/>
+    <rect x='25' y='116' width='90' height='90.5' fill='#7a7a7a'/>
+    <path d='M-60,64 L-10,64' stroke='#c0392b' stroke-width='13' stroke-linecap='round'/>
+    <path d='M-10,58 L16,8 L16,80 Z' fill='#c0392b' opacity='0.85'/>
+  </g>
+  <text x='0' y='372' font-size='12'>The pad's own copper for a teardrop ends at the clearance (blue)</text>
+  <text x='0' y='388' font-size='12'>round the whole bridge; the teardrop is shortened or narrowed there.</text>
+</g>
+<g font-size='12' transform='translate(345,200)'>
+  <rect x='0' y='0' width='14' height='14' fill='#e8a33d'/><text x='20' y='12'>pad</text>
+  <rect x='0' y='22' width='14' height='14' fill='#7a7a7a'/><text x='20' y='34'>bridge</text>
+  <rect x='0' y='44' width='14' height='14' fill='#c0392b'/><text x='20' y='56'>trace, teardrop</text>
+</g>
+</svg>

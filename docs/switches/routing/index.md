@@ -39,7 +39,8 @@ that a later change can be measured against them again.
 | <a id="we-pairs-debug"></a>`we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | <a id="we-replan-worth"></a>`we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
-| `we.layerDir` | 0 | candidate | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. See below. |
+| `we.viaPitches` | 0 | candidate | N > 0: a via costs N median pad pitches of trace in every search, in place of 170. See below. |
+| `we.layerDir` | 0 | out | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. See below. |
 | <a id="we-layerdir-layers"></a>`we.layerDir.layers` | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
 | <a id="we-t9-settlelegal"></a>`we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](../drawing/index.md)). |
 | <a id="we-t1-cap"></a>`we.t1.cap` | 0 | out | The main negotiation's price cap, in crossing penalties (0: as the cost parameters say). At 100: the negotiation ends with fewer open, the end result does not follow. |
@@ -91,8 +92,37 @@ With `layerDir=K` each layer that carries traces gets a direction, and a step of
 its move across that direction on top of its length: a trace on an across layer that runs up and down for 10
 mm pays for 10 + 10 K. The directions alternate over the routed layers in board order, the first across
 (the mainboard: F.Cu across, B.Cu up and down, as its designers have it), or as `layerDir.layers` names them.
-A layer named `-` has none. Being tried on the mainboard, together with a cheaper via (`--cost viaCost=`):
-a direction asks for a via at each corner, which at 110 mm is dearer than going on across the grain.
+A layer named `-` has none.
+
+On the mainboard (seed 0, 2026-12-05) directions at K = 1 made the copper tidier (B.Cu 31 % up and down, 6 %
+less trace, 3 traces wound round something against 14) but left more open: 320 open a variant against 246, and
+276 with a via at 30 mm. The search pays for every turn. Off; a smaller K is untried.
+
+## <a id="we-viapitches"></a>The price of a via: `viaPitches`
+
+![A route that changes layer twice against one that goes round on its layer](sw-viapitches.svg)
+
+At 170 median pad pitches a via is priced so that a connection stays on its layer while the negotiation sorts
+that layer out (`viaCost`, below). But every search pays it, the first and the last: on the mainboard a via
+counts as 110 mm of trace, so any way round on one layer up to that much longer wins, on every net. The board
+fills both layers with long one-layer traces that run every way, and the nets that come late find walls on
+both.
+
+`-Dwe.viaPitches=N` prices a via at N pitches of the board's median pad pitch instead, so that it scales with
+the board. On the mainboard `--cost viaCost=30` (30 mm, 46 pitches) over three seeds, against the defaults of
+the time:
+
+| | Without | A via at 30 mm |
+|---|---|---|
+| Open, the eight variants summed (seeds 0, 1, 2) | 246, 240, 248 | **227, 217, 203** |
+| The worst variant of the 24 | 47 open | 35 open |
+| KiCad's open connections (mean) | 25.0 | 23.0 |
+| Vias | 1904 | 1932 (+1.5 %) |
+| Trace length | 32118 mm | 31948 mm |
+| Traces more than twice their straight line | 47.7 | 40.0 |
+
+3.6 fewer open a variant, 2.45 standard errors. Being measured on the other boards (the perturbed bench,
+PCBWorld, ulx3s, Glasgow, CPArti) at 30, 46 and 70 pitches before it can be a default.
 
 ## <a id="we-pairs"></a>Differential pairs as pairs: `pairs`
 

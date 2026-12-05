@@ -18,8 +18,10 @@ A new switch gets its line here, under its day, as well as its row and explanati
 
 | Switch | Default | Status | What it does |
 |---|---|---|---|
+| [`we.tieDeclared`](../pads/index.md#we-tiedeclared) | off | candidate | Copper of a footprint that joins two pads of different nets is a net tie only where the footprint declares one (`net_tie_pad_groups`), as in KiCad; else it stays whole, copper of no net that the pads' own traces keep clear of too. |
+| [`we.viaPitches`](../routing/index.md#we-viapitches) | 0 | candidate | N > 0: a via costs N median pad pitches of trace in every search, in place of 170. |
 | [`we.cutBones.whole`](../drawing/index.md#we-cutbones-whole) | on | default | A way out whose routes join it only at its ball (a trace straight onto the ball) is left out: none of it leads anywhere (mainboard PCIE_MPU_TX_P at U1-B8, 1.5 mm dangling). |
-| [`we.layerDir`](../routing/index.md#we-layerdir) | 0 | candidate | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. |
+| [`we.layerDir`](../routing/index.md#we-layerdir) | 0 | out | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. |
 | [`we.layerDir.layers`](../routing/index.md#we-layerdir-layers) | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
 | [`we.pairs.first`](../routing/index.md#we-pairs-first) | off | candidate | With `pairs`: a pair's connection is placed and routed again before those of single nets; one run of the whole mainboard laid fewer pairs with it (4 of 9, 7 without). |
 | [`we.pairs.keepExits`](../routing/index.md#we-pairs-keepexits) | on | default | With `pairs`: the vias to the planes, placed on the empty board, keep out of the way the pair's trace leaves each end (its width, as far as its width), else no trace could leave a fanned end among ground pins. |

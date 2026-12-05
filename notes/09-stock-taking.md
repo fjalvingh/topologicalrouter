@@ -2843,3 +2843,39 @@ board that is a bit more complex"), blinkSP1 from tonight's run, km11g-big from 
 0 leaves 2), the mainboard from `mainboard-pairs5` (the user's choice) with close-ups of the BGA, the Ethernet
 pairs and the PCIe pairs. Drawn by `scratchpad/pic/src/DrawSes.java` (the router's `Svg.render` on a DSN and a
 SES; inner layers now in their own colours), cut out with `scratchpad/pic/crop.sh` (Inkscape), 8-bit PNGs.
+
+## The via price as a switch, the night's plan, and T27 found in the teardrops (2026-12-05, late evening)
+
+**`-Dwe.viaPitches=N`** (`CostParams.VIA_PITCHES`): `forMap` prices a via at N median pad pitches in place of
+1.7 `presCap` (170 pitches). Off, nothing changes: the bench routed with `rr-v.jar` against `at` (the defaults
+of the evening, atRule on) byte-identical on all nine boards. 30 mm on the mainboard (median pitch 0.65 mm) is
+46 pitches.
+
+**The night of 2026-12-05 to 06** (`build/eval-2026-11-17/night5/night.sh`, from 22:15, no new step after
+07:00), every set against a control of the same jar: PCBWorld n5-def / v46 / v30 / v70 beside ulx3s v46; the
+mainboard seeds 0 and 1, control and v46, four side by side; the perturbed bench Z5-def / v46 / v30 / v70;
+Glasgow and CPArti, control and v46. After it, ulx3s with `tieDeclared` (`night5/after.sh`).
+
+**T27, where the errors come from.** Tonight's ulx3s (`scratchpad/pic/ulx3s`): KiCad's 11 clearance errors and
+1 short with RP1 to RP3 are all between the bridge (`fp_poly` 0.8 x 1.0, stroke 0.1: 0.9 x 1.1 mm, 0.13 mm
+into each pad) and **teardrops**, written in the SES as fans of 0.127 mm tracks. At RP2 the fan from
+(-1.362, -0.944) relative to the part ends in a row of tips at x -0.54 from y -0.52 to -1.42: the trace meets
+pad 1 from its side, and the teardrop fills along the pad up to its inner end. The bridge, cut out of the pads,
+ends for us at the pad's edge (y -0.32); its tips clear that by 0.134 mm, and the whole bridge (to y -0.45) by
+0.01 mm. `Teardrop.ownCopper`, the part of a pad a teardrop may take as the pad's own, left out keepouts only.
+
+The mend, two parts:
+
+- `Teardrop`: the pad's own part leaves out foreign copper (an obstacle of copper of another net or none, not
+  tied to the pad's net) within the clearance, grown by it; what the teardrop adds there is checked as any
+  added copper, and the teardrop is shortened, narrowed or left out. Always on: it changes only a pad that has
+  foreign copper within its clearance.
+- `-Dwe.tieDeclared=true` (`Kicad.TIE_DECLARED`, a candidate): footprint copper that joins pads of two nets is a
+  net tie (pads cut out, nets let touch it) only in a footprint with `net_tie_pad_groups`, as KiCad has it;
+  else it stays whole, of no net, and our check measures both nets' traces against it. (Without it the clip
+  above sees only the cut bridge, which touches the pad at its edge: the 0.13 mm inside the pad stay unseen.)
+
+`RouterTest.aTraceLandingOnAJumperPadKeepsClearOfItsBridge` (a jumper as on ulx3s, traces meeting the pads
+from the side): with the bridge as `apply` gave it a teardrop comes 0.076 mm from the whole bridge where 0.2 is
+asked; whole, without the clip, the same; with both, clear. `IoTest.onlyAFootprintThatDeclaresANetTieMakesItsCopperOne`.
+The bench with the clip (`tieDeclared` off) against `at`: byte-identical on all nine boards. 294 tests pass.

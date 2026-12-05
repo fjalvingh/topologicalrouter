@@ -1,0 +1,27 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='380' viewBox='0 0 900 380' font-family='sans-serif'>
+<rect width='900' height='380' fill='white'/>
+<text x='20' y='28' font-size='14' font-weight='bold'>we.viaPitches: what a via costs in the search decides between going round and going under</text>
+<rect x='30' y='45' width='840' height='240' fill='#f6f6f6' stroke='#555'/>
+<g stroke='#c0392b' stroke-width='3' fill='none'>
+  <path d='M400,115 L400,280'/><path d='M420,115 L420,280'/><path d='M440,115 L440,280'/><path d='M460,115 L460,280'/><path d='M480,115 L480,280'/>
+</g>
+<text x='495' y='270' font-size='12' fill='#c0392b'>a bundle on F.Cu</text>
+<g fill='#444'><rect x='90' y='193' width='14' height='14'/><rect x='776' y='193' width='14' height='14'/></g>
+<path d='M104,200 L150,200 L240,75 L640,75 L730,200 L776,200' fill='none' stroke='#c0392b' stroke-width='3' stroke-dasharray='9,5'/>
+<path d='M104,200 L330,200' fill='none' stroke='#c0392b' stroke-width='4'/>
+<path d='M330,200 L560,200' fill='none' stroke='#2e6fb5' stroke-width='4'/>
+<path d='M560,200 L776,200' fill='none' stroke='#c0392b' stroke-width='4'/>
+<g fill='white' stroke='#222' stroke-width='2'><circle cx='330' cy='200' r='8'/><circle cx='560' cy='200' r='8'/></g>
+<g font-size='12.5' fill='#222'>
+  <line x1='30' y1='306' x2='70' y2='306' stroke='#c0392b' stroke-width='3' stroke-dasharray='9,5'/>
+  <text x='80' y='310'>round the bundle's end on F.Cu, no via: at 170 pitches a via costs 110 mm of trace on the mainboard, and this wins</text>
+  <line x1='30' y1='328' x2='70' y2='328' stroke='#2e6fb5' stroke-width='4'/>
+  <text x='80' y='332'>straight under the bundle on B.Cu, two vias: chosen once a via costs less, with viaPitches=46 about 30 mm there</text>
+</g>
+<g font-size='12'>
+  <line x1='30' y1='362' x2='60' y2='362' stroke='#c0392b' stroke-width='3'/><text x='66' y='366'>F.Cu</text>
+  <line x1='120' y1='362' x2='150' y2='362' stroke='#2e6fb5' stroke-width='3'/><text x='156' y='366'>B.Cu</text>
+  <circle cx='225' cy='362' r='6' fill='white' stroke='#222' stroke-width='2'/><text x='237' y='366'>via</text>
+  <rect x='290' y='356' width='12' height='12' fill='#444'/><text x='308' y='366'>the net's two pads</text>
+</g>
+</svg>
