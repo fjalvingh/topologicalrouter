@@ -59,6 +59,10 @@ public final class Commit {
       List<Integer> order = new ArrayList<>(pending);
       order.sort(
           (x, y) -> {
+            int p = Ripup.prizedFirst(ctx, x, y); // (a pair's first, with pairs)
+            if (p != 0) {
+              return p;
+            }
             int c = Double.compare(-regrets.get(x), -regrets.get(y));
             return c != 0 ? c : Integer.compare(x, y);
           });

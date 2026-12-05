@@ -33,6 +33,7 @@ that a later change can be measured against them again.
 | `we.pairs.wrap` | on | default | With `pairs`: where a pair turns at a via, the side on the outside of the turn, which passes the other net's via, is bent round that via at the clearance. |
 | `we.pairs.joinNear` | on | default | With `pairs`: a port's lead left open whose two ends lie at most 1 mm apart is joined by a straight piece where that keeps the clearance (see below). |
 | `we.pairs.keepExits` | on | default | With `pairs`: the vias to the planes, placed on the empty board, keep out of the way the pair's trace leaves each end (its width, as far as its width), else no trace could leave a fanned end among ground pins. |
+| `we.pairs.first` | off | candidate | With `pairs`: a pair's connection is placed and routed again before those of single nets; one run of the whole mainboard laid fewer pairs with it (4 of 9, 7 without). |
 | `we.pairs.trimVia` | on | default | With `pairs`: where a piece of the pair starts or ends at a via, its line is taken straight from the via's centre to its first point outside the via before the two traces are offset from it. |
 | `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
@@ -117,7 +118,8 @@ their centre, so a bump there would not count); where no stretch has the room, t
 "tuned".
 
 In the negotiation a pair counts for more than a single net: where a gate has more than room for, the
-connections of other nets are taken out first.
+connections of other nets are taken out first. To route a pair's connection before the others as well, in
+the first placing, in each round and in the last fill, is a switch (`pairs.first`, off).
 
 Where the route turns sharply at a change of layer, the two vias are set farther apart (up to twice), and
 where a side leaves the room the routing kept, it is still laid if it keeps the clearance from all other

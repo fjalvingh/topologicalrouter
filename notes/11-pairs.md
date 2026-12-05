@@ -706,3 +706,39 @@ So the changes of the night carry over from the subset to the whole board: the p
 J1603 ends, and KiCad's open count comes back to the control's (25) where pairs4 cost 11. Still one run;
 what is left for the pairs is the two lost to the board's other nets (an order or a cost: a pair counts more
 than a net, the user's decision, and is not yet routed first) and ETH_TRD2's meander room.
+
+## 2026-12-05, morning: pairs routed first (`pairs.first`, off), the whole mainboard (`mainboard-pairs6`)
+
+What is left open of the pairs on the whole board is lost to its other nets, and a pair "counts more than a
+single net" (the user). So far that was only the order of ripping in legalising (`Board.prized`). Now
+`-Dwe.pairs.first` places a prized net's connection before the others in the first commit (`Commit`, ahead of
+the regret order), in each negotiation round's reroute and in the fill (`Ripup.prizedFirst`). Without pairs
+nothing changes: the bench (9 boards, against 4f62b3e) byte-identical; the pairs subset with plane vias
+36/39 on three seeds as before (other SES: the leads are not prized).
+
+`mainboard-pairs6` (4f62b3e + this, on, `--heat 4`, 3:03): **1209/1243** (pairs5 1216), KiCad **33 open**
+(26), one skew error. Pairs laid: MPU_PCIE_CLK, **PCIE_MPU_TX** (laid again, 2 via pairs, tuned), PCIE_FPGA_TX,
+ETH_TRD0, all tuned; PCIE_REFCLK one pad not reached (a lead); MPU_PCIE_RX and ETH_TRD3 open; **ETH_TRD1 and
+ETH_TRD2 "P and N would cross at an end"** (laid in pairs5). 4 of 9 laid in full against 7. One run each, and
+the board moves run to run, but no sign of a gain: left off (a candidate).
+
+## 2026-12-05, morning: Glasgow with pairs, the first time (`night4/after.sh`: `glasgow-p0`, `-q0`, 4474f68)
+
+Glasgow (29 pairs by name: 16 LVDS `Z0..Z15` at U8, the FPGA, `/ADC/A1..A4`, `A1raw..A4raw`, `/USB`, the four
+banks' `Vin+`/`Vin-`), seed 0, `--heat 8`, 16 GB, side by side:
+
+| Run | Routed | Per variant | KiCad open of 1959 | Wall |
+|---|---|---|---|---|
+| `glasgow-q0` (no pairs) | 1300 / 1330 | 314 | 31 in 27 nets | 3:01 |
+| `glasgow-p0` (`-Dwe.pairs`) | **1216 / 1333** | 619 | **118 in 82 nets** | 3:28 |
+
+(`q0` is `glasgow-d40` variant for variant: 1300, the same per-variant counts.) Pairs laid: 2 (Z12 tuned, Z6 not
+tuned: no room for its meander), 3 more with a pad not reached (Z10, Z8, Z2), **17 "routed as a pair, open"**
+(their wide net not routed), Z0 "no trace can leave an end", A1 and A4 not pairs (ends 9.9 mm apart), the four
+`raw` nets "no two ends" (3 pads each). KiCad: 5 pairs measured, coupled 63 %.
+
+And the pairs cost the board's other nets: 108 connections open, **53 of them at U8** (without pairs 30, 23 at
+U8); the ways out laid at U8 75 of 82 (88 of 88), its dog-bones 116 of 157 (133 of 163). The first suspicion
+is the ports and pair ends placed at U8 before the ways out are made (`PairNets.join`, then `Fanout`/`Breakout`):
+16 LVDS pairs in one ball grid take the room the escape needs. To look at next: a subset of U8's
+pairs alone, and the escape with and without the pair ends.

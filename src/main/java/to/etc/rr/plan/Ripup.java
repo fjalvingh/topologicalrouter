@@ -382,6 +382,10 @@ public final class Ripup {
                 return va ? -1 : 1;
               }
             }
+            int p = prizedFirst(ctx, a, b);
+            if (p != 0) {
+              return p;
+            }
             boolean ra = whole.contains(a);
             boolean rb = whole.contains(b);
             if (ra != rb) {
@@ -504,6 +508,25 @@ public final class Ripup {
 
   /** T1 experiment: the main negotiation's price cap in crossing penalties (0: as the parameters say). */
   static final double T1_CAP = Double.parseDouble(System.getProperty("we.t1.cap", "0"));
+
+  /**
+   * Whether a connection of a prized net (a pair's, {@code Board.prized}) is placed before the
+   * others in the first commit, the negotiation's reroute and the fill ({@code -Dwe.pairs.first},
+   * off: the whole mainboard laid 4 pairs and left 33 open in KiCad with it, 7 and 26 without, one
+   * run each; nothing changes on a board without pairs).
+   */
+  static final boolean PAIRS_FIRST = Boolean.getBoolean("we.pairs.first");
+
+  /** -1 when {@code a} is a prized net's connection and {@code b} not, 1 the other way round, else 0. */
+  static int prizedFirst(Context ctx, int a, int b) {
+    Set<Integer> prized = ctx.board.prized;
+    if (!PAIRS_FIRST || prized.isEmpty()) {
+      return 0;
+    }
+    boolean pa = prized.contains(ctx.conns.get(a).netId);
+    boolean pb = prized.contains(ctx.conns.get(b).netId);
+    return pa == pb ? 0 : pa ? -1 : 1;
+  }
 
   /** T1 experiment: the main negotiation's history step (0: as the parameters say). */
   static final double T1_HIST = Double.parseDouble(System.getProperty("we.t1.hist", "0"));
@@ -679,6 +702,10 @@ public final class Ripup {
       }
       open.sort(
           (a, b) -> {
+            int p = prizedFirst(ctx, a, b);
+            if (p != 0) {
+              return p;
+            }
             int c = Double.compare(ctx.conns.get(a).airLen, ctx.conns.get(b).airLen);
             return c != 0 ? c : Integer.compare(a, b);
           });

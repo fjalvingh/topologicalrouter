@@ -36,7 +36,10 @@ byte-identical): the subset with plane vias 36/39 on three seeds (32), 8 of 9 pa
 The whole mainboard on 4f62b3e (`mainboard-pairs5`): 1216/1243, **7 of 9 pairs laid** (pairs4: 4), KiCad
 26 open (pairs4 36, the control 25), one error: ETH_TRD2's skew (laid, "not tuned: no room for its meander").
 Open: PCIE_MPU_TX and ETH_TRD3 on the whole board (lost to other nets: a pair is not yet routed first),
-ETH_TRD3 on the subset (a sharp turn at its via), FPDI_CLK on ulx3s.
+ETH_TRD3 on the subset (a sharp turn at its via), FPDI_CLK on ulx3s. Routing a pair first (`pairs.first`,
+off) laid 4 on the whole mainboard, one run: no gain seen. **Glasgow with pairs (first run, `glasgow-p0`):
+1216/1333 against 1300/1330, KiCad 118 open against 31; 2 of 29 pairs laid, 17 wide nets not routed; 53 of
+the 108 open at U8, whose ways out and dog-bones lose room to the pair ends placed first** (the next step).
 
 ## The baselines, with today's defaults
 
@@ -69,6 +72,7 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | perturbed bench, PCBWorld, PocketBeagle: identical; mainboard alone 245 / 236 / 246 per variant (251 / 248 / 258), fewer in 13 variants of 24, more in none | the user's decision (recommended a default) |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | perturbed bench: ALU 36 vias for 10 % less copper, RAM Selector +54 vias for -9 %, omnibone-bareboard -8 vias for +31 %, km11g-big worse; with J on the mainboard 238 / 270 (two seeds), KiCad 21 / 21; Glasgow KiCad 21 (J 25) | whether the trade is wanted (the user) |
 | `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the perturbed ulx3s, Glasgow (the whole mainboard with all fixes: `mainboard-pairs3`, above) |
+| `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets (commit, reroute, fill) | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged; the pairs' losses first |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard not worse, no gain | the user's decision |
 
 With `planes.join` the count of open connections has the plane groups in it and the controls' has not: compare

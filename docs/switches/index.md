@@ -124,6 +124,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.pairs.wrap` | on | default | [routing](routing/index.md) |
 | `we.pairs.joinNear` | on | default | [routing](routing/index.md) |
 | `we.pairs.keepExits` | on | default | [routing](routing/index.md) |
+| `we.pairs.first` | off | candidate | [routing](routing/index.md) |
 | `we.pairs.trimVia` | on | default | [routing](routing/index.md) |
 | `we.pairs.debug` | off | tool | [routing](routing/index.md) |
 | `we.planes.count` | on | default | [planes](planes/index.md) |
