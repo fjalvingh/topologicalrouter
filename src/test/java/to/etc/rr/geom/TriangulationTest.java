@@ -49,11 +49,12 @@ class TriangulationTest {
       assertEquals(pmap.edgeOwner[e] >= 0, pmap.edgeKind[e] == PlanarMap.TERMINAL);
       assertTrue(pmap.edgeU(e) < pmap.edgeVv(e));
     }
-    // Terminal edges hug their own pad at the centreline keep-off distance.
+    // Terminal edges hug their own pad at the centreline keep-off distance (less what the map's
+    // copper is grown short of it: Rules.mapShift, with atRule).
     for (var entry : pmap.padEdges.entrySet()) {
       Pad pad = board.pad(entry.getKey());
       for (int e : entry.getValue()) {
-        assertTrue(pad.shape.distance(Geo.point(pmap.edgeMid[2 * e], pmap.edgeMid[2 * e + 1])) >= board.rules.inflation() - 1e-6);
+        assertTrue(pad.shape.distance(Geo.point(pmap.edgeMid[2 * e], pmap.edgeMid[2 * e + 1])) >= board.rules.inflation() - board.rules.mapShift() - 1e-6);
       }
     }
   }

@@ -408,7 +408,8 @@ public final class Rules {
   }
 
   /**
-   * T18, a passage that is exactly the rule ({@code -Dwe.atRule}, off): the copper of the map is
+   * T18, a passage that is exactly the rule ({@code -Dwe.atRule}, on since 2026-12-05; {@code =false}
+   * is the way back): the copper of the map is
    * grown by the rule itself less {@link #OPEN}, not by the rule and the margin, so that two items
    * that leave exactly the room of one trace between them (ulx3s: two dog-bone vias at 0.8 mm, a
    * 0.127 mm trace with 0.127 either side) are two shapes with a gate between them and not one
@@ -418,7 +419,7 @@ public final class Rules {
    * Relax.keep}). The clearances themselves, and so every check and all copper the router lays
    * itself, stay the rule and the margin.
    */
-  public static final boolean AT_RULE = Boolean.getBoolean("we.atRule");
+  public static final boolean AT_RULE = !"false".equals(System.getProperty("we.atRule"));
 
   /** mm: how much less than the rule the map's copper is grown by with {@link #AT_RULE}. */
   public static final double OPEN = Double.parseDouble(System.getProperty("we.atRule.open", "0.0005"));

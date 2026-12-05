@@ -277,8 +277,8 @@ have no way out, with the reason. `--no-escape` turns it off.
 
 Further behaviours are set by Java system properties, `-Dwe.NAME=VALUE`: some
 hundred switches, most of them on by default with `=false` as the way back
-(`we.padArcs`, `we.cornerCut`, `we.bridge`, ...), some off and still being
-judged (`we.atRule=true`, `we.wideNarrow=1`, `we.replan.more=N`,
+(`we.padArcs`, `we.cornerCut`, `we.atRule`, ...), some off and still being
+judged (`we.wideNarrow=1`, `we.replan.more=N`,
 `we.pairs=true`, ...), some measured and kept only to
 repeat the measurement, and tools that change no routing. A switch that is off
 is turned on by `=true` only. All of them, grouped by the step they change and

@@ -95,3 +95,10 @@ the day has the reasons and the measurements.
   user does not know what 0.13 mm means for Ethernet or PCIe and asked; told it is the common PCIe rule (5 mil,
   under 1 ps; TI asks 20 mil for gigabit Ethernet), "OK, keep 0.13 as default". `replan.more`: asked "is there a
   general rule what's worse, via's or copper?".
+- **`atRule` becomes a default** (2026-12-05, evening, after its losses were shown to be noise): "You can make
+  atRule the default." The user pushes `main` and rebuilds the site themselves ("Don't worry about actually
+  triggering the website update, i will do that myself"). New switches get a page of their own, newest first
+  ("This page should show, in date order, the new switches that were added"), and every switch an anchor its
+  row links to. The "Routed boards" page gets new pictures (improved routing, the pairs), ulx3s in place of
+  ALU ("a board that is a bit more complex"), the mainboard drawn from `mainboard-pairs5` (the user's choice,
+  no new mainboard run).

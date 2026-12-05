@@ -82,7 +82,9 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   copper the same, fewer detours (`09-stock-taking.md`). Next: other prices, the price in pitches in
   `CostParams.forMap`, then the bench, PCBWorld, Glasgow, CPArti, ulx3s. Layer directions (`layerDir=1`) lose
   (320 and 276 against 246): off.
-- **T27. Copper of a footprint between two pads of different nets that is no declared net tie** (ulx3s: the
+- **T27. Copper of a footprint between two pads of different nets that is no declared net tie** (every whole
+  ulx3s run: 11 to 20 KiCad clearance errors and up to 3 shorts at RP1 to RP3, `09-stock-taking.md`, "`atRule`
+  becomes a default"; ulx3s: the
   normally-closed solder jumpers RP1 to RP3, an `fp_poly` on B.Cu bridging P3V3 and +3V3). `Kicad.apply` takes it
   as a net tie: the pads cut out of it, and the check lets the two nets touch it. KiCad has a net tie only where
   the footprint says so (`net_tie_pad_groups`); else the polygon is copper of no net, measured whole. The joins

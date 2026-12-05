@@ -34,9 +34,9 @@ by the day they were added, the newest first; in the table at the end each switc
 On the `java` command line, before the class or the jar:
 
 ```
-java -Dwe.atRule=true -Dwe.planes.join=true -jar build/libs/rr-1.0.0-all.jar board.dsn
-java -Dwe.atRule=true -cp JAR to.etc.rr.bench.DumpRoute out.json board.dsn -o out.ses
-RR_OPTS='-Dwe.atRule=true' build/install/rr/bin/rr board.dsn
+java -Dwe.pairs=true -Dwe.planes.join=false -jar build/libs/rr-1.0.0-all.jar board.dsn
+java -Dwe.pairs=true -cp JAR to.etc.rr.bench.DumpRoute out.json board.dsn -o out.ses
+RR_OPTS='-Dwe.pairs=true' build/install/rr/bin/rr board.dsn
 ```
 
 `bench.Perturb` passes every `we.*` property it was given on to each run it starts, so a perturbed set is
@@ -47,7 +47,7 @@ measured with the switches of its own command line.
 | Kind | Turned on by | Turned off by | Note |
 |---|---|---|---|
 | on by default | anything but `false` | `=false` | the way back to the old routing |
-| off by default | `=true` only | anything else | **`-Dwe.atRule` without `=true` does nothing**: Java reads it as the empty string |
+| off by default | `=true` only | anything else | **`-Dwe.pairs` without `=true` does nothing**: Java reads it as the empty string |
 | a number or a word | `=N`, `=word` | the default value | e.g. `we.wideNarrow=1`, `we.t9.repLegal=rip` |
 
 !w `-Dwe.NAME` with no value is the empty string, not `true`: for a switch that is off by default it does
@@ -80,7 +80,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 |---|---|---|---|
 | `we.arrayMarks` | on | default | [pads](pads/index.md#we-arraymarks) |
 | `we.asDrawn` | off | tool | [tools](tools/index.md#we-asdrawn) |
-| `we.atRule` | off | candidate | [map](map/index.md#we-atrule) |
+| `we.atRule` | on | default | [map](map/index.md#we-atrule) |
 | `we.atRule.open` | 0.0005 | knob | [map](map/index.md#we-atrule-open) |
 | `we.bridge` | on | default | [pads](pads/index.md#we-bridge) |
 | `we.bridge.merged` | on | default | [pads](pads/index.md#we-bridge-merged) |

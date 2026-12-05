@@ -1,6 +1,6 @@
 # Where the work stands
 
-Rewritten when something changes; not a diary (the journal is). State of 2026-12-04, early morning. Run directories are
+Rewritten when something changes; not a diary (the journal is). State of 2026-12-05, evening. Run directories are
 under `build/eval-2026-11-17/` unless they start with `build/perturb/`; they survive a reset, not `./gradlew clean`.
 "Per variant" is the sum of open connections over the eight raced variants, the fairer comparison; "KiCad" is
 KiCad's count of open connections with the zones filled.
@@ -62,7 +62,9 @@ with `planes.join` + `giveBack.drawn`: 247 of 247 in 70 s).
 What is on, with its switch to go back, is in `docs/switches/` (a page a group): the margin 0.001, `padArcs`,
 round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWideEnd`, `neckShut`, `bridge`,
 `bridge.merged`, `severity`, early exact at 5 um, the corridor cap, `penLoad`, 8 repair rounds, `repLegal=try`
-(not with `--fast`), `guardOnward`, `ownVias`, `arrayMarks`, `planes.count`.
+(not with `--fast`), `guardOnward`, `ownVias`, `arrayMarks`, `planes.count`; since 2026-12-05 (the user)
+`giveBack.drawn`, `planes.join` and `atRule`. The baselines above are of the defaults before these three: the
+next runs of each board are the new baselines.
 
 ## Candidates: off, waiting to be judged
 
@@ -70,9 +72,6 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 |---|---|---|---|
 | `--cost viaCost=30` | a via costs 30 mm in the search, not 170 pad pitches (110 mm on the mainboard) | mainboard three seeds 215.7 per variant against 244.7 (z -2.45), KiCad 23.0 against 25.0, vias +1.5 % (2026-12-05) | other prices; as pitches in `forMap`; bench, PCBWorld, other BGA boards |
 | `-Dwe.layerDir` | a direction per layer | mainboard 320 per variant (K 1), 276 with `viaCost=30`: worse | off |
-| `-Dwe.atRule` | a passage exactly as wide as the rules ask takes its trace; routed vias at the rule | ulx3s 463 of 463 on three seeds; PCBWorld 108; bench: blinkSP1, km11g-small better, km11g-big worse (6 complete to 3); mainboard 264 per variant on three seeds (252), KiCad 23.3 signals (25.0), seed 1 much worse (the night of 2026-12-04, `09-stock-taking.md`) | the losses are noise (km11g-big z +0.8, mainboard z +0.75; 2026-12-05, `09-stock-taking.md`): the user's decision |
-| `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | with `atRule` + `giveBack.drawn` (J): ulx3s KiCad 1 to 2 open (25 to 26), PocketBeagle 3 / 4 / 1 (8 / 8 / 6), CPArti 63 (79), Glasgow 25 (31); mainboard 254.7 per variant (252.3), KiCad 22.0 signals (25.0) | the user's decision (recommended a default with `giveBack.drawn`) |
-| `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | perturbed bench, PCBWorld, PocketBeagle: identical; mainboard alone 245 / 236 / 246 per variant (251 / 248 / 258), fewer in 13 variants of 24, more in none | the user's decision (recommended a default) |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | perturbed bench: ALU 36 vias for 10 % less copper, RAM Selector +54 vias for -9 %, omnibone-bareboard -8 vias for +31 %, km11g-big worse; with J on the mainboard 238 / 270 (two seeds), KiCad 21 / 21; Glasgow KiCad 21 (J 25) | whether the trade is wanted (the user) |
 | `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the perturbed ulx3s, Glasgow (the whole mainboard with all fixes: `mainboard-pairs3`, above) |
 | `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets (commit, reroute, fill) | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged; the pairs' losses first |
@@ -83,27 +82,10 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **The night's runs (2026-12-04 0:00 to 2026-12-05 04:05) are done**, every step, `mainboard-j2` run again
-  (`09-stock-taking.md`, "The night of 2026-12-04 to 05"). For the user: `giveBack.drawn` and `planes.join`
-  recommended as defaults (G neutral everywhere but the mainboard, where it gains on all three seeds; the joins
-  bring KiCad's open count down on every board with planes); `atRule` gains where passages at the rule are
-  needed (ulx3s) and loses on km11g-big and one mainboard seed; `replan.more` is a trade. After the night,
-  Glasgow and CPArti with and without `-Dwe.pairs` on 4474f68 (`night4/after.sh`: `glasgow-p0`/`-q0`,
-  `cparti-p0`/`-q0`), the first runs of those boards with pairs.
-- **The pairs phase, a question:** a pair only a few millimetres long (ulx3s /usb/FTD 2.8 mm, /usb/FPD, FPDI_CLK
-  from its balls to the coupling capacitors beside U1, 2 mm) cannot be laid as a pair and stays open by the rule
-  "not routed but reported": should such a pair be routed as two loose nets instead (`11-pairs.md`, "Too
-  short to be laid")?
-- **After the night:** which of `atRule`, `planes.join`, `giveBack.drawn`, `replan.more` become defaults;
-  `wideNarrow`.
-- **The pairs phase:** the questions are answered (`11-pairs.md`); left to confirm: the default skew 0.13 mm
-  (the stricter of the mainboard's two limits).
-- **To ask on Saturday 2026-12-05** (the user: "Can you store that question and ask me Saturday?"): how would they
-  route MEM-START-L by hand on the mainboard (ours goes round the whole board, 597 mm for 183, crossed by 69 and
-  80 traces on the two layers)? The mainboard's routed source (`ref/mainboard-designers.*`) routes it in 213 mm
-  with 5 vias and gives its layers directions (F.Cu 57 % across, B.Cu 38 % up and down; ours runs every way on
-  both). So the question is: should the router give each layer a preferred direction, for boards like this one?
-  ("The mainboard as its source routes it", `notes/09-stock-taking.md`.) Measured on all four designers'
-  boards ("Which way the traces run on each layer, on four boards", the same file): Glasgow gives its inner
-  pair a direction each (In2.Cu 87 % across, In3.Cu 81 % up and down), ulx3s and CPArti none; ours never
-  separates two layers, and is longest against theirs on exactly the two boards that do.
+- **The via price (T26):** `--cost viaCost=30` gains on the mainboard over three seeds (215.7 per variant against
+  244.7, z -2.45; `09-stock-taking.md`). To become a default it is owed other prices (15, 50), the price in pad
+  pitches (`CostParams.forMap`), and the bench, PCBWorld, Glasgow, CPArti and ulx3s: the user's go for those runs.
+- **The pairs phase (T8):** next is Glasgow's escape at U8 with pairs (53 of its 108 open there); `pairs` stays
+  off until it does not cost the board's other nets.
+- **The site:** `main` is pushed and the site rebuilt by the user (2026-12-05).
+- `replan.more` (a trade of vias for copper) and `wideNarrow`: the user's decision, no hurry.

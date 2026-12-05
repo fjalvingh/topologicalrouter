@@ -32,7 +32,7 @@ with the figures, on [the examples page](docs/examples/index.md).
 ![The omnibone mainboard's BGA: ways out between the balls, and dog-bone vias](docs/examples/mainboard-bga.png)
 
 *The 484-ball BGA of the omnibone mainboard*, the board the router is being made for and does not finish yet
-(1217 of 1243 connections).
+(1216 of 1243 connections, its differential pairs laid as pairs).
 
 ## Documentation
 

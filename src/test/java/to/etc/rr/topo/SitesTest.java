@@ -338,9 +338,15 @@ class SitesTest {
     double keep = Sites.keepOff(board.rules, -1);
     Sites.setNet(pmap, state, site, 3, keep);
     assertTrue(site.active() && pmap.padNet.get(site.pad) == 3);
-    // Asleep it already keeps half a pitch (wires pass it on both sides); awake, the via's keep-off.
+    // Asleep it already keeps half a pitch (wires pass it on both sides); awake, the via's keep-off
+    // (less, with Rules.atRule, what of it a gate's capacity does not count: Sites.atRule).
     for (int i = 0; i < site.spokes.size(); i++) {
-      assertEquals(0.0, asleep.get(i) - state.cap[site.spokes.get(i)] - (keep - Sites.asleepKeep(pmap)) / pmap.pitch, 1e-9);
+      assertEquals(
+          0.0,
+          asleep.get(i) - state.cap[site.spokes.get(i)] - (keep - Sites.atRule(pmap) - Sites.asleepKeep(pmap)) / pmap.pitch,
+          // (with atRule a gate's width counts the margin while the site at its end sleeps, the
+          // rule once it is awake: PlanarMap.atRule)
+          2.0 * board.rules.mapShift() / pmap.pitch + 1e-9);
     }
     assertTrue(Sites.fits(pmap, state, site, keep) && !Sites.fits(pmap, state, site, 1e3));
     Search.Route r = Search.route(pmap, state, 0, site.pad);
@@ -434,6 +440,7 @@ class SitesTest {
     List<Integer> pads = SearchTest.pads(pmap);
     Map<Integer, int[]> live = new LinkedHashMap<>();
     List<Site> made = new ArrayList<>();
+    List<Site> kept = new ArrayList<>();
     int wire = 0;
     int ops = 0;
     int flips = 0;
@@ -576,14 +583,20 @@ class SitesTest {
         }
         // A sleeping site keeps half a pitch on each spoke: put within a pitch of another one with
         // a wire between them, it leaves that wire no room. The router refuses such a plan (the
-        // commit's check); so does the test, by taking the site away again.
+        // commit's check); so does the test, by taking the site away again. Where it cannot be
+        // taken away (a wire would cross a new edge twice, or one would take 15 wires) it stays,
+        // asleep, as in the router (Context: "if it cannot be, it stays, asleep").
         boolean shut = false;
         for (int e : site.spokes) {
           shut |= state.load[e] > state.cap[e] + 1e-9;
         }
         if (shut) {
-          assertTrue(Sites.delete(pmap, state, site));
-          count.merge("site refused", 1, Integer::sum);
+          if (Sites.delete(pmap, state, site)) {
+            count.merge("site refused", 1, Integer::sum);
+          } else {
+            kept.add(site);
+            count.merge("site kept asleep, refused", 1, Integer::sum);
+          }
           continue;
         }
         made.add(site);
@@ -615,7 +628,16 @@ class SitesTest {
       }
       ops++;
       assertEquals(List.of(), state.invariantErrors(), "after " + ops + " operations");
-      assertEquals(List.of(), state.overflowedGates(), "after " + ops + " operations");
+      // (a site kept asleep leaves its own spokes over-full, as in the router, which negotiates them)
+      Set<Integer> excused = new HashSet<>();
+      for (Site k : kept) {
+        if (pmap.sites.get(k.pad) == k) {
+          excused.addAll(k.spokes);
+        }
+      }
+      List<Integer> over = new ArrayList<>(state.overflowedGates());
+      over.removeAll(excused);
+      assertEquals(List.of(), over, "after " + ops + " operations");
       if (ops % 250 == 0) {
         assertEquals(List.of(), mapErrors(pmap), "after " + ops + " operations");
       }

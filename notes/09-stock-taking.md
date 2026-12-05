@@ -2801,3 +2801,45 @@ MEM-START-L 218 to 255 mm in all six (the designers' 213); FPGA_MODE_SLAVE goes 
 (about 46 pitches) it routes more with no more vias to speak of. Not yet tried: other prices (15, 50), the price
 as pitches in `CostParams.forMap` (so that it scales by board), and the bench, PCBWorld and the other BGA boards,
 before it can be a default. Machine idle after this set (the user, 2026-12-05).
+
+## `atRule` becomes a default (2026-12-05, evening)
+
+The user: "You can make atRule the default." `Rules.AT_RULE` is on unless `-Dwe.atRule=false`. Eleven tests
+failed with it; none for a fault of the routing:
+
+- seven in `RouterTest.assertClean`: a trace 0.294 mm from a via of radius 0.3 where 0.3 is asked, measured to
+  the via's polygon. The polygon is drawn round the circle (its corners stand up to 6 um outside it), and with
+  `atRule` the router keeps off the circle, as KiCad measures it. `assertClean` now measures a round pad or via
+  as its circle;
+- `TriangulationTest.edgeKindsAndTerminalOwnership`: a terminal edge is the map's growth from its pad, which
+  with `atRule` is `rules.mapShift()` less than `inflation()`;
+- `SitesTest.wakingASiteTakesItsKeepOffFromTheSpokes`: a woken site's spokes lose its keep-off less
+  `Sites.atRule(pmap)`, and the gate's width counts the margin while the site sleeps, the rule once it is awake
+  (`PlanarMap.atRule`): within `2 mapShift / pitch`;
+- `SitesTest.randomOperationsKeepTheInvariants`: with the other map the random sequence makes a shut site that
+  `Sites.delete` refuses to take away (a new edge a wire would cross twice, or that would take 15 wires). The
+  router lets such a site stay asleep (`Context`: "if it cannot be, it stays, asleep"); the test now does the
+  same and excuses that site's own spokes from the over-full check;
+- `RouterTest.sharpCornersAreRoundedWithinTheRules`: smoothing rounded 2 of 10 sharp corners on the demo board.
+  Drawn at the rule a trace has few sharp corners left to round, and those sit on a keep-off's corner: over the
+  perturbed bench the corners left sharp after the smoothing are 2194 -> 5 (ALU), 4859 -> 12 (RAM Selector),
+  525 -> 71 (km11g-big), 352 -> 3 (ulx3s copy), mainboard 778 / 719 / 731 -> 480 / 453 / 468. The test, about
+  the smoothing of the margin's drawing, sets `atRule` off on its board.
+
+292 tests pass. The bench (`bench-cb/at` against `c11`, seed 0): every board differs; complete as before ALU
+(9 vias, was 2), Micromouse, RAM Selector Tree (53 vias, was 62), Word of RAM, blinkSP1 (40 vias, was 31, length
+ratio 1.28 against 1.37), omnibone-bareboard, km11g-small (248 of 248); **km11g-big 394 of 396** (was 396; the
+perturbed bench: 4.8 open a variant against 4.4, z +0.8). The whole ulx3s (`scratchpad/pic/ulx3s`, seed 0,
+`-Xmx6g`, 4 workers, 33:58): **494 of 494**, 514 vias, clean by its rules; KiCad 2 of 831 open.
+
+**T27 is larger than written this afternoon.** KiCad's clearance errors on ulx3s are not all the board's own:
+11 to 20 are our traces against the bridging polygon of the solder jumpers RP1 to RP3, inside their pads, and
+up to 3 of them shorts (`shorting_items`, track and polygon), in every whole-ulx3s run checked: `d41-m1s0`
+(the defaults before the joins) 18; `t24-j-p8s0..2` 11 / 19 / 14 and 1 / 0 / 3 shorts; tonight's 11 and 1.
+The 12 pad-to-polygon errors (8 clearance, 4 shorting) are the footprints' own.
+
+The "Routed boards" page (`docs/examples/`) has new pictures: ulx3s and its BGA in place of ALU (the user: "a
+board that is a bit more complex"), blinkSP1 from tonight's run, km11g-big from `c11` (complete; tonight's seed
+0 leaves 2), the mainboard from `mainboard-pairs5` (the user's choice) with close-ups of the BGA, the Ethernet
+pairs and the PCIe pairs. Drawn by `scratchpad/pic/src/DrawSes.java` (the router's `Svg.render` on a DSN and a
+SES; inner layers now in their own colours), cut out with `scratchpad/pic/crop.sh` (Inkscape), 8-bit PNGs.

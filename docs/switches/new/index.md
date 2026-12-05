@@ -52,7 +52,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 | Switch | Default | Status | What it does |
 |---|---|---|---|
 | [`we.asDrawn`](../tools/index.md#we-asdrawn) | off | tool | At six points after the first drawing, the state is drawn again from a copy and compared with the drawing in hand: is the drawing still the state's? The state is put back. |
-| [`we.atRule`](../map/index.md#we-atrule) | off | candidate | A passage exactly as wide as the rules ask takes its trace: the map, the capacity, the drawing and the routed vias at the rule itself. |
+| [`we.atRule`](../map/index.md#we-atrule) | on | default | A passage exactly as wide as the rules ask takes its trace: the map, the capacity, the drawing and the routed vias at the rule itself. |
 | [`we.atRule.open`](../map/index.md#we-atrule-open) | 0.0005 | knob | With `atRule`: by how much (mm) the map's copper is grown less than the rule. |
 | [`we.giveBack.drawn`](../drawing/index.md#we-giveback-drawn) | on | default | After the narrowed gates get their room back (`Router.giveBack`), the board is drawn again, and the room stays given back only if that drawing is clean. |
 | [`we.planes.count`](../planes/index.md#we-planes-count) | on | default | At the end of every run, a report of what the routing leaves of each plane net that has a pour: the pour's fill (its outline less every other net's copper grown by the clearance, less what is narrower than the zone's least width), each pad joined to it directly or by the thermal spokes that are left, the pads in groups, the pads cut off named. |

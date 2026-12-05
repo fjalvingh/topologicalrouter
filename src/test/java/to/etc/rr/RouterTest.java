@@ -154,7 +154,14 @@ class RouterTest {
       int layer = result.wireLayer.get(w);
       for (Pad pad : board.padsOn(layer)) {
         if (pad.netId != result.wireNet.get(w)) {
-          assertTrue(line.distance(pad.shape) >= rules.clearance + half.get(w) - 1.1e-3);
+          // (a round pad or via is its circle, as KiCad measures it; its polygon stands a little
+          // outside the circle at its corners, and with Rules.atRule the router keeps off the circle)
+          double[] c = pad.centre();
+          double d =
+              pad.radius != null
+                  ? line.distance(to.etc.rr.geom.Geo.point(c[0], c[1])) - pad.radius
+                  : line.distance(pad.shape);
+          assertTrue(d >= rules.clearance + half.get(w) - 1.1e-3, "wire " + w + " to " + pad.name + ": " + d);
         }
       }
       for (Obstacle obs : board.obstaclesOn(layer)) {
@@ -1672,6 +1679,10 @@ class RouterTest {
   @Test
   void sharpCornersAreRoundedWithinTheRules() {
     Board board = TestBoards.demoBoard(); // traces bend round the keepout and each other's pads
+    // The drawing of the margin, whose corners the smoothing is for: drawn at the rule (atRule, the
+    // default) a trace has few sharp corners left (the perturbed bench: 2194 to 5 on ALU, 525 to 71
+    // on km11g-big, after the smoothing), and those sit on a keep-off's corner where no arc fits.
+    board.rules.atRule = false;
     Options off = new Options();
     off.smooth = false;
     RoutingResult plainRun = route(board, off);

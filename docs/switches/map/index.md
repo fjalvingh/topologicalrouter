@@ -23,7 +23,7 @@ gaps with nothing to spare (to-do item T18, "exact against the rule").
 | <a id="we-inflateroundmap"></a>`we.inflateRoundMap`, <a id="we-inflateroundother"></a>`we.inflateRoundOther` | off | tool | Measurements of where round corners count: only the map's items round, or only the other grown shapes (anchors, teardrops). |
 | `we.grownBase` | on | default | Near the edge of a rule area, a gate's room, and what a drawn wire keeps from a vertex, are counted for the trace width the copper there was in fact grown for. See below. `board.Locals`, `PlanarMap.vBase`. |
 | <a id="we-grownsites"></a>`we.grownSites` | off | out | With `grownBase`: a via site's vertices carry the board's base width. PCBWorld unchanged, the mainboard's U1 subset worse (121 open per variant against 64). |
-| `we.atRule` | off | candidate | A passage exactly as wide as the rules ask takes its trace: the map, the capacity, the drawing and the routed vias at the rule itself. See below. `board.Rules`. |
+| `we.atRule` | on | default | A passage exactly as wide as the rules ask takes its trace: the map, the capacity, the drawing and the routed vias at the rule itself. See below. `board.Rules`. |
 | <a id="we-atrule-open"></a>`we.atRule.open` | 0.0005 | knob | With `atRule`: by how much (mm) the map's copper is grown less than the rule. |
 
 ## <a id="we-cornercut"></a>Corners: `cornerCut`
@@ -63,8 +63,8 @@ PCBWorld 0024 routed in full for the first time. On the perturbed bench (9 board
 mainboard (three seeds, 2026-12-04): fewer open on blinkSP1 and km11g-small (each about two standard errors);
 km11g-big (4.8 open a variant against 4.4) and the mainboard (33.0 against 31.5, of 24 variants) within the
 noise, the mainboard's variants a little more spread (its best and its worst variant both with `atRule`); the
-bench's ulx3s copy, which has no planes and never completes, 0.4 more open of 136. Whether it becomes a default
-is still open.
+bench's ulx3s copy, which has no planes and never completes, 0.4 more open of 136. **On by default since
+2026-12-05**; `-Dwe.atRule=false` is the way back.
 
 ## <a id="we-grownbase"></a>Where the base width changes: `grownBase`
 
