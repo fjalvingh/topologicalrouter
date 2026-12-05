@@ -52,12 +52,12 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-03, late evening)
+## Now (2026-12-05, morning)
 
-**The next phase is differential pairs (T8): `notes/11-pairs.md`** (the plan, the test boards, the user's
-answers). The night's runs are prepared (`state.md`, "Waiting for the user"); they start when the user says so,
-not before 0:00: do not ask about them. **On Saturday 2026-12-05 ask the stored question** (the same place). The
-repository is to become public (the user, 2026-12-03), so nothing secret goes into it.
+**The phase is differential pairs (T8): `notes/11-pairs.md`** (the plan, the test boards, the user's answers,
+the journal). The night of 2026-12-04 to 05 is done and journaled (`notes/09-stock-taking.md`); what waits for
+the user, the stored question of 2026-12-05 among it, is in `state.md`, "Waiting for the user". The repository
+is to become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Working rules
 
