@@ -33,9 +33,10 @@ were buried by ground vias in front of their J1603 ends: the vias now keep out o
 (`pairs.keepExits`), a side starts straight from its via's centre (`pairs.trimVia`), a meander keeps off
 its own pads (`PairTune`), a way out joined only at its ball is left out (`cutBones.whole`, bench
 byte-identical): the subset with plane vias 36/39 on three seeds (32), 8 of 9 pairs, KiCad no error.
-Open: ETH_TRD3 (no route without a sharp turn at its via), FPDI_CLK on ulx3s; the whole mainboard with all
-of it to run. The whole mainboard on 25a93c2 (`mainboard-pairs4`): 1206/1243,
-KiCad 1 skew error (PCIE_FPGA_TX) and no other; PCIE_MPU_TX lost there to the board's other nets (pairs3 laid it).
+The whole mainboard on 4f62b3e (`mainboard-pairs5`): 1216/1243, **7 of 9 pairs laid** (pairs4: 4), KiCad
+26 open (pairs4 36, the control 25), one error: ETH_TRD2's skew (laid, "not tuned: no room for its meander").
+Open: PCIE_MPU_TX and ETH_TRD3 on the whole board (lost to other nets: a pair is not yet routed first),
+ETH_TRD3 on the subset (a sharp turn at its via), FPDI_CLK on ulx3s.
 
 ## The baselines, with today's defaults
 

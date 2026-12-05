@@ -682,3 +682,27 @@ are made) stand in front of the ends, no gate of theirs open.
 Bench (9 boards, 81ae528 against all four): byte-identical. ulx3s's pairs alone: 26/36, the same report;
 SES differs (a meander placed elsewhere: pair length 128 -> 127 mm a net), KiCad the same counts, no skew
 error. Tests 290.
+
+## 2026-12-05, early morning: the whole mainboard on 4f62b3e (`mainboard-pairs5`)
+
+`mainboard-pairs5` (4f62b3e's tree, `-Dwe.pairs`, `--heat 4`, `-Xmx8g`, 3:49, RSS 9.5 GB): **1216/1243**
+(pairs4: 1206), per variant 300 (272; the control `d30`, no pairs: 251). **KiCad 26 of 2358 open** (pairs4 36,
+the control `d30` 25), one error: `skew_out_of_range`, ETH_TRD2 (the Ethernet rule, 0.15 mm), the pair the
+router reports "not tuned: no room beside the shorter trace for its meander" (P 74.282, N 74.477 mm). No other
+error; 12 dangling tracks and 8 dangling vias, the ways out and dog-bones of open single nets, as in every run.
+KiCad's pair measure: 7 pairs, coupled 90 % of the length, together 95 %, skew median 0.06 mm, most 0.69.
+
+**7 of 9 pairs laid** (pairs4: 4), 6 of them tuned to 0.000: MPU_PCIE_CLK (96 %), **MPU_PCIE_RX** (96 %, open
+in every run before), PCIE_FPGA_TX (76 %, `joinNear`: KiCad no longer finds it short), PCIE_REFCLK (43 %),
+ETH_TRD1 (97 %), **ETH_TRD0** (96 %, with its via pair: `keepExits`), **ETH_TRD2** (laid, not tuned). Open:
+
+- PCIE_MPU_TX: "J1604-122/J1604-124 -> U1-B8/U1-A8: no way but across other traces; 12 traces in the way"
+  (MPU_PCIE_WAKE, DBG3, LED3, the other pairs...): as in pairs4, a routing loss to the board's other nets.
+- ETH_TRD3: "no room in 3 gaps on its way (the first on F.Cu between pad J1603-3/J1603-5 and pad J1603-2);
+  a trace of ETH_TRD1 (pair) in the way". On the subset it failed for the sharp turn at its via; here the
+  neighbouring pair took the gap first.
+
+So the changes of the night carry over from the subset to the whole board: the plane vias no longer bury the
+J1603 ends, and KiCad's open count comes back to the control's (25) where pairs4 cost 11. Still one run;
+what is left for the pairs is the two lost to the board's other nets (an order or a cost: a pair counts more
+than a net, the user's decision, and is not yet routed first) and ETH_TRD2's meander room.
