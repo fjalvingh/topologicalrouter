@@ -63,10 +63,10 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 
 | Switch | What it does | Measured | Owed |
 |---|---|---|---|
-| `-Dwe.atRule` | a passage exactly as wide as the rules ask takes its trace; routed vias at the rule | ulx3s 462 to 463 of 463; PCBWorld 108 (0054, 0099 lose at other openings); one PCBWorld board six times slower | the perturbed bench, the mainboard |
-| `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | ulx3s KiCad 1 to 5 open (was 25 to 27); km11g-small GND joined | the perturbed bench, the large boards |
-| `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | km11g-small: the last fill could keep nothing in 3 variants of 8 without it | the perturbed bench, the large boards (it changes signal routing too) |
-| `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | km11g-small 220 vias, length ratio 1.079 (223, 1.118); ALU 33 vias, 1.088 (2, 1.156) | whether the trade is wanted (the user); Glasgow |
+| `-Dwe.atRule` | a passage exactly as wide as the rules ask takes its trace; routed vias at the rule | ulx3s 463 of 463 on three seeds; PCBWorld 108; bench: blinkSP1, km11g-small better, km11g-big worse (6 complete to 3); mainboard 264 per variant on three seeds (252), KiCad 23.3 signals (25.0), seed 1 much worse (the night of 2026-12-04, `09-stock-taking.md`) | why it loses on km11g-big and the mainboard's seed 1 |
+| `-Dwe.planes.join` | a group of a plane net's pads cut off by the routing is routed as a connection | with `atRule` + `giveBack.drawn` (J): ulx3s KiCad 1 to 2 open (25 to 26), PocketBeagle 3 / 4 / 1 (8 / 8 / 6), CPArti 63 (79), Glasgow 25 (31); mainboard 254.7 per variant (252.3), KiCad 22.0 signals (25.0) | the user's decision (recommended a default with `giveBack.drawn`) |
+| `-Dwe.giveBack.drawn` | after `giveBack` the state is drawn, and the room stays given back only if clean | perturbed bench, PCBWorld, PocketBeagle: identical; mainboard alone 245 / 236 / 246 per variant (251 / 248 / 258), fewer in 13 variants of 24, more in none | the user's decision (recommended a default) |
+| `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | perturbed bench: ALU 36 vias for 10 % less copper, RAM Selector +54 vias for -9 %, omnibone-bareboard -8 vias for +31 %, km11g-big worse; with J on the mainboard 238 / 270 (two seeds), KiCad 21 / 21; Glasgow KiCad 21 (J 25) | whether the trade is wanted (the user) |
 | `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the perturbed ulx3s, Glasgow (the whole mainboard with all fixes: `mainboard-pairs3`, above) |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard not worse, no gain | the user's decision |
 
@@ -75,18 +75,13 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **The night's runs, started 2026-12-04 0:00** as agreed (`night3/night.sh [UNTIL]`, jar `night3/we-f.jar`, the tree of
-  2026-12-03 before the rename): sets A = `atRule` (names `-e`), G = `giveBack.drawn` (`-g`), J = `atRule` +
-  `planes.join` + `giveBack.drawn` (`-j`). In order: PCBWorld, PocketBeagle and ulx3s (eight variants, three
-  seeds; ulx3s also with `planes.dear`, `t26-k-p8s*`); the perturbed bench (`Z4-atrule`, `Z4-giveback`,
-  `Z4-join`, `Z4-replan` against `Z3-def`); the mainboard (`mainboard-j0..j2`, `-e0..e2` against `d30..d32`,
-  then `-r0`, `-r1` with `replan.more=2`); Glasgow and CPArti (`-j0`, `-r0`, `-e0`); then `giveBack.drawn`
-  alone on the mainboard. About 37 hours in that order; no step starts after UNTIL (default Saturday 08:30).
-  `mainboard-j2` was killed (signal 9, 2026-12-04 10:32, after 19 min; no result): with it and `-e2` (2 x 16 GB)
-  ran the pairs work's ulx3s, tests and subset beside them, too much at once. Runs again (the same `mb2.sh`,
-  jar and switches) beside the night's `mainboard-g2`, when that starts. After the night: Glasgow and CPArti
-  with and without `-Dwe.pairs` on 4474f68 (`night4/after.sh`: `glasgow-p0`/`-q0`, `cparti-p0`/`-q0`), the
-  first runs of those boards with pairs.
+- **The night's runs (2026-12-04 0:00 to 2026-12-05 04:05) are done**, every step, `mainboard-j2` run again
+  (`09-stock-taking.md`, "The night of 2026-12-04 to 05"). For the user: `giveBack.drawn` and `planes.join`
+  recommended as defaults (G neutral everywhere but the mainboard, where it gains on all three seeds; the joins
+  bring KiCad's open count down on every board with planes); `atRule` gains where passages at the rule are
+  needed (ulx3s) and loses on km11g-big and one mainboard seed; `replan.more` is a trade. After the night,
+  Glasgow and CPArti with and without `-Dwe.pairs` on 4474f68 (`night4/after.sh`: `glasgow-p0`/`-q0`,
+  `cparti-p0`/`-q0`), the first runs of those boards with pairs.
 - **The pairs phase, a question:** a pair only a few millimetres long (ulx3s /usb/FTD 2.8 mm, /usb/FPD, FPDI_CLK
   from its balls to the coupling capacitors beside U1, 2 mm) cannot be laid as a pair and stays open by the rule
   "not routed but reported": should such a pair be routed as two loose nets instead (`11-pairs.md`, "Too

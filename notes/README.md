@@ -43,7 +43,8 @@ word, commit baa0a7c has the file whole). The scratch results they name are in `
   boards, the plane nets counted as KiCad counts them and their groups joined (T24, `plan.Planes`,
   `-Dwe.planes.join`), trace lengths against the designers', T22, the layer rule for planes (tried), the
   long ways round and the wound traces (T26), and the mainboard as its source routes it (a direction per
-  layer).
+  layer); the night of 2026-12-04 to 05 (`atRule`, `giveBack.drawn`, `planes.join`, `replan.more` on every
+  board).
 - `11-pairs.md`: the differential pairs phase (from 2026-12-03): what is there, the boards to test on, the steps,
   the questions for the user, and its journal.
 - `10-days-2026-11-22-to-12-03.md`: `CLAUDE.md`'s "Start here" entries of those days, word for word (the

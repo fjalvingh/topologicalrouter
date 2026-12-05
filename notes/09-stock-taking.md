@@ -2617,3 +2617,92 @@ mainboard against 33965).
   where the designers used one, on the boards with long buses across a dense board. Whether the router should
   choose it by itself (which pair, which way, from the board's ratsnest) or take it from the user is part of
   the question.
+
+## The night of 2026-12-04 to 05: the four candidate switches on every board (`night3/night.sh`, `night3/night.out`)
+
+Jar `night3/we-f.jar` (the tree of 2026-12-03, before the rename). Sets: A = `atRule` (names `-e`), G =
+`giveBack.drawn` (`-g`), J = `atRule` + `planes.join` + `giveBack.drawn` (`-j`), R = J + `replan.more=2`
+(`-r`). From 0:00 on 2026-12-04 to 04:05 on 2026-12-05, every step done; `mainboard-j2` was killed in the day
+(too much beside it) and ran again beside `mainboard-g2` (below). The mainboard runs at `--heat 8` under 16 GB
+(`mb2.sh`), the controls `d30..d32` at `--heat 4`; Glasgow at `--heat 8`, its control `glasgow-d40` at heat 4.
+With `planes.join` the routed and per-variant counts have the plane joins in them: compare signals and KiCad.
+
+**PCBWorld** (109 boards; control `pw/d30-def`, `-defs1`: 107): A 108 on both seeds (0024 routed, 0086 loses a
+connection at another opening; time 141 s to 226 s); G 107 on both, the same two open; J (seed 1) 108 as A.
+
+**PocketBeagle** (three seeds; control `pbt/f-d40`: per variant 40 / 35 / 40 = 115, KiCad 8 / 8 / 6 open of
+296):
+
+| Set | Per variant (seeds 0, 1, 2) | Routed | KiCad open |
+|---|---|---|---|
+| A (`f-e`) | 34 / 43 / 39 = 116 | 186 / 186 / 189 | 9 / 9 / 6 |
+| G (`f-g`) | 40 / 35 / 40 = 115 | 187 each | 8 / 8 / 6 (the control's) |
+| J (`f-j`) | 38 / 45 / 46 = 129 (with the joins) | 192 / 189 / 195 | **3 / 4 / 1** |
+
+**ulx3s** (eight variants, three seeds; control `d41-*`: 423 to 425 of 463 signals, KiCad 23 to 35 open):
+A (`t18-e`) 463/463 on all three seeds, KiCad 25 / 26 / 26 open, all of it the planes (GND 3 to 7 groups,
+2V5_3V3 5, +3V3 13 to 17, +1V1 2); J (`t24-j`) 494 / 488 / 492 complete (463 signals and the joins), every plane
+joined, **KiCad 2 / 1 / 1 open**; J + `planes.dear` (`t26-k`) 483 / 493 / 490 complete, KiCad 2 / 3 / 0. KiCad's
+clearance count (19 to 27) is the board's own (its footprints), as before.
+
+**The perturbed bench** (9 boards x 9 perturbations, against `Z3-def`; all over the variants, `tools/pall.py`):
+
+| Board | Z3-def complete / open | A `Z4-atrule` | G `Z4-giveback` | J `Z4-join` | `Z4-replan` (`replan.more=2` alone) |
+|---|---|---|---|---|---|
+| ALU | 36 / 0, vias 6.9, copper 10816 | 36 / 0, 9.2, 10671 | identical | as A | 36 / 0, **vias 35.7, copper 9763** |
+| RAM Selector Tree | 34 / 3, vias 88.6, 24079 | 33 / 3, 86.4, 23909 | identical | as A | 35 / 4, vias 142.8, 21833 |
+| blinkSP1 | 11 of 52 / 82 | **14 of 40 / 44** | identical | as A | 9 of 52 / 88 |
+| km11g-big | 6 of 68 / 301 | 3 of 64 / 309 | identical | 3 of 64 / 304 | 3 of 68 / 315 |
+| km11g-small | 23 / 13 | **31 / 6** | identical (copper -4 mm) | 26 / 13 (copper +6 %: the joins' traces) | 28 / 10, vias 158.6 |
+| omnibone-bareboard | 36 / 0, vias 13, copper 1063 | 36 / 0, 13, 1024 | identical | as A | 36 / 0, vias 5, **copper 1389** |
+| Micromouse, Word of RAM | complete | complete | identical | complete | complete, a via or a few more |
+| ulx3s (bench copy, no planes) | 0 of 72 / 9769 | 9801 | identical | 9801 | 9768 |
+
+So: G alone changes nothing on the bench (`giveBack` has nothing to give back there but km11g-small's fill); A
+gains on blinkSP1 and km11g-small, loses on km11g-big (6 complete to 3, 301 open to 309); J is A with the joins.
+`replan.more=2` trades as before: ALU 29 more vias for 10 % less copper, RAM Selector 54 more vias for 9 % less,
+omnibone-bareboard 8 fewer vias for 31 % more copper (the other way round), km11g-big worse.
+
+**The mainboard** (per variant sum / KiCad open signals, planes; controls `d30..d32`: 251 / 248 / 258, KiCad
+24 / 24 / 27 signals):
+
+| Set | Seed 0 | Seed 1 | Seed 2 | Mean per variant | Mean KiCad signals |
+|---|---|---|---|---|---|
+| control (`d3x`) | 251, 24 + 1 | 248, 24 + 1 | 258, 27 + 0 | 252.3 | 25.0 |
+| A (`e`) | 248, 20 + 0 | 291, 26 + 2 | 254, 24 + 2 | 264.3 | 23.3 |
+| J (`j`) | 236, 20 + 0 | 287, 26 + 2 | 241, 20 + 2 | 254.7 | **22.0** |
+| R (`r`) | 238, 21 + 0 | 270, 21 + 0 | - | 254 (two seeds) | 21.0 |
+| **G (`g`)** | **245, 24 + 1** | **236, 21 + 1** | **246, 28 + 0** | **242.3** | 24.3 |
+
+G is fewer open per variant than its control on every seed (fewer in 3 / 5 / 5 variants, more in none); A and
+J lose badly on seed 1 (variant 0: 53 and 51 against 24) and gain on seeds 0 and 2 (J2 241 against 258; run
+again at 01:46 on 2026-12-05, 2:25, the same jar and switches). J has the fewest open signals in KiCad (20 / 26
+/ 20), G the fewest open per variant. Every run clean (smallest gaps at
+the rule), every plane joined by the estimate but G's seed 1 (+1V0 C1510-1). With `planes.join` KiCad sees the
+planes joined (0 in three of five J/R runs, 2 in the other two). Routed (of 1243): control 1217 / 1217 / 1214; A 1222 / 1214 /
+1216; J 1222 / 1214 / 1220; R 1221 / 1221; G 1217 / 1220 / 1214. Vias about the same (1877 to 1941). The wound
+traces (`tools/wound.py`, over 360 degrees): d30 11, j0 6, r0 5; d31 5, j1 9, r1 9.
+
+**Glasgow** (seed 0; control `glasgow-d40`, heat 4: 1300 / 1330, per variant 312 (mean 39), KiCad 31 open of
+1959) and **CPArti** (control `cparti-d60`: 424 / 488, 471 per variant, KiCad 79 open of 1097):
+
+| Run | Glasgow routed, per variant, KiCad open | CPArti routed, per variant, KiCad open |
+|---|---|---|
+| A (`-e0`) | 1306 / 1331, 252, 27 | 423 / 488, 484, 80 |
+| J (`-j0`) | 1309 / 1336, 269, 25 | 440 / 512, 553, **63** |
+| R (`-r0`) | 1311 / 1335, 264, **21** | 441 / 513, 553, 63 |
+
+Glasgow's plane groups: J 2 open (+3V3 C67-1 C69-1, +1V1 U8-L8..), R 1, A 8. CPArti's: J 7, R 8, A 24. Track
+length against the designers' (`tools/lens.py`, the 555 nets both route): j0 1.18 times, r0 1.17, e0 1.14
+(d40: 1.17 in the entry of 2026-12-03). Pairs, KiCad's measure: Glasgow 29 pairs, coupled 17 / 24 / 18 % of the
+length (j0 / r0 / e0), against 19 % for d40; CPArti `skew_out_of_range` 65 to 66 in every run, as before
+(its length-matched buses, not pairs).
+
+**Read together.** G (`giveBack.drawn`) is neutral on the bench, PCBWorld and PocketBeagle, and gains on the
+mainboard on all three seeds (242 per variant against 252; KiCad 24.3 signals against 25.0): a default. The
+joins (`planes.join`, in J) are what brings KiCad's open count down on boards with planes: ulx3s 25 to 1 or 2,
+PocketBeagle 8 to 3, CPArti 79 to 63, Glasgow 31 to 25; on the mainboard J leaves the fewest signals open in
+KiCad (22.0 against 25.0) at about the control's per-variant count (254.7 against 252.3). `atRule` (A, in J)
+completes ulx3s, gains PCBWorld 1 and the small bench boards, loses on km11g-big and on the mainboard's seed 1:
+its gain is where passages exactly at the rule are needed (ulx3s), its loss not understood yet. `replan.more=2`
+keeps its trade (less copper, more vias, the other way round on one board): the user's.
