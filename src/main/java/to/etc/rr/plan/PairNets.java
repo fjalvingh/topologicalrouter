@@ -52,6 +52,16 @@ public final class PairNets {
   public static final boolean LOOSE = Boolean.getBoolean("we.pairs.loose");
 
   /**
+   * A pair that cannot be routed as a pair, all of whose pads lie within this many mm of each other
+   * (each net's farthest two), is routed as two loose nets, with a warning, instead of being left
+   * out ({@code -Dwe.pairs.short}, mm; 0: never). Over a few millimetres the coupling matters
+   * little, and such a pair (ulx3s: a connector on the front and its resistors on the back 2.8 mm
+   * away; balls and their coupling capacitors 2 mm away) has no room to be laid as one (the user,
+   * 2026-12-05: "Yes, let's route them. But we should give a warning about them.").
+   */
+  public static final double SHORT = Double.parseDouble(System.getProperty("we.pairs.short", "5.0"));
+
+  /**
    * Where a pair would cross at an end, P and N may change places there if the end is a
    * connector's ({@code -Dwe.pairs.swap=true}, off; the user, 2026-12-03: "By default no, but add an
    * option that allows it"). The routing cannot change the netlist: the pair is laid swapped, its
@@ -144,7 +154,16 @@ public final class PairNets {
       int real) {}
 
   /** A pair that is not routed as a pair, and why. */
-  public record Left(Pair pair, String why, int connections) {}
+  /**
+   * A pair that is not routed as one: why, the connections its nets have, and whether its nets are
+   * routed as two loose nets instead of being left out ({@code loose}: {@code pairs.loose}, or a
+   * pair too short to need coupling, {@link #SHORT}).
+   */
+  public record Left(Pair pair, String why, int connections, boolean loose) {
+    public Left(Pair pair, String why, int connections) {
+      this(pair, why, connections, false);
+    }
+  }
 
   /** The board with the pairs joined, the pairs so routed, and those left out (or loose). */
   public record Joined(Board board, List<Fat> fats, List<Left> left, boolean loose, Map<Integer, Integer> realNet, Board given) {
@@ -157,11 +176,17 @@ public final class PairNets {
       List<String> parts = new ArrayList<>();
       parts.add(fats.size() + (fats.size() == 1 ? " differential pair" : " differential pairs") + " routed as pairs");
       if (!left.isEmpty()) {
-        List<String> why = new ArrayList<>();
-        for (Left l : left) {
-          why.add(l.pair().name() + " (" + l.why() + ")");
+        for (boolean asLoose : new boolean[] {false, true}) {
+          List<String> why = new ArrayList<>();
+          for (Left l : left) {
+            if (l.loose() == asLoose) {
+              why.add(l.pair().name() + " (" + l.why() + ")");
+            }
+          }
+          if (!why.isEmpty()) {
+            parts.add(why.size() + " " + (asLoose ? "routed as two loose nets" : "left out and reported") + ": " + String.join(", ", why));
+          }
         }
-        parts.add(left.size() + " " + (loose ? "routed as two loose nets" : "left out and reported") + ": " + String.join(", ", why));
       }
       return String.join("; ", parts);
     }
@@ -480,8 +505,9 @@ public final class PairNets {
         continue;
       }
       if (why != null) {
-        left.add(new Left(pair, why, Math.max(0, ps.size() - 1) + Math.max(0, ns.size() - 1)));
-        if (!loose) {
+        boolean asLoose = loose || isShort(ps, ns);
+        left.add(new Left(pair, why, Math.max(0, ps.size() - 1) + Math.max(0, ns.size() - 1), asLoose));
+        if (!asLoose) {
           // out of the routing: the pads stay as copper of no routed net, which other copper keeps
           // the clearance of the pair's class from (CPArti: a trace 0.155 mm from a USB pad that asks 0.2)
           for (Pad p : ps) {
@@ -571,7 +597,7 @@ public final class PairNets {
       }
     }
     }
-    if (fats.isEmpty() && (left.isEmpty() || loose)) {
+    if (fats.isEmpty() && left.stream().allMatch(Left::loose)) {
       return new Joined(board, fats, left, loose);
     }
     List<Pad> pads = new ArrayList<>();
@@ -687,6 +713,23 @@ public final class PairNets {
    * or the pair, whichever is the wider, from the middle to the anchor; it is part of the end's pad,
    * so the routing keeps everything else clear of it.
    */
+  /** Whether every pad of the pair lies within {@link #SHORT} of the other pads of its net. */
+  static boolean isShort(List<Pad> ps, List<Pad> ns) {
+    if (SHORT <= 0.0) {
+      return false;
+    }
+    for (List<Pad> pads : List.of(ps, ns)) {
+      for (Pad a : pads) {
+        for (Pad b : pads) {
+          if (dist(a.centre(), b.centre()) > SHORT) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
   /** A copy of {@code p} of no net, holding foreign copper at its net's clearance (or its own, if more). */
   static Pad netless(Pad p, Rules rules) {
     Pad q = p.copy();
@@ -1753,11 +1796,14 @@ public final class PairNets {
       }
     }
     for (Left l : j.left()) {
-      if (!j.loose()) {
+      if (!l.loose()) {
         connections += l.connections();
         lost.add(l.pair().p());
         lost.add(l.pair().n());
         laid.put(l.pair().p(), "not routed: " + l.why());
+      } else if (!j.loose()) {
+        laid.put(l.pair().p(), "routed as two loose nets, a warning: a pair this short (its pads within "
+            + to.etc.rr.util.Num.fixed(SHORT, 1) + " mm) is not coupled; it cannot be laid as a pair: " + l.why());
       } else {
         laid.put(l.pair().p(), "routed as two loose nets: " + l.why());
       }

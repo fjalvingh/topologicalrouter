@@ -16,7 +16,7 @@ plane in 21 to 27 pieces. These switches count the pieces as KiCad does, and joi
 | Switch | Default | Status | What it does |
 |---|---|---|---|
 | `we.planes.count` | on | default | At the end of every run, a report of what the routing leaves of each plane net that has a pour: the pour's fill (its outline less every other net's copper grown by the clearance, less what is narrower than the zone's least width), each pad joined to it directly or by the thermal spokes that are left, the pads in groups, the pads cut off named. Agrees with KiCad's count on Glasgow, CPArti and the mainboard on every net, ulx3s within one to four connections. Changes no routing. `plan.Planes`. |
-| `we.planes.join` | off | candidate | A group of a plane net's pads that the routing has cut off is a connection to route. See below. `Router.joinPlanes`. |
+| `we.planes.join` | on | default | A group of a plane net's pads that the routing has cut off is a connection to route. See below. `Router.joinPlanes`. Default since 2026-12-05; `=false` to go back. |
 | `we.planes.joinNear` | 3 | knob | With `planes.join`: besides the spanning tree's joins, each pad has a waiting join to this many nearest pads of its net. |
 | `we.planes.joinRounds` | 6 | knob | With `planes.join`: rounds of counting and placing, at most. They go on while a join between two groups is left to try. |
 | `we.planes.joinRescue` | on | knob | With `planes.join`: a join for which no way had room is given one by `Ripup.rescue` (what of the router's own is in its way goes out, the join goes in, they are put back where they fit), kept only if the board then draws clean and nothing is open that was not. |
@@ -35,4 +35,22 @@ KiCad's count.
 Measured on 2026-12-03 with `atRule` and `giveBack.drawn`: ulx3s 489 of 490 on seed 0, every plane net joined by
 our count, KiCad 4 open (one signal, and three pads where KiCad's own fill stops the spokes short, on the
 designers' board too); km11g-small 247 of 247, its GND whole (it was in 11 groups). PCBWorld has no plane net
-with a pour and does not change. The night's runs judge it on the large boards.
+with a pour and does not change.
+
+On the night of 2026-12-04 (with `atRule` and `giveBack.drawn`, against runs without the three), KiCad's open
+count came down on every board with planes: ulx3s from 25 to 26 to 1 to 2 on three seeds, PocketBeagle from 8,
+8, 6 to 3, 4, 1, CPArti from 79 to 63, Glasgow from 31 to 25, and the mainboard's open signals from 25.0 to
+22.0 (a mean over three seeds). Default since 2026-12-05.
+
+## Keeping traces off a plane's layer: `planes.dear` (tried, off)
+
+The joins mend what the traces cut. The other way is to cut less: on a layer that holds the only pour of one
+or more plane nets, over half the board, a millimetre of another net's trace counts K millimetres in every
+search, so a route goes there only where the other layers have no room (`PlanarMap.dear`, used in the A*
+search). Of our boards only ulx3s has such a layer (In1.Cu: +3V3, 2V5_3V3, +1V1).
+
+It does what it says. On ulx3s at K = 2 there is a third less trace on In1.Cu (two thirds less at K = 4), the
++3V3 fill comes in fewer pieces (48 against 77 on average), and fewer groups are cut off before the joins. But
+the end is no better: KiCad open 2, 3, 6 against 4, 1, 3 on three seeds, and up to twice as slow. The traces
+kept off In1.Cu go to In2.Cu, which carries the GND pour, so the cutting moves to the other plane, and the
+signals lose a layer's worth of room. With the joins in place the cuts were mended already. It stays off.

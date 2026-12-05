@@ -24,7 +24,9 @@ name that package.** The aim after the routing work is a KiCad plugin.
 **How to write them.** The evidence goes in the journal (a dated entry, every number). The conclusion goes in
 `state.md`, `todo.md`, `decisions.md` or `tried.md`, replacing what it overrides: those files are kept current,
 not appended to. When a switch is added, becomes a default or is taken out, change its line in `docs/switches/`
-too. Read the part you need, not all of it.
+too. **A new switch also gets an explanation on its group's page** (the user, 2026-12-05), not only its row:
+what problem it answers, what it does, and what it did on the boards, with a picture where one helps. Read the
+part you need, not all of it.
 
 **The documentation is published** at https://etc.to/software/rubberrouter/, the user's website. It is made by
 sigeto from `~/git/fjalvingh.github.io`, whose `site/content/software/rubberrouter/include.txt` fetches `docs/`

@@ -1,7 +1,7 @@
 # To do
 
 The numbered list, agreed with the user; the only copy. A new item takes the next free number; a done or dropped
-item keeps its number, marked so, and no number is used twice. **Next free: T27.** Each item says what it is,
+item keeps its number, marked so, and no number is used twice. **Next free: T28.** Each item says what it is,
 where it stands and what is next; the journal has the evidence (the first full write-ups of T6, T7, T8 and T12 to
 T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
 
@@ -64,16 +64,25 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   90 against the designers' 18, CPArti 49 against 4, ulx3s 40 to 48. Keep traces off a plane pad's spokes, or
   count them as KiCad does (`tools/starved.py`). Part of T24 where the pours share the routed layers.
 - **T24. A plane that shares its layer with traces is cut by them.** Step one done: `plan.Planes` counts the groups
-  as KiCad does. Step two: `-Dwe.planes.join` (off) routes each group cut off as a connection (ulx3s 1 to 5 open
-  by KiCad). The layer rule (`planes.dear`) tried, no gain. Left: the count's misses (LCD1's spokes), the large
-  boards, the judgment of the switch.
+  as KiCad does. Step two: `planes.join` routes each group cut off as a connection, a default since 2026-12-05
+  (KiCad's open count down on every board with planes). The layer rule (`planes.dear`) tried, no gain. Left: the
+  count's misses (LCD1's spokes).
 - **T25. An area that forbids traces and not vias, taken exactly.** Done for the vias the router puts down by
   itself (fan-out, dog-bones, stitching: `Obstacle.tracesOnly`, `Room.TRACES_OUT`, 2026-12-03). Left: the
   routing's own vias still keep out of it, copper included (the planar map has the area as a hole). On CPArti
   no via before the routing changes (the crystal's GND pads are reached by the F.Cu pour); after it not measured.
 - **T26. Long ways round where a straight line with a via at each end would do** (Glasgow: 24 nets at 1.5 times
   the designers' length or more). `-Dwe.replan.more=N` (off) is a first try, not judged. On the mainboard the big
-  detours are not for want of a via (T11).
+  detours are not for want of a via (T11). 2026-12-05: in every search a via costs 170 median pad pitches of
+  trace (`CostParams.viaCost` = 1.7 x `presCap`; the mainboard: 110 mm), and a connection takes at most 4: the
+  designers' MEM-START-L (213 mm, 5 vias) could not be found, its 597 mm way round costs less. Next: the price of
+  a via, and a direction per layer (the user: "why don't we experiment with it?").
+- **T27. Copper of a footprint between two pads of different nets that is no declared net tie** (ulx3s: the
+  normally-closed solder jumpers RP1 to RP3, an `fp_poly` on B.Cu bridging P3V3 and +3V3). `Kicad.apply` takes it
+  as a net tie: the pads cut out of it, and the check lets the two nets touch it. KiCad has a net tie only where
+  the footprint says so (`net_tie_pad_groups`); else the polygon is copper of no net, measured whole. The joins
+  of +3V3 and +1V1 (now a default) came 0.085 to 0.112 mm from it where 0.127 is asked (ulx3s pairs alone,
+  2026-12-05: 6 KiCad clearance errors). Its pads overlap the polygon (8 KiCad errors of the board's own).
 
 ## Done or dropped
 

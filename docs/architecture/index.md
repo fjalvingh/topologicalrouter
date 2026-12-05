@@ -46,7 +46,7 @@ explain why the code is as it is.
     │        plan.Slide.slide: vias moved where traces run straighter
     │        Router.fillLast again: a via that moved leaves room
     │        Router.joinPlanes: plan.Planes counts each plane net's groups; with -Dwe.planes.join a
-    │          group cut off is made a connection and placed (off by default)
+    │          group cut off is made a connection and placed (on by default)
     │     plan.Diagnosis: why each connection left open is open, and what stands in its way
     │     plan.Escape: a trace out of an area array for each ball whose connection is open
     │     Router.redundant: what to draw of each net (a tree)
@@ -350,7 +350,7 @@ This is the core (design 6 to 9, 12.2).
    `redundant` leaves the escape's via alone (it is where routing by hand
    starts, not a dead end). `Options.escape`, `--no-escape`.
    **The plane nets' groups** (`Router.joinPlanes`, at the end of each
-   variant; `-Dwe.planes.join`, `Options.planeJoin`, off by default): a pad of
+   variant; `-Dwe.planes.join`, `Options.planeJoin`, on by default): a pad of
    a plane net counts as joined once it has its via or lies in its pour, yet
    other nets' traces through a pour on a routed layer can cut it in pieces.
    Joins wait from the start (`Context.joins`: the spanning tree over each

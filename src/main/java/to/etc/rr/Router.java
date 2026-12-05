@@ -3768,12 +3768,13 @@ public final class Router {
   }
 
   /**
-   * {@code -Dwe.giveBack.drawn} (off): after {@link #giveBack} the board is drawn again, and the
-   * room stays given back only if that drawing is clean. (Without: the drawing in hand is kept
-   * and the state is no longer the one it was made from; km11g-small, three variants of eight:
-   * drawn again as it stood, each broke a rule, and the last fill could keep nothing.)
+   * {@code -Dwe.giveBack.drawn} (on since 2026-12-05; {@code =false} to go back): after {@link
+   * #giveBack} the board is drawn again, and the room stays given back only if that drawing is
+   * clean. (Without: the drawing in hand is kept and the state is no longer the one it was made
+   * from; km11g-small, three variants of eight: drawn again as it stood, each broke a rule, and the
+   * last fill could keep nothing. The mainboard over three seeds 242 open per variant against 252.)
    */
-  static final boolean GIVE_BACK_DRAWN = Boolean.getBoolean("we.giveBack.drawn");
+  static final boolean GIVE_BACK_DRAWN = !"false".equals(System.getProperty("we.giveBack.drawn"));
 
   /**
    * The gates narrowed by {@link #penalise} get their room back, where they still are the gates

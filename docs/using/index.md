@@ -137,12 +137,11 @@ thermal relief are read from the `.kicad_pcb`; without it the nets' own
 clearance is used and every pad counts as joined solid. An estimate: on four
 boards it is within a few connections of KiCad's own count.
 
-!w A zone on a layer that carries traces is cut by the traces routed through it,
-!w and by default the router does not act on that: it only reports it ("the plane
-!w nets as the routing leaves them", and `planes` in the JSON of `DumpRoute`).
-!w Check such a pour in KiCad after the import. With `-Dwe.planes.join=true`
-!w (still being judged) a group that is cut off is routed to the rest as a
-!w connection: see [planes](../switches/planes/index.md).
+!w A zone on a layer that carries traces is cut by the traces routed through it.
+!w The router counts the pieces ("the plane nets as the routing leaves them", and
+!w `planes` in the JSON of `DumpRoute`) and routes a group that is cut off to the
+!w rest as a connection (`planes.join`, on; see [planes](../switches/planes/index.md)).
+!w A group with no way left stays open: check such a pour in KiCad after the import.
 
 ### Rule areas
 
@@ -279,8 +278,8 @@ have no way out, with the reason. `--no-escape` turns it off.
 Further behaviours are set by Java system properties, `-Dwe.NAME=VALUE`: some
 hundred switches, most of them on by default with `=false` as the way back
 (`we.padArcs`, `we.cornerCut`, `we.bridge`, ...), some off and still being
-judged (`we.atRule=true`, `we.planes.join=true`, `we.giveBack.drawn=true`,
-`we.wideNarrow=1`, `we.replan.more=N`, ...), some measured and kept only to
+judged (`we.atRule=true`, `we.wideNarrow=1`, `we.replan.more=N`,
+`we.pairs=true`, ...), some measured and kept only to
 repeat the measurement, and tools that change no routing. A switch that is off
 is turned on by `=true` only. All of them, grouped by the step they change and
 with drawings, are in [the router's switches](../switches/index.md).

@@ -49,6 +49,21 @@ over a pad's corner and into a neighbour's room, where it breaks the next rule (
 moves the trace only up to the side of its corridor, less what the trace keeps from it (blue). The first
 drawing a third cleaner on the `level` subset (717 against 1051 violations).
 
+### Ways out that lead nowhere: `cutBones`, `cutBones.whole`
+
+Before the routing, every ball of a ball grid gets its way out: a short trace from the ball into the channel
+between the balls, ending where a dog-bone via or a route can take it on. The routes are searched afterwards,
+and do not always use the way out to its end: a trace may come along the channel and join the way out
+halfway, or run straight onto the ball itself. The rest of the way out is then copper that leads nowhere: KiCad
+reports it as a dangling track, and it is an antenna on a fast signal.
+
+`cutBones` (on) draws such a way out only as far as the farthest route that joins it: on the mainboard
+PCIE_MPU_TX_P's way out at U1-B8 lost 1.07 mm that led nowhere. A dog-bone keeps its stub whole, because its
+via stands at the end. `cutBones.whole` (on) handles the case where a route joins only at the ball: the
+farthest join is then at the way out's start, nothing of it is used, and the whole way out is left out (the
+same ball in another run: 1.5 mm, dangling). Both act on any net. The bench boards came out byte-identical
+with them, because there every route uses its way out to the end.
+
 ## The repair
 
 | Switch | Default | Status | What it does |
@@ -63,11 +78,28 @@ drawing a third cleaner on the `level` subset (717 against 1051 violations).
 | `we.t1.repairOrder` | off | out | In the repair's negotiations, the wires just ripped are placed before the connections that were open. |
 | `we.t1.gentle` | off | out | The repair does not negotiate: the gates narrowed at the violations are legalised, and nothing else moves. Worse. |
 | `we.t1.bestRepair` | off | out | The repair round that would leave fewest open, once what breaks a rule is dropped, is the one gone on from. The bench loses on km11g-big. |
-| `we.giveBack.drawn` | off | candidate | After the narrowed gates get their room back (`Router.giveBack`), the board is drawn again, and the room stays given back only if that drawing is clean. Without: the drawing in hand no longer belongs to the state, which in some variants then draws with a violation, and the last fill could keep nothing (km11g-small, 3 variants of 8). Changes the routing of signals too; the night's perturbed bench judges it. |
+| `we.giveBack.drawn` | on | default | After the narrowed gates get their room back (`Router.giveBack`), the board is drawn again, and the room stays given back only if that drawing is clean. See below. Default since 2026-12-05; `=false` to go back. |
 
 With `--fast` the repair's negotiation has no rounds (`Options.repairRounds`, 5 otherwise) and legalises by
 `rip`. On the mainboard no repair negotiation round ever beat its round 0 (`notes/08-drawing.md`, section 11):
 there the repair is `penalise` plus `legalise`.
+
+### Drawn again after the room is given back: `giveBack.drawn`
+
+When a drawing breaks a rule, the repair narrows the gates at the violation (`penalise`), so that the next
+negotiation moves a wire away from there. A narrowed gate stays narrowed for the rest of the pass. By the end,
+connections were open for want of room in gaps that had room to spare once the wires that caused the
+narrowing had gone. So before the last fill the gates get their room back (`Router.giveBack`).
+
+The trouble was that the drawing in hand was made with the narrow gates: after the room was given back it no
+longer belonged to the state, and the last fill judged new traces against a drawing the state would not give
+again. On km11g-small, in 3 variants of 8, the state drawn again as it stood broke a rule, and the last fill
+could keep nothing. With `giveBack.drawn` the board is drawn again right after the room is given back, and the
+room stays given back only if that drawing is clean; otherwise the narrow gates are put back.
+
+Measured on the night of 2026-12-04: no change on the 9 bench boards over 9 perturbations, on PCBWorld or on
+PocketBeagle. On the mainboard, three seeds, 242 open per variant against 252, fewer in 13 variants of 24 and
+more in none. Default since 2026-12-05.
 
 ### The replay
 

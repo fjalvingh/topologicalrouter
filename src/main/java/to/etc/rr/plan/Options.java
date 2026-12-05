@@ -105,10 +105,11 @@ public final class Options {
   public boolean sortPours = true;
 
   /**
-   * T24, step two (off; {@code -Dwe.planes.join}): a group of a plane net's pads that the routing
-   * has cut off from the rest of the net is a connection to route ({@code Router.joinPlanes}).
+   * T24, step two (on since 2026-12-05; {@code -Dwe.planes.join=false} to go back): a group of a
+   * plane net's pads that the routing has cut off from the rest of the net is a connection to route
+   * ({@code Router.joinPlanes}).
    */
-  public boolean planeJoin = Boolean.getBoolean("we.planes.join");
+  public boolean planeJoin = !"false".equals(System.getProperty("we.planes.join"));
 
   /** T8: differential pairs routed as pairs ({@link PairNets}; {@code -Dwe.pairs=true}). */
   public boolean pairs = PairNets.ON;

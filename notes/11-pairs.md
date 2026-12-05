@@ -760,3 +760,18 @@ from J1-B6 (USB_D+), whose class (USB) asks 0.2. The left-out pair's pads stayed
 copper of no net (`netId -1`), so other nets kept only their own clearance (0.15) from them. Now such a pad
 holds foreign copper at its net's clearance (`PairNets.netless`: `Pad.clearance`, which the map's growth and
 the check take as the least). Without pairs nothing changes; ulx3s's pairs alone byte-identical (26/36).
+
+## 2026-12-05, late morning: the user's answers; short pairs routed as two nets; two defaults
+
+The user (2026-12-05, `decisions.md`): `giveBack.drawn` and `planes.join` become defaults (both on now, `=false`
+to go back; tests 290 with them); the skew default stays 0.13 mm (it is the common PCIe rule, 5 mil); short
+pairs that cannot be laid are routed, with a warning.
+
+**`pairs.short` (5 mm):** a pair that cannot be laid and all of whose pads lie within 5 mm of the other pads
+of their net is routed as two loose nets (`PairNets.isShort`, `Left.loose`); its report: "routed as two loose
+nets, a warning: a pair this short (its pads within 5.0 mm) is not coupled; it cannot be laid as a pair: ...".
+Test: `aPairTooShortToBeLaidIsRoutedAsTwoNetsWithAWarning` (291). ulx3s's pairs alone (c11, with the two
+defaults): /usb/FTD and /usb/FPD routed so; FPDI_CLK not (its nets reach farther than 5 mm: left out as
+before). KiCad there: 14 clearance errors against 8: the 8 of the board's own (the jumpers RP1 to RP3, D9, D51:
+their pads on a polygon of no net) and 6 new, the +3V3 and +1V1 joins (`planes.join`, now on) 0.085 to 0.112 mm
+from RP3's and RP1's bridging polygon: not from the pairs. T27.

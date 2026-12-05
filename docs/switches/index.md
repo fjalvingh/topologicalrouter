@@ -96,7 +96,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.exact.local`, `we.exact.live`, `we.exact.chain` | on | knob | [exact](exact/index.md) |
 | `we.exact.debug` | off | tool | [exact](exact/index.md) |
 | `we.exitEdge` | off | candidate | [pads](pads/index.md) |
-| `we.giveBack.drawn` | off | candidate | [drawing](drawing/index.md) |
+| `we.giveBack.drawn` | on | default | [drawing](drawing/index.md) |
 | `we.grownBase` | on | default | [map](map/index.md) |
 | `we.grownSites` | off | out | [map](map/index.md) |
 | `we.inflateRound`, `we.inflateRoundAll` | 0, off | out | [map](map/index.md) |
@@ -111,6 +111,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.padArcs` | on | default | [pads](pads/index.md) |
 | `we.pairs` | off | candidate | [routing](routing/index.md) |
 | `we.pairs.loose` | off | knob | [routing](routing/index.md) |
+| `we.pairs.short` | 5 | default | [routing](routing/index.md) |
 | `we.pairs.fan` | on | knob | [routing](routing/index.md) |
 | `we.pairs.ports` | on | knob | [routing](routing/index.md) |
 | `we.pairs.portReach` | 8 | knob | [routing](routing/index.md) |
@@ -130,7 +131,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.planes.count` | on | default | [planes](planes/index.md) |
 | `we.planes.dear` | 1 | candidate | [planes](planes/index.md) |
 | `we.planes.debug` | off | tool | [planes](planes/index.md) |
-| `we.planes.join` | off | candidate | [planes](planes/index.md) |
+| `we.planes.join` | on | default | [planes](planes/index.md) |
 | `we.planes.joinNear`, `we.planes.joinRounds`, `we.planes.joinRescue` | 3, 6, on | knob | [planes](planes/index.md) |
 | `we.replan.more` | 0 | candidate | [routing](routing/index.md) |
 | `we.replan.worth` | 30 | knob | [routing](routing/index.md) |

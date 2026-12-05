@@ -84,3 +84,14 @@ the day has the reasons and the measurements.
   without a skew rule the mainboard's limit is the default (0.13 mm, the stricter of its two), with a warning
   "when the default must be used because of absence of a real spec"; P and N not swapped by default, "but add an
   option that allows it".
+- **The documentation explains every new switch** (2026-12-05): "New rule: new switches that are added need an
+  explanation there, so that they can be understood better." The site is updated with them.
+- **The answers of 2026-12-05 (morning)**: `giveBack.drawn` and `planes.join` become defaults ("giveBack and
+  planes should become defaults"); `atRule` waits: "We need to find out why atRule performs worse before
+  deciding". Short pairs that cannot be laid are routed as two nets: "Yes, let's route them. But we should give
+  a warning about them." The stored question (MEM-START-L by hand): "I can only give an answer if I route the
+  entire board by hand ... The better question might be: why does rr resort to this very long detour?"; layer
+  directions: "yes, many routers and people use that; why don't we experiment with it?". The skew default: the
+  user does not know what 0.13 mm means for Ethernet or PCIe and asked; told it is the common PCIe rule (5 mil,
+  under 1 ps; TI asks 20 mil for gigabit Ethernet), "OK, keep 0.13 as default". `replan.more`: asked "is there a
+  general rule what's worse, via's or copper?".

@@ -284,6 +284,24 @@ class PairRoutingTest {
   }
 
   /**
+   * A pair too short to be laid (its far end on the back, 1 mm away: no room for a pair of vias
+   * between the two ways out), all its pads within {@code pairs.short} of each other: its two nets
+   * are routed as two loose nets, and its report says so with a warning.
+   */
+  @Test
+  void aPairTooShortToBeLaidIsRoutedAsTwoNetsWithAWarning() {
+    Board board = pairBoard(false, false);
+    Set<Integer> back = Set.of(1);
+    board.pads.set(2, Pad.rect(2, 6, 9.6, 0.6, 0.4, 0, 0.0, "U1-1", back));
+    board.pads.set(3, Pad.rect(3, 6, 10.4, 0.6, 0.4, 1, 0.0, "U1-2", back));
+    RoutingResult r = route(board);
+    Pairs.Report rep = r.pairs.get(0);
+    assertTrue(rep.how().startsWith("routed as two loose nets, a warning: "), rep.how());
+    assertEquals(3, r.stats.connections);
+    assertEquals(3, r.stats.routed);
+  }
+
+  /**
    * At x = 5 the pair's two pins have a third between them, of net G (a connector's ground pin,
    * pitch 0.5 mm): no straight way out of the two. The end is fanned in: each net leaves its pin by
    * a short lead of its own to a place where the pair meets at its pitch. The pair is laid, the

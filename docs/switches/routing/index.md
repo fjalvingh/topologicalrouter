@@ -20,6 +20,7 @@ that a later change can be measured against them again.
 | `we.t9.ownVias` | on | default | A plan's new vias keep the hole-to-hole distance between each other (a route went down and up again with its two vias 0.176 mm apart, the holes overlapping). `plan.Context`. |
 | `we.pairs` | off | candidate | Differential pairs are routed as pairs: each pair as one wide trace, laid afterwards as its two traces at the gap. See below. |
 | `we.pairs.loose` | off | knob | With `pairs`: a pair that cannot be routed as one (its pads not side by side at both ends) is routed as two nets by themselves instead of being left open. |
+| `we.pairs.short` | 5 | default | With `pairs`: a pair that cannot be laid as one, all of whose pads lie within this many mm of each other, is routed as two loose nets with a warning instead of being left open (0: never). See below. |
 | `we.pairs.fan` | on | knob | With `pairs`: an end whose pads are not side by side with a clear way out is fanned in (see below); off, such a pair is left out. |
 | `we.pairs.ports` | on | knob | With `pairs`: an end that no straight way out or fan-in serves, or with more pads of the pair's nets near it, starts at a port (see below); off, such a pair is left out. |
 | `we.pairs.portReach` | 8 | knob | With `pairs`: mm past an end's pads a port is looked for. |
@@ -125,7 +126,7 @@ Where the route turns sharply at a change of layer, the two vias are set farther
 where a side leaves the room the routing kept, it is still laid if it keeps the clearance from all other
 copper as routed. A route that turns back at a via cannot be laid as a pair.
 
-A pair that cannot be laid is left open, both nets, and said why: its pads at an end too far apart, no place
+A pair that cannot be laid is left open, both nets, and said why (unless it is short, below): its pads at an end too far apart, no place
 near an end (unless `pairs.loose`), its two ends too near to lay a pair between them (where they share no
 layer, too near for a pair of vias), the wide route open, or the two traces not fitting where the wide
 one turns tighter than half the pitch (round its own end, or back at a via, where P and N would otherwise
@@ -141,6 +142,74 @@ front of the balls, a USB pair of six pads a net from ports at both ends), four 
 stage, is not laid now: its port finds no place); not
 laid: one whose diodes at the far end lie 15 mm apart, and two USB pairs 3 mm and 0.4 mm long between a
 connector on the front and resistors on the back. The traces of a pair are written at the pair's width (`diff_pair_width`), not the net's.
+
+### The pair's other switches, one by one
+
+Each of these answers a way a pair went wrong on the mainboard's or ulx3s's pairs. The ones marked on are
+defaults with `pairs`; they do nothing without it.
+
+**`pairs.fanExit` (1.0): the room ahead of a fan-in.** A fanned-in pair meets at a place near its pads and
+starts there as the wide trace. That place must have the way free ahead of it, or the wide trace has nowhere
+to go. At half a width ahead (the first value), ETH_TRD0's place on the mainboard faced a pin of the
+Ethernet jack's next row 0.85 mm ahead and the route could not leave. At a whole width the place is chosen
+past the row.
+
+**`pairs.locals` (on): the custom rules for the nets a pair is made of.** For the routing a pair becomes a
+wide net, and an end at a port gets lead nets. Those nets did not exist when the board's custom rules were
+read, so to the rules they were of no class and no name. On the mainboard the rule "U1 escape area" lets
+every net but the DiffPair-100 class come to 0.15 mm, so a pair's lead came 0.151 mm from a ground pad where
+its class asks 0.2. With `pairs.locals` the made nets are of their pair's class and name for every rule.
+
+**`pairs.check` (on): the pair measured as it will be drawn.** Before a pair is kept, its copper as it will
+be written (both traces by their parts, the leads at their widths, the vias, the port leads) is measured
+against all other copper by the rules where each stretch lies. A pair that breaks a rule is left open and
+reported, for example "its copper comes 0.1510 mm from pad C40-1 where the rules ask 0.2000". It is the last
+safety net. Since the rules were fixed (`pairs.locals` above) it has found nothing on the mainboard.
+
+**`pairs.noTurnBack` (on): no sharp turn at a via.** At a change of layer the wide via becomes two vias side
+by side, set for the turn the route makes there. Past a quarter turn (90 degrees) the two traces cannot pass
+each other's via without crossing: MPU_PCIE_CLK turned back at its via and its sides came too near. With this
+switch the search does not keep a pair's route that turns more than that at a via. The turn is judged by the
+trace pulled taut through the route's gates, and the search plans again without that via. ETH_TRD3 on the
+mainboard finds no route without such a turn, and stays open.
+
+**`pairs.wrap` (on): the outer side round the inner via.** At a turn the side on the outside passes the other
+net's via. The spacing of the two vias keeps that clear only up to about 53 degrees: at PCIE_MPU_TX's
+62-degree turn the outer side came 0.013 mm too near. Spreading the vias further put them into other copper.
+With `pairs.wrap` the outer side is bent round that via at the clearance.
+
+**`pairs.keepExits` (on): the plane vias keep out of a pair's way out.** The vias that join pads to the
+ground and supply planes are placed on the empty board, before the routing. Placed without regard to the
+pairs, they buried ETH_TRD2 and ETH_TRD0 in front of their pins on the Ethernet jack J1603: "no trace can
+leave an end". With this switch the plane vias keep out of the strip where a pair's trace leaves each end
+(its width wide, and as long as its width). On the mainboard both pairs were laid after it.
+
+**`pairs.trimVia` (on): a side starts at its via's centre.** Where a piece of the pair starts or ends at a via,
+the routed line inside the via can carry a tiny bend (a few micrometres of the taut string round the via).
+Offset to the two sides, that bend turned the start of each side, and ETH_TRD1's two sides came 0.19 mm apart
+where they should have been at the gap. The line is now taken straight from the via's centre to its first
+point outside the via before the sides are offset. KiCad measures a trace inside a via from its centre
+anyway.
+
+**`pairs.swap` (off): P and N exchanged at a connector.** A pair whose two ends face each other the wrong way
+round must turn round itself to keep P on P's pin, and often cannot. On a connector the two pins can often be
+swapped in the schematic instead. With `pairs.swap`, an end on a connector (reference J, P, X, CN or CON and
+a number) is made with P's place on N's pin where that lets the two ends face each other better. The routing
+cannot change the netlist: the pair's report says "P and N swapped at J1: swap them there in the netlist",
+and until that is done KiCad reports a short there. Off by default (the user, 2026-12-03).
+
+**`pairs.short` (5 mm): a pair too short to need coupling is routed as two nets.** Some pairs are only a few
+millimetres long. On ulx3s, /usb/FTD runs 2.8 mm from a connector on the front to its series resistors on
+the back, /usb/FPD 0.4 mm, and FPDI_CLK 2 mm from its balls to the coupling capacitors beside the FPGA. Such a
+pair has no room to be laid as one: the two ends' ways out overlap and leave no room for a pair of vias, or
+no place is left near the pads for the pair to start. By the rule for pairs ("not routed but reported") it
+stayed open. Over a few millimetres coupling and skew matter little, so now such a pair is routed as two
+ordinary nets. Its report line says "routed as two loose nets, a warning: a pair this short (its pads within
+5.0 mm) is not coupled", followed by why it could not be laid as a pair. The test is that every pad of each
+net lies within `pairs.short` mm of that net's other pads. A pair that cannot be laid and is longer stays
+open and reported, as before (`pairs.loose` routes those as two nets too).
+
+**`pairs.joinNear` and `pairs.first`** are explained above, with the ports and with the negotiation.
 
 ## The cost parameters: `--cost NAME=VALUE`
 
