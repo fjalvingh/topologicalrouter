@@ -2684,6 +2684,48 @@ public final class Router {
   /** Sets {@code PlanarMap.dear} on the layers the layer rule holds for ({@link #PLANE_DEAR}). */
   static void planeLayers(Board board, Board given, List<Layer> layers) {
     planeLayers(board, given, layers, PLANE_DEAR);
+    layerDirections(board, layers);
+  }
+
+  /**
+   * T26, a direction per layer ({@code -Dwe.layerDir=K}, 0: off): on each layer that carries traces
+   * a millimetre a search moves across the layer's direction costs K on top of its length, so that
+   * the traces of a layer run mostly one way and a trace crosses a bundle by changing layer, as
+   * routers and designers do (the mainboard's designers: F.Cu 57 % across, B.Cu 38 % up and down;
+   * ours every way on both, and MEM-START-L's straight line crossed by 69 and 80 traces). The
+   * directions alternate over the routed layers in order, the first across, unless {@code
+   * -Dwe.layerDir.layers=F.Cu:h,B.Cu:v} names them (h across, v up and down, - none).
+   */
+  static final double LAYER_DIR = Double.parseDouble(System.getProperty("we.layerDir", "0"));
+
+  /** Sets {@code PlanarMap.dirAxis} and {@code dirK} by {@link #LAYER_DIR}. */
+  static void layerDirections(Board board, List<Layer> layers) {
+    layerDirections(board, layers, LAYER_DIR, System.getProperty("we.layerDir.layers", ""));
+  }
+
+  /** {@link #layerDirections(Board, List)} with the factor and the names ({@code F.Cu:h,...}) given. */
+  static void layerDirections(Board board, List<Layer> layers, double factor, String spec) {
+    if (factor <= 0.0) {
+      return;
+    }
+    Map<String, Integer> named = new HashMap<>();
+    for (String part : spec.split(",")) {
+      int colon = part.lastIndexOf(':');
+      if (colon > 0) {
+        String d = part.substring(colon + 1).trim();
+        named.put(part.substring(0, colon).trim(), d.equals("h") ? 0 : d.equals("v") ? 1 : -1);
+      }
+    }
+    int next = 0;
+    for (Layer layer : layers) {
+      if (!board.traces(layer.index)) {
+        continue;
+      }
+      int axis = named.isEmpty() ? next : named.getOrDefault(layer.name, -1);
+      next = 1 - next;
+      layer.pmap.dirAxis = axis;
+      layer.pmap.dirK = axis >= 0 ? factor : 0.0;
+    }
   }
 
   /** {@link #planeLayers(Board, Board, List)} with the factor given. */

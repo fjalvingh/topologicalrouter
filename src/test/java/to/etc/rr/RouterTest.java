@@ -1282,6 +1282,44 @@ class RouterTest {
   }
 
   /**
+   * T26, a direction per layer ({@code Router.LAYER_DIR}): the routed layers alternate, the first
+   * across; on a layer a search pays K times its move across the layer's direction on top of its
+   * length, so a connection that runs across costs about its plain way on the across layer and
+   * its move across more on the other; named layers take the direction given, a layer not named
+   * none.
+   */
+  @Test
+  void aLayersDirectionMakesAWayAcrossItDearer() {
+    Board board = Board.rectangle(30, 20, new Rules(0.2, 0.2), List.of("F.Cu", "B.Cu"));
+    board.pads.add(Pad.circle(0, 5, 10, 0.5, 0)); // across, through the board
+    board.pads.add(Pad.circle(1, 25, 10, 0.5, 0));
+    List<Layer> plain = Router.layers(board, 2, to.etc.rr.topo.PlanarMap::build);
+    List<Layer> layers = Router.layers(board, 2, to.etc.rr.topo.PlanarMap::build);
+    Router.layerDirections(board, layers, 1.0, "");
+    assertEquals(0, layers.get(0).pmap.dirAxis);
+    assertEquals(1, layers.get(1).pmap.dirAxis);
+    double[] cost = new double[4];
+    for (int li = 0; li < 2; li++) {
+      for (int k = 0; k < 2; k++) {
+        Layer l = (k == 0 ? plain : layers).get(li);
+        cost[2 * li + k] =
+            to.etc.rr.topo.Search.route(l.pmap, l.state, 0, 1, to.etc.rr.topo.Search.options().net(0)).cost;
+      }
+    }
+    // (the gates' midpoints a way steps through zigzag a little: with the grain costs a little more)
+    assertTrue(cost[1] >= cost[0] - 1e-6, "with the grain: no cheaper than plain");
+    assertTrue(cost[3] - cost[2] > 15.0, "against the grain: at least its 19 mm across more " + cost[2] + " " + cost[3]);
+    assertTrue(cost[1] - cost[0] < cost[3] - cost[2], "with the grain far cheaper than against it");
+
+    List<Layer> named = Router.layers(board, 2, to.etc.rr.topo.PlanarMap::build);
+    Router.layerDirections(board, named, 2.0, "B.Cu:h");
+    assertEquals(-1, named.get(0).pmap.dirAxis);
+    assertEquals(0.0, named.get(0).pmap.dirK, 0.0);
+    assertEquals(0, named.get(1).pmap.dirAxis);
+    assertEquals(2.0, named.get(1).pmap.dirK, 0.0);
+  }
+
+  /**
    * T24, the layer rule ({@code Router.PLANE_DEAR}): a layer that carries a plane net's only pour,
    * over more than half the board, counts dearer in a search for every other net: a trace there
    * cuts the fill. The plane's own net is counted at its plain length, and a pour on two layers

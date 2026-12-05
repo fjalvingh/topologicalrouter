@@ -39,6 +39,8 @@ that a later change can be measured against them again.
 | `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
+| `we.layerDir` | 0 | candidate | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. See below. |
+| `we.layerDir.layers` | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
 | `we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](../drawing/index.md)). |
 | `we.t1.cap` | 0 | out | The main negotiation's price cap, in crossing penalties (0: as the cost parameters say). At 100: the negotiation ends with fewer open, the end result does not follow. |
 | `we.t1.hist` | 0 | out | The main negotiation's history step (0: as the cost parameters say). Tried at 3 times, with `t1.cap`; as above. |
@@ -67,6 +69,30 @@ up to N vias, and is kept only if it has less copper, each via counted at its wo
 One run each: km11g-small 220 vias, length ratio 1.079 (was 223, 1.118); ALU 33 vias, 1.088 (2, 1.156). Whether
 the trade is wanted is the user's to say. The mainboard's long detours are not for want of a via (69 and 80
 traces cross MEM-START-L's straight line), so this reaches few of them.
+
+## A direction per layer: `layerDir`
+
+![A trace that crosses a bundle by changing layer, where each layer runs one way](sw-layerdir.svg)
+
+Many designers and routers give each layer a main direction: on one layer the traces run across, on the next
+up and down, and a trace that must go both ways changes layer at the corner. A bundle on one layer then never
+blocks a trace on the other, which crosses it at right angles. The mainboard's designers routed it so: of the
+trace on F.Cu 57 % runs across and 15 % up and down, on B.Cu 38 % up and down and 7 % across. The router's
+traces ran every way on both layers, and a long net that came last met walls on both: MEM-START-L's straight
+line is crossed by 69 traces on F.Cu and 80 on B.Cu, and it went round the whole board (597 mm, where the
+designers have 213 mm with 5 vias).
+
+The search does not count a via cheaply either: a via costs as much as 170 times the board's median pad pitch
+of trace (`viaCost`, below; 110 mm on the mainboard), so that a connection does not change layer before its
+own layer is sorted out, and a connection takes at most 4 (`maxVias`). A way of 5 vias, or of one via for
+less than 110 mm saved, is never found; a long way round on one layer is cheaper.
+
+With `layerDir=K` each layer that carries traces gets a direction, and a step of a search on it pays K times
+its move across that direction on top of its length: a trace on an across layer that runs up and down for 10
+mm pays for 10 + 10 K. The directions alternate over the routed layers in board order, the first across
+(the mainboard: F.Cu across, B.Cu up and down, as its designers have it), or as `layerDir.layers` names them.
+A layer named `-` has none. Being tried on the mainboard, together with a cheaper via (`--cost viaCost=`):
+a direction asks for a via at each corner, which at 110 mm is dearer than going on across the grain.
 
 ## Differential pairs as pairs: `pairs`
 

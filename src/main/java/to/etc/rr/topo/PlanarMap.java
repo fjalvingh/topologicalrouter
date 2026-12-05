@@ -203,6 +203,16 @@ public final class PlanarMap {
   /** The nets a search on this layer counts at its plain length: the planes that are poured here. */
   public Set<Integer> dearFree = Set.of();
 
+  /**
+   * T26, a direction per layer ({@code Router.LAYER_DIR}; -1: none): 0 across (x), 1 up and down
+   * (y). A step of a search on this layer costs {@link #dirK} times its move across that
+   * direction on top of its length.
+   */
+  public int dirAxis = -1;
+
+  /** What a millimetre moved across this layer's direction costs on top of its length. */
+  public double dirK = 0.0;
+
   /** Midpoint-to-midpoint length of each transition, {@code trLen[2*h + j]}. */
   public double[] trLen;
 
@@ -322,6 +332,8 @@ public final class PlanarMap {
     m.trLen = trLen.clone();
     m.dear = dear;
     m.dearFree = dearFree;
+    m.dirAxis = dirAxis;
+    m.dirK = dirK;
     m.stale = new HashSet<>(stale);
     m.moved = moved;
     m.changes = changes;

@@ -135,6 +135,8 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.planes.joinNear`, `we.planes.joinRounds`, `we.planes.joinRescue` | 3, 6, on | knob | [planes](planes/index.md) |
 | `we.replan.more` | 0 | candidate | [routing](routing/index.md) |
 | `we.replan.worth` | 30 | knob | [routing](routing/index.md) |
+| `we.layerDir` | 0 | candidate | [routing](routing/index.md) |
+| `we.layerDir.layers` | (alternate) | knob | [routing](routing/index.md) |
 | `we.ringApart` | off | out | [widths](widths/index.md) |
 | `we.roundPads` | on | default | [pads](pads/index.md) |
 | `we.severity` | on | default | [pads](pads/index.md) |

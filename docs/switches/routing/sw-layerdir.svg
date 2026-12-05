@@ -1,0 +1,47 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='390' viewBox='0 0 900 390' font-family='sans-serif'>
+<rect width='900' height='390' fill='white'/>
+<text x='20' y='28' font-size='14' font-weight='bold'>we.layerDir: each layer runs one way, a trace crosses a bundle by changing layer</text>
+<!-- left panel: every way on both layers -->
+<text x='30' y='58' font-size='13'>Without: traces run every way on both layers</text>
+<rect x='30' y='70' width='390' height='260' fill='#f6f6f6' stroke='#555'/>
+<g fill='none' stroke-width='3'>
+  <path d='M45,150 L190,150 L250,210 L405,210' stroke='#c0392b'/>
+  <path d='M45,170 L180,170 L240,230 L405,230' stroke='#c0392b'/>
+  <path d='M150,75 L150,200 L195,295' stroke='#c0392b'/>
+  <path d='M45,120 L120,120 L170,75' stroke='#2e6fb5'/>
+  <path d='M290,75 L290,140 L340,190 L340,325' stroke='#2e6fb5'/>
+  <path d='M310,75 L310,130 L360,180 L360,325' stroke='#2e6fb5'/>
+  <path d='M45,260 L280,260 L405,150' stroke='#2e6fb5'/>
+</g>
+<g fill='#444'><rect x='60' y='295' width='14' height='14'/><rect x='376' y='92' width='14' height='14'/></g>
+<path d='M67,309 L67,322 L412,322 L412,99 L390,99' fill='none' stroke='#27ae60' stroke-width='3' stroke-dasharray='8,4'/>
+<text x='60' y='350' font-size='12' fill='#27ae60'>walls on both layers: the late net goes round</text>
+<!-- right panel: a direction per layer -->
+<text x='470' y='58' font-size='13'>With: F.Cu across, B.Cu up and down</text>
+<rect x='470' y='70' width='390' height='260' fill='#f6f6f6' stroke='#555'/>
+<g fill='none' stroke-width='3'>
+  <path d='M485,150 L845,150' stroke='#c0392b'/>
+  <path d='M485,170 L845,170' stroke='#c0392b'/>
+  <path d='M485,190 L845,190' stroke='#c0392b'/>
+  <path d='M580,75 L580,325' stroke='#2e6fb5'/>
+  <path d='M600,75 L600,325' stroke='#2e6fb5'/>
+  <path d='M780,75 L780,325' stroke='#2e6fb5'/>
+</g>
+<g fill='#444'><rect x='500' y='295' width='14' height='14'/><rect x='816' y='92' width='14' height='14'/></g>
+<g fill='none' stroke-width='4'>
+  <path d='M514,302 L690,302' stroke='#c0392b'/>
+  <path d='M690,302 L690,112' stroke='#2e6fb5'/>
+  <path d='M690,112 L690,99 L816,99' stroke='#c0392b'/>
+</g>
+<g fill='white' stroke='#222' stroke-width='2'><circle cx='690' cy='302' r='7'/><circle cx='690' cy='112' r='7'/></g>
+<text x='700' y='250' font-size='12' fill='#222'>up on B.Cu, across</text>
+<text x='700' y='265' font-size='12' fill='#222'>the F.Cu bundle</text>
+<text x='520' y='320' font-size='12' fill='#222'>across on F.Cu, over the B.Cu traces</text>
+<!-- legend -->
+<g font-size='12'>
+  <line x1='30' y1='375' x2='60' y2='375' stroke='#c0392b' stroke-width='3'/><text x='66' y='379'>F.Cu</text>
+  <line x1='120' y1='375' x2='150' y2='375' stroke='#2e6fb5' stroke-width='3'/><text x='156' y='379'>B.Cu</text>
+  <circle cx='225' cy='375' r='6' fill='white' stroke='#222' stroke-width='2'/><text x='237' y='379'>via</text>
+  <rect x='290' y='369' width='12' height='12' fill='#444'/><text x='308' y='379'>the net's two pads</text>
+</g>
+</svg>

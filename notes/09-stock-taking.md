@@ -2706,3 +2706,28 @@ KiCad (22.0 against 25.0) at about the control's per-variant count (254.7 agains
 completes ulx3s, gains PCBWorld 1 and the small bench boards, loses on km11g-big and on the mainboard's seed 1:
 its gain is where passages exactly at the rule are needed (ulx3s), its loss not understood yet. `replan.more=2`
 keeps its trade (less copper, more vias, the other way round on one board): the user's.
+
+## Why the mainboard's long detours: the price of a via; a direction per layer (2026-12-05; T26)
+
+The user (2026-12-05): "why does rr resort to this very long detour?", and layer directions: "why don't we
+experiment with it?".
+
+**The price of a via.** In every search a via costs `CostParams.viaCost` = 1.7 x `presCap` = 170 median pad
+pitches of trace (`forMap`; "more than an over-full gate ever costs", so that a connection does not change layer
+before its own layer is sorted out), and a connection takes at most 4 (`maxVias`). The mainboard's median pad
+pitch is 0.65 mm (Glasgow 0.65, ulx3s 0.80; `scratchpad/pitch/Pitch.java`): **a via counts 110 mm of trace.**
+The designers' MEM-START-L (213 mm, 5 vias) would cost 213 + 550 and take one via too many; ours round the board
+(597 mm, no via) costs less. A trace on one layer for anything up to 110 mm more than a way with a via is what
+the search prefers, on every net: so every layer is run every way (`dirs_ours.py`: d30 F.Cu 31 % across, 25 %
+up and down, 44 % diagonal; B.Cu 28 / 19 / 53), and the net that comes last meets walls on both layers.
+
+**`-Dwe.layerDir=K` (off):** each routed layer gets a direction (alternating in board order, the first across;
+or `-Dwe.layerDir.layers=F.Cu:h,B.Cu:v`), and a step of a search on it pays K times its move across that
+direction on top of its length (`Kernel`: `PlanarMap.dirAxis`, `dirK`, set by `Router.layerDirections` beside
+`planeLayers`). Off: the bench byte-identical (against bcd346d). Test: `aLayersDirectionMakesAWayAcrossItDearer`
+(292). PCBWorld at K = 1 (`pw/dir-k1`, `pw3.sh`): 106 against 107 (0054 two connections open, as with `atRule`),
+141 s -> 155 s.
+
+The mainboard (seed 0, `--heat 4`, 8 GB, four side by side from 11:00 with the machine free till 15:30;
+`t28/mbx.sh`, jar `t28/rr-d1.jar` = bcd346d + layerDir; `t28/sum.sh` measures): `mb-t28-c` (the new defaults, no
+switch), `mb-t28-v30` (`--cost viaCost=30`: a via 30 mm), `mb-t28-d1` (`layerDir=1`), `mb-t28-d1v30` (both).
