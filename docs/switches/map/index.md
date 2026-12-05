@@ -59,8 +59,12 @@ with 0.127 either side) is then shut: the two grown shapes overlap by twice the 
 
 The clearances themselves, and all copper the router lays itself (vias, ways out, bridges), stay at the rule plus
 the margin. Measured on 2026-12-03: ulx3s 462 to 463 of 463 signals (423 without), PCBWorld 108 of 109 (107),
-PCBWorld 0024 routed in full for the first time. Owed before it can be a default: the perturbed bench and the
-mainboard (the night runs).
+PCBWorld 0024 routed in full for the first time. On the perturbed bench (9 boards, 9 perturbations) and the
+mainboard (three seeds, 2026-12-04): fewer open on blinkSP1 and km11g-small (each about two standard errors);
+km11g-big (4.8 open a variant against 4.4) and the mainboard (33.0 against 31.5, of 24 variants) within the
+noise, the mainboard's variants a little more spread (its best and its worst variant both with `atRule`); the
+bench's ulx3s copy, which has no planes and never completes, 0.4 more open of 136. Whether it becomes a default
+is still open.
 
 ## Where the base width changes: `grownBase`
 
