@@ -83,6 +83,15 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   the footprint says so (`net_tie_pad_groups`); else the polygon is copper of no net, measured whole. The joins
   of +3V3 and +1V1 (now a default) came 0.085 to 0.112 mm from it where 0.127 is asked (ulx3s pairs alone,
   2026-12-05: 6 KiCad clearance errors). Its pads overlap the polygon (8 KiCad errors of the board's own).
+  **Where (2026-12-05, `scratchpad/u4/kc11/kicad/drc.json`):** RP3's polygon (0.8 x 1.0 with a 0.1 stroke,
+  read with it) overlaps pad 2 by 0.13 mm (pad y 78.63 to 79.92, polygon to 78.76). We cut the pads out, so the
+  router never sees that strip; the +3V3 join lands in pad 2 at its corner (y 78.74 to 78.88): inside its own
+  pad to us, 0.085 mm from the strip to KiCad. `tied` matters only to our check (`Check.java`), not to routing.
+  So reading `net_tie_pad_groups` alone is not the fix: a trace that lands on such a pad must keep clearance from
+  the whole polygon inside the pad too, i.e. the pad needs a landing area smaller than its copper (pad minus the
+  polygon grown by the clearance), which touches the pad, exit and check code; the pads' own overlap stays the
+  board's error. Taking the polygon whole as an obstacle of no net would make the pads "closer to other copper
+  than the clearance" and leave them open.
 
 ## Done or dropped
 
