@@ -15,17 +15,17 @@ that a later change can be measured against them again.
 
 | Switch | Default | Status | What it does |
 |---|---|---|---|
-| `we.neg.stall` | 8 | default | The main negotiation stops after this many rounds without a better state. 40, with `t1.cap=1000`: PocketBeagle settled a quarter fewer open, the mainboard no gain and 2.5 to 4 times slower. `plan.Ripup`. |
-| `we.neg.longFirst` | off | out | The main negotiation reroutes the longer connections first. PocketBeagle 172 open over three seeds against 153. |
-| `we.t9.ownVias` | on | default | A plan's new vias keep the hole-to-hole distance between each other (a route went down and up again with its two vias 0.176 mm apart, the holes overlapping). `plan.Context`. |
+| <a id="we-neg-stall"></a>`we.neg.stall` | 8 | default | The main negotiation stops after this many rounds without a better state. 40, with `t1.cap=1000`: PocketBeagle settled a quarter fewer open, the mainboard no gain and 2.5 to 4 times slower. `plan.Ripup`. |
+| <a id="we-neg-longfirst"></a>`we.neg.longFirst` | off | out | The main negotiation reroutes the longer connections first. PocketBeagle 172 open over three seeds against 153. |
+| <a id="we-t9-ownvias"></a>`we.t9.ownVias` | on | default | A plan's new vias keep the hole-to-hole distance between each other (a route went down and up again with its two vias 0.176 mm apart, the holes overlapping). `plan.Context`. |
 | `we.pairs` | off | candidate | Differential pairs are routed as pairs: each pair as one wide trace, laid afterwards as its two traces at the gap. See below. |
-| `we.pairs.loose` | off | knob | With `pairs`: a pair that cannot be routed as one (its pads not side by side at both ends) is routed as two nets by themselves instead of being left open. |
+| <a id="we-pairs-loose"></a>`we.pairs.loose` | off | knob | With `pairs`: a pair that cannot be routed as one (its pads not side by side at both ends) is routed as two nets by themselves instead of being left open. |
 | `we.pairs.short` | 5 | default | With `pairs`: a pair that cannot be laid as one, all of whose pads lie within this many mm of each other, is routed as two loose nets with a warning instead of being left open (0: never). See below. |
-| `we.pairs.fan` | on | knob | With `pairs`: an end whose pads are not side by side with a clear way out is fanned in (see below); off, such a pair is left out. |
-| `we.pairs.ports` | on | knob | With `pairs`: an end that no straight way out or fan-in serves, or with more pads of the pair's nets near it, starts at a port (see below); off, such a pair is left out. |
-| `we.pairs.portReach` | 8 | knob | With `pairs`: mm past an end's pads a port is looked for. |
-| `we.pairs.tune` | on | knob | With `pairs`: the shorter trace of a pair over its skew limit is lengthened by a meander (see below). |
-| `we.pairs.tune.high` | 1.0 | knob | With `pairs.tune`: mm, the highest bump of a meander. |
+| <a id="we-pairs-fan"></a>`we.pairs.fan` | on | knob | With `pairs`: an end whose pads are not side by side with a clear way out is fanned in (see below); off, such a pair is left out. |
+| <a id="we-pairs-ports"></a>`we.pairs.ports` | on | knob | With `pairs`: an end that no straight way out or fan-in serves, or with more pads of the pair's nets near it, starts at a port (see below); off, such a pair is left out. |
+| <a id="we-pairs-portreach"></a>`we.pairs.portReach` | 8 | knob | With `pairs`: mm past an end's pads a port is looked for. |
+| <a id="we-pairs-tune"></a>`we.pairs.tune` | on | knob | With `pairs`: the shorter trace of a pair over its skew limit is lengthened by a meander (see below). |
+| <a id="we-pairs-tune-high"></a>`we.pairs.tune.high` | 1.0 | knob | With `pairs.tune`: mm, the highest bump of a meander. |
 | `we.pairs.swap` | off | knob | With `pairs`: where it lets a pair's two ends face each other better, P and N change places at a connector's end (a part J, P, X, CN or CON and a number, its two pins near each other). The routing cannot change the netlist: P's trace ends on the connector's N pin, and the pair's report says to swap them there. |
 | `we.pairs.fanExit` | 1.0 | knob | With `pairs`: how far ahead of a fan-in place the way must be free for the wide trace, in its width (was 0.5; at 1.0 mainboard ETH_TRD0 no longer faces the 0.74 mm gap between two pins of the jack's next row). |
 | `we.pairs.check` | on | default | With `pairs`: a pair's copper as it will be drawn is measured against all other copper by the rules where it is (the custom rules, the classes) before the pair is kept; a pair that breaks one is left open and reported. |
@@ -34,29 +34,29 @@ that a later change can be measured against them again.
 | `we.pairs.wrap` | on | default | With `pairs`: where a pair turns at a via, the side on the outside of the turn, which passes the other net's via, is bent round that via at the clearance. |
 | `we.pairs.joinNear` | on | default | With `pairs`: a port's lead left open whose two ends lie at most 1 mm apart is joined by a straight piece where that keeps the clearance (see below). |
 | `we.pairs.keepExits` | on | default | With `pairs`: the vias to the planes, placed on the empty board, keep out of the way the pair's trace leaves each end (its width, as far as its width), else no trace could leave a fanned end among ground pins. |
-| `we.pairs.first` | off | candidate | With `pairs`: a pair's connection is placed and routed again before those of single nets; one run of the whole mainboard laid fewer pairs with it (4 of 9, 7 without). |
+| <a id="we-pairs-first"></a>`we.pairs.first` | off | candidate | With `pairs`: a pair's connection is placed and routed again before those of single nets; one run of the whole mainboard laid fewer pairs with it (4 of 9, 7 without). |
 | `we.pairs.trimVia` | on | default | With `pairs`: where a piece of the pair starts or ends at a via, its line is taken straight from the via's centre to its first point outside the via before the two traces are offset from it. |
-| `we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
+| <a id="we-pairs-debug"></a>`we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
-| `we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
+| <a id="we-replan-worth"></a>`we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
 | `we.layerDir` | 0 | candidate | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. See below. |
-| `we.layerDir.layers` | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
-| `we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](../drawing/index.md)). |
-| `we.t1.cap` | 0 | out | The main negotiation's price cap, in crossing penalties (0: as the cost parameters say). At 100: the negotiation ends with fewer open, the end result does not follow. |
-| `we.t1.hist` | 0 | out | The main negotiation's history step (0: as the cost parameters say). Tried at 3 times, with `t1.cap`; as above. |
-| `we.t1.judge` | 0 | out | N > 0: every N rounds the negotiation's state is judged by legalising it, and the best judged is kept. Worse on three subsets, slower. |
-| `we.t1.judgeStall` | off | out | With `t1.judge`: the stall counts rounds without a better judged one. |
-| `we.t1.ripExcess` | off | out | An over-full gate loses only as many wires as it is over by, not all. Worse on the union subset. |
-| `we.t1.blockers` | 0 | out | When what blocks an open connection is ripped: 0 always, 1 not in the repair's negotiations, 2 only when no gate is over-full. Worse. |
-| `we.t1.squeeze` | 0 | out | N > 0: a via that squeezes a wire alone on a gate under one trace wide for N rounds has its connection ripped. The bench a little better, the mainboard over three seeds 321 per variant against 317, a quarter slower. |
-| `we.t1.viaRoom` | 0 | out | N > 0: a via keeps room for N wires from each corner of its triangle. A subset better (29 -> 13), the perturbed bench worse (km11g-big 225 -> 284). `topo.Kernel`. |
+| <a id="we-layerdir-layers"></a>`we.layerDir.layers` | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
+| <a id="we-t9-settlelegal"></a>`we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](../drawing/index.md)). |
+| <a id="we-t1-cap"></a>`we.t1.cap` | 0 | out | The main negotiation's price cap, in crossing penalties (0: as the cost parameters say). At 100: the negotiation ends with fewer open, the end result does not follow. |
+| <a id="we-t1-hist"></a>`we.t1.hist` | 0 | out | The main negotiation's history step (0: as the cost parameters say). Tried at 3 times, with `t1.cap`; as above. |
+| <a id="we-t1-judge"></a>`we.t1.judge` | 0 | out | N > 0: every N rounds the negotiation's state is judged by legalising it, and the best judged is kept. Worse on three subsets, slower. |
+| <a id="we-t1-judgestall"></a>`we.t1.judgeStall` | off | out | With `t1.judge`: the stall counts rounds without a better judged one. |
+| <a id="we-t1-ripexcess"></a>`we.t1.ripExcess` | off | out | An over-full gate loses only as many wires as it is over by, not all. Worse on the union subset. |
+| <a id="we-t1-blockers"></a>`we.t1.blockers` | 0 | out | When what blocks an open connection is ripped: 0 always, 1 not in the repair's negotiations, 2 only when no gate is over-full. Worse. |
+| <a id="we-t1-squeeze"></a>`we.t1.squeeze` | 0 | out | N > 0: a via that squeezes a wire alone on a gate under one trace wide for N rounds has its connection ripped. The bench a little better, the mainboard over three seeds 321 per variant against 317, a quarter slower. |
+| <a id="we-t1-viaroom"></a>`we.t1.viaRoom` | 0 | out | N > 0: a via keeps room for N wires from each corner of its triangle. A subset better (29 -> 13), the perturbed bench worse (km11g-big 225 -> 284). `topo.Kernel`. |
 | `we.wideNarrow` | 0 | candidate | A price in the search for a wide trace in a narrow gate: see [widths](../widths/index.md). |
 | `we.planes.dear` | 1 | candidate | A price in the search for a trace on a plane's only layer: see [planes](../planes/index.md). |
 
 The evidence for the `t1` switches: `notes/07-night-2026-11-22.md`, from "The night of 2026-11-23 to 24"; all
 of them as one patch in `build/eval-2026-11-17/t1/night-t1-all.patch`.
 
-## A via where it saves a long way round: `replan.more`
+## <a id="we-replan-more"></a>A via where it saves a long way round: `replan.more`
 
 ![replan.more: two vias in place of a long way round](sw-replan.svg)
 
@@ -70,7 +70,7 @@ One run each: km11g-small 220 vias, length ratio 1.079 (was 223, 1.118); ALU 33 
 the trade is wanted is the user's to say. The mainboard's long detours are not for want of a via (69 and 80
 traces cross MEM-START-L's straight line), so this reaches few of them.
 
-## A direction per layer: `layerDir`
+## <a id="we-layerdir"></a>A direction per layer: `layerDir`
 
 ![A trace that crosses a bundle by changing layer, where each layer runs one way](sw-layerdir.svg)
 
@@ -94,7 +94,7 @@ mm pays for 10 + 10 K. The directions alternate over the routed layers in board 
 A layer named `-` has none. Being tried on the mainboard, together with a cheaper via (`--cost viaCost=`):
 a direction asks for a via at each corner, which at 110 mm is dearer than going on across the grain.
 
-## Differential pairs as pairs: `pairs`
+## <a id="we-pairs"></a>Differential pairs as pairs: `pairs`
 
 !w Off while it is being tried on more boards: without it each net of a pair is
 !w routed by itself, and only reported on as a pair.
@@ -174,57 +174,57 @@ connector on the front and resistors on the back. The traces of a pair are writt
 Each of these answers a way a pair went wrong on the mainboard's or ulx3s's pairs. The ones marked on are
 defaults with `pairs`; they do nothing without it.
 
-**`pairs.fanExit` (1.0): the room ahead of a fan-in.** A fanned-in pair meets at a place near its pads and
+<a id="we-pairs-fanexit"></a>**`pairs.fanExit` (1.0): the room ahead of a fan-in.** A fanned-in pair meets at a place near its pads and
 starts there as the wide trace. That place must have the way free ahead of it, or the wide trace has nowhere
 to go. At half a width ahead (the first value), ETH_TRD0's place on the mainboard faced a pin of the
 Ethernet jack's next row 0.85 mm ahead and the route could not leave. At a whole width the place is chosen
 past the row.
 
-**`pairs.locals` (on): the custom rules for the nets a pair is made of.** For the routing a pair becomes a
+<a id="we-pairs-locals"></a>**`pairs.locals` (on): the custom rules for the nets a pair is made of.** For the routing a pair becomes a
 wide net, and an end at a port gets lead nets. Those nets did not exist when the board's custom rules were
 read, so to the rules they were of no class and no name. On the mainboard the rule "U1 escape area" lets
 every net but the DiffPair-100 class come to 0.15 mm, so a pair's lead came 0.151 mm from a ground pad where
 its class asks 0.2. With `pairs.locals` the made nets are of their pair's class and name for every rule.
 
-**`pairs.check` (on): the pair measured as it will be drawn.** Before a pair is kept, its copper as it will
+<a id="we-pairs-check"></a>**`pairs.check` (on): the pair measured as it will be drawn.** Before a pair is kept, its copper as it will
 be written (both traces by their parts, the leads at their widths, the vias, the port leads) is measured
 against all other copper by the rules where each stretch lies. A pair that breaks a rule is left open and
 reported, for example "its copper comes 0.1510 mm from pad C40-1 where the rules ask 0.2000". It is the last
 safety net. Since the rules were fixed (`pairs.locals` above) it has found nothing on the mainboard.
 
-**`pairs.noTurnBack` (on): no sharp turn at a via.** At a change of layer the wide via becomes two vias side
+<a id="we-pairs-noturnback"></a>**`pairs.noTurnBack` (on): no sharp turn at a via.** At a change of layer the wide via becomes two vias side
 by side, set for the turn the route makes there. Past a quarter turn (90 degrees) the two traces cannot pass
 each other's via without crossing: MPU_PCIE_CLK turned back at its via and its sides came too near. With this
 switch the search does not keep a pair's route that turns more than that at a via. The turn is judged by the
 trace pulled taut through the route's gates, and the search plans again without that via. ETH_TRD3 on the
 mainboard finds no route without such a turn, and stays open.
 
-**`pairs.wrap` (on): the outer side round the inner via.** At a turn the side on the outside passes the other
+<a id="we-pairs-wrap"></a>**`pairs.wrap` (on): the outer side round the inner via.** At a turn the side on the outside passes the other
 net's via. The spacing of the two vias keeps that clear only up to about 53 degrees: at PCIE_MPU_TX's
 62-degree turn the outer side came 0.013 mm too near. Spreading the vias further put them into other copper.
 With `pairs.wrap` the outer side is bent round that via at the clearance.
 
-**`pairs.keepExits` (on): the plane vias keep out of a pair's way out.** The vias that join pads to the
+<a id="we-pairs-keepexits"></a>**`pairs.keepExits` (on): the plane vias keep out of a pair's way out.** The vias that join pads to the
 ground and supply planes are placed on the empty board, before the routing. Placed without regard to the
 pairs, they buried ETH_TRD2 and ETH_TRD0 in front of their pins on the Ethernet jack J1603: "no trace can
 leave an end". With this switch the plane vias keep out of the strip where a pair's trace leaves each end
 (its width wide, and as long as its width). On the mainboard both pairs were laid after it.
 
-**`pairs.trimVia` (on): a side starts at its via's centre.** Where a piece of the pair starts or ends at a via,
+<a id="we-pairs-trimvia"></a>**`pairs.trimVia` (on): a side starts at its via's centre.** Where a piece of the pair starts or ends at a via,
 the routed line inside the via can carry a tiny bend (a few micrometres of the taut string round the via).
 Offset to the two sides, that bend turned the start of each side, and ETH_TRD1's two sides came 0.19 mm apart
 where they should have been at the gap. The line is now taken straight from the via's centre to its first
 point outside the via before the sides are offset. KiCad measures a trace inside a via from its centre
 anyway.
 
-**`pairs.swap` (off): P and N exchanged at a connector.** A pair whose two ends face each other the wrong way
+<a id="we-pairs-swap"></a>**`pairs.swap` (off): P and N exchanged at a connector.** A pair whose two ends face each other the wrong way
 round must turn round itself to keep P on P's pin, and often cannot. On a connector the two pins can often be
 swapped in the schematic instead. With `pairs.swap`, an end on a connector (reference J, P, X, CN or CON and
 a number) is made with P's place on N's pin where that lets the two ends face each other better. The routing
 cannot change the netlist: the pair's report says "P and N swapped at J1: swap them there in the netlist",
 and until that is done KiCad reports a short there. Off by default (the user, 2026-12-03).
 
-**`pairs.short` (5 mm): a pair too short to need coupling is routed as two nets.** Some pairs are only a few
+<a id="we-pairs-short"></a>**`pairs.short` (5 mm): a pair too short to need coupling is routed as two nets.** Some pairs are only a few
 millimetres long. On ulx3s, /usb/FTD runs 2.8 mm from a connector on the front to its series resistors on
 the back, /usb/FPD 0.4 mm, and FPDI_CLK 2 mm from its balls to the coupling capacitors beside the FPGA. Such a
 pair has no room to be laid as one: the two ends' ways out overlap and leave no room for a pair of vias, or
@@ -235,7 +235,7 @@ ordinary nets. Its report line says "routed as two loose nets, a warning: a pair
 net lies within `pairs.short` mm of that net's other pads. A pair that cannot be laid and is longer stays
 open and reported, as before (`pairs.loose` routes those as two nets too).
 
-**`pairs.joinNear` and `pairs.first`** are explained above, with the ports and with the negotiation.
+<a id="we-pairs-joinnear"></a>**`pairs.joinNear` and `pairs.first`** are explained above, with the ports and with the negotiation.
 
 ## The cost parameters: `--cost NAME=VALUE`
 

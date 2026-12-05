@@ -21,13 +21,13 @@ on, for shortfalls up to 5 um), and once on the kept routing after smoothing (`e
 
 | Switch | Default | Status | What it does |
 |---|---|---|---|
-| `we.exact.early` | on | default | The step after each drawing of a layer, inside the drawing's rounds. PCBWorld 97 of 99 with it among the night's switches (2026-11-29); decided on by the user. |
-| `we.exact.earlyMost` | 0.005 | knob | mm: the most the early step pushes. At 0.02 it trades PCBWorld 0045 for 0203. |
-| `we.exact` | off | candidate | The step on the kept routing, after smoothing. Beside `padArcs` it adds nothing measurable (2026-12-01); stays off. |
-| `we.exact.most` | 0.02 | knob | mm: the most a trace may be short and still be pushed by the late step; deeper is the repair's matter. |
-| `we.exact.local` | on | knob | A push measured from the trouble near the violation only. Off: from the whole of what is near. |
-| `we.exact.chain` | on | knob | A trace squeezed between one that cannot move and a third: the push passed on along the chain. |
-| `we.exact.live` | on | knob | The check's indexes kept between pushes (`Drc.Live`). Off: each check from scratch (RAM Selector Tree 374 s against 4643 s; the SES byte-identical). |
-| `we.exact.debug` | off | tool | Each edge violation seen, with the trace's corners near it, printed. |
+| <a id="we-exact-early"></a>`we.exact.early` | on | default | The step after each drawing of a layer, inside the drawing's rounds. PCBWorld 97 of 99 with it among the night's switches (2026-11-29); decided on by the user. |
+| <a id="we-exact-earlymost"></a>`we.exact.earlyMost` | 0.005 | knob | mm: the most the early step pushes. At 0.02 it trades PCBWorld 0045 for 0203. |
+| <a id="we-exact"></a>`we.exact` | off | candidate | The step on the kept routing, after smoothing. Beside `padArcs` it adds nothing measurable (2026-12-01); stays off. |
+| <a id="we-exact-most"></a>`we.exact.most` | 0.02 | knob | mm: the most a trace may be short and still be pushed by the late step; deeper is the repair's matter. |
+| <a id="we-exact-local"></a>`we.exact.local` | on | knob | A push measured from the trouble near the violation only. Off: from the whole of what is near. |
+| <a id="we-exact-chain"></a>`we.exact.chain` | on | knob | A trace squeezed between one that cannot move and a third: the push passed on along the chain. |
+| <a id="we-exact-live"></a>`we.exact.live` | on | knob | The check's indexes kept between pushes (`Drc.Live`). Off: each check from scratch (RAM Selector Tree 374 s against 4643 s; the SES byte-identical). |
+| <a id="we-exact-debug"></a>`we.exact.debug` | off | tool | Each edge violation seen, with the trace's corners near it, printed. |
 
 Evidence: `notes/09-stock-taking.md`, "The night of 2026-11-28" and the sections after it.

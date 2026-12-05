@@ -11,17 +11,17 @@ act before routing starts, so they change every variant alike.
 
 | Switch | Default | Status | What it does |
 |---|---|---|---|
-| `we.severity` | on | default | A rule the KiCad project sets to "ignore" in its rule severities is not kept, as KiCad does not check it: the hole clearance not at all, the edge clearance at 0.001 mm (copper stays on the board), the solder-mask bridge check not either. `io.Kicad`. |
+| <a id="we-severity"></a>`we.severity` | on | default | A rule the KiCad project sets to "ignore" in its rule severities is not kept, as KiCad does not check it: the hole clearance not at all, the edge clearance at 0.001 mm (copper stays on the board), the solder-mask bridge check not either. `io.Kicad`. |
 | `we.padArcs` | on | default | A pad with rounded corners is as large as its copper, not as the polygon the DSN gives. See below. `io.Dsn`. |
 | `we.roundPads` | on | default | A round pad's 16-sided polygon lies with a side, not a corner, towards its neighbours in a row, a column or a diagonal. See below. `board.Pad`. |
-| `we.arrayMarks` | on | default | A ball-grid part is taken for an array also where its footprint has pads of no net off the lattice of its balls (corner marks). Off: such a part is no array, and gets no dog-bones, no ways out and no power-ball joins (ulx3s's FPGA, 2026-12-02). `plan.Dogbone`. |
-| `we.oldText` | off | out | Copper text boxed as before: every character as wide as one fixed figure. The default boxes a text by KiCad's stroke-font advance per character ("AC_IN" was boxed at 1.7 times its width and buried a pad). `io.Kicad`. |
+| <a id="we-arraymarks"></a>`we.arrayMarks` | on | default | A ball-grid part is taken for an array also where its footprint has pads of no net off the lattice of its balls (corner marks). Off: such a part is no array, and gets no dog-bones, no ways out and no power-ball joins (ulx3s's FPGA, 2026-12-02). `plan.Dogbone`. |
+| <a id="we-oldtext"></a>`we.oldText` | off | out | Copper text boxed as before: every character as wide as one fixed figure. The default boxes a text by KiCad's stroke-font advance per character ("AC_IN" was boxed at 1.7 times its width and buried a pad). `io.Kicad`. |
 | `we.edgeAnchor` | on | default | A pad that lies across the board's edge (an edge connector's contact) is joined in the middle of its copper on the board, not at its centre, from which every stub crosses the edge. Off: such a pad is unreachable. `geom.Exits`. |
-| `we.exitEdge` | off | candidate | The windows of a pad's edge from which a stub may leave keep the board's edge as well. Measured beside `padArcs`: it adds nothing (2026-12-01). `geom.Exits`. |
+| <a id="we-exitedge"></a>`we.exitEdge` | off | candidate | The windows of a pad's edge from which a stub may leave keep the board's edge as well. Measured beside `padArcs`: it adds nothing (2026-12-01). `geom.Exits`. |
 | `we.bridge` | on | default | A pad no trace can leave is joined by a straight trace at its net's width to the nearest pad of its net, where that keeps every clearance (blinkSP1 58 of 58). `geom.Exits`. |
 | `we.bridge.merged` | on | default | Two pads of one net so near that the map merges their grown copper are joined by a straight trace before routing, where the trace lies within what the two pads shut off already (PCBWorld 0034). A bridge gets no teardrops. `geom.Exits`. |
 
-## A pad's shape: `padArcs` and `roundPads`
+## <a id="we-roundpads"></a><a id="we-padarcs"></a>A pad's shape: `padArcs` and `roundPads`
 
 ![padArcs and roundPads](sw-pads.svg)
 
@@ -41,17 +41,17 @@ gap is measured as it is.
 
 ![bridge, bridge.merged and edgeAnchor](sw-bridge.svg)
 
-**`bridge.merged`.** Two pads of one net 0.4 mm apart are one obstacle in the map. Their connection is then a
+<a id="we-bridge-merged"></a>**`bridge.merged`.** Two pads of one net 0.4 mm apart are one obstacle in the map. Their connection is then a
 hop out of the merged shape and back in, a loop that the drawing cannot pull tight beside another trace. A
 straight trace between them, laid before routing, takes no room the two pads do not take already. Where it would
 take room it is not laid (a bridge is rigid; across room that a routed hop could bend out of, it costs more than
 it gains: PCBWorld 0054).
 
-**`bridge`.** A pad that no trace can leave at all: its same-net neighbour is so near that the map merges them,
+<a id="we-bridge"></a>**`bridge`.** A pad that no trace can leave at all: its same-net neighbour is so near that the map merges them,
 and the way out is shut on every other side. A straight trace to the nearest pad of its net joins it, if every
 clearance holds.
 
-**`edgeAnchor`, `exitEdge`.** A trace starts from a pad's anchor, which is its centre unless that is unusable.
+<a id="we-edgeanchor"></a>**`edgeAnchor`, `exitEdge`.** A trace starts from a pad's anchor, which is its centre unless that is unusable.
 A pad half off the board has its centre on or beyond the edge; its anchor is moved to the middle of its copper
 on the board, as is done for a pad whose centre lies in a keepout. `exitEdge` was tried for 0086's trace drawn
 over the board edge: it does not mend it.
