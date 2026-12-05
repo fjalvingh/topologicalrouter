@@ -742,3 +742,21 @@ U8); the ways out laid at U8 75 of 82 (88 of 88), its dog-bones 116 of 157 (133 
 is the ports and pair ends placed at U8 before the ways out are made (`PairNets.join`, then `Fanout`/`Breakout`):
 16 LVDS pairs in one ball grid take the room the escape needs. To look at next: a subset of U8's
 pairs alone, and the escape with and without the pair ends.
+
+## 2026-12-05, morning: CPArti with pairs, and a left-out pair's pads lost their class's clearance
+
+CPArti (two pairs by name, both `/USB/USB_D`: the USB-C connector J1 has D+/D- twice, A6/A7 and B6/B7, and
+U23), seed 0, `--heat 4`, 8 GB, side by side (`night4/after.sh`, 4474f68):
+
+| Run | Routed | Per variant | KiCad open of 1097 | KiCad errors beyond the board's own |
+|---|---|---|---|---|
+| `cparti-q0` (no pairs) | 424 / 488 | 469 | 78 in 61 nets | none (`skew_out_of_range` 66: its length-matched buses) |
+| `cparti-p0` (`-Dwe.pairs`) | 423 / 488 | 473 | 80 in 59 nets | **clearance 6** |
+| `cparti-p1` (+ the fix below, c10) | 421 / 488 | 472 | 83 in 60 nets | **none** (`skew_out_of_range` 68) |
+
+One USB_D laid and tuned (15.4 mm, coupled 88 %); the other "not routed: U23-2 lies in the way out of U23-3 and
+U23-1, and no place near them to meet". **The 6 clearance errors**: a trace of Net-(J1-CC2) 0.155 to 0.193 mm
+from J1-B6 (USB_D+), whose class (USB) asks 0.2. The left-out pair's pads stayed on the joined board as
+copper of no net (`netId -1`), so other nets kept only their own clearance (0.15) from them. Now such a pad
+holds foreign copper at its net's clearance (`PairNets.netless`: `Pad.clearance`, which the map's growth and
+the check take as the least). Without pairs nothing changes; ulx3s's pairs alone byte-identical (26/36).

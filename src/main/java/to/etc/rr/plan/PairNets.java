@@ -482,18 +482,15 @@ public final class PairNets {
       if (why != null) {
         left.add(new Left(pair, why, Math.max(0, ps.size() - 1) + Math.max(0, ns.size() - 1)));
         if (!loose) {
-          // out of the routing: the pads stay as copper of no routed net
+          // out of the routing: the pads stay as copper of no routed net, which other copper keeps
+          // the clearance of the pair's class from (CPArti: a trace 0.155 mm from a USB pad that asks 0.2)
           for (Pad p : ps) {
             gone.add(p);
-            Pad q = p.copy();
-            q.netId = -1;
-            added.add(q);
+            added.add(netless(p, rules));
           }
           for (Pad p : ns) {
             gone.add(p);
-            Pad q = p.copy();
-            q.netId = -1;
-            added.add(q);
+            added.add(netless(p, rules));
           }
         }
         continue;
@@ -690,6 +687,14 @@ public final class PairNets {
    * or the pair, whichever is the wider, from the middle to the anchor; it is part of the end's pad,
    * so the routing keeps everything else clear of it.
    */
+  /** A copy of {@code p} of no net, holding foreign copper at its net's clearance (or its own, if more). */
+  static Pad netless(Pad p, Rules rules) {
+    Pad q = p.copy();
+    q.netId = -1;
+    q.clearance = Math.max(p.clearance, rules.clearance(p.netId));
+    return q;
+  }
+
   static End launch(Pad p, Pad n, double[] f, double half, double width, double clearance) {
     double[] mid = middle(p, n);
     double front = Double.NEGATIVE_INFINITY;

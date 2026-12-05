@@ -39,7 +39,8 @@ Open: PCIE_MPU_TX and ETH_TRD3 on the whole board (lost to other nets: a pair is
 ETH_TRD3 on the subset (a sharp turn at its via), FPDI_CLK on ulx3s. Routing a pair first (`pairs.first`,
 off) laid 4 on the whole mainboard, one run: no gain seen. **Glasgow with pairs (first run, `glasgow-p0`):
 1216/1333 against 1300/1330, KiCad 118 open against 31; 2 of 29 pairs laid, 17 wide nets not routed; 53 of
-the 108 open at U8, whose ways out and dog-bones lose room to the pair ends placed first** (the next step).
+the 108 open at U8, whose ways out and dog-bones lose room to the pair ends placed first** (the next step). CPArti with pairs: 1 of its 2 USB_D laid, otherwise as without (421 to 424 of 488, KiCad 78
+to 83); a left-out pair's pads lost their class's clearance (6 KiCad clearance errors, fixed: none).
 
 ## The baselines, with today's defaults
 
