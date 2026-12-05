@@ -2731,3 +2731,52 @@ direction on top of its length (`Kernel`: `PlanarMap.dirAxis`, `dirK`, set by `R
 The mainboard (seed 0, `--heat 4`, 8 GB, four side by side from 11:00 with the machine free till 15:30;
 `t28/mbx.sh`, jar `t28/rr-d1.jar` = bcd346d + layerDir; `t28/sum.sh` measures): `mb-t28-c` (the new defaults, no
 switch), `mb-t28-v30` (`--cost viaCost=30`: a via 30 mm), `mb-t28-d1` (`layerDir=1`), `mb-t28-d1v30` (both).
+
+## Why `atRule` "performs worse": it does not, within the noise (2026-12-05)
+
+The user (2026-12-05): "We need to find out why atRule performs worse before deciding." The two losses were
+read off sums; tested against the spread of the variants they are not shown:
+
+| Where | Without (per variant) | With `atRule` | Difference | Standard error | z |
+|---|---|---|---|---|---|
+| km11g-big, perturbed bench (`Z3-def` / `Z4-atrule`, open per variant) | 4.43 (68) | 4.83 (64) | +0.40 | 0.49 | +0.8 |
+| mainboard, seeds 0 to 2 (`d30..d32` / `e0..e2`, 24 variants each) | 31.54, sd 6.2 | 33.04, sd 7.6 | +1.50 | 1.99 | +0.75 |
+| blinkSP1, perturbed | 1.58 (52) | 1.10 (40) | -0.48 | 0.25 | -1.9 |
+| km11g-small, perturbed | 0.36 | 0.17 | -0.19 | 0.11 | -1.8 |
+| ulx3s, the bench's copy (no planes; never complete) | 135.68 | 136.12 | +0.44 | 0.21 | +2.1 |
+
+(The seeds share some variants: `d30` v6 = `d31` v6, `d30` v1 = `d32` v1, `e0` v1 = `e2` v1, so the mainboard's
+effective count is under 24 and its z smaller still.) "Complete 6 of 68 to 3 of 64" on km11g-big is 3 variants.
+
+The mainboard's seed 1 (291 against 248) is three variants: v0 53 against 24, v7 42 against 24 (`e1` / `d31`);
+the other six within 5. The variants part from the first commit on (v0: 176 open committed against 217), so the
+six that end close are chance, not untouched. v0's loss is in the negotiation: its best round leaves 57 open
+(against 22), settling then changes nothing (57 against 14). `atRule`'s variants spread a little wider (19 to
+53, sd 7.6; the control 24 to 49, sd 6.2): both the best and the worst variant of the 48.
+
+**So:** no loss is shown on km11g-big or the mainboard; gains are on ulx3s (complete on three seeds, a structural
+gain: passages exactly at the rule), blinkSP1 and km11g-small (each about 1.9 standard errors); the bench's ulx3s
+copy 0.44 more open a variant (2.1 standard errors, of 136). A candidate for a default, the user's decision.
+
+### The four mainboard runs (seed 0, 2026-12-05, 11:07 to 15:32)
+
+| Run | Routed | Per variant | KiCad open | Vias | Length mm | > 2x straight | Wound > 360 | MEM-START-L | F.Cu across / up-down | B.Cu across / up-down |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `d30` (2026-12-03, the old defaults) | 1217 | 251 | 25 in 23 | 1930 | 32848 | 47 | 11 | 624 | 31 / 25 % | 28 / 19 % |
+| `c` (the new defaults) | 1217 | 246 | 25 in 25 | 1893 | 32241 | 49 | 14 | 223 | 34 / 25 % | 31 / 21 % |
+| `v30` (`--cost viaCost=30`) | 1219 / 1244 | **227** | **23 in 19** | 1981 | 32284 | 39 | 8 | 255 | 34 / 25 % | 28 / 20 % |
+| `d1` (`layerDir=1`) | 1212 | 320 | 30 in 27 | 1944 | 31977 | 41 | 6 | 262 | 38 / 20 % | 24 / 25 % |
+| `d1v30` (both) | 1217 | 276 | 25 in 25 | 1991 | **30937** | **32** | **3** | 230 | 43 / 15 % | 17 / 31 % |
+
+(Per-net lengths are the router's own lines of the whole net; KiCad: 8 or 9 `skew_out_of_range` in every run, the
+pairs not routed as pairs; every run clean. Four side by side took 3:50 to 4:23 each.)
+
+- **MEM-START-L's detour is gone in the control** (223 mm, the designers' 213): `c`'s variants are `d30`'s
+  within 2 (36 32 24 30 27 47 26 24 against 36 32 24 31 27 49 26 26), so `giveBack.drawn` or the joins drew it
+  again. The 597 mm way round was one run's chance, not what every run does; the counts over all traces measure it.
+- **Directions at K = 1 lose**: 320 per variant with the dear via, 276 with the cheap one. They do what they are
+  for (B.Cu up and down 31 %, 3 wound traces, 32 detours, 6 % less copper), but the search pays for every turn.
+  Off; a smaller K is untried.
+- **A via at 30 mm** (`v30`): 227 per variant against 246, KiCad 23 against 25, 88 more vias (4.6 %), the same
+  copper, fewer detours (39 against 49) and wound traces (8 against 14). One seed: within the ±25 of one run;
+  seeds 1 and 2 of `c` and `v30` started 15:28 and 15:33 (`mb-t28-cs1`, `-v30s1`, `-cs2`, `-v30s2`).
