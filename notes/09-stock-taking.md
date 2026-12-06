@@ -2952,3 +2952,20 @@ on blinkSP1 alone (`blink.sh`, 2 jobs of 4 GB, about a minute a set):
 `-Dwe.viaPitches.late=K` (`CostParams.VIA_LATE_ROUND`, `viaLate`; switched in `Ripup.negotiate`): the dear via
 for the first routes and the first K rounds, then the cheap one. K 8 brings blinkSP1 back to the dear via's
 figures. Owed: the perturbed bench and the mainboard with it, to see that the large boards keep their gain.
+
+**The perturbed bench with `viaPitches.late=8`** (`build/perturb/Z5-v46l8`, `rr-late.jar`, 2026-12-06 10:17 to
+10:43; `night5/Z5-v46l8-pall.out`), all variants, against Z5-def and Z5-v46:
+
+| Board | Z5-def | Z5-v46 | Z5-v46l8 |
+|---|---|---|---|
+| ALU: complete, vias, copper | 36/36, 9.2, 10671 | 36/36, 6.8, 10565 | 36/36, 8.2, 10726 |
+| RAM Selector Tree: complete, open, copper | 33/36, 3, 23909 | 35/36, 1, 23429 | **36/36, 0**, 23500 |
+| blinkSP1: complete, open, copper | 14/40, 44, 1228 | 8/64, 121, 1083 | **12/36, 42**, 1137 |
+| km11g-big | 3/64, 304, 12135 | 14/40, 53, 11642 | **13/36, 40**, 11470 |
+| km11g-small | 26/36, 13, 5551 | 29/36, 9, 5313 | 24/36, 22, 5457 |
+| omnibone-bareboard | 36/36, 13.0 vias | 12.0 vias | 13.0 vias (as def) |
+| ulx3s (old export), open | 9801 | 9815 | 9779 |
+
+Kept results: every run of every board complete (km11g-big 11 open -> 0; blinkSP1 0). The late via keeps the
+bench's gains and drops blinkSP1's loss; km11g-small's variants leave more open (22 against 13), its kept
+results all complete. Owed: the mainboard and Glasgow (`night6/night.sh`, the night of 2026-12-06 to 07).
