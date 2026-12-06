@@ -28,6 +28,7 @@ that a later change can be measured against them again.
 | <a id="we-pairs-tune-high"></a>`we.pairs.tune.high` | 1.0 | knob | With `pairs.tune`: mm, the highest bump of a meander. |
 | `we.pairs.tune.round` | on | default | With `pairs.tune`: a meander's corners are quarter circles, its tops and turns half circles ([see below](#we-pairs-tune-round)); off: square bumps. |
 | `we.pairs.swap` | off | knob | With `pairs`: where it lets a pair's two ends face each other better, P and N change places at a connector's end (a part J, P, X, CN or CON and a number, its two pins near each other). The routing cannot change the netlist: P's trace ends on the connector's N pin, and the pair's report says to swap them there. |
+| `we.pairs.startTurn` | -0.5 | knob | With `pairs`: a route that leaves its end within this (a cosine; -0.5 is 120 degrees) of the end's facing and swings back behind the pads more than a pitch beyond them goes round the end, not across it ([see below](#we-pairs-startturn)). |
 | `we.pairs.fanExit` | 1.0 | knob | With `pairs`: how far ahead of a fan-in place the way must be free for the wide trace, in its width (was 0.5; at 1.0 mainboard ETH_TRD0 no longer faces the 0.74 mm gap between two pins of the jack's next row). |
 | `we.pairs.check` | on | default | With `pairs`: a pair's copper as it will be drawn is measured against all other copper by the rules where it is (the custom rules, the classes) before the pair is kept; a pair that breaks one is left open and reported. |
 | `we.pairs.locals` | on | default | With `pairs`: the nets made for the routing of a pair (its wide net, the leads to its ports) are to the custom rules of the class and name of the net they stand for (mainboard: a pair's leads keep the pairs' 0.2 mm in the U1 escape area, where every other net may come to 0.15). |
@@ -288,6 +289,22 @@ swapped in the schematic instead. With `pairs.swap`, an end on a connector (refe
 a number) is made with P's place on N's pin where that lets the two ends face each other better. The routing
 cannot change the netlist: the pair's report says "P and N swapped at J1: swap them there in the netlist",
 and until that is done KiCad reports a short there. Off by default (the user, 2026-12-03).
+
+<a id="we-pairs-startturn"></a>**`pairs.startTurn` (-0.5): a route that goes round its end does not cross.** Whether P and N would
+cross at an end is judged from where the route is a little way along (twice the pitch plus the lead): in
+front of the pads, P is on the side it should be; behind them, the route arrived from the wrong side. A route
+can also leave an end forward or sideways and then swing back behind the pad row, past the outer pad: the
+leads still reach round the trace's start, and P is on the outer side of the turn. Such a route was taken for
+a crossing (mainboard ETH_TRD1 at the magjack J1601, 2026-12-06: it leaves eastwards, then turns south 3.7 mm
+beyond N's pad). Now a route whose first heading, 0.2 mm out, lies within 120 degrees of the end's facing
+(the cosine -0.5) and that crosses the pads' line at least a pitch beyond the outer pad counts as leaving
+forward. A tighter turn round the end still counts as a crossing: there the sides have no room. On the
+mainboard's pairs alone, with the next fix, 8 of 9 pairs laid on three seeds (7 before), KiCad no error.
+
+The last check of a pair's copper (`pairs.check`) puts each stretch of a side in the rule areas its copper
+touches, at its width, as KiCad's `intersectsArea` does; before, a stretch's middle decided. ETH_TRD1's first
+stretch lay on the edge of NECK_JACK, 0.02 mm outside by its middle, its copper inside: the full clearance
+was asked where KiCad asks the neck-down's.
 
 <a id="we-pairs-short"></a>**`pairs.short` (5 mm): a pair too short to need coupling is routed as two nets.** Some pairs are only a few
 millimetres long. On ulx3s, /usb/FTD runs 2.8 mm from a connector on the front to its series resistors on

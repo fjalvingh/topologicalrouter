@@ -129,6 +129,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.pairs.tune.high` | 1.0 | knob | [routing](routing/index.md#we-pairs-tune-high) |
 | `we.pairs.tune.round` | on | default | [routing](routing/index.md#we-pairs-tune-round) |
 | `we.pairs.swap` | off | knob | [routing](routing/index.md#we-pairs-swap) |
+| `we.pairs.startTurn` | -0.5 | knob | [routing](routing/index.md#we-pairs-startturn) |
 | `we.pairs.check` | on | default | [routing](routing/index.md#we-pairs-check) |
 | `we.pairs.fanExit` | 1.0 | knob | [routing](routing/index.md#we-pairs-fanexit) |
 | `we.pairs.locals` | on | default | [routing](routing/index.md#we-pairs-locals) |

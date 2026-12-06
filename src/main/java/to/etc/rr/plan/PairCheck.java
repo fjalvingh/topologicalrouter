@@ -48,14 +48,20 @@ final class PairCheck {
       line(pts, net, layer, width);
     }
 
-    /** The same, given as points. */
+    /**
+     * The same, given as points. Each stretch is in the areas its copper (at its width) touches, as
+     * KiCad's {@code intersectsArea} sees a track: mainboard ETH_TRD1 (2026-12-06), a side's first
+     * stretch 0.02 mm outside NECK_JACK by its centre line, its copper 0.08 mm inside: by the
+     * centre the full clearance (0.2), by KiCad the neck-down's (0.1), and it kept 0.1012.
+     */
     void line(List<double[]> line, int net, int layer, double width) {
       List<double[]> l = rules.local() ? rules.locals.split(line, layer) : line;
       for (int i = 0; i + 1 < l.size(); i++) {
         double[] a = l.get(i);
         double[] b = l.get(i + 1);
-        long mask = rules.maskAt((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, layer);
-        items.add(new Item(Geo.line(List.of(a, b)), width / 2.0, Rules.track(net, layer, mask), 0.0, ""));
+        Geometry seg = Geo.line(List.of(a, b));
+        long[] mask = rules.maskOf(Geo.buffer(seg, width / 2.0), layer);
+        items.add(new Item(seg, width / 2.0, Rules.side(net, Locals.TRACK, layer, mask), 0.0, ""));
       }
     }
 

@@ -2469,11 +2469,50 @@ public final class PairNets {
     for (List<double[]> l : lines) {
       all.addAll(l);
     }
-    int s0 = side(first, along(all, reach(first)), true);
+    int s0 = side(first, all, true);
     List<double[]> back = new ArrayList<>(all);
     java.util.Collections.reverse(back);
-    int s1 = side(last, along(back, reach(last)), false);
+    int s1 = side(last, back, false);
     return new Chain(lines, layers, chainVias, reversed, s0 == s1 ? s0 : 0);
+  }
+
+  /**
+   * mm from an end's anchor at which the route's first heading is taken ({@link #side}): past the
+   * relaxed arcs of a few um a route can start with.
+   */
+  static final double START = 0.2;
+
+  /**
+   * A route that leaves its end forward (its first heading within this of the end's facing, the
+   * cosine; {@code -Dwe.pairs.startTurn}, -0.5: 120 degrees, sideways included) and then swings back
+   * behind the pads crossing their line at least a pitch beyond the outer pad goes round the end, P on
+   * its outer side: not a crossing. Mainboard ETH_TRD1 at J1601 (2026-12-06): the route leaves
+   * eastwards in front of the pads and swings south 3.7 mm beyond N's pad; its point 6 mm along lies
+   * behind the pads. A turn round the end tighter than that still counts as arriving from behind.
+   */
+  static final double START_TURN = Double.parseDouble(System.getProperty("we.pairs.startTurn", "-0.5"));
+
+  /** The first point of {@code pts} at least {@code d} mm from the first (the last point if none is). */
+  private static double[] away(List<double[]> pts, double d) {
+    double[] o = pts.get(0);
+    for (int i = 0; i + 1 < pts.size(); i++) {
+      double[] a = pts.get(i);
+      double[] b = pts.get(i + 1);
+      if (dist(o, b) >= d) {
+        // (the point on a to b at d from o: |a + t (b - a) - o| = d, the larger root)
+        double dx = b[0] - a[0];
+        double dy = b[1] - a[1];
+        double fx = a[0] - o[0];
+        double fy = a[1] - o[1];
+        double qa = dx * dx + dy * dy;
+        double qb = 2 * (fx * dx + fy * dy);
+        double qc = fx * fx + fy * fy - d * d;
+        double disc = Math.max(0.0, qb * qb - 4 * qa * qc);
+        double t = qa == 0 ? 1.0 : Math.min(1.0, Math.max(0.0, (-qb + Math.sqrt(disc)) / (2 * qa)));
+        return new double[] {a[0] + dx * t, a[1] + dy * t};
+      }
+    }
+    return pts.get(pts.size() - 1);
   }
 
   /** mm along the route from an end at which it is seen from which side it leaves the end. */
@@ -2498,22 +2537,66 @@ public final class PairNets {
   }
 
   /**
-   * On which side of the route the positive net runs, as seen at an end from the point {@code q} of
-   * the route near it: 1 left, -1 right, 0 if {@code q} lies on the line through the two pads.
-   * Leaving the end ({@code out}) to the side of the normal (P to N turned a quarter to the left), P
-   * is on the left; arriving from that side, on the right.
+   * On which side of the route ({@code pts}, from the end's anchor on) the positive net runs, as seen
+   * at an end from the route's point {@link #reach} mm along: 1 left, -1 right, 0 if that point lies
+   * on the line through the two pads. Leaving the end ({@code out}) to the side of the normal (P to
+   * N turned a quarter to the left), P is on the left; arriving from that side, on the right. A route
+   * that goes round the end ({@link #START_TURN}) counts as on the side it starts to.
    */
-  private static int side(End end, double[] q, boolean out) {
+  private static int side(End end, List<double[]> pts, boolean out) {
+    double[] q = along(pts, reach(end));
     double[] p = end.pAt();
     double[] n = end.nAt();
     double ux = n[0] - p[0];
     double uy = n[1] - p[1];
     double s = -uy * (q[0] - end.mid()[0]) + ux * (q[1] - end.mid()[1]); // (q - mid) . normal
+    double[] fc = end.facing();
+    double fn = -uy * fc[0] + ux * fc[1]; // (facing . normal: the facing is the normal or its opposite)
+    if (Math.abs(fn) > 1e-9 && (s > 0) != (fn > 0) && round(end, pts, q)) {
+      return (fn > 0) == out ? 1 : -1;
+    }
     if (Math.abs(s) < 1e-9) {
       return 0;
     }
     boolean normalSide = s > 0;
     return normalSide == out ? 1 : -1;
+  }
+
+  /**
+   * Whether the route {@code pts} (from the end's anchor up to {@code q}) leaves the end forward and
+   * first crosses the pads' line at least a pitch beyond the outer pad ({@link #START_TURN}).
+   */
+  private static boolean round(End end, List<double[]> pts, double[] q) {
+    double[] o = end.anchor();
+    double[] fc = end.facing();
+    double[] t = away(pts, START);
+    double tl = Math.hypot(t[0] - o[0], t[1] - o[1]) * Math.hypot(fc[0], fc[1]);
+    if (tl <= 1e-9 || (fc[0] * (t[0] - o[0]) + fc[1] * (t[1] - o[1])) / tl <= START_TURN) {
+      return false;
+    }
+    double[] m = end.mid();
+    double[] p = end.pAt();
+    double[] n = end.nAt();
+    double pitch = dist(p, n);
+    double ux = (n[0] - p[0]) / pitch;
+    double uy = (n[1] - p[1]) / pitch;
+    double fl = Math.hypot(fc[0], fc[1]);
+    double gone = 0.0;
+    double most = reach(end);
+    for (int i = 0; i + 1 < pts.size() && gone <= most; i++) {
+      double[] a = pts.get(i);
+      double[] b = pts.get(i + 1);
+      double da = (fc[0] * (a[0] - m[0]) + fc[1] * (a[1] - m[1])) / fl; // (in front of the pads' line)
+      double db = (fc[0] * (b[0] - m[0]) + fc[1] * (b[1] - m[1])) / fl;
+      if (da > 0 && db <= 0) {
+        double k = da / (da - db);
+        double cx = a[0] + (b[0] - a[0]) * k - m[0];
+        double cy = a[1] + (b[1] - a[1]) * k - m[1];
+        return Math.abs(cx * ux + cy * uy) >= 1.5 * pitch; // (half the pitch to the outer pad, then a pitch)
+      }
+      gone += dist(a, b);
+    }
+    return false;
   }
 
   private static double dist(double[] a, double[] b) {

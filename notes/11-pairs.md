@@ -794,3 +794,33 @@ KiCad (`tools/kicad_check.sh`): no clearance or skew error in either; pairs line
 coupled 91 % (round) and 92 % (square) of the length. The pictures (`round/pic/m*-round.svg`, `-square.svg`;
 MPU_PCIE_CLK_P in `docs/switches/routing/`): the same places, the same lengths. Pairs are off by default:
 the bench is not touched.
+
+## 2026-12-06: ETH_TRD1 lost since bcd346d (a wrong crossing, then an area's edge)
+
+On the pairs alone (`mb18.nets`, `-Dfanout=true`, seed 0) today's tree laid 7 of 9 (34/39), the journal of
+12-05 8 of 9 (36/39): ETH_TRD1 "P and N would cross at an end". Runs (`scratch-2026-12-06/round/`, `sub.sh`):
+
+| Run | Jar / switches | Result |
+|---|---|---|
+| o0 | 4f62b3e (`mainboard-pairs5/rr.jar`) | 36/39, 8 pairs |
+| a0, t0, g0 | today, `atRule` / `tieDeclared` / `giveBack.drawn` off | 34/39, TRD1 crosses |
+| c-d0b9f00, c-bcd346d, c-2dfd72e | the commits' jars | 36 / 34 / 34 |
+| b-p, b-pg | bcd346d, `planes.join` off (and `giveBack.drawn`) | 36/39, 8 pairs |
+| p0, pg0 | today, `planes.join` off | **25/39, 2 pairs**: "copper 0.1966 mm from a via of GND" |
+| pa0 | today, `planes.join` and `atRule` off | 36/39 |
+
+So `planes.join` (on since bcd346d) moves ETH_TRD1's route, and (B, separate) with `planes.join` off `atRule`
+costs most pairs. **A, the crossing**: at J1601 (anchor 2.08 mm in front of the pads) the route now leaves
+eastwards, in front of the pads, and swings south 3.7 mm beyond N's pad, behind the pad row: P on the outer
+side, nothing crosses. `side` judged it by the route's point `reach` mm along (6.1 mm), behind the pads:
+"arriving from behind". Now (`PairNets.round`) a route that starts forward (its heading 0.2 mm out within
+120 degrees of the facing, `-Dwe.pairs.startTurn=-0.5`) and crosses the pads' line at least a pitch beyond the
+outer pad counts as on its start's side; a tighter turn round the end still crosses (the test
+`aPairWhoseNetsWouldCrossIsLeftOpen` holds). Then **the copper check**: "0.1012 mm from a trace of ETH_TRD2_P
+where the rules ask 0.2": TRD2's P side runs just above TRD1's anchor; the first stretch of TRD1's P side,
+(47.44, -68.88) to (47.52, -68.85), starts on NECK_JACK's edge (y -68.88): `PairCheck` took a stretch's areas
+from its midpoint (0.02 mm outside: 0.2), KiCad's `intersectsArea` from the track's copper (0.08 mm inside:
+the neck-down's 0.1). Now the pair's own stretches are judged by their copper (`maskOf` of the stretch at its
+width). sv0/1/2 (seeds 0, 1, 2): **36/39, 8 of 9 pairs**, ETH_TRD1 tuned (97 %); KiCad on sv0 and sv1: no
+error, 8 pairs, skew most 0.00. `endsLeast`/`endsAlways` off: no difference (not the cause). B stays open
+(svp0, `planes.join` off: 27/39, 3 pairs; the GND via at 0.1966 against 0.2: to look at with `atRule`).
