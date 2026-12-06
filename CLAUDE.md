@@ -68,12 +68,22 @@ the run directories. Before 22:15 after a reboot: `pgrep -af night6/go.sh`, and 
 (`nohup bash build/eval-2026-11-17/night6/go.sh > build/eval-2026-11-17/night6/go.out 2>&1 &`). **Next morning:** read them (`t28/sum.sh`, KiCad's counts), journal them in
 `notes/09-stock-taking.md` (via) and `notes/11-pairs.md` (pairs), then propose the via default to the user.
 
+**The review's fixes (2026-12-06 evening, 8e0a897; `notes/12-review-fixes.md`):** speed and corrections with
+the bench byte-identical (the control is now `build/perturb/R-def`); **blinkSP1 is routed inside its own
+outline and is no longer a board the defaults complete** (2 of 9 runs; there 46 pitches from the first round
+does best, so `late` has lost its reason: `notes/state.md`); six corrections behind `we.x.*` switches, judged
+on the bench that evening, waiting for the user and a mainboard night; `we.placeLog` (uncommitted with the
+last journal entries). Owed: the bench's times old against new on a quiet machine (`fix1/bench.sh`,
+`base.jar` against the current jar, one board at a time); a mainboard subset with the state check (T3).
+
 **The pairs phase (T8)** after the day of 2026-12-06 (`notes/11-pairs.md`, the last five entries): round
 meanders (`pairs.tune.round`); ETH_TRD1 laid again (`pairs.startTurn`; `PairCheck` by copper and by circles);
 the mainboard's pairs alone 36/39, 8 of 9, KiCad no error. **Next: Glasgow's escape at U8 with pairs**:
 reproduced (`scratch-2026-12-06/u8/`: the LVDS corner, 50 nets, 38 open at U8 with pairs, 2 without), but a
-run with pairs takes 46 min (6 without): first find why pairs cost that time, or cut the set (the 16 Z pairs
-alone), so the work has a test under 30 minutes. The scratch tools of these days:
+run with pairs takes 40 min (6 without). Why is found (2026-12-06 evening): the join was 18 minutes of the
+whole board (mended), and in the corner 58 % is plans of the wide nets refused for turning back at a via and
+planned again (`u8/sub2.sh`, `-Dwe.placeLog=true`). Next: stop those plans being made (the user to choose
+how), which should also give the test under 30 minutes. The scratch tools of these days:
 `build/eval-2026-11-17/scratch-2026-12-06/` (`notes/boards.md`). The repository is to become public (the user,
 2026-12-03), so nothing secret goes into it.
 

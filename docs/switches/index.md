@@ -140,6 +140,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.pairs.first` | off | candidate | [routing](routing/index.md#we-pairs-first) |
 | `we.pairs.trimVia` | on | default | [routing](routing/index.md#we-pairs-trimvia) |
 | `we.pairs.debug` | off | tool | [routing](routing/index.md#we-pairs-debug) |
+| `we.placeLog` | off | tool | [tools](tools/index.md#we-placelog) |
 | `we.planes.count` | on | default | [planes](planes/index.md#we-planes-count) |
 | `we.planes.dear` | 1 | candidate | [planes](planes/index.md#we-planes-dear) |
 | `we.planes.debug` | off | tool | [planes](planes/index.md#we-planes-debug) |

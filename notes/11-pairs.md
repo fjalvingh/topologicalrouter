@@ -886,3 +886,38 @@ evening's tree; two runs side by side beside a perturbed set, so the times are h
   (the wide net not routed), Z0 "no trace can leave an end". The loss is made at the escape, as the entry
   above found (18 balls with no way out), not by the search's distance between vias.
 
+**The corner's profile** (`u8/cp2.jfr`, `cp1`'s run again under the recorder: the same SES, 2706 s; 761 378
+samples): 91.0 % in `Paths.find`, 71.6 % in `Kernel.astar`. Who asks for the searches: **57.7 % is
+`Paths.place:673` called from the negotiation's placement** (a plan that does not fit when it is placed,
+found again with its vias struck, up to `viaTries` = 8 times), 15.5 % the search of the candidates
+(`Candidates.bestRoute`), 5.2 % `negotiate` itself, the rescue 2 %. The drawing is 1.4 %, the join under 1 %.
+So the corner's 40 minutes are plans refused at placement and searched again, round after round: the review's
+X4, measured. Next: count the refusals by reason and by connection in one run (which plans, why refused,
+how many of the eight tries end in a placement), before anything is changed.
+
+**What becomes of the plans** (`-Dwe.placeLog=true`, a new tool: counts every plan given to `Paths.place`,
+all variants; `u8/cp3.log` with pairs = `cp1`'s SES, `cn3.log` without = `cn0`'s; 2486 s and 554 s side by
+side):
+
+| | Calls of `place` | Placed (at the first plan) | Given up after 8 plans | Plans refused |
+|---|---|---|---|---|
+| without pairs, all nets | 6810 | 5652 (4160) | 98 | 4728 |
+| with pairs, the plain nets | 16 399 | 8480 (6089) | 384 | 10 773 |
+| with pairs, **the 16 wide nets** | 7917 | 2188 (1369) | **1122** | **14 626** |
+
+(The rest of the calls had no plan to begin with or ran out of plans before the eighth: 1060 without pairs,
+7535 and 4607 with.) Of the wide nets' 14 626 refused plans **12 229 are refused by `pairs.noTurnBack`**
+(the plan turns sharper than a quarter at a via; the one refusal that leaves no note, the review's N3), 1403
+"no room beside the via", 590 "no room for a via site", 288 "no via may stand there". Each refusal is a
+whole new plan with that via point struck, and the next plan turns back at a point beside it: 1122 times
+all eight plans were made and none placed. **Sixteen nets take 12 229 plans that can never be placed; that is
+most of the 58 % of the run spent in `place`.** The plain nets with pairs: twice the refusals of the run
+without (10 773 against 4728, "no room beside the via" 6895 against 3194, "no via may stand there" 1915
+against 523) and eight times the calls with no plan at all (6732 against 812): the open connections of the
+corner asked for again every round.
+
+What follows, to be decided with the user: a plan that turns back at a via should not be made, not made
+and refused: the search can know the way into a via point and refuse the ways out of it that turn back
+(for the nets routed as a pair only), or the points round a refused via be struck together. Either changes
+only runs with `pairs`.
+

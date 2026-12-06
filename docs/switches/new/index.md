@@ -24,6 +24,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 | [`we.x.restore`](../routing/index.md#we-x-restore) | off | candidate | A restore that gives a via site another net counts as a change of the map, for the caches kept by that count (C5). |
 | [`we.x.catchUp`](../routing/index.md#we-x-catchup) | off | candidate | A route read back from an earlier search's reach first brings the map's transitions up to date (T5). |
 | [`we.x.viaApart`](../routing/index.md#we-x-viaapart) | off | candidate | A new via keeps from each via there is by that via's own size, not by the largest via of any net (X2). |
+| [`we.placeLog`](../tools/index.md#we-placelog) | off | tool | Counts what becomes of every plan given to be placed (placed at which plan, refused and why, given up), printed at the end. |
 | [`we.pairs.startTurn`](../routing/index.md#we-pairs-startturn) | -0.5 | knob | With `pairs`: a route that leaves its end forward and swings back behind the pads beyond the outer pad goes round the end: not taken for P and N crossing. |
 | [`we.pairs.tune.round`](../routing/index.md#we-pairs-tune-round) | on | default | With `pairs.tune`: a meander's corners are quarter circles (its tops and turns half circles), not square. |
 | [`we.viaPitches.late`](../routing/index.md#we-viapitches-late) | 0 | candidate | K > 0, with `viaPitches`: the dear via for the first routes and the first K rounds of the negotiation (or all of it, when it ends sooner), the cheap one for everything after. |

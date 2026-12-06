@@ -33,6 +33,7 @@ most of them cost time. The stage log is the place to start: it says, per varian
 | Switch | What it does |
 |---|---|
 | <a id="we-neglog"></a>`we.negLog=DIR` | Each round of the main negotiation writes its over-full gates to `DIR/neg-v{variant}.txt`, one line a round: `round R`, then `layer:gate:x:y:load:cap:wires` per gate. |
+| <a id="we-placelog"></a>`we.placeLog` | Counts what becomes of every plan given to be placed, over all variants: placed at its first plan or a later one, refused and why (with the number of vias of the plan), given up; the nets with a via of their own (the wide net of a joined pair) apart. Printed when the program ends. Made to see why a board with `pairs` spends most of its time planning again what did not fit. |
 | <a id="we-t1-dump"></a>`we.t1.dump=true` | At the end of the main negotiation, each gate still over-full in the stage log: its layer, middle, load and capacity, its nets, and what its two ends belong to. |
 | <a id="we-t1-viablame"></a>`we.t1.viaBlame=true` | For each open connection whose way is shut at a gate with one of the router's vias at an end: would it go in if that via's connections were lifted and put back? Tried on a copy, by count only; nothing is drawn. |
 

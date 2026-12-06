@@ -159,3 +159,37 @@ away from it.** The reason `late` was made (blinkSP1 losing with a cheap via) wa
 left for `late` is whatever the night's mainboard and Glasgow runs show against night5's `-v` runs (46 from
 the start); on the bench, `Z5-v46` against `Z5-v46l8` was: RAM Selector Tree 35 of 36 against 36, km11g-big 14
 of 40 against 13 of 36, km11g-small 29 of 36 against 24, ALU 6.8 vias against 8.2.
+
+**`R-hist`: `-Dwe.x.hist=true` (T1)** (19:51 to 20:27, 2142 s), against `R-def`. No violation anywhere.
+
+| Board | Kept results: better / same / worse of 9 | Variants complete | Open over all variants |
+|---|---|---|---|
+| blinkSP1 | **5 / 4 / 0** (58 (57 to 58) against 57 (55 to 58)) | 7 of 48 against 2 of 72 | 149 (3.10 a variant) against 283 (3.93) |
+| km11g-big | **4 / 5 / 0** (open a run 0 (0 to 2) against 1 (0 to 3)); 589 s a run against 871 | 8 of 56 against 3 of 64 | 249 (4.45) against 304 (4.75) |
+| RAM Selector Tree | 0 / 9 / 0 | 35 of 36 against 33 | 1 against 3 |
+| km11g-small | 0 / 9 / 0 (all complete) | **18 of 36 against 26** | **26 against 13** |
+| ulx3s (old export) | 3 / 5 / 1 | | 9796 against 9801 |
+| ALU, Micromouse, Word of RAM, omnibone-bareboard | 0 / 9 / 0 | as the control | 0 |
+
+No kept result is worse but one of ulx3s; the two boards the defaults do not complete gain; km11g-small's
+variants lose (differences of this size between two sets of that board are common: 26, 29 and 24 of 36 in
+`Z5-def`, `-v46`, `-v46l8`). The fix is a correction (a price charged at the place it was earned), so what
+it had to show is that it does no harm; the mainboard, where vias come and go most, is still to be run.
+
+**`R-hold`: `-Dwe.x.hold=true` (N1)** (20:27 to 21:06, 2350 s): **all 81 SES byte-identical to `R-def`.** The
+held connections are filled by the first legalise only in the later tries of the second settle, which the
+bench does not reach (or reaches with nothing held that fits). The bench cannot judge it: it needs a board
+with repairs after the drawing (the mainboard, Glasgow).
+
+**`R-paths`: `-Dwe.x.paths=true -Dwe.x.restore=true -Dwe.x.catchUp=true` (C1, C5, T5)** (21:06 to 21:44,
+2266 s): **all 81 SES byte-identical to `R-def`.** The stale paths, the stale pads-by-net and the transitions
+not brought up to date never reach a result on the bench.
+
+**Where the six switches stand after the evening.** `x.hist` changes the bench and does no harm there (two
+boards better); `x.hold`, `x.paths`, `x.restore`, `x.catchUp` change nothing on it; `x.viaApart` changes
+nothing where all vias have one size and two connections on Glasgow's corner with pairs. None can be judged
+further without the mainboard (several seeds) or Glasgow. The five that change nothing on the bench are
+corrections of state the code already believes it has; whether they go in as plain code on that ground, or
+wait for a mainboard night, is the user's.
+
+The machine was free again at 21:44 (46 GB available), the night's waiter running.

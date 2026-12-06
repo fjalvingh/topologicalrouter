@@ -652,16 +652,46 @@ public final class Paths {
   public static boolean place(Context ctx, Connection conn, Plan path, How how) {
     how = how.copy();
     List<double[]> struck = new ArrayList<>();
+    String kind = PLACE_LOG ? (ctx.board.rules.netVia.containsKey(conn.netId) ? "own via" : "plain") : null;
     for (int i = 0; i < ctx.params.viaTries; i++) {
       if (path == null) {
+        if (PLACE_LOG) {
+          placed(kind + ": given up, no plan at try " + (i + 1));
+        }
         return false;
       }
-      if (ctx.commit(conn, path)) {
+      List<Context.Refusal> asked = ctx.refusals;
+      List<Context.Refusal> said = null;
+      if (PLACE_LOG) { // (noting a refusal changes nothing else)
+        said = new ArrayList<>();
+        ctx.refusals = said;
+      }
+      boolean in;
+      try {
+        in = ctx.commit(conn, path);
+      } finally {
+        if (PLACE_LOG) {
+          ctx.refusals = asked;
+          if (asked != null) {
+            asked.addAll(said);
+          }
+        }
+      }
+      if (in) {
+        if (PLACE_LOG) {
+          placed(kind + ": placed at try " + (i + 1));
+        }
         return true;
+      }
+      if (PLACE_LOG) {
+        placed(kind + ": refused, " + path.vias().size() + " vias: " + (said.isEmpty() ? "no reason noted (a pair as one net: the plan turns back at a via)" : said.get(said.size() - 1).why()));
       }
       struck.addAll(path.vias());
       if (path.vias().isEmpty()) {
         if (!how.through) {
+          if (PLACE_LOG) {
+            placed(kind + ": given up, a plan without a via refused at try " + (i + 1));
+          }
           return false; // (the same plan would come again: nothing is struck, nothing has changed)
         }
         how.through = false;
@@ -672,7 +702,40 @@ public final class Paths {
       again.first = path.first;
       path = find(ctx, conn, again);
     }
+    if (PLACE_LOG) {
+      placed(kind + ": given up after " + ctx.params.viaTries + " plans");
+    }
     return false;
+  }
+
+  /**
+   * Tool ({@code -Dwe.placeLog=true}): counts what becomes of every plan {@link #place} is given
+   * (placed at which try, refused and why, given up), over all variants, apart for the nets with a
+   * via of their own (a joined pair's wide net), and prints the counts when the program ends. It
+   * changes no routing.
+   */
+  static final boolean PLACE_LOG = Boolean.getBoolean("we.placeLog");
+
+  private static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.LongAdder> PLACED =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  static {
+    if (PLACE_LOG) {
+      Runtime.getRuntime()
+          .addShutdownHook(
+              new Thread(
+                  () -> {
+                    System.out.println("placeLog: what became of the plans given to place, all variants:");
+                    for (var e : new java.util.TreeMap<>(PLACED).entrySet()) {
+                      System.out.println("  " + e.getValue().sum() + "  " + e.getKey());
+                    }
+                    System.out.flush();
+                  }));
+    }
+  }
+
+  private static void placed(String what) {
+    PLACED.computeIfAbsent(what, k -> new java.util.concurrent.atomic.LongAdder()).increment();
   }
 
   /** {@link #find(Context, Connection, How)} with the defaults. */

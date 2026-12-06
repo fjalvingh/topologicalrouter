@@ -90,7 +90,15 @@ signals and KiCad's count.
   its own outline (**its baseline is now `build/perturb/R-def`: 57 of 58, 2 of 9 runs complete; the control of
   the bench is `R-def`, the eight other boards as `Z5-def`**), the exit status, the pairs' join, and fixes
   behind switches being judged (`we.x.hist`, `we.x.hold`, `we.x.paths`, `we.x.restore`, `we.x.catchUp`,
-  `we.x.viaApart`). To commit when asked; the switches to become plain code or go, by their sets.
+  `we.x.viaApart`). Committed as 8e0a897. The switches' sets on the bench (2026-12-06 evening): `x.hist`
+  gains on blinkSP1 and km11g-big and harms no kept result; `x.hold` and the three of `x.paths` leave all 81
+  runs byte-identical. **Waiting: let the five that change nothing on the bench in as plain code, or first a
+  mainboard night (seeds 0, 1) with all six against tonight's `mb-n6-l0/l1`?**
+- **The state check now reports (T3):** no mainboard run has been made with it yet. A subset first, then the
+  whole board with `-Dwe.check.local=true`: if it fires, that comes before everything else.
+- **Pairs, the corner's time:** 58 % of it is plans of the 16 wide nets refused by `pairs.noTurnBack` and
+  planned again (12 229 plans, `-Dwe.placeLog=true`; `notes/11-pairs.md`, the last entry). To decide: the
+  search refuses the turn itself, or the points round a refused via are struck together.
 
 - **The night of 2026-12-06 to 07** (`night6/night.sh`, waiter started again): its results to read and journal
   (CLAUDE.md, "Now"), with the whole mainboard with pairs (`mb-n6-p0`) beside the via runs.
