@@ -29,7 +29,11 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
 - **T8. Differential pairs routed as pairs. The current phase (the user, 2026-12-03).** Recognised and reported
   (0946b42); measured against the designers' boards (ours 5 to 19 % at the gap, theirs 44 to 78 %); a first
   coupled stage not merged (`pairs2.patch`, stale: to be ported). Plan, test boards and questions:
-  `11-pairs.md`. Next: the measure in the router (step 1), then the coupled route ported (step 2).
+  `11-pairs.md`. Done since: steps 1 to 5 (laid as one wide net, vias in pairs, fan-in, ports, the skew by
+  round meanders), the last copper check (`pairs.check`, as KiCad measures: copper in areas, circles).
+  Mainboard's pairs alone 36/39, 8 of 9 (2026-12-06). Next: Glasgow's U8 escape with pairs (the LVDS corner, 38
+  open at U8 against 2; a run with pairs 46 min against 6: the time first); PCIE_MPU_TX and ETH_TRD3 on the
+  whole mainboard.
 - **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
   640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
   `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends

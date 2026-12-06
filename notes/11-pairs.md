@@ -848,3 +848,9 @@ array, 15 of them the pairs' own in that corner. Three pairs failed `PairCheck` 
 above). The designers (the revD1 source): the Z nets at 0.09 mm on F.Cu and In2.Cu, 32 vias on 16 of the 32
 nets. **The corner** (`corner.nets`: the 32 Z nets and the signal nets of rows H to T, columns 1 to 8, 50
 nets): without pairs `cn0` 186/189, dog-bones at U8 74 of 97, 6 min.
+With pairs `cp0` (before bfc3be2): **156/194, 38 open at U8** (cn0: 2), dog-bones at U8 58 of 91, 16 balls
+with no way out (U8-K1, K2, K3, L2, L4, M4, N3, N4, P3, P4, R3, P6, P5, R4, T3, R5), 11 of the 16 LVDS pairs
+"routed as a pair, open" (the wide net not routed), Z0 "no trace can leave an end", Z10 laid and tuned, Z8
+two pads not reached, Z12/Z4/Z2 failing `PairCheck` at 0.0966 of 0.1 from vias (the circle fix since). **46
+min against 6**: pairs make the run eight times slower. The subset reproduces U8's loss, but over 30 minutes it
+is not yet the day's test: first why pairs cost that much time (or a smaller set: the 16 Z pairs alone).

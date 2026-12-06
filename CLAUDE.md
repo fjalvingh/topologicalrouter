@@ -56,16 +56,24 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-06, before a reboot)
+## Now (2026-12-06, evening)
 
-**The via price (T26) toward a default:** `-Dwe.viaPitches=46 -Dwe.viaPitches.late=8` gains on the perturbed
-bench without blinkSP1's loss (`notes/09-stock-taking.md`, the last entries). Owed: the mainboard (seeds 0, 1)
-and Glasgow with it, `build/eval-2026-11-17/night6/night.sh`, agreed for the night of 2026-12-06 to 07 from
-22:15. **The machine was rebooted that day: the waiter (`night6/go.sh`) is gone; start it again**
-(`nohup bash build/eval-2026-11-17/night6/go.sh > build/eval-2026-11-17/night6/go.out 2>&1 &`, it waits for
-22:15 on 2026-12-06), or, if that night has passed, ask. Then propose the default to the user. The pairs phase
-(T8, `notes/11-pairs.md`) waits behind it. The scratch tools of these days: `build/eval-2026-11-17/scratch-2026-12-06/`
-(`notes/boards.md`). The repository is to become public (the user, 2026-12-03), so nothing secret goes into it.
+**The night of 2026-12-06 to 07** (agreed, from 22:15; waiter `night6/go.sh` started again after the reboot,
+`night6/night.sh`): the via price (T26) `-Dwe.viaPitches=46 -Dwe.viaPitches.late=8` on the mainboard (seeds 0,
+1, `mb-n6-l0/l1`) and Glasgow (`glasgow-n6-l`), against night5's controls; and the whole mainboard with pairs
+(`mb-n6-p0`, the user's request, `night6/rr-pairs.jar` = bfc3be2's code). Results in `night6/night.out` and
+the run directories. Before 22:15 after a reboot: `pgrep -af night6/go.sh`, and if it is gone start it again
+(`nohup bash build/eval-2026-11-17/night6/go.sh > build/eval-2026-11-17/night6/go.out 2>&1 &`). **Next morning:** read them (`t28/sum.sh`, KiCad's counts), journal them in
+`notes/09-stock-taking.md` (via) and `notes/11-pairs.md` (pairs), then propose the via default to the user.
+
+**The pairs phase (T8)** after the day of 2026-12-06 (`notes/11-pairs.md`, the last five entries): round
+meanders (`pairs.tune.round`); ETH_TRD1 laid again (`pairs.startTurn`; `PairCheck` by copper and by circles);
+the mainboard's pairs alone 36/39, 8 of 9, KiCad no error. **Next: Glasgow's escape at U8 with pairs**:
+reproduced (`scratch-2026-12-06/u8/`: the LVDS corner, 50 nets, 38 open at U8 with pairs, 2 without), but a
+run with pairs takes 46 min (6 without): first find why pairs cost that time, or cut the set (the 16 Z pairs
+alone), so the work has a test under 30 minutes. The scratch tools of these days:
+`build/eval-2026-11-17/scratch-2026-12-06/` (`notes/boards.md`). The repository is to become public (the user,
+2026-12-03), so nothing secret goes into it.
 
 ## Working rules
 
@@ -74,7 +82,9 @@ and Glasgow with it, `build/eval-2026-11-17/night6/night.sh`, agreed for the nig
 - **Determinism:** the router stays deterministic, with no cut-offs that depend on timing. A change meant only for
   speed gives byte-identical SES on every bench board. A change of the routing is judged over perturbed runs
   (`bench.Perturb`), never on one run; the mainboard over several seeds, variant by variant.
-- **Long runs:** ask before anything that runs more than 30 minutes (the mainboard, perturbed sets).
+- **Long runs:** estimate a run before starting it (time a small one when unsure: a subset's time is not its
+  net count); ask before anything that will run more than 30 minutes (the mainboard, perturbed sets). A run that
+  takes longer by accident is fine: never stop it, never cap it with `timeout` (the user, 2026-12-06).
 - **Memory:** the machine has 60 GB; the IDE and browsers take 30 to 42 GB. **While the user works, all runs
   together "not more than about 16GB"**: two 6 GB runs, or PCBWorld at 4 jobs (`pw.sh JAR RUN 4`); no perturbed
   set, no mainboard, no `bench2.sh` (5 x 6 GB) without asking. Every run gets at most `-Xmx8g`, subset runs

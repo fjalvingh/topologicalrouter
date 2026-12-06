@@ -105,3 +105,7 @@ the day has the reasons and the measurements.
 - **2026-12-06:** `tieDeclared` on by default ("Make tieDeclared the default"), after its ulx3s run: the same
   routing, KiCad's errors of traces and teardrops at RP1 to RP3 gone. blinkSP1's loss with the cheap via to be
   looked at before a via price becomes a default ("look at blinkSP1").
+- **Runs in the day** (2026-12-06): pairs as pairs stay a separate run, not mixed into the via price's A/B (the
+  user asked for the whole mainboard with pairs tonight beside it, "it should use the newest set of settings").
+  Day runs: "do estimate the run, do not start (or ask for permission) if you estimate it running longer than
+  30mns, but do NOT abort a run after 30 minutes if they take longer - that would be a waste of time".

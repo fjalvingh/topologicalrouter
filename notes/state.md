@@ -1,6 +1,6 @@
 # Where the work stands
 
-Rewritten when something changes; not a diary (the journal is). State of 2026-12-05, evening. Run directories are
+Rewritten when something changes; not a diary (the journal is). State of 2026-12-06, evening. Run directories are
 under `build/eval-2026-11-17/` unless they start with `build/perturb/`; they survive a reset, not `./gradlew clean`.
 "Per variant" is the sum of open connections over the eight raced variants, the fairer comparison; "KiCad" is
 KiCad's count of open connections with the zones filled.
@@ -85,12 +85,14 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **After the reboot of 2026-12-06:** start `night6/go.sh` again (CLAUDE.md, "Now").
+- **The night of 2026-12-06 to 07** (`night6/night.sh`, waiter started again): its results to read and journal
+  (CLAUDE.md, "Now"), with the whole mainboard with pairs (`mb-n6-p0`) beside the via runs.
 - **The via price (T26):** 46 pitches gains on the mainboard (five runs of five), Glasgow and the bench's
   copper, and loses on blinkSP1; `viaPitches.late=8` mends blinkSP1. Owed: the same runs with `late=8` (the
   perturbed bench `Z5-v46l8` started 2026-12-06 morning; the mainboard seeds 0 and 1 and Glasgow the night of
   2026-12-06 to 07, `night6/night.sh`), then the choice of a default.
-- **The pairs phase (T8):** next is Glasgow's escape at U8 with pairs (53 of its 108 open there); `pairs` stays
-  off until it does not cost the board's other nets.
+- **The pairs phase (T8):** next is Glasgow's escape at U8 with pairs (53 of its 108 open there), reproduced on
+  U8's LVDS corner (`scratch-2026-12-06/u8/corner.nets`, 38 open at U8 against 2) but 46 min a run with pairs
+  (6 without): first the time, or a smaller set. `pairs` stays off until it does not cost the board's other nets.
 - **The site:** `main` is pushed and the site rebuilt by the user (2026-12-05).
 - `replan.more` (a trade of vias for copper) and `wideNarrow`: the user's decision, no hurry.

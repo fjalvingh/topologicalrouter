@@ -51,6 +51,11 @@ since a board or two flips on any small change. References that fail KiCad's DRC
   control), `tools/blink.sh NAME "PROPS"` (blinkSP1's perturbed set alone, about a minute; `W=` the jar),
   `tools/blinksum.py SET...` (per stage, over all variants), `tools/Pitch.java` (median pad pitch and board size
   per board).
+- `scratch-2026-12-06/round/` (2026-12-06): `sub.sh NAME JAR "PROPS" [SEED]`, the mainboard's nine pairs alone
+  (`mb18.nets`, plane vias, 4 GB, about 2.5 min), `cls/` the `RouteSome` it runs; the jars of 4f62b3e's
+  successors used to find ETH_TRD1's loss (`rr-<commit>.jar`); `pic/` the meander pictures.
+  `scratch-2026-12-06/u8/`: `sub.sh NAME "PROPS" [SEED] [NETS]`, Glasgow's nets at U8 (`u8.nets`, 191 nets, 87
+  to 115 min) or its LVDS corner (`corner.nets`, 50 nets, 6 min without pairs, 46 with).
 - Perturbed sets: `night2/pt.sh NAME "PROPS"` (`W=JAR`, `JOBS=N`); one board with each switch: `sw/sw.sh JAR OUT BOARD`.
 - A few nets on a real board: `RouteSome out.ses nets.txt board.dsn [options]` (nets files `t1/union.nets`,
   `t1/j1603.nets`, `level.nets`, `rep/*.nets`, `step4/ring12-plus2.nets`).
