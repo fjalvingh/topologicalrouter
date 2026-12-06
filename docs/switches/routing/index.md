@@ -257,6 +257,9 @@ be written (both traces by their parts, the leads at their widths, the vias, the
 against all other copper by the rules where each stretch lies. A pair that breaks a rule is left open and
 reported, for example "its copper comes 0.1510 mm from pad C40-1 where the rules ask 0.2000". It is the last
 safety net. Since the rules were fixed (`pairs.locals` above) it has found nothing on the mainboard.
+It measures as KiCad does: a round pad or via by its circle (the router's own shape for one is a 16-gon round
+the circle, up to 4.4 um wider at a 0.45 mm via, which made four mainboard pairs fail by 3.4 um where copper
+lay exactly at the rule, 2026-12-06), and a stretch of trace in a rule area if its copper touches the area.
 
 <a id="we-pairs-noturnback"></a>**`pairs.noTurnBack` (on): no sharp turn at a via.** At a change of layer the wide via becomes two vias side
 by side, set for the turn the route makes there. Past a quarter turn (90 degrees) the two traces cannot pass

@@ -824,3 +824,27 @@ the neck-down's 0.1). Now the pair's own stretches are judged by their copper (`
 width). sv0/1/2 (seeds 0, 1, 2): **36/39, 8 of 9 pairs**, ETH_TRD1 tuned (97 %); KiCad on sv0 and sv1: no
 error, 8 pairs, skew most 0.00. `endsLeast`/`endsAlways` off: no difference (not the cause). B stays open
 (svp0, `planes.join` off: 27/39, 3 pairs; the GND via at 0.1966 against 0.2: to look at with `atRule`).
+
+## 2026-12-06: B, pairs failing by 3.4 um at GND vias: the via's polygon
+
+With `planes.join` off (and `atRule`, on) the pairs alone laid 3 of 9 (27/39 on ba46854): "copper 0.1966 mm from
+a via of GND where the rules ask 0.2". `-Dwe.pairs.debug` (bd0): six misses, six places, four pairs, each
+0.1966 to 0.1998, never more than 3.4 um short: systematic. A via's shape is a 16-gon round its circle
+(`Pad.circlePolygon`), its corners r (1 / cos(pi / 16) - 1) out of it (4.4 um at 0.45 mm); KiCad measures
+the circle, and `atRule` lays copper at the rule from the circle. `PairCheck` measured the polygon. Now a round
+pad or via (`Pad.radius`) is measured as its circle there. bc0 (`planes.join` off): **35/39, 7 of 9**
+(27/39, 3); bc1 (defaults): 36/39, 8 of 9, as before. KiCad on both: no clearance error; bc0 one skew error,
+PCIE_FPGA_TX (a pad not reached, not tuned). Glasgow's corner (below) had three pairs fail at 0.0957 to
+0.0966 of 0.1 against vias: the same kind.
+
+## 2026-12-06: Glasgow's escape at U8 with pairs (T8's next step), reproduced
+
+`RouteSome` (`scratch-2026-12-06/u8/sub.sh`), plane vias, seed 0, 4 GB, 2 workers, ba46854. **U8's 191 nets**
+(`u8.nets`): without pairs `n0` 390/400, 10 open (9 at U8), dog-bones at U8 133 of 163, 87 min; with pairs `p0`
+362/405, 52 open (45 at U8), dog-bones 116 of 157, 2 pairs laid (Z12 tuned), 115 min. Too slow for a test.
+U8's map: the 16 LVDS pairs fill its corner, rows K to T, columns 1 to 6, many not side by side (Z9 M4/N3, Z8
+N4/P3, Z4 P4/R3, Z1 R4/T3 diagonal; Z13 L3/M3 one above the other). With pairs 18 balls have no way out of the
+array, 15 of them the pairs' own in that corner. Three pairs failed `PairCheck` by 3 to 4 um at vias (B
+above). The designers (the revD1 source): the Z nets at 0.09 mm on F.Cu and In2.Cu, 32 vias on 16 of the 32
+nets. **The corner** (`corner.nets`: the 32 Z nets and the signal nets of rows H to T, columns 1 to 8, 50
+nets): without pairs `cn0` 186/189, dog-bones at U8 74 of 97, 6 min.

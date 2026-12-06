@@ -35,7 +35,7 @@ its own pads (`PairTune`), a way out joined only at its ball is left out (`cutBo
 byte-identical): the subset with plane vias 36/39 on three seeds (32), 8 of 9 pairs, KiCad no error.
 The whole mainboard on 4f62b3e (`mainboard-pairs5`): 1216/1243, **7 of 9 pairs laid** (pairs4: 4), KiCad
 26 open (pairs4 36, the control 25), one error: ETH_TRD2's skew (laid, "not tuned: no room for its meander").
-On 2026-12-06 ETH_TRD1, lost on the subset since `planes.join` (a wrong "would cross" and a stretch on NECK_JACK's edge judged by its centre), laid again: 36/39, 8 of 9, three seeds, KiCad no error. Open: with `planes.join` off and `atRule` on most pairs fail on GND vias at 0.1966 of 0.2 (the subset 27/39). Open: PCIE_MPU_TX and ETH_TRD3 on the whole board (lost to other nets: a pair is not yet routed first),
+On 2026-12-06 ETH_TRD1, lost on the subset since `planes.join` (a wrong "would cross" and a stretch on NECK_JACK's edge judged by its centre), laid again: 36/39, 8 of 9, three seeds, KiCad no error. With `planes.join` off and `atRule` on most pairs failed on GND vias at 0.1966 of 0.2 (the check measured the via's 16-gon, KiCad the circle): fixed, 35/39. Glasgow's U8 escape with pairs reproduced on U8's nets (45 open at U8 against 9; 115 min, too slow) and its LVDS corner (50 nets, 6 min without pairs). Open: PCIE_MPU_TX and ETH_TRD3 on the whole board (lost to other nets: a pair is not yet routed first),
 ETH_TRD3 on the subset (a sharp turn at its via), FPDI_CLK on ulx3s. Routing a pair first (`pairs.first`,
 off) laid 4 on the whole mainboard, one run: no gain seen. **Glasgow with pairs (first run, `glasgow-p0`):
 1216/1333 against 1300/1330, KiCad 118 open against 31; 2 of 29 pairs laid, 17 wide nets not routed; 53 of

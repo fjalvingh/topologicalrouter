@@ -77,11 +77,20 @@ final class PairCheck {
       }
     }
 
-    /** A via or pad, on each of its layers. */
+    /**
+     * A via or pad, on each of its layers. A round one as its circle (its centre, its radius round
+     * it), as KiCad measures it: its polygon, a 16-gon round the circle, stands up to r (1 /
+     * cos(pi / 16) - 1) out of it, 4.4 um at a 0.45 mm via, and copper laid at the rule from the
+     * circle ({@code atRule}) failed against it (mainboard, 2026-12-06: four pairs at 0.1966 of 0.2
+     * from GND vias).
+     */
     void pad(Pad p, int kind, int layers, String what) {
+      boolean round = p.radius != null && p.radius > 0.0;
+      Geometry at = round ? Geo.point(p.centre()[0], p.centre()[1]) : p.shape;
+      double half = round ? p.radius : 0.0;
       for (int l = 0; l < layers; l++) {
         if (p.on(l)) {
-          items.add(new Item(p.shape, 0.0, Rules.side(p.netId, kind, l, rules.maskOf(p.shape, l)), p.clearance, what));
+          items.add(new Item(at, half, Rules.side(p.netId, kind, l, rules.maskOf(p.shape, l)), p.clearance, what));
         }
       }
     }
