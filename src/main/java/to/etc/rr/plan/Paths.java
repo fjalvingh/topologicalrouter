@@ -403,27 +403,61 @@ public final class Paths {
    */
   static double[][] taken(Context ctx, List<double[]> struck) {
     List<double[]> pts = new ArrayList<>();
-    for (Site s : ctx.layers.get(0).pmap.sites.values()) {
-      if (s.active()) {
-        pts.add(s.centre);
+    if (X_VIA_APART) {
+      // {x, y, by how much its radius is less than the largest via's}: a via of a net whose via is
+      // the default's stands nearer to another than the wide via of a pair may.
+      Rules rules = ctx.board.rules;
+      double largest = rules.largestVia();
+      for (Site s : ctx.layers.get(0).pmap.sites.values()) {
+        if (s.active()) {
+          pts.add(new double[] {s.centre[0], s.centre[1], Math.max(0.0, (largest - rules.viaDiameter(s.net)) / 2.0)});
+        }
       }
-    }
-    for (Pad p : ctx.board.pads) {
-      if (p.isVia) {
-        pts.add(p.centre());
+      for (Pad p : ctx.board.pads) {
+        if (p.isVia) {
+          double[] c = p.centre();
+          // (a via whose size is not known as a circle: taken for the largest, as before)
+          pts.add(new double[] {c[0], c[1], p.radius == null ? 0.0 : Math.max(0.0, largest / 2.0 - p.radius)});
+        }
       }
+      for (double[] s : struck) {
+        pts.add(new double[] {s[0], s[1], 0.0});
+      }
+    } else {
+      for (Site s : ctx.layers.get(0).pmap.sites.values()) {
+        if (s.active()) {
+          pts.add(s.centre);
+        }
+      }
+      for (Pad p : ctx.board.pads) {
+        if (p.isVia) {
+          pts.add(p.centre());
+        }
+      }
+      pts.addAll(struck);
     }
-    pts.addAll(struck);
     List<double[]> sorted = new ArrayList<>(pts);
     sorted.sort((a, b) -> Double.compare(a[0], b[0])); // (stable)
     double[] tx = new double[sorted.size()];
     double[] ty = new double[sorted.size()];
+    double[] less = X_VIA_APART ? new double[sorted.size()] : null;
     for (int i = 0; i < tx.length; i++) {
       tx[i] = sorted.get(i)[0];
       ty[i] = sorted.get(i)[1];
+      if (less != null) {
+        less[i] = sorted.get(i)[2];
+      }
     }
-    return new double[][] {tx, ty};
+    return less == null ? new double[][] {tx, ty} : new double[][] {tx, ty, less};
   }
+
+  /**
+   * Being judged (review of 2026-12-06, X2; {@code -Dwe.x.viaApart=true}): a new via keeps from each
+   * via there is by that via's own size, not by the largest via of any net. Without it one wide
+   * via (a joined pair's, a class's) pushes every net's vias as far apart as if all were wide. It
+   * changes nothing where every via has one size.
+   */
+  static final boolean X_VIA_APART = Boolean.getBoolean("we.x.viaApart");
 
   /**
    * Where a route that the search {@code seen} brought this far on layer {@code la} may change
@@ -469,6 +503,7 @@ public final class Paths {
             GRID,
             taken[0],
             taken[1],
+            taken.length > 2 ? taken[2] : null,
             // (from the vias there, of any size: this one's radius and the largest's)
             (rules.viaDiameter(net) + rules.largestVia()) / 2.0 + rules.widestAny() + 0.02);
     if (v.x().length == 0) {
@@ -524,22 +559,41 @@ public final class Paths {
       }
     }
     PlanarMap pmap = onto.pmap;
-    int[] tris = locate(pmap, px, py);
-    List<Integer> at = new ArrayList<>();
+    // The cheap question first: only the points that can still lead to a cheaper route are looked
+    // up in this layer's map (measured 2026-12-06: the looking up of all of them was up to a tenth
+    // of a run, and most are too dear).
+    int[] cand = new int[n];
+    int nc = 0;
     for (int k = 0; k < n; k++) {
-      if (tris[k] >= 0
-          && cost[k] + onward * Geo.hypot(px[k] - goal[0], py[k] - goal[1]) < bound) {
-        at.add(k);
+      if (cost[k] + onward * Geo.hypot(px[k] - goal[0], py[k] - goal[1]) < bound) {
+        cand[nc++] = k;
       }
     }
-    int m = at.size();
+    double[] cx = new double[nc];
+    double[] cy = new double[nc];
+    for (int j = 0; j < nc; j++) {
+      cx[j] = px[cand[j]];
+      cy[j] = py[cand[j]];
+    }
+    int[] tris = locate(pmap, cx, cy);
+    int m = 0;
+    for (int j = 0; j < nc; j++) {
+      if (tris[j] >= 0) {
+        m++;
+      }
+    }
+    int[] at = new int[m];
     int[] t1 = new int[m];
     double[] x1 = new double[m];
     double[] y1 = new double[m];
-    for (int k = 0; k < m; k++) {
-      t1[k] = tris[at.get(k)];
-      x1[k] = px[at.get(k)];
-      y1[k] = py[at.get(k)];
+    for (int j = 0, k = 0; j < nc; j++) {
+      if (tris[j] >= 0) {
+        at[k] = cand[j];
+        t1[k] = tris[j];
+        x1[k] = cx[j];
+        y1[k] = cy[j];
+        k++;
+      }
     }
     boolean[] room =
         Kernel.rooms(
@@ -570,7 +624,7 @@ public final class Paths {
     int[] tr = new int[kept];
     for (int k = 0, j = 0; k < m; k++) {
       if (room[k]) {
-        int q = at.get(k);
+        int q = at[k];
         tt[j] = t1[k];
         cc[j] = cost[q];
         xx[j] = px[q];
@@ -749,6 +803,11 @@ public final class Paths {
         if (!ctx.board.traces(layer.index)) {
           continue; // a power plane: a via passes through it, no trace goes on from there
         }
+        if (hop == changes && !layer.pmap.padEdges.containsKey(conn.dst)) {
+          // the last change of layer: on a layer the pad is not on no route can end, and what a
+          // search reaches there is used by no later one (it would run over the whole layer)
+          continue;
+        }
         SeedSet seeds = seeds(ctx, conn.netId, sources, layer, goal, limit, onward);
         // A pad the net has on this layer too is where the route may go on here, unless a search
         // has been at it here for less.
@@ -776,6 +835,7 @@ public final class Paths {
         }
         Search.Options o =
             search(ctx, conn, goal, how)
+                .reach(hop < changes) // (what the last one reaches is not used)
                 .starts(startCost)
                 .seeds(
                     seeds == null

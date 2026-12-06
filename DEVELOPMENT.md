@@ -76,11 +76,14 @@ a 6 GB heap, km11g-big about 5 GB, so on a 60 GB machine memory, not cores,
 limits it; a set takes about half an hour. It writes every dump and
 `summary.md` (median and range of routed, vias, copper and time per board,
 and what each raced variant gave); `--compare A B` tells, per board, in how
-many perturbations B routed more, as many or fewer, and the change of vias
-and copper where both routed as many. `--boards`, `--runs` choose a part;
-`--heap` sets each run's heap (default 4g), `--timeout` the seconds a run may
-take (default 3600); a run that goes out of memory leaves its heap dump
-beside its files. `--race-all` races all eight variants; options after `--` go to every run
+many perturbations B routed more, as many or fewer (judged by the connections
+left open: with the plane groups joined the number of connections differs
+between two routings), the violations, and the change of vias and copper
+where both left as many open; under the table it names every board and run
+that one side lacks or failed. `--boards`, `--runs` choose a part;
+`--heap` sets each run's heap (default 4g), `--timeout` the seconds after
+which a run is stopped (default: never); a run that goes out of memory leaves
+its heap dump beside its files. `--race-all` races all eight variants; options after `--` go to every run
 (`-- --cost unviaTrade=30`). Run it from a copied jar while editing the
 code: runs started later would otherwise load freshly compiled classes.
 Wall times are only comparable on an idle machine: the design records a run

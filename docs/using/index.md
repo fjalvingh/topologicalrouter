@@ -45,6 +45,15 @@ the way follows, with what stands there: the router's own traces and vias,
 which it could have put elsewhere, or the board's own pads, copper and edge,
 which only a change of the board moves.
 
+The exit status says how the run ended, for scripts:
+
+| Status | Meaning |
+|---|---|
+| 0 | every connection routed, every pad reached, and the written SES measured clean |
+| 1 | the SES is clean, but a connection is open or a pad cannot be reached; or the board could not be read |
+| 2 | a wrong command line |
+| 3 | the written SES breaks a rule (the last line says `VIOLATIONS`): not to be used as it is |
+
 ### Differential pairs
 
 !i Differential pairs are recognised and reported on, but by default not routed as

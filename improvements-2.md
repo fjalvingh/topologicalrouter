@@ -3,6 +3,18 @@
 Written 2026-12-06, against commit c98c670 (`main`, the tree clean). It lists what a reading of all of
 `src/main/java` (about 50 000 lines) and three profiled runs found. Nothing in the repository was changed.
 
+**Since then** (the evidence: `notes/12-review-fixes.md`). The text below is the review as it was written; the
+line numbers are c98c670's.
+
+| State | Findings |
+|---|---|
+| Mended, the routing unchanged (bench byte-identical) | T3 (the check reports), B1, B2, B3, B4 (`--dogbone-depth=`), P1 (the pre-test and the half of the pairs; not yet the second whole-layer check), P3, P4, P5, C2, C3, the layer sets' order, `RR_WORKERS` |
+| Mended, a result changed on purpose | I1 (blinkSP1 has its hexagon: 57/58 where the rectangle gave 58/58 with copper outside the board) |
+| Mended, changes a run only with its switch | R5/N4 (the late via price; `ctx.narrowed` is not yet carried), X1's first part (the join of Glasgow's pairs 1075 s -> 115 s) |
+| Mended | the exit status (3 for a result that breaks a rule) |
+| Written, behind a switch that is off, being judged over perturbed sets | T1 (`we.x.hist`), N1 (`we.x.hold`), C1 (`we.x.paths`), C5 (`we.x.restore`), T5's `catchUp` (`we.x.catchUp`) |
+| Open | everything else |
+
 ## Summary
 
 No finding says the router's method is wrong, and the rules it sets itself (determinism, exact undo, copies

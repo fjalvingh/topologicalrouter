@@ -982,9 +982,10 @@ public final class Context {
           radii.add(p.radius != null ? p.radius : rules.viaDiameter(p.netId) / 2.0);
         }
       }
+      double widest = rules.widestAny(); // (a walk over the classes and the local rules: once, not per via)
       for (int k = 0; k < others.size(); k++) {
         double[] c = others.get(k);
-        if (Geo.hypot(point[0] - c[0], point[1] - c[1]) < mine + radii.get(k) + rules.widestAny() + 0.02) {
+        if (Geo.hypot(point[0] - c[0], point[1] - c[1]) < mine + radii.get(k) + widest + 0.02) {
           return false;
         }
       }
@@ -1013,11 +1014,32 @@ public final class Context {
   }
 
   private void backTo(List<int[]> marks) {
+    backTo(marks, null);
+  }
+
+  /** {@code moved}: per layer, the wires whose paths the taking back put back are added to it (null: not kept). */
+  private void backTo(List<int[]> marks, List<Set<Integer>> moved) {
     for (int i = 0; i < layers.size(); i++) {
       Layer l = layers.get(i);
-      Sites.undo(l.pmap, l.state, marks.get(i)[0], marks.get(i)[1]);
+      Set<Integer> wires = Sites.undo(l.pmap, l.state, marks.get(i)[0], marks.get(i)[1]);
+      if (moved != null) {
+        moved.get(i).addAll(wires);
+      }
     }
   }
+
+  /**
+   * Being judged (review of 2026-12-06, C1; {@code -Dwe.x.paths=true}): undoing a commit that made
+   * a via works out again the stored gate paths of the other wires that via had moved. Without it
+   * they keep naming the spokes of a site that is gone.
+   */
+  static final boolean X_PATHS = Boolean.getBoolean("we.x.paths");
+
+  /**
+   * Being judged (review of 2026-12-06, C5; {@code -Dwe.x.restore=true}): a restore that gives a
+   * via site another net counts as a change of the map, for the caches kept by that count.
+   */
+  static final boolean X_RESTORE = Boolean.getBoolean("we.x.restore");
 
   /**
    * After via sites came or went: sizes of the per-gate tables, and the stored gate paths of the
@@ -1610,8 +1632,26 @@ public final class Context {
               layers.get(piece.layer).paths.remove(piece.wireId);
               conns.remove(piece.wireId);
             }
-            unlay(settledNow, laid, before, routes.size());
+            List<Set<Integer>> back = null;
+            if (X_PATHS) {
+              back = new ArrayList<>();
+              for (int i = 0; i < layers.size(); i++) {
+                back.add(new TreeSet<>());
+              }
+            }
+            unlay(settledNow, laid, before, routes.size(), back);
             mapsChanged();
+            if (back != null) {
+              for (int i = 0; i < layers.size(); i++) {
+                Layer layer = layers.get(i);
+                for (int w : back.get(i)) {
+                  List<Step> steps = layer.state.wirePath.get(w);
+                  if (steps != null && layer.paths.containsKey(w)) {
+                    layer.paths.put(w, Runs.pathFromSteps(layer.pmap, steps));
+                  }
+                }
+              }
+            }
             conn.pieces = new int[0];
             conn.sites = new int[0];
             nextWire = nextsWire;
@@ -1628,15 +1668,22 @@ public final class Context {
    */
   private void unlay(
       List<int[]> settled, List<Connection> laid, Map<Integer, List<int[]>> before, int count) {
+    unlay(settled, laid, before, count, null);
+  }
+
+  /** {@code moved}: as {@link #backTo(List, List)}. */
+  private void unlay(
+      List<int[]> settled, List<Connection> laid, Map<Integer, List<int[]>> before, int count,
+      List<Set<Integer>> moved) {
     if (settled != null) {
-      backTo(settled);
+      backTo(settled, moved);
     }
     for (int n = count - 1; n >= 0; n--) {
       if (n < laid.size()) {
         layers.get(laid.get(n).layer).state.remove(laid.get(n).wireId);
       }
       if (before.containsKey(n)) {
-        backTo(before.get(n));
+        backTo(before.get(n), moved);
       }
     }
   }
@@ -2035,6 +2082,9 @@ public final class Context {
       Sites.clearFree(layer.pmap, layer.state);
       for (Site site : layer.pmap.sites.values()) {
         ViaNet v = snap.vias().getOrDefault(site.pad, new ViaNet(-1, 0.0));
+        if (X_RESTORE && site.net != v.net()) {
+          layer.pmap.changes++;
+        }
         site.net = v.net();
         site.keep = v.keep();
         layer.pmap.padNet.put(site.pad, site.net);

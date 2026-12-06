@@ -118,4 +118,6 @@ tasks.register('perturb', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'to.etc.rr.bench.Perturb'
     maxHeapSize = '512m'
+    // (the router's switches given to Gradle, -Dwe.*, go on to Perturb, which gives them to every run)
+    systemProperties System.properties.findAll { it.key.toString().startsWith('we.') }
 }

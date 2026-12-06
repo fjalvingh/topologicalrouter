@@ -42,7 +42,7 @@ that a later change can be measured against them again.
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | <a id="we-replan-worth"></a>`we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
 | `we.viaPitches` | 0 | candidate | N > 0: a via costs N median pad pitches of trace in every search, in place of 170. See below. |
-| <a id="we-viapitches-late"></a>`we.viaPitches.late` | 0 | candidate | K > 0, with `viaPitches`: the dear via (170 pitches) for the first routes and the first K rounds of the negotiation, the cheap one after. See below. |
+| <a id="we-viapitches-late"></a>`we.viaPitches.late` | 0 | candidate | K > 0, with `viaPitches`: the dear via (170 pitches) for the first routes and the first K rounds of the negotiation (or all of it, when it ends sooner), the cheap one for everything after. See below. |
 | `we.layerDir` | 0 | out | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. See below. |
 | <a id="we-layerdir-layers"></a>`we.layerDir.layers` | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
 | <a id="we-t9-settlelegal"></a>`we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](../drawing/index.md)). |
@@ -144,7 +144,10 @@ keeps holds 2.3 open connections a variant against 1.1: connections change layer
 the layers are sorted out, which is what the dear via was for.
 
 **`viaPitches.late=K`** keeps the dear via for the first routes and the first K rounds of the main negotiation,
-then makes it cheap. On blinkSP1 at 46 pitches, K = 8 gives 12 of 36 variants complete and 1.17 open a variant
+then makes it cheap. A negotiation that ends before round K makes it cheap at its end, so that every step after
+the negotiation searches with the cheap via, whichever round the variant got to, and the steps that follow the
+race on the result it kept do so too. (Until 2026-12-06 a variant that ended before round K kept the dear via
+to its end, and the steps after the race always had it; the figures below were measured so.) On blinkSP1 at 46 pitches, K = 8 gives 12 of 36 variants complete and 1.17 open a variant
 at the end (the dear via: 14 of 40 and 1.10), every run complete; K = 4: 10 of 60 and 1.53. Whether the large
 boards keep their gain with it is still to be measured.
 
@@ -321,6 +324,38 @@ net lies within `pairs.short` mm of that net's other pads. A pair that cannot be
 open and reported, as before (`pairs.loose` routes those as two nets too).
 
 <a id="we-pairs-joinnear"></a>**`pairs.joinNear` and `pairs.first`** are explained above, with the ports and with the negotiation.
+
+## <a id="we-x"></a>Corrections being judged: `x.*`
+
+!i Six corrections from the code review of 2026-12-06, each behind a switch that is off until its perturbed
+!i runs are in. Each then becomes plain code or goes; the switches are not meant to stay.
+
+The review found places where the router's state is not what the code believes. Mending one changes the
+routing, so each is judged by itself over the perturbed bench before it is let in:
+
+| Switch | Default | Status | What it does |
+|---|---|---|---|
+| <a id="we-x-hist"></a>`we.x.hist` | off | candidate | A new via site's gates start without the history price of the site that had their numbers before (T1). |
+| <a id="we-x-hold"></a>`we.x.hold` | off | candidate | The settle's first legalising leaves the connections it was told to hold open too (N1). |
+| <a id="we-x-paths"></a>`we.x.paths` | off | candidate | Undoing a commit that made a via works out again the stored gate paths of the other wires that via had moved (C1). |
+| <a id="we-x-restore"></a>`we.x.restore` | off | candidate | A restore that gives a via site another net counts as a change of the map, for the caches kept by that count (C5). |
+| <a id="we-x-catchup"></a>`we.x.catchUp` | off | candidate | A route read back from an earlier search's reach first brings the map's transitions up to date (T5). |
+| <a id="we-x-viaapart"></a>`we.x.viaApart` | off | candidate | A new via keeps from each via there is by that via's own size, not by the largest via of any net (X2). |
+
+- **`x.hist`**: the history price of a gate lives in a table by edge number. A via site that is taken out
+  gives its nine edge numbers back, and the next site made anywhere on the board takes them, with the price
+  the old site's gates had earned: a search then pays for congestion that was never at that place.
+- **`x.hold`**: the settle after a repair is told which connections to leave open, and its filling and
+  refining do; its first step, which takes over-full gates apart and places what fits, did not.
+- **`x.paths`**, **`x.restore`**, **`x.catchUp`**: three places where something kept beside the state went
+  stale: the gate paths of bystander wires after a commit with a via is undone (the barrier and the choice
+  of a gate to narrow read them), the pads-by-net caches after a restore that changes a sleeping via's net,
+  and the transition table when a route is read back from an earlier search.
+- **`x.viaApart`**: a new via is kept from every via there is by its own radius and that of the *largest*
+  via of any net. With `pairs` the wide net of a joined pair has a via of about twice the default, and from
+  then on every net's vias stand as far apart as if all were wide. With the switch each via counts by its
+  own size. It changes nothing where all vias have one size. On Glasgow's corner at U8 with pairs it moved
+  two connections of 194 in one run: not the cause of that corner's loss.
 
 ## The cost parameters: `--cost NAME=VALUE`
 

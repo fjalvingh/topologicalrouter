@@ -405,7 +405,7 @@ public final class TopoState {
     }
     for (int k = 0; k < steps.size(); k++) {
       Step s = steps.get(k);
-      if (s.edge() >= 0 && s.edge() < gateOrder.size() && gateOrder.get(s.edge()).index(w) < 0) {
+      if (s.edge() >= 0 && s.edge() < gateOrder.size() && gateOrder.get(s.edge()).indexOf(w) < 0) {
         return "wire " + w + " step " + k + ": edge " + s.edge() + " does not hold it";
       }
     }

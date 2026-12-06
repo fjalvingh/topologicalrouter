@@ -854,3 +854,35 @@ with no way out (U8-K1, K2, K3, L2, L4, M4, N3, N4, P3, P4, R3, P6, P5, R4, T3, 
 two pads not reached, Z12/Z4/Z2 failing `PairCheck` at 0.0966 of 0.1 from vias (the circle fix since). **46
 min against 6**: pairs make the run eight times slower. The subset reproduces U8's loss, but over 30 minutes it
 is not yet the day's test: first why pairs cost that much time (or a smaller set: the 16 Z pairs alone).
+
+## 2026-12-06, evening: why pairs cost time: the join (mended), then the race; the wide via is not U8's loss
+
+After the review (`improvements-2.md`, X1 and X2; all of the evening in `notes/12-review-fixes.md`).
+
+**The join.** `PairNets.join` alone on all of Glasgow (29 pairs, 2559 pads; `fix1/tools/JoinTime.java`):
+**1075 s**, the 17 minutes the whole board's pairs run spends outside its race. 92 % of it was `between`
+measuring the full distance to every pad within 8 mm for every way of every lead of every place tried. With a
+test of the bounding boxes first (and the own pad buffered once a lead): **111 s**, the board it makes the same.
+
+**The corner** (`u8/sub2.sh JAR NAME PROPS`, `corner.nets`, seed 0, 4 GB, 2 workers; `rr-new4.jar` = the
+evening's tree; two runs side by side beside a perturbed set, so the times are high):
+
+| Run | Routed | Open, at U8 | Dog-bones at U8 | Pairs laid; "as a pair, open" | Time |
+|---|---|---|---|---|---|
+| `cn0` no pairs (ba46854) | 186/189 | 3, 2 | 74 of 97 | | 350 s |
+| `cp0` pairs (before bfc3be2) | 156/194 | 45, 38 | 58 of 91 | 2; 10 | 2745 s |
+| `cp1` pairs, `rr-new4.jar` | 159/194 | 37, 34 | 58 of 91 | 5; 10 | 2410 s |
+| `cx1` pairs, `-Dwe.x.viaApart=true` | 158/194 | 35, 32 | 58 of 91 | 6; 9 | 2284 s |
+
+- The corner has few of the board's pairs, so the join was a small part of its 46 minutes: **the corner is
+  still 40 minutes, seven times the run without pairs, and that is the race.** Not yet the test under 30
+  minutes. A profile of `cp1`'s run is `u8/cp2.jfr` (below, when read).
+- **`we.x.viaApart`** (X2: a new via keeps from each via there is by that via's size, not by the largest via
+  of any net, which with pairs is the wide net's, about 1.0 mm against 0.45) changes two connections in one
+  run: not the cause of U8's loss. It changes nothing where all vias have one size (omnibone-bareboard and
+  ALU byte-identical with it). Kept as a switch, off; to be judged on the whole board with pairs.
+- What the table does show: **the dog-bones at U8 are 58 of 91 with pairs against 74 of 97 without, before
+  any routing**, the same in all three pairs runs; and 9 or 10 of the 16 Z pairs are "routed as a pair, open"
+  (the wide net not routed), Z0 "no trace can leave an end". The loss is made at the escape, as the entry
+  above found (18 balls with no way out), not by the search's distance between vias.
+

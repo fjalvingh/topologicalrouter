@@ -513,6 +513,7 @@ public final class Cli {
               || name.equals("--svg")
               || name.equals("--kicad-pro")
               || name.equals("--layers")
+              || name.equals("--dogbone-depth")
               || name.equals("--edge-clearance")
               || name.equals("--trace-width")
               || name.equals("--clearance")
@@ -1370,8 +1371,10 @@ public final class Cli {
       Svg.exportResult(result, Path.of(args.svg));
     }
     out.flush();
+    // 3: the SES breaks a rule (not to be used as it is), whatever is routed; 1: clean, but something
+    // is open or a pad cannot be reached; 0: everything routed and clean. (2 is a wrong command.)
     return new Outcome(
-        result.unrouted.isEmpty() && stats.buriedPads.isEmpty() ? 0 : 1, result, m, output);
+        !m.ok() ? 3 : result.unrouted.isEmpty() && stats.buriedPads.isEmpty() ? 0 : 1, result, m, output);
   }
 
   /**

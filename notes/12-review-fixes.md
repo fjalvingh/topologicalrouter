@@ -1,0 +1,161 @@
+# The review of 2026-12-06 (`improvements-2.md`) and what was mended after it
+
+The review is `improvements-2.md` (commit c7eb7ea); its finding numbers (P1, T3, I1, ...) are used here.
+Scratch: `build/eval-2026-11-17/fix1/` (`bench.sh JAR OUT [JOBS]` routes the nine bench boards, `cmp.sh A B`
+compares two such runs' SES and times; `pt.sh NAME "PROPS"` a perturbed set with `new3.jar`, `chain.sh` the
+evening's sets; `tools/JoinTime.java` times `PairNets.join` alone).
+
+## 2026-12-06, evening: the first fixes
+
+**The jars.** `base.jar` = c7eb7ea. `new1.jar` = the first batch. `new3.jar` = both batches, the via price, the
+exit status, the pairs' join and five fixes behind switches that are off. `night6/rr-via.jar` = c7eb7ea with the
+via price alone (`night6/via-late.patch`).
+
+**The baseline** (`fix1/base`, 4 at once, 18:09 to 18:21): blinkSP1 11 s, ALU 29, Micromouse2026PCB 4, ulx3s 103,
+km11g-small 67, RAM Selector Tree 314, Word of RAM 4, omnibone-bareboard 4, km11g-big 650.
+
+### The first batch: what cannot change a result, and the outline
+
+| Finding | What was done |
+|---|---|
+| T3 | `TopoState.inconsistency`: `gateOrder.get(e).indexOf(w) < 0` (it threw where it should report; `checkTouched` then throws `IllegalStateException`, which `commit` does not take for a refusal) |
+| I1 | `Dsn`: a `boundary` on `pcb` is used only where no boundary on a signal layer is given (blinkSP1's hexagon); test `signalBoundaryIsTheBoard` |
+| B1, B2, B3 | `Perturb`: no time limit unless `--timeout S`; a run that throws is a failed row; old `.json`/`.ses` deleted before a run; `--compare` decides by open, shows open and violations of both and names what one side lacks; `./gradlew perturb -Dwe.x=` reaches the runs |
+| P1 | `Spatial.apart(line, geometry, d)`: a lower bound on the distance by our own segment arithmetic, asked before JTS's `isWithinDistance` in `Tree.dwithin` and `Drc.Live.check`; wire against wire asks only the wires after it (`dwithin(g, d, from)`); no boxing. Test `SpatialTest` |
+| C2, C3 | `Paths.find` skips a last hop that cannot end on the layer; `Search.Found.none` lets `Candidates.layerRoutes` not repeat a search that found nothing |
+| P3 | `Paths.seeds` asks the bound before it locates a via point |
+| B4 | `--dogbone-depth=N` |
+| others | layers of `Pad`, `Obstacle`, `Locals.Area` as an unmodifiable sorted set (not `Set.copyOf`, whose order is not fixed); `RR_WORKERS` that is not a number is an error with its name; `Kernel.roomy` with the lengths its caller has; `moveViaTo` reads the widest trace once |
+
+Tests: 297, all passing. **Bench (`fix1/new1` against `fix1/base`): byte-identical on eight boards; blinkSP1
+differs, as meant.** Times, beside a test run on the same machine and so not a measure: ALU 35 s, blinkSP1 19,
+km11g-big 731, km11g-small 64, Micromouse 4, omnibone-bareboard 3, RAM Selector Tree 315, ulx3s 113, Word of
+RAM 6.
+
+**blinkSP1 on its own outline.** The DSN gives the board twice: a rectangle on `pcb` and the hexagon on
+`signal`; the larger won. In `fix1/base` 143 of 4835 trace points and 1 of 40 vias lie outside the hexagon, the
+board 58/58, the race's variants open 0, 0, 1, 1. With the hexagon (`fix1/new1`): **57/58**, 38 vias, 0 points
+and 0 vias outside, eight variants open 1, 3, 2, 4, 5, 5, 5, 3, no violation. Its figures in the earlier
+perturbed sets (the via price's "loss" on it among them) were measured on the rectangle.
+
+### The second batch (speed, byte-identical)
+
+| Finding | What was done |
+|---|---|
+| P5 | `Search.own`: one entry for both kinds of search of a net (`OwnKey` without `through`); the pads by net split in the board's pads (made once a map) and the via sites (made again when the sites change), merged |
+| P4 | `Kernel.viaPoints`: where the column of vias is long, the first index by a table of equal steps (`firsts`, `searchSorted(a, first, perX, v)`) in place of the halving; test `KernelTest.searchSortedFromTheTableIsTheHalving` |
+
+Tests: 298, all passing (with the via price and the exit status).
+
+**Time, old against new.** No quiet machine this evening (the perturbed sets ran), so one pair only:
+km11g-big with `base.jar` and `new3.jar` side by side, 4 workers each, beside a perturbed set of 7 jobs
+(`fix1/ab/`, 18:46 to 19:05): the SES byte-identical; `base.jar` 18:57.7 wall, 4356 s of processor time;
+`new3.jar` 17:44.7 and 4174 s: 6.4 % less wall, 4.2 % less processor. The profile promised more (15.5 % of
+km11g-big in the distance tests, 4.5 % in the halving, 4 to 6 % in `Search.own`); under this load the figure
+says little. **Owed: the nine boards one at a time on a quiet machine.**
+
+### The via price that is switched late (R5, N4)
+
+`viaPitches.late=K` switched in the main negotiation only, at round K: a variant whose negotiation ended
+sooner kept the dear via to its end, and `adopt` never took the price over, so everything after the race (the
+escapes, the diagnosis, the second settle) searched with the dear via. Now `CostParams.late()` makes it cheap
+(once; `lateDone`), `Ripup.negotiate` calls it from round K in every negotiation, `Router` after the main
+negotiation, and `Kept.viaLate` carries it to `adopt`. Without the switch nothing is changed.
+
+`night6/rr-via.jar` at the defaults (`fix1/viajar` against `fix1/base`): **byte-identical on all nine.** With
+`-Dwe.viaPitches=46 -Dwe.viaPitches.late=8` against `base.jar` with the same (`fix1/via/`): blinkSP1 and ALU
+the same SES (both on the old outline of blinkSP1: `rr-via.jar` has no outline fix). `night6/night.sh` uses it
+for all four runs (the old one: `night.sh.before-via-fix`); c7eb7ea's sources are bfc3be2's, so the pairs run
+loses nothing. What the fix can change tonight: the mainboard's and Glasgow's variants all pass round 8, so
+their negotiations are as they would have been; the steps after the race now search with the cheap via.
+
+### The exit status
+
+`rr` returned 0 for a complete routing and 1 for an incomplete one, whatever the check of the SES said. Now 3
+where the written SES breaks a rule (the user, 2026-12-06: "definitely exit non-0 on a failed run"), 1 clean
+but incomplete, 0 complete and clean, 2 a wrong command line (`docs/using`). `DumpRoute` writes the status in
+its JSON and does not exit with it, so the bench scripts see no change.
+
+### Pairs: the join (X1)
+
+`JoinTime` (`PairNets.join(board)` after reading Glasgow, 29 pairs, 2559 pads, one thread):
+
+| Jar | `join` |
+|---|---|
+| `base.jar` | **1075.2 s** (again, beside other runs: 1163.5 s) |
+| `new3.jar` (the bounding boxes) | **115.4 s** |
+| `new4.jar` (and the own pad buffered once a lead) | **110.9 s** |
+
+The review's X1 put the 1052 s that Glasgow's pairs run spends outside its race on the join: it is the join.
+The profile of `base.jar` (56 572 samples, `fix1/join/part.jfr`): 99.5 % in `lead`, 91.8 % in `between`, 85.6
+% the `hull.distance(q.shape)` of `between` called from `lead` from `fanIn`: the full distance to every pad
+within 8 mm, for every way of every lead of every place. Mended: `between` and `portFree` skip a pad whose
+bounding box is farther than the clearance asked (a lower bound of the distance), and ask the layers once.
+
+What the join made, written out by `JoinTime` (`fix1/join/*.dump`: the line for the log, every pad with its
+shape, the pairs left out, the wide nets, the rules' vias and widths): `base.jar` and `new3.jar` byte for
+byte the same; `new4.jar` the same but for the identity hashes of arrays in the text (fewer buffers made, so
+other numbers handed out). What is left of the 111 s (`fix1/join/new3.jfr`, 12 279 samples): `lead` 97.5 %, in
+it the `difference` of the lead's copper and its own pad about a third, `Geo.buffer` 26 % (11 % the own pad's,
+since hoisted), `between` 18 %, the edge's `covers` 10 %. Not taken further: the join is now 2 of the corner's
+46 minutes.
+
+### The perturbed sets of the evening (`fix1/chain.sh`, `new3.jar`, 7 jobs of 6 GB; `fix1/chain.out`)
+
+**`R-def`: the defaults** (18:43 to 19:24, 2489 s; the control of the sets after it). Against `Z5-def`
+(night5's control): **all 72 runs of the eight boards other than blinkSP1 byte-identical** (every SES
+compared), so both batches, the via price's code and the five fixes whose switches are off change nothing
+there. blinkSP1, now on its hexagon:
+
+| blinkSP1 | `Z5-def` (the rectangle) | `R-def` (the hexagon) |
+|---|---|---|
+| kept results: routed of 58 | 58 in all 9 | 57 (55 to 58): **2 of 9 runs complete**, 1 open a run (0 to 3) |
+| variants run, complete | 40, 14 | 72, 2 |
+| open over all variants | 44 (1.10 a variant) | 283 (3.93 a variant) |
+| vias, copper of the complete variants | 39.9, 1227.9 | 40.5, 1206.5 |
+| violations | 0 | 0 |
+| wall a run | 15.4 s | 26.2 s |
+
+It was the bench's board that "completes at the defaults and loses with a cheap via"; inside its own outline
+it is a board the defaults do not complete, and every figure on it before this evening is of another board.
+
+**`R-v46l8`: `-Dwe.viaPitches=46 -Dwe.viaPitches.late=8` with the mended `late`** (19:24 to 19:51, 1622 s),
+against `R-def`; `Z5-v46l8` is the same switches before the fix (and blinkSP1 on its rectangle).
+
+What the fix of `late` changed (`Z5-v46l8` against `R-v46l8`, every SES): **nothing on seven boards** (63
+runs byte-identical); ALU differs in 5 of its 9 runs (a negotiation that ends before round 8), over its
+variants 8.4 vias and 10 721 mm against 8.2 and 10 726: nothing to see; blinkSP1 differs by its outline.
+
+Kept results (`--compare`): complete where the control is, and km11g-big 396/396 in all nine (control: 1
+open a run, 6 of 9 better), copper -6.5 %, 314 s a run against 871; RAM Selector Tree +12 vias, copper -0.7 %;
+km11g-small +9 vias, -1.7 %; ALU and the three small boards as the control. No violation anywhere.
+
+Over all variants (`tools/pall.py`), the figures of `Z5-v46l8` again on the eight boards (RAM Selector Tree 36
+of 36 complete against 33, km11g-big 13 of 36 against 3 of 64, km11g-small 24 of 36 and 22 open against 26
+and 13), and:
+
+| blinkSP1, on its hexagon | `R-def` | `R-v46l8` |
+|---|---|---|
+| kept results: routed of 58 | 57 (55 to 58), 2 of 9 complete | **58 (57 to 58)**: 4 runs better, 5 the same, none worse |
+| variants run, complete | 72, 2 | 52, 6 |
+| open over all variants | 283 (3.93 a variant) | **104 (2.00 a variant)** |
+| copper of the kept results | | -2.1 % (-9.7 to -1.7) |
+| wall a run | 26.2 s | 16.2 s |
+
+**The via price no longer loses on blinkSP1: on the board's own outline it gains there too.** The loss that
+`late` was made for was measured on the rectangle (`Z5-v46` 8 of 64 complete against 14 of 40). 
+**blinkSP1 alone at other prices** (`Perturb --boards blinkSP1`, `new3.jar`, 19:55 to 20:00; `R-b-*`):
+
+| blinkSP1, on its hexagon | Runs complete of 9 (routed of 58 by run) | Variants, complete | Open a variant | Vias, copper (complete variants) |
+|---|---|---|---|---|
+| `R-def` (170 pitches) | 2 (57 58 57 57 55 57 57 58 56) | 72, 2 | 3.93 | 40.5, 1206.5 |
+| `R-v46l8` (46 from round 8) | 5 (57 58 57 58 58 57 58 58 58) | 52, 6 | 2.00 | 39.5, 1190.2 |
+| `R-b-v46l4` (46 from round 4) | 7 (58 58 58 58 58 57 57 58 58) | 68, 9 | 2.50 | 37.6, 1149.4 |
+| **`R-b-v46` (46 from the start)** | **8** (58 58 58 58 58 58 58 57 58) | 44, 13 | **1.52** | 37.0, 1170.5 |
+| `R-b-v30` (30 from the start) | 8 (58 57 58 58 58 58 58 58 58) | 48, 12 | 1.73 | 39.9, 1088.7 |
+
+**On the board's own outline the cheap via from the first round is the best of them, and `late` only takes
+away from it.** The reason `late` was made (blinkSP1 losing with a cheap via) was the rectangle's. What is
+left for `late` is whatever the night's mainboard and Glasgow runs show against night5's `-v` runs (46 from
+the start); on the bench, `Z5-v46` against `Z5-v46l8` was: RAM Selector Tree 35 of 36 against 36, km11g-big 14
+of 40 against 13 of 36, km11g-small 29 of 36 against 24, ALU 6.8 vias against 8.2.

@@ -3,8 +3,10 @@ package to.etc.rr.geom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.index.strtree.STRtree;
 
 /** The spatial queries the router needs: what is near, within a distance, or intersecting. */
@@ -58,13 +60,32 @@ public final class Spatial {
 
     /** ``predicate="dwithin"``: geometries within {@code d} of {@code g}. */
     public int[] dwithin(Geometry g, double d) {
-      List<Integer> out = new ArrayList<>();
-      for (int i : candidates(g, d)) {
-        if (g.isWithinDistance(geoms.get(i), d)) {
-          out.add(i);
+      return dwithin(g, d, 0);
+    }
+
+    /**
+     * {@link #dwithin(Geometry, double)}, of the geometries from index {@code from} on only (a
+     * caller that wants each pair once asks for those after its own). For a line, what {@link
+     * Spatial#apart} rules out is not measured: the answer is the same.
+     */
+    public int[] dwithin(Geometry g, double d, int from) {
+      int[] cand = candidates(g, d);
+      int[] out = new int[cand.length];
+      int n = 0;
+      LineString line = g instanceof LineString l ? l : null;
+      for (int i : cand) {
+        if (i < from) {
+          continue;
+        }
+        Geometry o = geoms.get(i);
+        if (line != null && apart(line, o, d)) {
+          continue;
+        }
+        if (g.isWithinDistance(o, d)) {
+          out[n++] = i;
         }
       }
-      return out.stream().mapToInt(Integer::intValue).toArray();
+      return n == out.length ? out : Arrays.copyOf(out, n);
     }
 
     /** ``predicate="intersects"``. */
@@ -100,6 +121,107 @@ public final class Spatial {
       }
       return best;
     }
+  }
+
+  /**
+   * Whether line {@code a} is surely farther than {@code d} from {@code b}: true only when a lower
+   * bound of their distance exceeds d by more than any rounding (1e-9), so that {@code
+   * a.isWithinDistance(b, d)} is false; false says nothing. The bound is the least distance of a's
+   * segments to b's segments (b a line) or to b's bounding rectangle (anything else), in plain
+   * arithmetic with no allocation: the check of a drawing asks this of every pair of traces and of
+   * every trace and pad whose bounds come near, and nearly all of them are far apart (measured
+   * 2026-12-06: 15 to 20 % of a bench run was JTS measuring those in full).
+   */
+  public static boolean apart(LineString a, Geometry b, double d) {
+    Envelope eb = b.getEnvelopeInternal();
+    CoordinateSequence ca = a.getCoordinateSequence();
+    int na = ca.size();
+    if (na < 2 || eb.isNull() || !(d >= 0.0)) {
+      return false;
+    }
+    double lim = d + 1e-9 + 1e-12 * d;
+    double lim2 = lim * lim;
+    double bx0 = eb.getMinX();
+    double by0 = eb.getMinY();
+    double bx1 = eb.getMaxX();
+    double by1 = eb.getMaxY();
+    CoordinateSequence cb = b instanceof LineString l && l.getNumPoints() >= 2 ? l.getCoordinateSequence() : null;
+    int nb = cb == null ? 0 : cb.size();
+    double px = ca.getX(0);
+    double py = ca.getY(0);
+    for (int i = 1; i < na; i++) {
+      double qx = ca.getX(i);
+      double qy = ca.getY(i);
+      double x0 = Math.min(px, qx);
+      double x1 = Math.max(px, qx);
+      double y0 = Math.min(py, qy);
+      double y1 = Math.max(py, qy);
+      double gx = Math.max(0.0, Math.max(bx0 - x1, x0 - bx1));
+      double gy = Math.max(0.0, Math.max(by0 - y1, y0 - by1));
+      if (!(gx * gx + gy * gy > lim2)) { // this segment's bounds come near b's (or a NaN: not ruled out)
+        if (cb == null) {
+          if (!(segBox(px, py, qx, qy, bx0, by0, bx1, by1) > lim)) {
+            return false;
+          }
+        } else {
+          double rx = cb.getX(0);
+          double ry = cb.getY(0);
+          for (int j = 1; j < nb; j++) {
+            double sx = cb.getX(j);
+            double sy = cb.getY(j);
+            double hx = Math.max(0.0, Math.max(Math.min(rx, sx) - x1, x0 - Math.max(rx, sx)));
+            double hy = Math.max(0.0, Math.max(Math.min(ry, sy) - y1, y0 - Math.max(ry, sy)));
+            if (!(hx * hx + hy * hy > lim2) && !(segSeg(px, py, qx, qy, rx, ry, sx, sy) > lim)) {
+              return false;
+            }
+            rx = sx;
+            ry = sy;
+          }
+        }
+      }
+      px = qx;
+      py = qy;
+    }
+    return true;
+  }
+
+  /** The distance of segment pq to the rectangle (0 where it touches or enters it). */
+  private static double segBox(
+      double px, double py, double qx, double qy, double x0, double y0, double x1, double y1) {
+    if ((px >= x0 && px <= x1 && py >= y0 && py <= y1) || (qx >= x0 && qx <= x1 && qy >= y0 && qy <= y1)) {
+      return 0.0;
+    }
+    return Math.min(
+        Math.min(segSeg(px, py, qx, qy, x0, y0, x1, y0), segSeg(px, py, qx, qy, x1, y0, x1, y1)),
+        Math.min(segSeg(px, py, qx, qy, x1, y1, x0, y1), segSeg(px, py, qx, qy, x0, y1, x0, y0)));
+  }
+
+  /** The distance of segments pq and rs (0 where they cross). */
+  private static double segSeg(
+      double px, double py, double qx, double qy, double rx, double ry, double sx, double sy) {
+    double o1 = (qx - px) * (ry - py) - (qy - py) * (rx - px);
+    double o2 = (qx - px) * (sy - py) - (qy - py) * (sx - px);
+    double o3 = (sx - rx) * (py - ry) - (sy - ry) * (px - rx);
+    double o4 = (sx - rx) * (qy - ry) - (sy - ry) * (qx - rx);
+    if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) {
+      return 0.0;
+    }
+    // (touching, or one end on the other's line: one of the four below is 0 or as good as)
+    return Math.min(
+        Math.min(pointSeg(rx, ry, px, py, qx, qy), pointSeg(sx, sy, px, py, qx, qy)),
+        Math.min(pointSeg(px, py, rx, ry, sx, sy), pointSeg(qx, qy, rx, ry, sx, sy)));
+  }
+
+  /** The distance of point (x, y) to segment ab. */
+  private static double pointSeg(double x, double y, double ax, double ay, double bx, double by) {
+    double ex = bx - ax;
+    double ey = by - ay;
+    double len2 = ex * ex + ey * ey;
+    double t = len2 <= 0.0 ? 0.0 : ((x - ax) * ex + (y - ay) * ey) / len2;
+    t = t < 0.0 ? 0.0 : Math.min(t, 1.0);
+    double dx = x - (ax + t * ex);
+    double dy = y - (ay + t * ey);
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   /**

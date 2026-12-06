@@ -74,7 +74,8 @@ public final class Locals {
     public Area(String name, Geometry shape, Set<Integer> layers) {
       this.name = name;
       this.shape = shape;
-      this.layers = layers == null ? null : Set.copyOf(layers);
+      // (in layer order whenever it is walked, as Pad.layers)
+      this.layers = layers == null ? null : java.util.Collections.unmodifiableSet(new java.util.TreeSet<>(layers));
       this.exact = PreparedGeometryFactory.prepare(shape);
     }
 

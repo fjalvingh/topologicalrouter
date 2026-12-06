@@ -614,6 +614,29 @@ public final class Kernel {
     return true;
   }
 
+  /**
+   * {@link #roomy} with the lengths of the triangle's sides given (l0 from its first corner to its
+   * second, l1 from the second to the third, l2 from the third to the first), for a caller that
+   * asks it of several points of one triangle: the same answer, without the three roots a point.
+   */
+  static boolean roomy(
+      int[] triV, double[] vx, double[] vy, int[] corner, double pitch, double keep, double least,
+      int t, double x, double y, double l0, double l1, double l2) {
+    for (int k = 0; k < 3; k++) {
+      int a = triV[3 * t + k];
+      int b = triV[3 * t + (k + 1) % 3];
+      if (Geo.hypot(vx[a] - x, vy[a] - y) - keep < (Math.max(corner[3 * t + k], T1_VIA_ROOM) - 1) * pitch) {
+        return false;
+      }
+      double ex = vx[b] - vx[a];
+      double ey = vy[b] - vy[a];
+      if ((ex * (y - vy[a]) - ey * (x - vx[a])) / Math.max(k == 0 ? l0 : k == 1 ? l1 : l2, 1e-12) < least) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /** {@link #roomy} for each point in its triangle. */
   public static boolean[] rooms(
       int[] triV, double[] vx, double[] vy, int[] corner, double pitch, double keep, double least,
@@ -633,7 +656,8 @@ public final class Kernel {
    * middle of triangle t. Five points are tried in each triangle reached: the incentre, the
    * centroid, and one towards each corner. A point is kept if a via may be there ({@code legal}, a
    * grid of nx by ny cells from x0 y0, [i*ny+j]), it has room ({@link #roomy}), it is more than
-   * {@code apart} from the vias there are (tx ty, in order of x), and its cost, {@code best[t] +
+   * {@code apart} from the vias there are (tx ty, in order of x; {@code less}, where given, is by
+   * how much each of them may be nearer than that, being smaller than the largest), and its cost, {@code best[t] +
    * extra}, plus what the way on to gx gy costs at least ({@code onward} of the straight line: all
    * of it, or {@link #RIDE} of it for a wire whose net has copper it may run beside) stays under
    * {@code bound}.
@@ -643,6 +667,16 @@ public final class Kernel {
       int[] triV, double[] vx, double[] vy, int[] corner, double pitch, double keep, double least,
       boolean[] legal, int nx, int ny, double x0, double y0, double cell, double[] tx, double[] ty,
       double apart) {
+    return viaPoints(
+        best, nTri, extra, bound, gx, gy, onward, triV, vx, vy, corner, pitch, keep, least, legal, nx, ny, x0,
+        y0, cell, tx, ty, null, apart);
+  }
+
+  public static ViaPoints viaPoints(
+      double[] best, int nTri, double extra, double bound, double gx, double gy, double onward,
+      int[] triV, double[] vx, double[] vy, int[] corner, double pitch, double keep, double least,
+      boolean[] legal, int nx, int ny, double x0, double y0, double cell, double[] tx, double[] ty,
+      double[] less, double apart) {
     int n = 0;
     for (int t = 0; t < nTri; t++) {
       if (best[t] + extra < bound) {
@@ -653,6 +687,12 @@ public final class Kernel {
     double[] py = new double[n];
     double[] cost = new double[n];
     int[] tri = new int[n];
+    // Where the vias near a point begin in tx: by halving for a few vias (or all in one column),
+    // else from a table of where each step of x begins. (Measured 2026-12-06: the halving, a miss
+    // of the cache at every step for each of the points, was 4.5 % of km11g-big.)
+    boolean plain = tx.length < 16 || !(tx[tx.length - 1] - tx[0] > 1e-6 * tx.length);
+    int[] first = null;
+    double perX = 0.0;
     n = 0;
     for (int t = 0; t < nTri; t++) {
       double c = best[t] + extra;
@@ -688,15 +728,26 @@ public final class Kernel {
         if (!legal[i * ny + j] || !(c + onward * Geo.hypot(x - gx, y - gy) < bound)) {
           continue;
         }
-        if (!roomy(triV, vx, vy, corner, pitch, keep, least, t, x, y)) {
+        // (sd, sa, sb are the sides in roomy's order, to the bit: the same squares under the root)
+        if (!roomy(triV, vx, vy, corner, pitch, keep, least, t, x, y, sd, sa, sb)) {
           continue;
         }
         boolean free = true;
-        for (int qi = searchSorted(tx, x - apart); qi < tx.length; qi++) {
+        int q0;
+        if (plain) {
+          q0 = searchSorted(tx, x - apart);
+        } else {
+          if (first == null) { // (made at the first point that gets this far)
+            first = firsts(tx);
+            perX = first.length / (tx[tx.length - 1] - tx[0]);
+          }
+          q0 = searchSorted(tx, first, perX, x - apart);
+        }
+        for (int qi = q0; qi < tx.length; qi++) {
           if (tx[qi] > x + apart) {
             break;
           }
-          if (Geo.hypot(tx[qi] - x, ty[qi] - y) <= apart) {
+          if (Geo.hypot(tx[qi] - x, ty[qi] - y) <= (less == null ? apart : apart - less[qi])) {
             free = false;
             break;
           }
@@ -712,6 +763,46 @@ public final class Kernel {
     }
     return new ViaPoints(
         Arrays.copyOf(px, n), Arrays.copyOf(py, n), Arrays.copyOf(cost, n), Arrays.copyOf(tri, n));
+  }
+
+  /**
+   * For {@link #searchSorted(double[], int[], double, double)}: the range of the sorted {@code a}
+   * in as many equal steps as it has values, and for each step the first index whose value is not
+   * below the step's start.
+   */
+  static int[] firsts(double[] a) {
+    int n = a.length;
+    int[] first = new int[n];
+    double step = (a[n - 1] - a[0]) / n;
+    int i = 0;
+    for (int b = 0; b < n; b++) {
+      double from = a[0] + b * step;
+      while (i < n && a[i] < from) {
+        i++;
+      }
+      first[b] = i;
+    }
+    return first;
+  }
+
+  /**
+   * {@link #searchSorted(double[], double)} of a sorted array of some length, to the same answer:
+   * it starts at the step before the one v falls in ({@link #firsts}; {@code perX}: steps per unit)
+   * and walks to the first index whose value is not below v. The walk both ways makes the answer
+   * right wherever it starts; the table makes the walk a step or two.
+   */
+  static int searchSorted(double[] a, int[] first, double perX, double v) {
+    int n = a.length;
+    double f = (v - a[0]) * perX;
+    int b = f >= first.length ? first.length - 1 : f > 1.0 ? (int) f - 1 : 0; // (a NaN gives 0, as the halving does)
+    int i = first[b];
+    while (i > 0 && a[i - 1] >= v) {
+      i--;
+    }
+    while (i < n && a[i] < v) {
+      i++;
+    }
+    return i;
   }
 
   /** {@code np.searchsorted(a, v)} (side left): the first index whose value is not below v. */

@@ -1005,14 +1005,21 @@ public final class PairNets {
    */
   private static boolean portFree(Board board, List<Pad> pads, List<Obstacle> obstacles, Geometry port, int net, double width, double clearance, Set<Integer> on) {
     Geometry room = Geo.buffer(port, width);
+    org.locationtech.jts.geom.Envelope bounds = room.getEnvelopeInternal();
     for (Pad q : pads) {
       if (q.netId == net) {
         continue;
       }
+      double need = Math.max(board.rules.apart(q.netId, q.clearance), clearance);
+      if (!bounds.isNull() && bounds.distance(q.shape.getEnvelopeInternal()) > need) {
+        continue; // (its bounds are farther than that: so is the pad, as in between)
+      }
+      boolean there = false;
       for (int l : on) {
-        if (q.on(l) && room.distance(q.shape) < Math.max(board.rules.apart(q.netId, q.clearance), clearance) - 1e-9) {
-          return false;
-        }
+        there |= q.on(l);
+      }
+      if (there && room.distance(q.shape) < need - 1e-9) {
+        return false;
       }
     }
     for (Obstacle o : obstacles) {
@@ -1236,6 +1243,7 @@ public final class PairNets {
       double[] q2 = {q1[0] + f[0] * along, q1[1] + f[1] * along};
       ways.add(List.of(c, q1, q2, t));
     }
+    Geometry ownPad = null;
     for (List<double[]> w : ways) {
       List<double[]> pts = new ArrayList<>();
       for (double[] q : w) {
@@ -1253,7 +1261,10 @@ public final class PairNets {
       }
       // (what lies on its own pad is pad, not a trace beside it: mainboard, a connector's pins 0.2 mm
       // wide and apart, a lead along its pin; a lead wider than the pad still shows where it sticks out)
-      Geometry beyond = copper.difference(Geo.buffer(own.shape, 1e-4));
+      if (ownPad == null) {
+        ownPad = Geo.buffer(own.shape, 1e-4); // (once for all the ways: a tenth of the join's time)
+      }
+      Geometry beyond = copper.difference(ownPad);
       if (!beyond.isEmpty() && beyond.distance(other.shape) < tp - width / 2.0) {
         continue;
       }
@@ -1296,16 +1307,26 @@ public final class PairNets {
   private static String between(Board board, List<Pad> pads, List<Obstacle> obstacles, Geometry hull, Pad p, Pad n, Set<Integer> layers) {
     // (no pads of its own: a port's place, kept from every pad, the pair's own too)
     double keep = p == null || n == null ? board.rules.clearance : board.rules.between(p.netId, n.netId);
+    org.locationtech.jts.geom.Envelope bounds = hull.getEnvelopeInternal();
     for (Pad q : pads) {
       if (q == p || q == n) {
         continue;
       }
+      // (the larger of what the pad asks, its class's or its own with the margin, and the pair's,
+      // which holds the margin already)
+      double need = Math.max(board.rules.apart(q.netId, q.clearance), keep);
+      // A pad whose bounds are farther than that is itself farther: not measured. (Measured
+      // 2026-12-06 on Glasgow: the joining of its 29 pairs took over ten minutes, 92 % of it this
+      // distance to every pad within 8 mm for each of thousands of places tried.)
+      if (!bounds.isNull() && bounds.distance(q.shape.getEnvelopeInternal()) > need) {
+        continue;
+      }
+      boolean on = false;
       for (int l : layers) {
-        // (the larger of what the pad asks, its class's or its own with the margin, and the pair's,
-        // which holds the margin already)
-        if (q.on(l) && hull.distance(q.shape) < Math.max(board.rules.apart(q.netId, q.clearance), keep) - 1e-9) {
-          return q.name.isEmpty() ? "a pad" : q.name;
-        }
+        on |= q.on(l);
+      }
+      if (on && hull.distance(q.shape) < need - 1e-9) {
+        return q.name.isEmpty() ? "a pad" : q.name;
       }
     }
     for (Obstacle o : obstacles) {

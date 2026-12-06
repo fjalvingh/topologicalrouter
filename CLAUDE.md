@@ -61,7 +61,9 @@ site is where the documentation is read.
 **The night of 2026-12-06 to 07** (agreed, from 22:15; waiter `night6/go.sh` started again after the reboot,
 `night6/night.sh`): the via price (T26) `-Dwe.viaPitches=46 -Dwe.viaPitches.late=8` on the mainboard (seeds 0,
 1, `mb-n6-l0/l1`) and Glasgow (`glasgow-n6-l`), against night5's controls; and the whole mainboard with pairs
-(`mb-n6-p0`, the user's request, `night6/rr-pairs.jar` = bfc3be2's code). Results in `night6/night.out` and
+(`mb-n6-p0`, the user's request). All four with `night6/rr-via.jar` = c7eb7ea with `night6/via-late.patch`
+alone (the review's fix of `viaPitches.late`, asked for that evening; the rest of the review's fixes are not in
+it). Results in `night6/night.out` and
 the run directories. Before 22:15 after a reboot: `pgrep -af night6/go.sh`, and if it is gone start it again
 (`nohup bash build/eval-2026-11-17/night6/go.sh > build/eval-2026-11-17/night6/go.out 2>&1 &`). **Next morning:** read them (`t28/sum.sh`, KiCad's counts), journal them in
 `notes/09-stock-taking.md` (via) and `notes/11-pairs.md` (pairs), then propose the via default to the user.
@@ -101,7 +103,7 @@ alone), so the work has a test under 30 minutes. The scratch tools of these days
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (290 on 2026-12-05, all passing; about 7 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (298 on 2026-12-06, all passing; about 7 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example

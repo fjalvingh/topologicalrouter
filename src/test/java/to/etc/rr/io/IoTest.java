@@ -101,6 +101,25 @@ class IoTest {
         List.of("a", List.of("b", "c d", "1"), "e"), Dsn.parseSexpr("(a (b \"c d\" 1) e)"));
   }
 
+  /**
+   * Of a boundary on "pcb" (the area the design lies in) and one on "signal" (where traces may
+   * go), the second is the board, whichever is larger: blinkSP1 is a hexagon in a rectangle.
+   */
+  @Test
+  void signalBoundaryIsTheBoard() throws Exception {
+    String both =
+        KICAD_STYLE.replace(
+            "(boundary (path pcb 0  0 0  20000 0  20000 -10000  0 -10000  0 0))",
+            "(boundary (rect pcb -5000 -15000 25000 5000))\n"
+                + "(boundary (polygon signal 0  0 0  20000 0  20000 -10000  0 -10000  0 0))");
+    assertTrue(both.contains("(boundary (rect pcb"));
+    assertArrayEquals(
+        new double[] {0.0, -10.0, 20.0, 0.0}, Geo.bounds(load("both.dsn", both).board.outline));
+    Board blink = Dsn.readDsn("boards/blinkSP1.dsn").board;
+    assertEquals(2.0 * 787.402 * 0.0254, Geo.bounds(blink.outline)[2] - Geo.bounds(blink.outline)[0], 1e-6);
+    assertEquals(6, blink.outline.getNumPoints() - 1);
+  }
+
   @Test
   void readKicadStyleDsn() throws Exception {
     Design design = load("demo.dsn", KICAD_STYLE);

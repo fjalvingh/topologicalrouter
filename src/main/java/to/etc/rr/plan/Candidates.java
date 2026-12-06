@@ -93,6 +93,11 @@ public final class Candidates {
               pmap, state, conn.src, conn.dst, plain(ctx, conn).reach(true).through(true));
       plain.put(li, f);
       first = f.route();
+      if (first == null && f.none()) {
+        // (it may go through pads of its net and still did not get there: without them, the search
+        // below would run out the same way, over the whole layer once more)
+        return List.of();
+      }
     }
     if (first == null || !first.lead.isEmpty()) {
       first = Search.route(pmap, state, conn.src, conn.dst, plain(ctx, conn));

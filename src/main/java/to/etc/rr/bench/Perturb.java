@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <pre>
  * ./gradlew perturb --args='[--boards ALU,blinkSP1] [--runs base,m0.015 | --margin M] [--jobs N] [--threads T]
  *     [--heap 4g] [--timeout S] [--out DIR] [--race-all] [-- extra command-line arguments]'
+ *   (-Dwe.* given to Gradle go on to every run; --timeout S stops a run after S seconds, default never)
  * ./gradlew perturb --args='--compare DIR_A DIR_B'
  * </pre>
  *
@@ -109,7 +110,7 @@ public final class Perturb {
     int threads = 4;
     Integer jobs = null;
     String heap = "4g";
-    long timeout = 3600;
+    long timeout = 0; // (none: a run that takes longer is never stopped, unless --timeout says so)
     boolean raceAll = false;
     Path out = null;
     List<String> extra = new ArrayList<>();
@@ -205,6 +206,11 @@ public final class Perturb {
                 Row r;
                 try {
                   r = runOne(java, cp, hp, th, to, all, extra, j, dir);
+                } catch (Exception ex) { // (a run that cannot start or whose dump cannot be read)
+                  r = new Row();
+                  r.board = j.board;
+                  r.run = j.p.name;
+                  r.status = "failed (" + ex + ")";
                 } finally {
                   budget.give(take);
                 }
@@ -374,12 +380,17 @@ public final class Perturb {
       cmd.add("--race-all");
     }
     cmd.addAll(extra);
+    // (what an earlier run of this name left is not this run's, should this one fail)
+    Files.deleteIfExists(json);
+    Files.deleteIfExists(dir.resolve(j.file() + ".ses"));
     File log = dir.resolve(j.file() + ".log").toFile();
     Process proc = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log).start();
     Row r = new Row();
     r.board = j.board;
     r.run = j.p.name;
-    if (!proc.waitFor(timeout, TimeUnit.SECONDS)) {
+    if (timeout <= 0) {
+      proc.waitFor();
+    } else if (!proc.waitFor(timeout, TimeUnit.SECONDS)) {
       proc.destroyForcibly().waitFor();
       r.status = "timeout";
       return r;
@@ -553,7 +564,10 @@ public final class Perturb {
 
   /**
    * A against B, per board over the perturbations both have: completion; and where completion is
-   * equal (the same connections routed, no more violations), the change of vias and of copper.
+   * equal (as many connections left open, as many violations), the change of vias and of copper.
+   * Completion is judged by the connections left open, not by those routed: with the plane groups
+   * joined ({@code we.planes.join}) the number of connections is not the same in two routings of a
+   * board. What one side lacks or failed is named under the table, not dropped without a word.
    */
   static String compare(Path a, Path b) throws IOException {
     Map<String, List<Row>> ra = byBoard(load(a));
@@ -561,15 +575,24 @@ public final class Perturb {
     StringBuilder sb = new StringBuilder();
     sb.append("A = ").append(a).append(", B = ").append(b).append("\n\n");
     sb.append(
-        "Routed, vias, copper: median (min to max). B-A: per perturbation, over those where both"
-            + " routed as many with as many violations.\n\n");
+        "Routed, open, vias, copper: median (min to max). More / same / fewer: by the connections"
+            + " left open (B fewer open = more). B-A: per perturbation, over those where both left as"
+            + " many open with as many violations.\n\n");
     sb.append(
-        "| board | runs | routed A | routed B | B routed more / same / fewer | vias A | vias B |"
-            + " vias B-A | copper B-A (%) | wall A | wall B |\n");
-    sb.append("|---|---|---|---|---|---|---|---|---|---|---|\n");
+        "| board | runs | routed A | routed B | open A | open B | B routed more / same / fewer |"
+            + " violations A | violations B | vias A | vias B | vias B-A | copper B-A (%) | wall A |"
+            + " wall B |\n");
+    sb.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    List<String> left = new ArrayList<>(); // what is not in the table, and why
+    for (String board : rb.keySet()) {
+      if (!ra.containsKey(board)) {
+        left.add(board + ": not in A");
+      }
+    }
     for (var e : ra.entrySet()) {
       List<Row> bs = rb.get(e.getKey());
       if (bs == null) {
+        left.add(e.getKey() + ": not in B");
         continue;
       }
       Map<String, Row> byRun = new LinkedHashMap<>();
@@ -578,11 +601,22 @@ public final class Perturb {
       }
       List<Row> as = new ArrayList<>();
       List<Row> bb = new ArrayList<>();
+      Set<String> inA = new LinkedHashSet<>();
       for (Row r : e.getValue()) {
+        inA.add(r.run);
         Row o = byRun.get(r.run);
         if (o != null && r.status.equals("ok") && o.status.equals("ok")) {
           as.add(r);
           bb.add(o);
+        } else if (o == null) {
+          left.add(e.getKey() + " " + r.run + ": not in B");
+        } else {
+          left.add(e.getKey() + " " + r.run + ": A " + r.status + ", B " + o.status);
+        }
+      }
+      for (Row o : bs) {
+        if (!inA.contains(o.run)) {
+          left.add(e.getKey() + " " + o.run + ": not in A");
         }
       }
       int more = 0;
@@ -593,7 +627,7 @@ public final class Perturb {
       for (int i = 0; i < as.size(); i++) {
         Row x = as.get(i);
         Row y = bb.get(i);
-        int c = Integer.compare(y.routed, x.routed);
+        int c = Integer.compare(x.connections - x.routed, y.connections - y.routed);
         if (c > 0) {
           more++;
         } else if (c < 0) {
@@ -610,21 +644,33 @@ public final class Perturb {
       sb.append(
           String.format(
               Locale.ROOT,
-              "| %s | %d | %s / %d | %s | %d / %d / %d | %s | %s | %s | %s | %s | %s |%n",
+              "| %s | %d | %s / %d | %s / %d | %s | %s | %d / %d / %d | %s | %s | %s | %s | %s | %s | %s |"
+                  + " %s |%n",
               e.getKey(),
               as.size(),
               spread(of(as, r -> r.routed), 0),
               conns,
               spread(of(bb, r -> r.routed), 0),
+              bb.stream().mapToInt(r -> r.connections).max().orElse(0),
+              spread(of(as, r -> r.connections - r.routed), 0),
+              spread(of(bb, r -> r.connections - r.routed), 0),
               more,
               same,
               fewer,
+              spread(of(as, r -> r.violations), 0),
+              spread(of(bb, r -> r.violations), 0),
               spread(of(as, r -> r.vias), 0),
               spread(of(bb, r -> r.vias), 0),
               spread(dv, 0),
               spread(dc, 2),
               spread(of(as, r -> r.wall), 1),
               spread(of(bb, r -> r.wall), 1)));
+    }
+    if (!left.isEmpty()) {
+      sb.append("\nNOT COMPARED (").append(left.size()).append("): what one side lacks or failed\n");
+      for (String s : left) {
+        sb.append("  - ").append(s).append('\n');
+      }
     }
     return sb.toString();
   }

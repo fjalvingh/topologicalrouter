@@ -47,6 +47,8 @@ word, commit baa0a7c has the file whole). The scratch results they name are in `
   board).
 - `11-pairs.md`: the differential pairs phase (from 2026-12-03): what is there, the boards to test on, the steps,
   the questions for the user, and its journal.
+- `12-review-fixes.md`: what was mended after the review of 2026-12-06 (`improvements-2.md`): the fixes by
+  finding, their bench checks and perturbed sets, blinkSP1 on its own outline, the pairs' join timed.
 - `10-days-2026-11-22-to-12-03.md`: `CLAUDE.md`'s "Start here" entries of those days, word for word (the
   summary of each day as it was written), the mainboard's results table to 2026-11-27, and the memory
   measurements of 2026-11-19.

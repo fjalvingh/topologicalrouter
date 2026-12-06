@@ -74,7 +74,7 @@ routing, the teardrops at RP1 to RP3 clear).
 | Switch | What it does | Measured | Owed |
 |---|---|---|---|
 | `-Dwe.viaPitches=N` | a via costs N median pad pitches in every search, not 170 | night5 at 46: mainboard 216 / 195 per variant against 236 / 287 (seeds 0, 1), KiCad 18 / 16 against 20 / 28; Glasgow 247 against 269, KiCad 19 against 25; CPArti, PCBWorld, ulx3s the same; perturbed bench copper -2 to -9 %, km11g-big far better; **blinkSP1 worse at 30, 46 and 70** (8 of 64 variants complete against 14 of 40) | with `viaPitches.late` |
-| `-Dwe.viaPitches.late=K` | with `viaPitches`: the dear via until round K of the main negotiation | blinkSP1 at 46, K 8: 12 of 36 complete, 1.17 open a variant (the dear via 14 of 40, 1.10); the perturbed bench (`Z5-v46l8`): every kept result complete, km11g-big 13 of 36 variants complete (def 3 of 64), RAM Selector 36 of 36 | the mainboard (two seeds) and Glasgow: `night6/night.sh` |
+| `-Dwe.viaPitches.late=K` | with `viaPitches`: the dear via until round K of the main negotiation, or its end when sooner; cheap for all after it (mended 2026-12-06 evening: it used to stay dear after a short negotiation and after the race). **On blinkSP1's own outline (`R-v46l8` against `R-def`, `notes/12-review-fixes.md`) it gains: 58 (57 to 58) of 58 against 57 (55 to 58), 2.0 open a variant against 3.9; the earlier figures of blinkSP1 here are of its bounding rectangle. And 46 from the first round does better still there (8 of 9 runs complete, 1.5 open a variant): `late` has lost the reason it was made for** | blinkSP1 at 46, K 8: 12 of 36 complete, 1.17 open a variant (the dear via 14 of 40, 1.10); the perturbed bench (`Z5-v46l8`): every kept result complete, km11g-big 13 of 36 variants complete (def 3 of 64), RAM Selector 36 of 36 | the mainboard (two seeds) and Glasgow: `night6/night.sh` |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | perturbed bench: ALU 36 vias for 10 % less copper, RAM Selector +54 vias for -9 %, omnibone-bareboard -8 vias for +31 %, km11g-big worse; with J on the mainboard 238 / 270 (two seeds), KiCad 21 / 21; Glasgow KiCad 21 (J 25) | whether the trade is wanted (the user) |
 | `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the perturbed ulx3s, Glasgow (the whole mainboard with all fixes: `mainboard-pairs3`, above) |
 | `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets (commit, reroute, fill) | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged; the pairs' losses first |
@@ -85,14 +85,23 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
+- **The review's fixes (2026-12-06 evening, `notes/12-review-fixes.md`), uncommitted:** the speed fixes and the
+  corrections that change no routing (the perturbed bench byte-identical on eight boards), blinkSP1 read with
+  its own outline (**its baseline is now `build/perturb/R-def`: 57 of 58, 2 of 9 runs complete; the control of
+  the bench is `R-def`, the eight other boards as `Z5-def`**), the exit status, the pairs' join, and fixes
+  behind switches being judged (`we.x.hist`, `we.x.hold`, `we.x.paths`, `we.x.restore`, `we.x.catchUp`,
+  `we.x.viaApart`). To commit when asked; the switches to become plain code or go, by their sets.
+
 - **The night of 2026-12-06 to 07** (`night6/night.sh`, waiter started again): its results to read and journal
   (CLAUDE.md, "Now"), with the whole mainboard with pairs (`mb-n6-p0`) beside the via runs.
 - **The via price (T26):** 46 pitches gains on the mainboard (five runs of five), Glasgow and the bench's
-  copper, and loses on blinkSP1; `viaPitches.late=8` mends blinkSP1. Owed: the same runs with `late=8` (the
-  perturbed bench `Z5-v46l8` started 2026-12-06 morning; the mainboard seeds 0 and 1 and Glasgow the night of
-  2026-12-06 to 07, `night6/night.sh`), then the choice of a default.
+  copper. Its loss on blinkSP1 was of the board's bounding rectangle: on the hexagon (2026-12-06 evening) 46
+  from the first round completes 8 of 9 runs, `late=8` 5, the dear via 2. Owed: the night's runs with `late=8`
+  (the mainboard seeds 0 and 1 and Glasgow, `night6/night.sh`) against night5's with 46 from the start, then
+  the choice of a default: 46 with or without `late`.
 - **The pairs phase (T8):** next is Glasgow's escape at U8 with pairs (53 of its 108 open there), reproduced on
   U8's LVDS corner (`scratch-2026-12-06/u8/corner.nets`, 38 open at U8 against 2) but 46 min a run with pairs
-  (6 without): first the time, or a smaller set. `pairs` stays off until it does not cost the board's other nets.
+  (6 without): first the time, or a smaller set. The join's part of that time is mended (1075 s -> 111 s on
+  the whole board); the corner is still 40 min, in the race (`notes/11-pairs.md`, the last entry). `pairs` stays off until it does not cost the board's other nets.
 - **The site:** `main` is pushed and the site rebuilt by the user (2026-12-05).
 - `replan.more` (a trade of vias for copper) and `wideNarrow`: the user's decision, no hurry.

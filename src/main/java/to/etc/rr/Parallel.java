@@ -38,7 +38,12 @@ public final class Parallel {
   public static int cpuCount() {
     String env = System.getProperty("rr.workers", System.getenv("RR_WORKERS"));
     if (env != null && !env.isBlank()) {
-      return Math.max(1, Integer.parseInt(env.trim()));
+      try {
+        return Math.max(1, Integer.parseInt(env.trim()));
+      } catch (NumberFormatException ex) {
+        throw new IllegalArgumentException(
+            "RR_WORKERS (or -Drr.workers) must be a whole number of workers, not '" + env.trim() + "'");
+      }
     }
     return Math.max(1, Math.min(12, Runtime.getRuntime().availableProcessors()));
   }

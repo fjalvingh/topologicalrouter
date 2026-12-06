@@ -59,9 +59,31 @@ public final class CostParams {
 
   /**
    * With {@code -Dwe.viaPitches.late=K}: the price {@link #viaCost} takes from round K of the main
-   * negotiation on (0: none). Before it a via keeps the dear price.
+   * negotiation on (0: none, or taken already: {@link #late}). Before it a via keeps the dear price.
    */
   public double viaLate = 0.0;
+
+  private boolean lateDone;
+
+  /**
+   * {@code -Dwe.viaPitches.late}: the cheap via from here on. Called at round K of a negotiation,
+   * after the main negotiation where that ended before round K, and by a context that takes up a
+   * routing made after the change ({@code Router.adopt}: the parent of the raced variants, a run
+   * that goes on from a routing), so that everything after the first K rounds, in whatever
+   * context, searches at one price.
+   */
+  public void late() {
+    if (viaLate > 0.0) {
+      viaCost = viaLate;
+      viaLate = 0.0;
+      lateDone = true;
+    }
+  }
+
+  /** Whether {@link #late} has changed the price. */
+  public boolean lateDone() {
+    return lateDone;
+  }
 
   /** Vias one connection may take. */
   public int maxVias = 4;
@@ -108,6 +130,7 @@ public final class CostParams {
     c.batch = batch;
     c.viaCost = viaCost;
     c.viaLate = viaLate;
+    c.lateDone = lateDone;
     c.maxVias = maxVias;
     c.viaTries = viaTries;
     c.unviaSweeps = unviaSweeps;
@@ -134,7 +157,8 @@ public final class CostParams {
 
   /**
    * With {@link #VIA_PITCHES}: {@code -Dwe.viaPitches.late=K} keeps the dear via (170 pitches) for
-   * the first routes and the first K rounds of the main negotiation, and the cheap one after. On
+   * the first routes and the first K rounds of the main negotiation, and the cheap one after
+   * ({@link #late}: also where the negotiation ends before round K, and after the race). On
    * blinkSP1 the cheap via from the start left 2.3 connections open a variant after the negotiation
    * against 1.1: layers changed before anything had been sorted out (12.7).
    */

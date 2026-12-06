@@ -36,7 +36,8 @@ public final class Obstacle {
   public Obstacle(Polygon shape, int netId, Set<Integer> layers) {
     this.shape = shape;
     this.netId = netId;
-    this.layers = layers == null ? null : Set.copyOf(layers);
+    // (in layer order whenever it is walked, as Pad.layers)
+    this.layers = layers == null ? null : java.util.Collections.unmodifiableSet(new java.util.TreeSet<>(layers));
   }
 
   public Obstacle copy() {

@@ -203,6 +203,12 @@ public final class Sites {
     return create(pmap, state, t, point, null, SITE_RADIUS, true);
   }
 
+  /**
+   * Being judged (review of 2026-12-06, T1; {@code -Dwe.x.hist=true}): a new site's gates start
+   * without the history price of the site that had their numbers before.
+   */
+  static final boolean X_HIST = Boolean.getBoolean("we.x.hist");
+
   public static Site create(PlanarMap pmap, TopoState state, int t, double[] point, Integer pad) {
     return create(pmap, state, t, point, pad, SITE_RADIUS, true);
   }
@@ -220,6 +226,16 @@ public final class Sites {
       PlanarMap pmap, TopoState state, int t, double[] point, Integer pad, double radius, boolean settle) {
     Site site = createMap(pmap, t, point, pad, radius);
     state.resize();
+    if (X_HIST) {
+      // The edges of the slot it took are new gates at a new place: what the last site that had
+      // these numbers was charged, wherever that stood, is not theirs.
+      for (int e : site.spokes) {
+        state.hist[e] = 0.0;
+      }
+      for (int e : site.hole) {
+        state.hist[e] = 0.0;
+      }
+    }
     for (int e : site.spokes) {
       setCapacity(pmap, state, e);
     }

@@ -562,15 +562,20 @@ public final class Dsn {
     }
     LayerSets layerSet = new LayerSets(allLayers, use);
 
-    // Boundary: the largest outline wins.
+    // Boundary: the largest outline wins; of two kinds, the one that is not on "pcb". A boundary on
+    // "pcb" is the area the design lies in; one on "signal" (or a layer) is where traces may go, the
+    // board itself where both are given (blinkSP1: a rectangle on pcb round a hexagon on signal).
+    // KiCad writes the board's outline on pcb and nothing else.
     List<Geometry> outlines = new ArrayList<>();
+    List<Geometry> around = new ArrayList<>(); // (those on "pcb")
     for (List<Object> b : children(structure, "boundary")) {
       for (Object d : b.subList(1, b.size())) {
         if (d instanceof List<?>) {
           List<Object> desc = asList(d);
           double[] nums = numbers(desc, 2, scale, false);
+          List<Geometry> to = desc.size() > 1 && "pcb".equals(desc.get(1)) ? around : outlines;
           if ("rect".equals(desc.get(0))) {
-            outlines.add(
+            to.add(
                 Geo.box(
                     Math.min(nums[0], nums[2]),
                     Math.min(nums[1], nums[3]),
@@ -579,11 +584,14 @@ public final class Dsn {
           } else if ("path".equals(desc.get(0)) || "polygon".equals(desc.get(0))) {
             List<double[]> pts = pairs(nums);
             if (pts.size() >= 3) {
-              outlines.add(Geo.buffer(Geo.polygon(pts), 0));
+              to.add(Geo.buffer(Geo.polygon(pts), 0));
             }
           }
         }
       }
+    }
+    if (outlines.isEmpty()) {
+      outlines = around;
     }
     if (outlines.isEmpty()) {
       throw new IllegalArgumentException("DSN has no usable boundary");

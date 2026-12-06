@@ -79,7 +79,8 @@ public final class Pad {
   public Pad(int padId, int netId, Polygon shape, String name, Set<Integer> layers) {
     this(padId, netId, shape);
     this.name = name;
-    this.layers = layers == null ? null : Set.copyOf(layers);
+    // (in layer order whenever it is walked: Set.copyOf's order changes from one JVM start to the next)
+    this.layers = layers == null ? null : java.util.Collections.unmodifiableSet(new java.util.TreeSet<>(layers));
   }
 
   /** A copy with the same fields (dataclasses.replace). */

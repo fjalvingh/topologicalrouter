@@ -2,6 +2,7 @@ package to.etc.rr.topo;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,8 +86,13 @@ public final class Search {
   /** What a pad of the net was reached at. */
   public record PadReach(double cost, int node) {}
 
-  /** A route (or null) and, if asked for, what the search reached (or null). */
-  public record Found(Route route, Reach reach) {}
+  /**
+   * A route (or null) and, if asked for, what the search reached (or null). {@code none}: the goal
+   * was not reached at all (the search could not start, or ran out), as against a way that was
+   * found and could not be read as a route; a search of the same start with fewer moves allowed
+   * (without {@code through}) then finds nothing either.
+   */
+  public record Found(Route route, Reach reach, boolean none) {}
 
   /**
    * What a search reached on the way to its goal: per triangle, the cost of getting to its middle
@@ -143,6 +149,9 @@ public final class Search {
     private Route back(int n0, double cost) {
       if (n0 < 0) {
         return null;
+      }
+      if (X_CATCHUP) {
+        pmap.catchUp(); // (the transitions are read below, and only a search brings them up to date)
       }
       if (at == null) { // where each node the search touched stands in its record
         int max = 0;
@@ -351,10 +360,17 @@ public final class Search {
     return new Far(d, nx, ny, x0, y0, cell);
   }
 
-  private record OwnKey(int net, boolean through, long epoch, int changes) {}
+  /**
+   * Being judged (review of 2026-12-06, T5; {@code -Dwe.x.catchUp=true}): a route read back from an
+   * earlier search's reach first brings the map's transitions up to date.
+   */
+  static final boolean X_CATCHUP = Boolean.getBoolean("we.x.catchUp");
+
+  private record OwnKey(int net, long epoch, int changes) {}
 
   private record Own(OwnKey key, int[] rideAt, long[] ridePlaces, List<Integer> pads, Far far) {}
 
+  /** The pads of every net on the map, each list in order of pad: those of the board, and the via sites as they are at {@code changes}. */
   private record NetPads(int changes, Map<Integer, List<Integer>> byNet) {}
 
   /**
@@ -365,21 +381,12 @@ public final class Search {
    * Python, the key does not name the state: two states on one map at one epoch share it.)
    */
   private static Own own(PlanarMap pmap, TopoState state, int net, boolean through) {
-    OwnKey key = new OwnKey(net, through, state.epoch, pmap.changes);
+    // (through or not, the places and the distances are the same: one entry serves both, and a
+    // connection's searches go from the one to the other)
+    OwnKey key = new OwnKey(net, state.epoch, pmap.changes);
     Own kept = (Own) pmap.attached.get("_own");
     if (kept == null || !kept.key().equals(key)) {
       Map<Integer, Long> riding = state.beside(net);
-      NetPads byNet = (NetPads) pmap.attached.get("_net_pads");
-      if (byNet == null || byNet.changes() != pmap.changes) {
-        // the pads of every net: they change only with the map (vias)
-        Map<Integer, List<Integer>> m = new LinkedHashMap<>();
-        for (int p : new TreeSet<>(pmap.padEdges.keySet())) {
-          m.computeIfAbsent(pmap.padNet.getOrDefault(p, -1), k -> new ArrayList<>()).add(p);
-        }
-        byNet = new NetPads(pmap.changes, m);
-        pmap.attached.put("_net_pads", byNet);
-      }
-      List<Integer> pads = through ? byNet.byNet().getOrDefault(net, List.of()) : List.of();
       int[] at = new int[riding.size()];
       long[] places = new long[riding.size()];
       int i = 0;
@@ -388,10 +395,58 @@ public final class Search {
         places[i] = e.getValue();
         i++;
       }
-      kept = new Own(key, at, places, pads, riding.isEmpty() ? NOWHERE : far(pmap, at));
+      kept = new Own(key, at, places, netPads(pmap, net), riding.isEmpty() ? NOWHERE : far(pmap, at));
       pmap.attached.put("_own", kept);
     }
-    return kept;
+    return through ? kept : new Own(kept.key(), kept.rideAt(), kept.ridePlaces(), List.of(), kept.far());
+  }
+
+  /**
+   * The pads of {@code net} on this layer, in order of pad. The board's pads never change on a map
+   * and are sorted by net once; the via sites change with the map and are few: only they are
+   * gathered again when it has changed (measured 2026-12-06: sorting all pads again after every
+   * change of a via was 1.6 % of km11g-big).
+   */
+  private static List<Integer> netPads(PlanarMap pmap, int net) {
+    NetPads sites = (NetPads) pmap.attached.get("_net_pads");
+    if (sites == null || sites.changes() != pmap.changes) {
+      Map<Integer, List<Integer>> m = new HashMap<>();
+      for (int p : new TreeSet<>(pmap.sites.keySet())) {
+        m.computeIfAbsent(pmap.padNet.getOrDefault(p, -1), k -> new ArrayList<>()).add(p);
+      }
+      sites = new NetPads(pmap.changes, m);
+      pmap.attached.put("_net_pads", sites);
+    }
+    NetPads board = (NetPads) pmap.attached.get("_board_pads");
+    if (board == null) {
+      Map<Integer, List<Integer>> m = new HashMap<>();
+      for (int p : new TreeSet<>(pmap.padEdges.keySet())) {
+        if (!pmap.sites.containsKey(p)) {
+          m.computeIfAbsent(pmap.padNet.getOrDefault(p, -1), k -> new ArrayList<>()).add(p);
+        }
+      }
+      board = new NetPads(0, m);
+      pmap.attached.put("_board_pads", board);
+    }
+    List<Integer> a = board.byNet().getOrDefault(net, List.of());
+    List<Integer> b = sites.byNet().getOrDefault(net, List.of());
+    if (b.isEmpty()) {
+      return a;
+    }
+    if (a.isEmpty()) {
+      return b;
+    }
+    List<Integer> out = new ArrayList<>(a.size() + b.size());
+    int i = 0;
+    int j = 0;
+    while (i < a.size() || j < b.size()) {
+      if (j >= b.size() || (i < a.size() && a.get(i) < b.get(j))) {
+        out.add(a.get(i++));
+      } else {
+        out.add(b.get(j++));
+      }
+    }
+    return out;
   }
 
   private static final Own NO_OWN = new Own(null, new int[0], new long[0], List.of(), NOWHERE);
@@ -465,7 +520,7 @@ public final class Search {
     if (!(here || (o.reach && o.target != null))
         || Objects.equals(srcPad, dstPad)
         || !(nFrom > 0 || seeds.tris().length > 0)) {
-      return new Found(null, null);
+      return new Found(null, null, true);
     }
     Kernel.Query q = new Kernel.Query();
     if (o.penalty != null && !o.penalty.isEmpty()) {
@@ -542,6 +597,7 @@ public final class Search {
     w.ensure(pmap.edgeRoom(), pmap.numTriangles);
     Route found = null;
     Reach seen = null;
+    boolean none = true;
     try {
       for (int i = 0; i < own.rideAt().length; i++) {
         w.ride[own.rideAt()[i]] = own.ridePlaces()[i];
@@ -556,6 +612,7 @@ public final class Search {
       Kernel.astar(pmap, state, q, w);
       int goal = w.goal;
       if (goal >= 0) {
+        none = false;
         int[] parent = w.parent;
         byte[] parentTr = w.parentTr;
         found = read(pmap, state, goal, new Parents() {
@@ -597,7 +654,7 @@ public final class Search {
         w.own[e] = 0;
       }
     }
-    return new Found(found, o.reach ? seen : null);
+    return new Found(found, o.reach ? seen : null, none);
   }
 
   /**

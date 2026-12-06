@@ -299,10 +299,8 @@ public final class Drc {
     List<int[]> pairs = new ArrayList<>();
     if (only == null) {
       for (int i = 0; i < pieces.size(); i++) {
-        for (int j : tree.dwithin(pieces.get(i).line(), reach)) {
-          if (i < j) {
-            pairs.add(new int[] {i, j});
-          }
+        for (int j : tree.dwithin(pieces.get(i).line(), reach, i + 1)) { // (each pair once: those after it)
+          pairs.add(new int[] {i, j});
         }
       }
     } else {
@@ -459,7 +457,7 @@ public final class Drc {
           }
           for (int ci : cand) {
             Copper cu = copper.get(ci);
-            if (!p.line().isWithinDistance(cu.shape(), reachCopper)) {
+            if (Spatial.apart(p.line(), cu.shape(), reachCopper) || !p.line().isWithinDistance(cu.shape(), reachCopper)) {
               continue;
             }
             int net = cu.net();
@@ -532,7 +530,9 @@ public final class Drc {
             }
           }
           for (long kb : cand) {
-            if (kb == ka || !a.line().isWithinDistance(byKey.get(kb).line(), reach)) {
+            if (kb == ka
+                || Spatial.apart(a.line(), byKey.get(kb).line(), reach)
+                || !a.line().isWithinDistance(byKey.get(kb).line(), reach)) {
               continue;
             }
             pairs.add(new long[] {Math.min(ka, kb), Math.max(ka, kb)});

@@ -129,9 +129,8 @@ public final class Ripup {
     int squeezedRips = 0;
 
     for (int iteration = 0; iteration < most0 + 1; iteration++) {
-      if (maxRounds == null && ctx.params.viaLate > 0.0 && ctx.rounds >= CostParams.VIA_LATE_ROUND) {
-        ctx.params.viaCost = ctx.params.viaLate; // (-Dwe.viaPitches.late: the cheap via from here on)
-        ctx.params.viaLate = 0.0;
+      if (ctx.rounds >= CostParams.VIA_LATE_ROUND) {
+        ctx.params.late(); // (-Dwe.viaPitches.late: the cheap via from here on, in whatever negotiation)
       }
       Key k = key(ctx);
       boolean better = bestKey == null || k.compareTo(bestKey) < 0;
@@ -730,6 +729,12 @@ public final class Ripup {
   }
 
   /**
+   * Being judged (review of 2026-12-06, N1; {@code -Dwe.x.hold=true}): the settle's first legalise
+   * leaves the held connections open too, as its Javadoc says of all of settle.
+   */
+  static final boolean X_HOLD = Boolean.getBoolean("we.x.hold");
+
+  /**
    * From whatever negotiation left to a legal routing with nothing more to add: no gate over
    * capacity, routes shortened (Phase 4), and every open connection that fits placed. Shorter
    * routes leave room, so filling and shortening alternate while filling places anything. With
@@ -737,7 +742,7 @@ public final class Ripup {
    * final places. The connections in {@code hold} are left exactly as they are.
    */
   public static void settle(Context ctx, Set<Integer> hold, boolean vias) {
-    legalise(ctx);
+    legalise(ctx, X_HOLD ? hold : Set.of());
     if (ctx.options.refine) {
       ctx.report("refinement");
       refine(ctx, 2, hold);
