@@ -57,6 +57,12 @@ public final class CostParams {
   /** Per via (12.7): more than an over-full gate ever costs, see {@link #presCap}. */
   public double viaCost = 170.0;
 
+  /**
+   * With {@code -Dwe.viaPitches.late=K}: the price {@link #viaCost} takes from round K of the main
+   * negotiation on (0: none). Before it a via keeps the dear price.
+   */
+  public double viaLate = 0.0;
+
   /** Vias one connection may take. */
   public int maxVias = 4;
 
@@ -101,6 +107,7 @@ public final class CostParams {
     c.hWeight = hWeight;
     c.batch = batch;
     c.viaCost = viaCost;
+    c.viaLate = viaLate;
     c.maxVias = maxVias;
     c.viaTries = viaTries;
     c.unviaSweeps = unviaSweeps;
@@ -125,6 +132,14 @@ public final class CostParams {
    */
   public static final double VIA_PITCHES = Double.parseDouble(System.getProperty("we.viaPitches", "0"));
 
+  /**
+   * With {@link #VIA_PITCHES}: {@code -Dwe.viaPitches.late=K} keeps the dear via (170 pitches) for
+   * the first routes and the first K rounds of the main negotiation, and the cheap one after. On
+   * blinkSP1 the cheap via from the start left 2.3 connections open a variant after the negotiation
+   * against 1.1: layers changed before anything had been sorted out (12.7).
+   */
+  public static final int VIA_LATE_ROUND = Integer.getInteger("we.viaPitches.late", 0);
+
   public static CostParams forMap(PlanarMap pmap) {
     return forMap(pmap, Map.of());
   }
@@ -144,7 +159,8 @@ public final class CostParams {
     // rip-up sorts that layer out, and changes layer only if its route there is still over-full in
     // several places at the highest price; with a cheap via it would change layer in the first
     // round, before anything has been sorted out (12.7).
-    params.viaCost = VIA_PITCHES > 0.0 ? VIA_PITCHES * pitch : 1.7 * params.presCap();
+    params.viaCost = VIA_PITCHES > 0.0 && VIA_LATE_ROUND <= 0 ? VIA_PITCHES * pitch : 1.7 * params.presCap();
+    params.viaLate = VIA_PITCHES > 0.0 && VIA_LATE_ROUND > 0 ? VIA_PITCHES * pitch : 0.0;
     for (var e : overrides.entrySet()) {
       params.set(e.getKey(), e.getValue());
     }

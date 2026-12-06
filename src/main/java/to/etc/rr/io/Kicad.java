@@ -165,11 +165,12 @@ public final class Kicad {
    * tie ({@code net_tie_pad_groups}), so that KiCad lets the pads' nets touch it (T27).
    */
   /**
-   * T27 ({@code -Dwe.tieDeclared=true}, a candidate): copper of a footprint that joins two nets is a
-   * net tie only where the footprint declares one ({@code net_tie_pad_groups}), as in KiCad; off,
-   * every such copper is taken as a tie (its pads cut out of it, its nets let touch it).
+   * T27 (on since 2026-12-06; {@code -Dwe.tieDeclared=false} is the way back): copper of a footprint
+   * that joins two nets is a net tie only where the footprint declares one ({@code
+   * net_tie_pad_groups}), as in KiCad; off, every such copper is taken as a tie (its pads cut out of
+   * it, its nets let touch it).
    */
-  public static final boolean TIE_DECLARED = Boolean.getBoolean("we.tieDeclared");
+  public static final boolean TIE_DECLARED = !"false".equals(System.getProperty("we.tieDeclared"));
 
   public record Copper(Geometry shape, String layer, String what, boolean tie) {
     public Copper(Geometry shape, String layer, String what) {

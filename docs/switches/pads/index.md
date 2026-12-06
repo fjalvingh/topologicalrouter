@@ -16,7 +16,7 @@ act before routing starts, so they change every variant alike.
 | `we.roundPads` | on | default | A round pad's 16-sided polygon lies with a side, not a corner, towards its neighbours in a row, a column or a diagonal. See below. `board.Pad`. |
 | <a id="we-arraymarks"></a>`we.arrayMarks` | on | default | A ball-grid part is taken for an array also where its footprint has pads of no net off the lattice of its balls (corner marks). Off: such a part is no array, and gets no dog-bones, no ways out and no power-ball joins (ulx3s's FPGA, 2026-12-02). `plan.Dogbone`. |
 | <a id="we-oldtext"></a>`we.oldText` | off | out | Copper text boxed as before: every character as wide as one fixed figure. The default boxes a text by KiCad's stroke-font advance per character ("AC_IN" was boxed at 1.7 times its width and buried a pad). `io.Kicad`. |
-| `we.tieDeclared` | off | candidate | Copper of a footprint that joins two pads of different nets is a net tie only where the footprint declares one (`net_tie_pad_groups`), as in KiCad; else it stays whole, copper of no net that the pads' own traces keep clear of too. See below. `io.Kicad`. |
+| `we.tieDeclared` | on | default | Copper of a footprint that joins two pads of different nets is a net tie only where the footprint declares one (`net_tie_pad_groups`), as in KiCad; else it stays whole, copper of no net that the pads' own traces keep clear of too. See below. `io.Kicad`. |
 | `we.edgeAnchor` | on | default | A pad that lies across the board's edge (an edge connector's contact) is joined in the middle of its copper on the board, not at its centre, from which every stub crosses the edge. Off: such a pad is unreachable. `geom.Exits`. |
 | <a id="we-exitedge"></a>`we.exitEdge` | off | candidate | The windows of a pad's edge from which a stub may leave keep the board's edge as well. Measured beside `padArcs`: it adds nothing (2026-12-01). `geom.Exits`. |
 | `we.bridge` | on | default | A pad no trace can leave is joined by a straight trace at its net's width to the nearest pad of its net, where that keeps every clearance (blinkSP1 58 of 58). `geom.Exits`. |
@@ -75,8 +75,12 @@ Two changes answer it:
   copper by the clearance. What it would add nearer is checked like any added copper, and the teardrop is
   shortened, made narrower or left out. On a board without copper that reaches into a pad nothing changes (the
   bench: byte-identical sessions).
-- **`-Dwe.tieDeclared=true`:** the copper is a net tie only in a footprint that declares one. Otherwise it stays
-  whole, of no net, and the router's own check measures the traces of both nets against it, as KiCad does.
+- **`tieDeclared`:** the copper is a net tie only in a footprint that declares one. Otherwise it stays whole,
+  of no net, and the router's own check measures the traces of both nets against it, as KiCad does.
 
-!i A candidate: being measured on ulx3s (2026-12-06).
+On ulx3s (2026-12-06, seed 0) the routing is the same, 494 of 494 connections and 514 vias, and KiCad's errors
+of traces and teardrops at the three jumpers went from 11 clearance errors and 1 short to none. What KiCad
+still finds there is the footprints' own: their pads overlap the bridge.
+
+!v **On by default since 2026-12-06**; `-Dwe.tieDeclared=false` is the way back.
 

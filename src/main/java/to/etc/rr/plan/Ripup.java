@@ -129,6 +129,10 @@ public final class Ripup {
     int squeezedRips = 0;
 
     for (int iteration = 0; iteration < most0 + 1; iteration++) {
+      if (maxRounds == null && ctx.params.viaLate > 0.0 && ctx.rounds >= CostParams.VIA_LATE_ROUND) {
+        ctx.params.viaCost = ctx.params.viaLate; // (-Dwe.viaPitches.late: the cheap via from here on)
+        ctx.params.viaLate = 0.0;
+      }
       Key k = key(ctx);
       boolean better = bestKey == null || k.compareTo(bestKey) < 0;
       Context.Snapshot here = null;

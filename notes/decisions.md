@@ -102,3 +102,6 @@ the day has the reasons and the measurements.
   row links to. The "Routed boards" page gets new pictures (improved routing, the pairs), ulx3s in place of
   ALU ("a board that is a bit more complex"), the mainboard drawn from `mainboard-pairs5` (the user's choice,
   no new mainboard run).
+- **2026-12-06:** `tieDeclared` on by default ("Make tieDeclared the default"), after its ulx3s run: the same
+  routing, KiCad's errors of traces and teardrops at RP1 to RP3 gone. blinkSP1's loss with the cheap via to be
+  looked at before a via price becomes a default ("look at blinkSP1").

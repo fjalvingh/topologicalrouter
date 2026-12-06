@@ -40,6 +40,7 @@ that a later change can be measured against them again.
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | <a id="we-replan-worth"></a>`we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
 | `we.viaPitches` | 0 | candidate | N > 0: a via costs N median pad pitches of trace in every search, in place of 170. See below. |
+| <a id="we-viapitches-late"></a>`we.viaPitches.late` | 0 | candidate | K > 0, with `viaPitches`: the dear via (170 pitches) for the first routes and the first K rounds of the negotiation, the cheap one after. See below. |
 | `we.layerDir` | 0 | out | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. See below. |
 | <a id="we-layerdir-layers"></a>`we.layerDir.layers` | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
 | <a id="we-t9-settlelegal"></a>`we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](../drawing/index.md)). |
@@ -121,8 +122,29 @@ the time:
 | Trace length | 32118 mm | 31948 mm |
 | Traces more than twice their straight line | 47.7 | 40.0 |
 
-3.6 fewer open a variant, 2.45 standard errors. Being measured on the other boards (the perturbed bench,
-PCBWorld, ulx3s, Glasgow, CPArti) at 30, 46 and 70 pitches before it can be a default.
+3.6 fewer open a variant, 2.45 standard errors. The night of 2026-12-05 to 06, at 46 pitches against the
+defaults of that evening:
+
+| | Without | 46 pitches |
+|---|---|---|
+| Mainboard seed 0: open (eight variants summed), KiCad open | 236, 20 | **216, 18** |
+| Mainboard seed 1 | 287, 28 | **195, 16** |
+| Glasgow | 269, KiCad 25 | **247, KiCad 19** |
+| CPArti | 549, KiCad 61 | 556, KiCad 61 |
+| ulx3s | 494 of 494, KiCad 2 | 488 of 488, KiCad 1 |
+| PCBWorld, 108 boards | 108 clean | 108 clean |
+
+On the perturbed bench 30, 46 and 70 pitches all save copper (2 to 9 % on most boards), and km11g-big completes
+in 14 of 40 variants against 3 of 64. **blinkSP1 loses at every price**: 8 of 64 variants complete against 14
+of 40, and one run of nine leaves a connection open. Its negotiation reaches a round with nothing open in
+nearly every variant, but with the cheap via it stalls sooner (19.5 rounds against 23.4), and the round it
+keeps holds 2.3 open connections a variant against 1.1: connections change layer in the first rounds, before
+the layers are sorted out, which is what the dear via was for.
+
+**`viaPitches.late=K`** keeps the dear via for the first routes and the first K rounds of the main negotiation,
+then makes it cheap. On blinkSP1 at 46 pitches, K = 8 gives 12 of 36 variants complete and 1.17 open a variant
+at the end (the dear via: 14 of 40 and 1.10), every run complete; K = 4: 10 of 60 and 1.53. Whether the large
+boards keep their gain with it is still to be measured.
 
 ## <a id="we-pairs"></a>Differential pairs as pairs: `pairs`
 

@@ -87,7 +87,9 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   becomes a default". **2026-12-05 evening:** the errors are teardrops, met from the pad's side, filling the pad
   up to the strip of the bridge we cut away. Mended: a teardrop's pad part leaves out foreign copper within the
   clearance (`Teardrop`, always), and `-Dwe.tieDeclared=true` keeps the bridge whole where the footprint
-  declares no tie (`Kicad.apply`); waiting on the ulx3s run. Older notes follow. ulx3s: the
+  declares no tie (`Kicad.apply`). **Done 2026-12-06:** ulx3s with both (`ulx3s/t27-tie`): the same routing,
+  0 KiCad errors of traces or teardrops at the jumpers (were 11 and 1 short); `tieDeclared` on by default. Left:
+  the footprints' own pad-to-bridge errors (6), not ours. Older notes follow. ulx3s: the
   normally-closed solder jumpers RP1 to RP3, an `fp_poly` on B.Cu bridging P3V3 and +3V3). `Kicad.apply` takes it
   as a net tie: the pads cut out of it, and the check lets the two nets touch it. KiCad has a net tie only where
   the footprint says so (`net_tie_pad_groups`); else the polygon is copper of no net, measured whole. The joins

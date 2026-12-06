@@ -148,12 +148,13 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.replan.more` | 0 | candidate | [routing](routing/index.md#we-replan-more) |
 | `we.replan.worth` | 30 | knob | [routing](routing/index.md#we-replan-worth) |
 | `we.viaPitches` | 0 | candidate | [routing](routing/index.md#we-viapitches) |
+| `we.viaPitches.late` | 0 | candidate | [routing](routing/index.md#we-viapitches-late) |
 | `we.layerDir` | 0 | out | [routing](routing/index.md#we-layerdir) |
 | `we.layerDir.layers` | (alternate) | knob | [routing](routing/index.md#we-layerdir-layers) |
 | `we.ringApart` | off | out | [widths](widths/index.md#we-ringapart) |
 | `we.roundPads` | on | default | [pads](pads/index.md#we-roundpads) |
 | `we.severity` | on | default | [pads](pads/index.md#we-severity) |
-| `we.tieDeclared` | off | candidate | [pads](pads/index.md#we-tiedeclared) |
+| `we.tieDeclared` | on | default | [pads](pads/index.md#we-tiedeclared) |
 | `we.stageTimes` | off | tool | [tools](tools/index.md#we-stagetimes) |
 | `we.stopAt` | off | tool | [tools](tools/index.md#we-stopat) |
 | `we.t1.apex` | off | out | [drawing](drawing/index.md#we-t1-apex) |

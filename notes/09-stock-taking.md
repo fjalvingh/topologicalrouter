@@ -2879,3 +2879,76 @@ The mend, two parts:
 from the side): with the bridge as `apply` gave it a teardrop comes 0.076 mm from the whole bridge where 0.2 is
 asked; whole, without the clip, the same; with both, clear. `IoTest.onlyAFootprintThatDeclaresANetTieMakesItsCopperOne`.
 The bench with the clip (`tieDeclared` off) against `at`: byte-identical on all nine boards. 294 tests pass.
+
+## The night of 2026-12-05 to 06: the via price; T27 on ulx3s; blinkSP1 (2026-12-06)
+
+`night5/night.sh`, jar `night5/rr-v.jar` (the defaults of 2026-12-05 evening), 22:10 to 07:40, every set
+against a control of the same jar. Output in `night5/night.out`.
+
+**PCBWorld** (108 boards, `pw/n5-*`): 108 clean in all four, 2 open in the control, v46 2, v30 1 (0086 12 of
+13), v70 2. Time 245 s, 259 s, 184 s, 209 s.
+
+**ulx3s** v46 (`ulx3s/n5-v46`): 488 of 488 (520 vias, length ratio 1.090), KiCad 1 open, 14:21; the control
+(`scratchpad/pic/ulx3s`) 494 of 494, 514 vias, 1.122, KiCad 2, 33:58. (488 against 494: the plane joins.)
+
+**The mainboard** (heat 4, 8 GB, four side by side, 3.6 to 4.5 h each):
+
+| Run | Routed | Per variant | Vias | Length | KiCad open | Traces > 2 x line | Wound > 270 |
+|---|---|---|---|---|---|---|---|
+| `mainboard-n5-c0` | 1222 | 236 [33 21 25 35 19 35 35 33] | 1912 | 31324 | 20 | 46 | 41 |
+| `mainboard-n5-v0` (46) | 1224 | **216** [36 20 26 28 17 35 20 34] | 1941 | 31355 | **18** | 42 | 27 |
+| `mainboard-n5-c1` | 1214 | 287 [51 33 35 35 35 29 27 42] | 1896 | 31434 | 28 | 45 | 45 |
+| `mainboard-n5-v1` (46) | 1225 | **195** [20 31 30 19 34 16 24 21] | 1993 | 31633 | **16** | 32 | 21 |
+
+All four have 8 or 9 skew errors (the pairs off: KiCad's pair rules on unpaired routing). With the three seeds
+of `viaCost=30` the cheaper via has won five runs of five.
+
+**The perturbed bench** (`build/perturb/Z5-*`, all variants, `Z5-*-pall.out`):
+
+| Board | Z5-def | v30 | v46 | v70 |
+|---|---|---|---|---|
+| ALU: complete, vias, copper | 36/36, 9.2, 10671 | 36/36, 9.6, 10391 | 36/36, 6.8, 10565 | 36/36, 8.4, 10619 |
+| RAM Selector Tree | 33/36, 86.4, 23909 | 36/36, 89.0, 23045 | 35/36, 85.2, 23429 | 34/36, 90.9, 23653 |
+| blinkSP1 | 14/40, open 44 | 14/56, open 81 | **8/64, open 121** | 13/40, open 60 |
+| km11g-big | 3/64, open 304 | 12/48, open 67 | **14/40, open 53** | 15/36, open 51 |
+| km11g-small | 26/36, 5551 | 27/36, 5211 | 29/36, 5313 | 22/36, 5418 |
+| omnibone-bareboard | 36/36, 13.0, 1024 | 36/36, 12.0, 1027 | 36/36, 12.0, 1027 | the same as def |
+| ulx3s (the bench's old export) | open 9801 | 9838 | 9815 | 9839 |
+
+Kept results (`psum`): km11g-big 11 open over the nine runs -> 0 (v46, v70), 1 (v30); blinkSP1 0 -> 1 in one run
+at every price.
+
+**Glasgow** (heat 8): control 1309 of 1336, 269 a variant, KiCad 25 open; v46 1313 of 1334, **247**, KiCad
+**19**. **CPArti**: control 442 of 512, 549, KiCad 61; v46 443 of 513, 556, KiCad 61.
+
+**T27 on ulx3s** (`ulx3s/t27-tie`, `night5/after.sh`, `rr-t27.jar` with `-Dwe.tieDeclared=true`): 494 of 494,
+514 vias, length ratio 1.122 (the routing of the control), KiCad 2 open. KiCad's clearance and shorting errors
+with RP1 to RP3: of traces or vias 0 (control 11 and 1 short); left the 6 of the footprints' pads against their
+bridge. `tieDeclared` on by default (the user); 294 tests pass with it.
+
+**Why blinkSP1 loses.** blinkSP1's median pad pitch is 0.89 mm on a board of 45 x 36 mm: 46 pitches is 41 mm,
+0.71 of its diagonal (the mainboard 0.09, Glasgow 0.27), so the price is not cheap for its size. What 46 pitches
+changes on every board is that a via is no longer dearer than the dearest over-full gate (`presCap`, 100
+pitches). Per stage, over all variants of the nine runs (`scratchpad/blinksum.py`):
+
+| Set | Variants | Complete | Open after the negotiation | Open at the end | Main rounds | Stop by stall |
+|---|---|---|---|---|---|---|
+| Z5-def | 40 | 14 | 1.07 | 1.10 | 23.4 | 34 of 40 |
+| Z5-v30 | 56 | 14 | 2.79 | 1.45 | 19.0 | 55 of 56 |
+| Z5-v46 | 64 | 8 | 2.34 | 1.89 | 19.5 | 63 of 64 |
+| Z5-v70 | 40 | 13 | 1.90 | 1.50 | 22.2 | 30 of 40 |
+
+Some round has 0 open in 35 of 40 variants (def) and 54 of 64 (v46): the cheap via does not keep the board
+from being routed; the negotiation stalls sooner, and the round with the best key it keeps has more open. Tried
+on blinkSP1 alone (`blink.sh`, 2 jobs of 4 GB, about a minute a set):
+
+| Set | Variants | Complete | After the negotiation | At the end | Main rounds | Kept results open |
+|---|---|---|---|---|---|---|
+| B5-defs16 (`neg.stall=16`) | 40 | 15 | 0.62 | 1.23 | 31.1 | none |
+| B5-v46s16 (46, `neg.stall=16`) | 56 | 9 | 1.29 | 1.41 | 30.0 | none |
+| B5-v46late4 (46 from round 4) | 60 | 10 | 1.23 | 1.53 | 20.4 | none |
+| **B5-v46late8 (46 from round 8)** | 36 | 12 | 1.47 | **1.17** | 21.3 | none |
+
+`-Dwe.viaPitches.late=K` (`CostParams.VIA_LATE_ROUND`, `viaLate`; switched in `Ripup.negotiate`): the dear via
+for the first routes and the first K rounds, then the cheap one. K 8 brings blinkSP1 back to the dear via's
+figures. Owed: the perturbed bench and the mainboard with it, to see that the large boards keep their gain.

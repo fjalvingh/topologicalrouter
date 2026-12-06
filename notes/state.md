@@ -63,15 +63,18 @@ What is on, with its switch to go back, is in `docs/switches/` (a page a group):
 round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWideEnd`, `neckShut`, `bridge`,
 `bridge.merged`, `severity`, early exact at 5 um, the corridor cap, `penLoad`, 8 repair rounds, `repLegal=try`
 (not with `--fast`), `guardOnward`, `ownVias`, `arrayMarks`, `planes.count`; since 2026-12-05 (the user)
-`giveBack.drawn`, `planes.join` and `atRule`. The baselines above are of the defaults before these three: the
-next runs of each board are the new baselines.
+`giveBack.drawn`, `planes.join` and `atRule`; since 2026-12-06 (the user) `tieDeclared`. The baselines above are
+of the defaults before these: the controls of the night of 2026-12-05 to 06 (`night5`: `pw/n5-def`,
+`build/perturb/Z5-def`, `mainboard-n5-c0`, `-c1`, `glasgow-n5-c`, `cparti-n5-c`) are the new baselines, less
+`tieDeclared`, which changes only boards with copper of a footprint between pads of two nets (ulx3s: the same
+routing, the teardrops at RP1 to RP3 clear).
 
 ## Candidates: off, waiting to be judged
 
 | Switch | What it does | Measured | Owed |
 |---|---|---|---|
-| `-Dwe.viaPitches=N` | a via costs N median pad pitches in every search, not 170 (`--cost viaCost=30` on the mainboard = 46) | mainboard three seeds with `viaCost=30`: 215.7 per variant against 244.7 (z -2.45), KiCad 23.0 against 25.0, vias +1.5 % (2026-12-05) | the night of 2026-12-05 to 06 (`night5/night.sh`): PCBWorld at 30, 46, 70; perturbed bench at the same; mainboard seeds 0, 1 at 46; ulx3s, Glasgow, CPArti at 46 |
-| `-Dwe.tieDeclared` | a footprint's copper between pads of two nets is a net tie only where the footprint declares one; else whole, of no net (T27) | IoTest, RouterTest | ulx3s whole run after the night (`night5/after.sh`): KiCad's errors at RP1 to RP3 gone? |
+| `-Dwe.viaPitches=N` | a via costs N median pad pitches in every search, not 170 | night5 at 46: mainboard 216 / 195 per variant against 236 / 287 (seeds 0, 1), KiCad 18 / 16 against 20 / 28; Glasgow 247 against 269, KiCad 19 against 25; CPArti, PCBWorld, ulx3s the same; perturbed bench copper -2 to -9 %, km11g-big far better; **blinkSP1 worse at 30, 46 and 70** (8 of 64 variants complete against 14 of 40) | with `viaPitches.late` |
+| `-Dwe.viaPitches.late=K` | with `viaPitches`: the dear via until round K of the main negotiation | blinkSP1 at 46, K 8: 12 of 36 complete, 1.17 open a variant (the dear via 14 of 40, 1.10) | the perturbed bench, the mainboard (two seeds), Glasgow, at 46 with K 8 |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches; long via-free connections planned again | perturbed bench: ALU 36 vias for 10 % less copper, RAM Selector +54 vias for -9 %, omnibone-bareboard -8 vias for +31 %, km11g-big worse; with J on the mainboard 238 / 270 (two seeds), KiCad 21 / 21; Glasgow KiCad 21 (J 25) | whether the trade is wanted (the user) |
 | `-Dwe.pairs` | differential pairs routed as pairs (T8) | ulx3s and the mainboard's pairs alone, the whole mainboard once (above, `11-pairs.md`) | the perturbed ulx3s, Glasgow (the whole mainboard with all fixes: `mainboard-pairs3`, above) |
 | `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets (commit, reroute, fill) | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged; the pairs' losses first |
@@ -82,10 +85,10 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **The via price (T26):** `-Dwe.viaPitches=N` (2026-12-05) prices a via in pad pitches. The night of
-  2026-12-05 to 06 measures it at 30, 46 and 70 (`night5/night.sh`); then the choice of a default.
-- **T27 (the solder jumpers):** the teardrops' fault mended (always on, bench byte-identical); `tieDeclared`
-  waits on its ulx3s run (`night5/after.sh`, after the night).
+- **The via price (T26):** 46 pitches gains on the mainboard (five runs of five), Glasgow and the bench's
+  copper, and loses on blinkSP1; `viaPitches.late=8` mends blinkSP1. Owed: the same runs with `late=8` (the
+  perturbed bench `Z5-v46l8` started 2026-12-06 morning; the mainboard seeds 0 and 1 and Glasgow the night of
+  2026-12-06 to 07, `night6/night.sh`), then the choice of a default.
 - **The pairs phase (T8):** next is Glasgow's escape at U8 with pairs (53 of its 108 open there); `pairs` stays
   off until it does not cost the board's other nets.
 - **The site:** `main` is pushed and the site rebuilt by the user (2026-12-05).
