@@ -85,6 +85,7 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
+- **After the reboot of 2026-12-06:** start `night6/go.sh` again (CLAUDE.md, "Now").
 - **The via price (T26):** 46 pitches gains on the mainboard (five runs of five), Glasgow and the bench's
   copper, and loses on blinkSP1; `viaPitches.late=8` mends blinkSP1. Owed: the same runs with `late=8` (the
   perturbed bench `Z5-v46l8` started 2026-12-06 morning; the mainboard seeds 0 and 1 and Glasgow the night of

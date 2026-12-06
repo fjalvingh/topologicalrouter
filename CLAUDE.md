@@ -56,12 +56,16 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-05, morning)
+## Now (2026-12-06, before a reboot)
 
-**The phase is differential pairs (T8): `notes/11-pairs.md`** (the plan, the test boards, the user's answers,
-the journal). The night of 2026-12-04 to 05 is done and journaled (`notes/09-stock-taking.md`); what waits for
-the user, the stored question of 2026-12-05 among it, is in `state.md`, "Waiting for the user". The repository
-is to become public (the user, 2026-12-03), so nothing secret goes into it.
+**The via price (T26) toward a default:** `-Dwe.viaPitches=46 -Dwe.viaPitches.late=8` gains on the perturbed
+bench without blinkSP1's loss (`notes/09-stock-taking.md`, the last entries). Owed: the mainboard (seeds 0, 1)
+and Glasgow with it, `build/eval-2026-11-17/night6/night.sh`, agreed for the night of 2026-12-06 to 07 from
+22:15. **The machine was rebooted that day: the waiter (`night6/go.sh`) is gone; start it again**
+(`nohup bash build/eval-2026-11-17/night6/go.sh > build/eval-2026-11-17/night6/go.out 2>&1 &`, it waits for
+22:15 on 2026-12-06), or, if that night has passed, ask. Then propose the default to the user. The pairs phase
+(T8, `notes/11-pairs.md`) waits behind it. The scratch tools of these days: `build/eval-2026-11-17/scratch-2026-12-06/`
+(`notes/boards.md`). The repository is to become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Working rules
 

@@ -44,6 +44,13 @@ since a board or two flips on any small change. References that fail KiCad's DRC
 - Any large board: `night2/brd2.sh JAR NAME BOARD SEED XMX "PROPS"`.
 - PocketBeagle: `pbt/pbtest.sh` (`--no-breakout`, three seeds after the first drawing, ~95 s), `pbt/pbfull.sh`.
 - ulx3s: `ulx3s/u.sh`, `ulx3s/u2.sh` (In1.Cu as a power layer, a scratch DSN).
+- `scratch-2026-12-06/` (kept from the scratchpad before a reboot): `bench-cb/run1.sh V REF` (the bench check:
+  every bench board with `bench-cb/V.jar`, its SES compared with `bench-cb/REF`; `bench-cb/at` is the reference
+  of the defaults of 2026-12-05 evening, still byte-identical with `night6/rr-late.jar`), `pic/src/DrawSes.java`
+  and `pic/crop.sh` (the pictures of `docs/examples/`), `pic/ulx3s` (the whole ulx3s of 2026-12-05, T27's
+  control), `tools/blink.sh NAME "PROPS"` (blinkSP1's perturbed set alone, about a minute; `W=` the jar),
+  `tools/blinksum.py SET...` (per stage, over all variants), `tools/Pitch.java` (median pad pitch and board size
+  per board).
 - Perturbed sets: `night2/pt.sh NAME "PROPS"` (`W=JAR`, `JOBS=N`); one board with each switch: `sw/sw.sh JAR OUT BOARD`.
 - A few nets on a real board: `RouteSome out.ses nets.txt board.dsn [options]` (nets files `t1/union.nets`,
   `t1/j1603.nets`, `level.nets`, `rep/*.nets`, `step4/ring12-plus2.nets`).
