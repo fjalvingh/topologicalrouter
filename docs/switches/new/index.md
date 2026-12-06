@@ -18,6 +18,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 
 | Switch | Default | Status | What it does |
 |---|---|---|---|
+| [`we.pairs.tune.round`](../routing/index.md#we-pairs-tune-round) | on | default | With `pairs.tune`: a meander's corners are quarter circles (its tops and turns half circles), not square. |
 | [`we.viaPitches.late`](../routing/index.md#we-viapitches-late) | 0 | candidate | K > 0, with `viaPitches`: the dear via for the first routes and the first K rounds of the negotiation, the cheap one after. |
 
 ## 2026-12-05

@@ -40,6 +40,16 @@ public final class PairTune {
   static final double STEP = 0.05;
 
   /**
+   * Whether a bump's corners are rounded ({@code -Dwe.pairs.tune.round}, on): each of its four corners
+   * a quarter circle of radius half the legs' pitch (or half the bump's height where that is less), so
+   * the tops and the turns between bumps are half circles. Off: square bumps.
+   */
+  static final boolean ROUND = !"false".equals(System.getProperty("we.pairs.tune.round"));
+
+  /** Straight pieces a rounded corner (a quarter circle) is drawn with: the SES carries no arcs. */
+  static final int ARC_PIECES = 8;
+
+  /**
    * The length of a net's traces among {@code wires}.
    */
   static double length(List<Integer> wires, Map<Integer, List<double[]>> lines) {
@@ -91,9 +101,19 @@ public final class PairTune {
       }
     }
     for (int n = Math.max(1, (int) Math.ceil(by / (2.0 * MOST_HIGH) - 1e-9)); n <= MOST_BUMPS; n++) {
-      double h = by / (2.0 * n);
-      if (h < LEAST_HIGH) {
+      double h0 = by / (2.0 * n);
+      if (h0 < LEAST_HIGH) {
         break;
+      }
+      // rounded: the corners' radius, and the height that makes up for the length the arcs cut off
+      // (the added length grows by 2 n a mm of height while the radius stays: solved in one step)
+      double r = ROUND ? Math.min(s / 2.0, h0 / 2.0) : 0.0;
+      double h = h0;
+      if (r > 0.0) {
+        h = h0 + (by - added(bumps(new double[] {0, 0}, new double[] {1, 0}, new double[] {0, 1}, s, n, s, h0, r), s, n)) / (2.0 * n);
+        if (h > MOST_HIGH + 1e-9 && n < MOST_BUMPS) {
+          continue;
+        }
       }
       double span = (2 * n - 1) * s; // (n bumps, n - 1 gaps)
       for (int w : shortWires) {
@@ -115,7 +135,7 @@ public final class PairTune {
           }
           List<Geometry> near = near(given, net, layer, a, b, h + width + clearance + 1.0, lines, wireNet, wireLayer, widths, drops, vias, rules, w, true);
           for (double t = margin; t + span <= len - margin + 1e-9; t += STEP) {
-            List<double[]> bumps = bumps(a, u, v, t, n, s, h);
+            List<double[]> bumps = bumps(a, u, v, t, n, s, h, r);
             LineString path = Geo.line(bumps);
             if (!fits(given, path, width, clearance, layer, near, rules) || onOwn(path, own, layer)) {
               continue;
@@ -124,7 +144,7 @@ public final class PairTune {
             out.addAll(bumps);
             out.addAll(l.subList(i + 1, l.size()));
             lines.put(w, out);
-            return 2.0 * n * h;
+            return r > 0.0 ? added(bumps, s, n) : 2.0 * n * h;
           }
         }
       }
@@ -142,18 +162,65 @@ public final class PairTune {
     return false;
   }
 
-  /** The bumps' points: from {@code t} along the stretch, out by h, along s, back, along s, ... */
-  static List<double[]> bumps(double[] a, double[] u, double[] v, double t, int n, double s, double h) {
+  /**
+   * The length {@code bumps} adds to the stretch they replace: from {@code r} before the first leg to
+   * {@code r} after the last, {@code (2n - 1) s + 2r} along the stretch.
+   */
+  static double added(List<double[]> bumps, double s, int n) {
+    double sum = 0.0;
+    for (int i = 0; i + 1 < bumps.size(); i++) {
+      sum += Math.hypot(bumps.get(i + 1)[0] - bumps.get(i)[0], bumps.get(i + 1)[1] - bumps.get(i)[1]);
+    }
+    double[] f = bumps.get(0);
+    double[] l = bumps.get(bumps.size() - 1);
+    return sum - Math.hypot(l[0] - f[0], l[1] - f[1]);
+  }
+
+  /**
+   * The bumps' points: from {@code t} along the stretch, out by h, along s, back, along s, ... With
+   * {@code r > 0} each corner is a quarter circle of radius r (the first starting r before t, the last
+   * ending r after the last leg; r at most s / 2 and h / 2).
+   */
+  static List<double[]> bumps(double[] a, double[] u, double[] v, double t, int n, double s, double h, double r) {
     List<double[]> out = new ArrayList<>();
     for (int k = 0; k < n; k++) {
       double t0 = t + 2 * k * s;
       double t1 = t0 + s;
-      out.add(new double[] {a[0] + u[0] * t0, a[1] + u[1] * t0});
-      out.add(new double[] {a[0] + u[0] * t0 + v[0] * h, a[1] + u[1] * t0 + v[1] * h});
-      out.add(new double[] {a[0] + u[0] * t1 + v[0] * h, a[1] + u[1] * t1 + v[1] * h});
-      out.add(new double[] {a[0] + u[0] * t1, a[1] + u[1] * t1});
+      if (r <= 0.0) {
+        out.add(at(a, u, v, t0, 0));
+        out.add(at(a, u, v, t0, h));
+        out.add(at(a, u, v, t1, h));
+        out.add(at(a, u, v, t1, 0));
+        continue;
+      }
+      // (in the stretch's frame: x along u, y along v; each corner from its first point to its last,
+      // round its centre; a corner's start equal to the last point drawn is not drawn twice)
+      corner(out, a, u, v, t0 - r, r, -Math.PI / 2, 0.0, r);
+      corner(out, a, u, v, t0 + r, h - r, Math.PI, Math.PI / 2, r);
+      corner(out, a, u, v, t1 - r, h - r, Math.PI / 2, 0.0, r);
+      corner(out, a, u, v, t1 + r, r, Math.PI, 3 * Math.PI / 2, r);
     }
     return out;
+  }
+
+  /** Appends the quarter circle round (cx, cy) (the stretch's frame) from angle {@code from} to {@code to}. */
+  private static void corner(List<double[]> out, double[] a, double[] u, double[] v, double cx, double cy, double from, double to, double r) {
+    for (int i = 0; i <= ARC_PIECES; i++) {
+      double th = from + (to - from) * i / ARC_PIECES;
+      double[] p = at(a, u, v, cx + r * Math.cos(th), cy + r * Math.sin(th));
+      if (!out.isEmpty()) {
+        double[] q = out.get(out.size() - 1);
+        if (Math.abs(q[0] - p[0]) < 1e-9 && Math.abs(q[1] - p[1]) < 1e-9) {
+          continue;
+        }
+      }
+      out.add(p);
+    }
+  }
+
+  /** The point x along u and y along v from a. */
+  private static double[] at(double[] a, double[] u, double[] v, double x, double y) {
+    return new double[] {a[0] + u[0] * x + v[0] * y, a[1] + u[1] * x + v[1] * y};
   }
 
   /** The side of the stretch a to b away from the partner's traces on its layer, or null if none is near. */

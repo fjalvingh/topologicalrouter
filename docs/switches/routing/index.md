@@ -26,6 +26,7 @@ that a later change can be measured against them again.
 | <a id="we-pairs-portreach"></a>`we.pairs.portReach` | 8 | knob | With `pairs`: mm past an end's pads a port is looked for. |
 | <a id="we-pairs-tune"></a>`we.pairs.tune` | on | knob | With `pairs`: the shorter trace of a pair over its skew limit is lengthened by a meander (see below). |
 | <a id="we-pairs-tune-high"></a>`we.pairs.tune.high` | 1.0 | knob | With `pairs.tune`: mm, the highest bump of a meander. |
+| `we.pairs.tune.round` | on | default | With `pairs.tune`: a meander's corners are quarter circles, its tops and turns half circles ([see below](#we-pairs-tune-round)); off: square bumps. |
 | `we.pairs.swap` | off | knob | With `pairs`: where it lets a pair's two ends face each other better, P and N change places at a connector's end (a part J, P, X, CN or CON and a number, its two pins near each other). The routing cannot change the netlist: P's trace ends on the connector's N pin, and the pair's report says to swap them there. |
 | `we.pairs.fanExit` | 1.0 | knob | With `pairs`: how far ahead of a fan-in place the way must be free for the wide trace, in its width (was 0.5; at 1.0 mainboard ETH_TRD0 no longer faces the 0.74 mm gap between two pins of the jack's next row). |
 | `we.pairs.check` | on | default | With `pairs`: a pair's copper as it will be drawn is measured against all other copper by the rules where it is (the custom rules, the classes) before the pair is kept; a pair that breaks one is left open and reported. |
@@ -189,12 +190,24 @@ clearance from all other copper and from the pair's other trace (`pairs.joinNear
 
 **The skew** (`pairs.tune`, on): where the two traces of a pair of two pads a net differ in length by more
 than the pair's limit (the fan-in of an end, a bend), the shorter gets a meander on a straight stretch of it:
-square bumps outward, away from its partner, as many as needed (at most 1 mm high, `pairs.tune.high`; none
+bumps outward, away from its partner, as many as needed (at most 1 mm high, `pairs.tune.high`; none
 lower than 0.1 mm), each as high as makes the two lengths equal. A meander goes only where its copper keeps
 the clearance from all other copper of the finished routing (traces, teardrops, pads, vias, keepouts, the
 board's edge), and off the net's own pads and vias (KiCad measures a trace inside them straight from
 their centre, so a bump there would not count); where no stretch has the room, the skew stays and is reported. The pair's line then says
 "tuned".
+
+<a id="we-pairs-tune-round"></a>**Round meanders** (`pairs.tune.round`, on, 2026-12-06): a square bump has
+sharp corners, which look poor and which a designer would round by hand. Now each of a bump's four corners is a
+quarter circle of radius half the legs' pitch (the trace's width and its clearance), so a bump's top and the turn
+between two bumps are each a half circle; a bump lower than that pitch gets corners of half its height, a soft
+wave. The SES carries no arcs, so a quarter circle is drawn in 8 straight pieces. The arcs cut off length, so the
+bumps are made that much higher (solved exactly from the drawn pieces: the skew is as before). On the
+mainboard's nine pairs alone, seed 0, round against square: the same 7 pairs laid and tuned, skew 0.00 by KiCad,
+no clearance error. `-Dwe.pairs.tune.round=false` gives the square bumps back.
+
+![A meander on MPU_PCIE_CLK_P of the mainboard, round (left) and square (right): the same place, the same length.](sw-meander-round.svg)
+![](sw-meander-square.svg)
 
 In the negotiation a pair counts for more than a single net: where a gate has more than room for, the
 connections of other nets are taken out first. To route a pair's connection before the others as well, in

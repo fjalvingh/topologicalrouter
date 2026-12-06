@@ -775,3 +775,22 @@ defaults): /usb/FTD and /usb/FPD routed so; FPDI_CLK not (its nets reach farther
 before). KiCad there: 14 clearance errors against 8: the 8 of the board's own (the jumpers RP1 to RP3, D9, D51:
 their pads on a polygon of no net) and 6 new, the +3V3 and +1V1 joins (`planes.join`, now on) 0.085 to 0.112 mm
 from RP3's and RP1's bridging polygon: not from the pairs. T27.
+
+## 2026-12-06: round meanders (`pairs.tune.round`, on)
+
+The user: "the meanders in diff pairs are square. Can we make those more round?" `PairTune.bumps` now
+rounds each of a bump's four corners by a quarter circle of radius r = min(s/2, h/2) (s the legs' pitch, the
+width and the clearance; h the bump's height as square): with r = s/2 a bump's top and the turn between two
+bumps are half circles; the first corner starts r before the first leg (inside the stretch's margin s). The
+SES has no arcs: 8 straight pieces a quarter circle. The added length is measured from the drawn pieces and the
+height raised by (by - added) / 2n (the added length grows 2n a mm of height with r fixed, so exact in one
+step); a height over `pairs.tune.high` goes on to one bump more. `-Dwe.pairs.tune.round=false`: square as before.
+Test: `theShorterTraceGetsAMeanderWhereItHasRoom` (1 mm exactly; no turn sharper than 1/8 of a quarter).
+
+The mainboard's nine pairs alone (`RouteSome`, `mb18.nets`, `-Dwe.pairs=true -Dfanout=true`, seed 0, 2
+workers, 2.5 min; `scratch-2026-12-06/round/`): round `r0` against square `q0`: both 34/39, the same 7
+pairs laid and tuned (skew 0.000 by the router), ETH_TRD1 "P and N would cross at an end", ETH_TRD3 open.
+KiCad (`tools/kicad_check.sh`): no clearance or skew error in either; pairs line 7 pairs, skew most 0.00,
+coupled 91 % (round) and 92 % (square) of the length. The pictures (`round/pic/m*-round.svg`, `-square.svg`;
+MPU_PCIE_CLK_P in `docs/switches/routing/`): the same places, the same lengths. Pairs are off by default:
+the bench is not touched.

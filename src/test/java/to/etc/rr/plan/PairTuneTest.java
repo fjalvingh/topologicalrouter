@@ -50,6 +50,16 @@ class PairTuneTest {
       assertTrue(q[1] <= 10 + 1e-9, "a bump toward N");
     }
     assertTrue(lines.get(1).size() > 2, "no bumps");
+    if (PairTune.ROUND) {
+      // rounded: no turn between two pieces sharper than one piece of a quarter circle
+      List<double[]> l = lines.get(1);
+      for (int i = 1; i + 1 < l.size(); i++) {
+        double a = Math.atan2(l.get(i)[1] - l.get(i - 1)[1], l.get(i)[0] - l.get(i - 1)[0]);
+        double b = Math.atan2(l.get(i + 1)[1] - l.get(i)[1], l.get(i + 1)[0] - l.get(i)[0]);
+        double turn = Math.abs(Math.IEEEremainder(b - a, 2 * Math.PI));
+        assertTrue(turn <= Math.PI / 2 / PairTune.ARC_PIECES + 1e-6, "a sharp turn at " + l.get(i)[0] + ", " + l.get(i)[1] + ": " + Math.toDegrees(turn));
+      }
+    }
   }
 
   /** Where no stretch has room for the bumps, nothing changes. */

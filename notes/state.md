@@ -12,7 +12,7 @@ work of the last days: exactness against the rule (T18, `-Dwe.atRule`), planes c
 `-Dwe.planes.join`), long ways round (T26). **Now: differential pairs routed as pairs** (T8, the user's
 decision of 2026-12-03; `-Dwe.pairs`, off; the plan, the answers and every measurement in `11-pairs.md`).
 Done: a pair as one wide net split into its two traces, pairs of vias, fan-in at ends whose pads are not side
-by side (necked leads), ports for nets of more pads and ends nothing else serves, the skew tuned by meanders,
+by side (necked leads), ports for nets of more pads and ends nothing else serves, the skew tuned by meanders (round since 2026-12-06, `pairs.tune.round`),
 pairs prized in legalising, P/N swap at a connector (`pairs.swap`, off), a last check of each pair's copper by
 the rules where it is (`pairs.check`, on). ulx3s, its 13 pairs alone: 10 laid (9 in full), KiCad no error from
 them; the whole ulx3s 413/464 with pairs (423/463 without; the difference is the pairs left out by rule).
