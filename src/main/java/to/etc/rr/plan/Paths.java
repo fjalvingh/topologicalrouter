@@ -512,6 +512,62 @@ public final class Paths {
     return new Points(v.x(), v.y(), v.cost(), layer, v.tri());
   }
 
+  /**
+   * T8, being tried ({@code -Dwe.pairs.viaAhead=COS}, off): a pair routed as one wide net may not
+   * turn back at a via ({@code Context.turnsBack}), and a plan that does is refused when it is
+   * placed and planned again without that point: in Glasgow's corner at U8 12 229 of 14 626 refused
+   * plans were refused for it, 58 % of the run's time. With the switch the search does not offer
+   * such a net a via point at which the straight way in from its own pad and the straight way on
+   * to the goal turn sharper than COS (their cosine: 0 a quarter turn, -1 nothing left out). The
+   * straight lines stand for the routes, which are not known yet, so the test at placing stays.
+   */
+  static final double VIA_AHEAD = Double.parseDouble(System.getProperty("we.pairs.viaAhead", "NaN"));
+
+  /** {@code pts} without the points {@link #VIA_AHEAD} leaves out for this connection; null if none. */
+  static Points ahead(Context ctx, Connection conn, double[] goal, Points pts) {
+    if (pts == null || Double.isNaN(VIA_AHEAD) || !ctx.board.prized.contains(conn.netId)) {
+      return pts;
+    }
+    double[] from = ctx.padCentre(conn.src);
+    int n = pts.size();
+    boolean[] keep = new boolean[n];
+    int kept = 0;
+    for (int i = 0; i < n; i++) {
+      double ax = pts.x()[i] - from[0];
+      double ay = pts.y()[i] - from[1];
+      double bx = goal[0] - pts.x()[i];
+      double by = goal[1] - pts.y()[i];
+      double la = Math.hypot(ax, ay);
+      double lb = Math.hypot(bx, by);
+      keep[i] = la < 1e-9 || lb < 1e-9 || (ax * bx + ay * by) >= VIA_AHEAD * la * lb;
+      if (keep[i]) {
+        kept++;
+      }
+    }
+    if (kept == n) {
+      return pts;
+    }
+    if (kept == 0) {
+      return null;
+    }
+    double[] x = new double[kept];
+    double[] y = new double[kept];
+    double[] cost = new double[kept];
+    int[] layer = new int[kept];
+    int[] tri = new int[kept];
+    for (int i = 0, j = 0; i < n; i++) {
+      if (keep[i]) {
+        x[j] = pts.x()[i];
+        y[j] = pts.y()[i];
+        cost[j] = pts.cost()[i];
+        layer[j] = pts.layer()[i];
+        tri[j] = pts.tri()[i];
+        j++;
+      }
+    }
+    return new Points(x, y, cost, layer, tri);
+  }
+
   /** Where a search may start from via points: triangles on its layer, costs, points, sources. */
   record SeedSet(int[] tris, double[] cost, double[] x, double[] y, int[] layer, int[] tri) {}
 
@@ -827,16 +883,20 @@ public final class Paths {
           if (e.getValue().seen() != null) {
             sources.put(
                 e.getKey(),
-                viaPoints(
+                ahead(
                     ctx,
-                    conn.netId,
-                    e.getKey(),
-                    e.getValue().seen(),
+                    conn,
                     goal,
-                    limit,
-                    taken,
-                    viaCost,
-                    onward));
+                    viaPoints(
+                        ctx,
+                        conn.netId,
+                        e.getKey(),
+                        e.getValue().seen(),
+                        goal,
+                        limit,
+                        taken,
+                        viaCost,
+                        onward)));
           }
         }
       }

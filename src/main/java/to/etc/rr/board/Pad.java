@@ -60,6 +60,12 @@ public final class Pad {
    */
   public int boned = -1;
 
+  /**
+   * A ball that gets a dog-bone whatever ring of its array it is in ({@code plan.Dogbone}): the
+   * ball of a differential pair that starts on another layer ({@code plan.PairNets.BONE_FIRST}).
+   */
+  public boolean boneAlways;
+
   /** The stub or the via of a dog-bone: the pad id of the ball it belongs to; -1 for none. */
   public int boneOf = -1;
 
@@ -94,6 +100,7 @@ public final class Pad {
     p.fanout = fanout;
     p.anchor = anchor == null ? null : anchor.clone();
     p.boned = boned;
+    p.boneAlways = boneAlways;
     p.boneOf = boneOf;
     p.stubEnd = stubEnd;
     p.facing = facing == null ? null : facing.clone();

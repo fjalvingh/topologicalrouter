@@ -197,11 +197,45 @@ public final class PairNets {
    * board has no pair.
    */
   public static Joined join(Board board) {
-    return join(board, LOOSE);
+    return join(board, LOOSE, Set.of());
   }
 
   /** The same; {@code loose}: a pair that cannot be routed as one is routed as two nets, not left out. */
   public static Joined join(Board board, boolean loose) {
+    return join(board, loose, Set.of());
+  }
+
+  /**
+   * A board is routed again with the pairs that stayed open as two loose nets each ({@code
+   * -Dwe.pairs.again=true}; off). A pair joined into one wide net needs a way of its whole width
+   * from end to end, and where the board has none (a dense corner of a ball array, a connector's
+   * pins) the wide net stays open, though its two nets by themselves would have been routed, and
+   * what it did lay stands in the way of others (Glasgow's corner at U8, 2026-12-07: 3 open
+   * without pairs, 34 with). The second routing leaves those pairs loose from the start and keeps
+   * the others; of the routings the one with the fewest connections open is the result.
+   */
+  public static final boolean AGAIN = Boolean.getBoolean("we.pairs.again");
+
+  /** Why a pair of the second routing is two loose nets. */
+  static final String STAYED_OPEN = "as a pair it stayed open in a first routing";
+
+  /** The names of the pairs that were joined into one net and are not routed in full. */
+  public static Set<String> lost(RoutingResult r, Joined j) {
+    Set<String> joined = new HashSet<>();
+    for (Fat f : j.fats()) {
+      joined.add(f.pair().name());
+    }
+    Set<String> out = new TreeSet<>();
+    for (Pairs.Report rep : r.pairs) {
+      if (joined.contains(rep.pair().name()) && !rep.routed()) {
+        out.add(rep.pair().name());
+      }
+    }
+    return out;
+  }
+
+  /** The same; the pairs named in {@code asTwo} are routed as two loose nets each. */
+  public static Joined join(Board board, boolean loose, Set<String> asTwo) {
     if (board.pairs.isEmpty()) {
       return null;
     }
@@ -233,6 +267,8 @@ public final class PairNets {
     // Two passes: first the pairs whose ends need no port, then (with the room between the ends of
     // the short ones of those kept from ports) the pairs that do.
     List<Pair> deferred = new ArrayList<>();
+    Map<Integer, Integer> rings = BONE_FIRST ? rings(board) : Map.of();
+    int[] below = new int[board.layers.size()]; // (per layer: the ports of deep ends put on it)
     for (int pass = 0; pass < 2; pass++) {
     boolean portsNow = PORTS && pass == 1;
     if (portsNow) {
@@ -307,6 +343,9 @@ public final class PairNets {
             clusterN.get(dist(q.centre(), m0) <= dist(q.centre(), m1) ? 0 : 1).add(q);
           }
         }
+      }
+      if (asTwo.contains(pair.name())) {
+        why = STAYED_OPEN;
       }
       if (why == null) {
         for (int i = 0; i < 2 && why == null; i++) {
@@ -390,6 +429,8 @@ public final class PairNets {
                 no = p.name + " and " + n.name + " have more pads of their nets beside them";
               } else if (shared.isEmpty()) {
                 no = p.name + " and " + n.name + " share no layer traces are routed on";
+              } else if (deep(rings, p, n)) {
+                no = p.name + " and " + n.name + " lie deep in a ball array";
               } else if (p.shape.distance(n.shape) <= NEAR) {
                 e = launch(p, n, facing[i], half, width, between);
                 Geometry hull = p.shape.union(n.shape).union(e.area()).convexHull();
@@ -406,7 +447,7 @@ public final class PairNets {
               } else {
                 no = p.name + " and " + n.name + " are " + to.etc.rr.util.Num.fixed(p.shape.distance(n.shape), 2) + " mm apart";
               }
-              if (e == null && fanNow && single && !shared.isEmpty() && p.shape.distance(n.shape) <= FAN_APART) {
+              if (e == null && fanNow && single && !shared.isEmpty() && !deep(rings, p, n) && p.shape.distance(n.shape) <= FAN_APART) {
                 double[] here = middle(p, n);
                 double[] there = middle(two[1 - i][0], two[1 - i][1]);
                 double tx = there[0] - here[0];
@@ -462,7 +503,7 @@ public final class PairNets {
               double ty = there[1] - here[1];
               double tl = Math.hypot(tx, ty);
               double[] toward = tl < 1e-9 ? new double[] {1, 0} : new double[] {tx / tl, ty / tl};
-              Ported pt = portIn(work, pair, p, n, sigma, i == 1, toward, there, other == null ? null : other.facing(), half, width, between);
+              Ported pt = portIn(work, pair, p, n, sigma, i == 1, toward, there, other == null ? null : other.facing(), half, width, between, deep(rings, p, n) ? below : null);
               if (pt != null) {
                 tryEnds[i] = pt.end();
                 tryPads[i] = pt.rect();
@@ -500,12 +541,12 @@ public final class PairNets {
           why = first;
         }
       }
-      if (why != null && PORTS && pass == 0) {
+      if (why != null && PORTS && pass == 0 && !asTwo.contains(pair.name())) {
         deferred.add(pair);
         continue;
       }
       if (why != null) {
-        boolean asLoose = loose || isShort(ps, ns);
+        boolean asLoose = loose || isShort(ps, ns) || asTwo.contains(pair.name());
         left.add(new Left(pair, why, Math.max(0, ps.size() - 1) + Math.max(0, ns.size() - 1), asLoose));
         if (!asLoose) {
           // out of the routing: the pads stay as copper of no routed net, which other copper keeps
@@ -545,6 +586,7 @@ public final class PairNets {
               gone.add(q);
               Pad c = q.copy();
               c.netId = lead[k];
+              c.boneAlways = deep(rings, two[i][0], two[i][1]);
               added.add(c);
             }
           }
@@ -852,6 +894,36 @@ public final class PairNets {
 
   static final boolean LOCALS = !"false".equals(System.getProperty("we.pairs.locals"));
 
+  /**
+   * T8, being tried ({@code -Dwe.pairs.boneFirst=true}, off): an end of a pair whose balls lie in a
+   * ball array, one of them {@link Dogbone#DEPTH} rings deep or more, does not start on the balls'
+   * layer. There a way out is one trace wide between two balls, and the lead-ins of every pair of
+   * the corner want the same few (Glasgow at U8, 2026-12-07: 18 of 20 lead-ins open, and the leads
+   * of the ends fanned in on the top layer stood in the gaps the others' dog-bones need). Such an
+   * end starts at a port on the far outer layer instead, outside the array, and both its balls get
+   * a dog-bone ({@link Pad#boneAlways}), as any ball that deep gets one: the lead-ins run from the
+   * dog-bones' vias to the port on the layers below.
+   */
+  static final boolean BONE_FIRST = Boolean.getBoolean("we.pairs.boneFirst");
+
+  /** Per ball of an area array, by pad id, the ring it is in (1 the outer row). */
+  static Map<Integer, Integer> rings(Board board) {
+    Map<Integer, Integer> out = new HashMap<>();
+    for (Dogbone.Field f : Dogbone.fields(board)) {
+      for (int k = 0; k < f.balls().size(); k++) {
+        out.put(f.balls().get(k).padId, f.ring(k));
+      }
+    }
+    return out;
+  }
+
+  /** Whether both pads are balls of an array and one of them is deep enough for a dog-bone. */
+  static boolean deep(Map<Integer, Integer> rings, Pad p, Pad n) {
+    Integer a = rings.get(p.padId);
+    Integer b = rings.get(n.padId);
+    return a != null && b != null && Math.max(a, b) >= Dogbone.DEPTH;
+  }
+
   /** A port end: the end, the wide net's pad (the meeting rectangle) and the pads of P's and N's ports. */
   record Ported(End end, Pad rect, Pad pPort, Pad nPort) {}
 
@@ -866,7 +938,30 @@ public final class PairNets {
    * 16 directions up to {@link #PORT_REACH} past the pads' front, the nearest facing the other end the
    * most; null where none is free.
    */
-  static Ported portIn(Board board, Pair pair, Pad p, Pad n, int sigma, boolean atB, double[] toward, double[] there, double[] thereFacing, double half, double width, double clearance) {
+  static Ported portIn(Board board, Pair pair, Pad p, Pad n, int sigma, boolean atB, double[] toward, double[] there, double[] thereFacing, double half, double width, double clearance, int[] below) {
+    if (below != null) {
+      // the layers the pads are not on, the one with the fewest such ports first (of equals the
+      // farthest): thirteen pairs of one corner do not all leave it on one layer
+      List<Integer> ls = new ArrayList<>();
+      for (int l = board.layers.size() - 1; l >= 0; l--) {
+        if (!p.on(l) && !n.on(l) && board.traces(l)) {
+          ls.add(l);
+        }
+      }
+      ls.sort((x, y) -> below[x] != below[y] ? Integer.compare(below[x], below[y]) : Integer.compare(y, x));
+      for (int l : ls) {
+        Ported pt = portOn(board, pair, p, n, sigma, atB, toward, there, thereFacing, half, width, clearance, l);
+        if (pt != null) {
+          below[l]++;
+          return pt;
+        }
+      }
+    }
+    return portOn(board, pair, p, n, sigma, atB, toward, there, thereFacing, half, width, clearance, -1);
+  }
+
+  /** {@link #portIn} on layer {@code onLayer}; -1: on the first layer the two pads share. */
+  static Ported portOn(Board board, Pair pair, Pad p, Pad n, int sigma, boolean atB, double[] toward, double[] there, double[] thereFacing, double half, double width, double clearance, int onLayer) {
     double[] mid = middle(p, n);
     Rules rules = board.rules;
     double edge = rules.edgeClearanceOrDefault();
@@ -879,6 +974,9 @@ public final class PairNets {
           break;
         }
       }
+    }
+    if (onLayer >= 0) {
+      layers = Set.of(onLayer); // (the lead-ins come down by the balls' dog-bones)
     }
     if (layers.isEmpty()) {
       return null;
@@ -1822,6 +1920,8 @@ public final class PairNets {
         lost.add(l.pair().p());
         lost.add(l.pair().n());
         laid.put(l.pair().p(), "not routed: " + l.why());
+      } else if (l.why().equals(STAYED_OPEN)) {
+        laid.put(l.pair().p(), "routed as two loose nets, a warning: " + STAYED_OPEN);
       } else if (!j.loose()) {
         laid.put(l.pair().p(), "routed as two loose nets, a warning: a pair this short (its pads within "
             + to.etc.rr.util.Num.fixed(SHORT, 1) + " mm) is not coupled; it cannot be laid as a pair: " + l.why());

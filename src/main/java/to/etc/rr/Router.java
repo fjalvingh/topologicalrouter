@@ -283,6 +283,29 @@ public final class Router {
    * Session} for the event types).
    */
   public static RoutingResult routeBoard(Board board, Args a) {
+    RoutingResult best = routeBoard(board, a, Set.of());
+    if (!PairNets.AGAIN || a.resume != null) {
+      return best;
+    }
+    // The pairs that stayed open as one wide net, as two loose nets each in a routing of its own
+    // (PairNets.AGAIN): at most twice more, while a routing leaves fewer open than the best before.
+    Set<String> apart = new java.util.TreeSet<>();
+    RoutingResult last = best;
+    for (int pass = 0; pass < 2 && !apart.containsAll(last.lostPairs); pass++) {
+      apart.addAll(last.lostPairs);
+      if (Boolean.getBoolean("we.pairs.debug")) {
+        System.out.println("pairs routed again as loose nets: " + String.join(", ", apart));
+      }
+      last = routeBoard(board, a, apart);
+      if (last.unrouted.size() >= best.unrouted.size()) {
+        break;
+      }
+      best = last;
+    }
+    return best;
+  }
+
+  private static RoutingResult routeBoard(Board board, Args a, Set<String> apart) {
     long t0 = System.nanoTime();
     final Board given = board; // (as read: every pour, also those the routing does not count on)
     Options options = a.options != null ? a.options : new Options();
@@ -298,7 +321,7 @@ public final class Router {
       poured = sorted.said();
     }
     // T8: each differential pair that can be is routed as one net of its own (plan.PairNets, -Dwe.pairs)
-    PairNets.Joined joinedPairs = options.pairs ? PairNets.join(board) : null;
+    PairNets.Joined joinedPairs = options.pairs ? PairNets.join(board, PairNets.LOOSE, apart) : null;
     if (joinedPairs != null) {
       board = joinedPairs.board();
     }
@@ -1016,6 +1039,7 @@ public final class Router {
         List.copyOf(Pairs.report(work, ctx.conns, open, buried, lines, wireNet, wireLayer, vias));
     if (joinedPairs != null) {
       result = PairNets.split(result, joinedPairs); // (the pairs' two nets from each wide trace)
+      result.lostPairs = PairNets.lost(result, joinedPairs);
     }
     // What the routing leaves of the plane nets, as the CAD tool will count it (T24, plan.Planes).
     if (PLANES) {

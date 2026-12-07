@@ -350,7 +350,7 @@ public final class Dogbone {
         boolean plane = board.planeNets.contains(ball.netId);
         if (ball.netId < 0
             || (plane ? Fanout.covered(board, ball) || !inner.containsKey(ball.netId)
-                : !routed.contains(ball.netId) || ring < depth)) {
+                : !routed.contains(ball.netId) || (ring < depth && !ball.boneAlways))) {
           continue;
         }
         List<int[]> gaps = new ArrayList<>(); // (gap i, gap j: doubled), cost

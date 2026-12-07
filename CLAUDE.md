@@ -56,26 +56,22 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-06, evening)
+## Now (2026-12-07, evening)
 
-**The night of 2026-12-06 to 07** (agreed, from 22:15; waiter `night6/go.sh` started again after the reboot,
-`night6/night.sh`): the via price (T26) `-Dwe.viaPitches=46 -Dwe.viaPitches.late=8` on the mainboard (seeds 0,
-1, `mb-n6-l0/l1`) and Glasgow (`glasgow-n6-l`), against night5's controls; and the whole mainboard with pairs
-(`mb-n6-p0`, the user's request). All four with `night6/rr-via.jar` = c7eb7ea with `night6/via-late.patch`
-alone (the review's fix of `viaPitches.late`, asked for that evening; the rest of the review's fixes are not in
-it). Results in `night6/night.out` and
-the run directories. **Glasgow (`glasgow-n6-l`) was killed at 22:26 for want of memory (my fault:
-`notes/12-review-fixes.md`, the last entry) and started again at 22:28 outside `night.sh`**: its line is in
-`night6/glasgow-l.out`. **After them** `night6/after.sh` runs by itself (`night6/after-go.sh`): the mainboard
-with 0c584cd's jar (`mb-n6-a0`: must equal `mb-n6-l0`; the first run with the state check that reports) and
-with the five `we.x.*` corrections (`mb-n6-x0`, `-x1`, and `glasgow-n6-x` if memory allows); results in
-`night6/after.out`. **Also queued that night** (`notes/12-review-fixes.md`, the last entry): `night6/gap.sh` (three corner runs at U8
-of the trial switch `we.pairs.viaAhead`, jar `u8/rr-ahead.jar`, worktree `../rr-turn`; `gap.out`), `night6/test-go.sh`
-(the tests of the comments' rewrite; `test-go.out`), `night6/late.sh` after `after.sh` (the bench's times old against
-new, `fix1/quiet1/`; `late.out`). **Uncommitted:** the documentation and 99 source files' comments without the Python
-(comments only; commit when the user asks, after reading `test-go.out`). Before 22:15 after a reboot: `pgrep -af night6/go.sh`, and if it is gone start it again
-(`nohup bash build/eval-2026-11-17/night6/go.sh > build/eval-2026-11-17/night6/go.out 2>&1 &`). **Next morning:** read them (`t28/sum.sh`, KiCad's counts), journal them in
-`notes/09-stock-taking.md` (via) and `notes/11-pairs.md` (pairs), then propose the via default to the user.
+**The day of 2026-12-07** (`notes/11-pairs.md` and `notes/12-review-fixes.md`, the last entries; all of it
+uncommitted: commit only when asked). **Pairs at Glasgow's U8:** three trial switches, off, documented:
+`we.pairs.viaAhead=COS` (no via point behind the pad: the corner's time down 36 to 44 %), `we.pairs.boneFirst` (an
+end deep in a ball array starts at a port on a layer below, its balls get dog-bones) and `we.pairs.again` (pairs
+left open are routed as two loose nets in a further routing; the one with the fewest open is kept). With all three
+the corner ends as without pairs (3 open; 34 before) with three of sixteen pairs laid, on two seeds; ulx3s no
+harm. **Running into the night:** `mb-n7-pa0`, the mainboard with pairs and the three (compare `mb-n6-p0`: 1220,
+21 open, ETH_TRD3 and ETH_TRD0 open). Owed after it: Glasgow whole with them (17 GB, a night), perturbed runs.
+**The five `we.x.*` corrections on the mainboard, seeds 0 and 1:** no gain (4 fewer routed, 4 to 6 more open by
+KiCad both times); the user to decide whether they go in as plain code. **Proposed, waiting:** `we.viaPitches=46`
+as the default, without `late`. **Owed:** `fix1/quiet1.sh` (the bench's times old against new, a quiet machine).
+**A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
+comments no longer refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history
+stays, "all documentation must stand by itself"): keep it so in whatever is written.
 
 **The review's fixes (2026-12-06 evening, 8e0a897; `notes/12-review-fixes.md`):** speed and corrections with
 the bench byte-identical (the control is now `build/perturb/R-def`); **blinkSP1 is routed inside its own
@@ -87,12 +83,8 @@ last journal entries). Owed: the bench's times old against new on a quiet machin
 
 **The pairs phase (T8)** after the day of 2026-12-06 (`notes/11-pairs.md`, the last five entries): round
 meanders (`pairs.tune.round`); ETH_TRD1 laid again (`pairs.startTurn`; `PairCheck` by copper and by circles);
-the mainboard's pairs alone 36/39, 8 of 9, KiCad no error. **Next: Glasgow's escape at U8 with pairs**:
-reproduced (`scratch-2026-12-06/u8/`: the LVDS corner, 50 nets, 38 open at U8 with pairs, 2 without), but a
-run with pairs takes 40 min (6 without). Why is found (2026-12-06 evening): the join was 18 minutes of the
-whole board (mended), and in the corner 58 % is plans of the wide nets refused for turning back at a via and
-planned again (`u8/sub2.sh`, `-Dwe.placeLog=true`). Next: stop those plans being made (the user to choose
-how), which should also give the test under 30 minutes. The scratch tools of these days:
+the mainboard's pairs alone 36/39, 8 of 9, KiCad no error. Glasgow's escape at U8 with pairs is the corner test
+`scratch-2026-12-06/u8/sub2.sh JAR NAME "PROPS" SEED corner.nets` (25 min, 5 GB; above). The scratch tools of these days:
 `build/eval-2026-11-17/scratch-2026-12-06/` (`notes/boards.md`). The repository is to become public (the user,
 2026-12-03), so nothing secret goes into it.
 

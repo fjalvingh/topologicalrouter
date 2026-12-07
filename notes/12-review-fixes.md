@@ -274,3 +274,38 @@ make the names standard. We have no users yet. Commit after."): `Dsn.readDsn`'s 
 what was missing; the application's "No such file: ..." and "No permission to read the file: ..."; `firstMin`,
 `firstMax`, `inQuotes`, `nameList` for `pyMin`, `pyMax`, `pyRepr`, `pyList`. **Still owed, to be agreed for a
 window:** `after.sh` (45 GB, about 4 hours), the corner runs (`u8/ahead.sh`, 15 GB, 40 min), `fix1/quiet1.sh`.
+
+## 2026-12-07, 09:50 to 12:59: the mainboard with the current jar, and with the five corrections (seed 0)
+
+Two runs side by side (agreed with the user, 18 GB together), jar `night6/rr-0c584cd.jar`, both with
+`-Dwe.viaPitches=46 -Dwe.viaPitches.late=8 --seed 0` (`t28/mbx.sh`; outputs `night6/mb-n6-a0.out`, `mb-n6-x0.out`).
+
+| Run | Routed | Sum per variant | Vias | Length | KiCad open | Time |
+|---|---|---|---|---|---|---|
+| `mb-n6-l0` (the night; 8e0a897's jar) | 1225/1243 | 193 [19, 18, 26, 26, 19, 37, 32, 16] | 1898 | 29856 mm | 15 in 15 nets | 13961 s |
+| `mb-n6-a0` (0c584cd's jar) | 1225/1243 | 193 (the same) | 1898 | 29856 mm | 15 in 15 nets | 10987 s |
+| `mb-n6-x0` (+ `we.x.hist/hold/paths/restore/catchUp`) | 1221/1244 | 202 [25, 30, 23, 21, 24, 32, 24, 23] | 1966 | 31128 mm | 21 in 19 nets | 11307 s |
+
+- **`mb-n6-a0` equals `mb-n6-l0` byte for byte** (`cmp` of the SES): `we.placeLog` and the reporting state check
+  change nothing, and the mainboard routes the same from one run to the next. No `IllegalStateException` in either
+  log; KiCad: 9 `skew_out_of_range` in all three, nothing else.
+- **The times are not a comparison:** the night's run shared the machine with three others, these two with each
+  other and the corner runs.
+- **The five corrections on one seed: 4 fewer routed, 6 more open by KiCad, sum 202 against 193, 68 more vias,
+  4 % more length.** One seed moves the sum by about 25 either way, so this is not a verdict; it is no gain either.
+  The variants move apart differently (the worst is 32 against 37, the best 21 against 16). Owed before a
+  conclusion: seed 1 (`mb-n6-x1` against `mb-n6-l1`: 1225, sum 211, 17 open), and Glasgow with them.
+
+**16:44, seed 1 with the five corrections** (`mb-n6-x1`, the same jar and switches, alone on the machine but for
+corner runs; `night6/mb-n6-x1.out`):
+
+| Run | Routed | Sum per variant | Vias | Length | KiCad open | Time |
+|---|---|---|---|---|---|---|
+| `mb-n6-l1` (the night) | 1225/1243 | 211 | | | 17 | |
+| `mb-n6-x1` (+ the five `we.x.*`) | 1221/1243 | 207 [31, 25, 26, 20, 31, 20, 26, 28] | 1973 | 30806 mm | 21 in 18 nets | 10355 s |
+
+No `IllegalStateException`; KiCad 9 `skew_out_of_range`, nothing else. **Over the two seeds the corrections gain
+nothing on the mainboard:** the sum 202 and 207 against 193 and 211 (inside one seed's noise), but the best
+variant, which is the result, has 4 fewer routed and 6 and 4 more open by KiCad both times. They are corrections
+(the code does what it says), not improvements: whether they go in as plain code is the user's to decide, knowing
+this; Glasgow with them is still owed if the answer hangs on it.

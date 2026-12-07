@@ -70,6 +70,9 @@ public final class RoutingResult implements Ses.Routed {
    */
   public List<Pairs.Report> pairs = List.of();
 
+  /** The names of the pairs routed as one wide net that are not routed in full ({@code PairNets.lost}). */
+  public java.util.Set<String> lostPairs = java.util.Set.of();
+
   /**
    * T24: what the routing leaves of each plane net that has a pour, counted as the CAD tool will
    * (its fill cut by the traces and vias, the groups its pads then fall into; {@code plan.Planes}).
@@ -219,6 +222,7 @@ public final class RoutingResult implements Ses.Routed {
     r.widthNet = widthNet;
     r.why = why;
     r.pairs = pairs;
+    r.lostPairs = lostPairs;
     r.planes = planes;
     r.escapes = escapes;
     r.stuck = stuck;

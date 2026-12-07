@@ -134,6 +134,9 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.pairs.fanExit` | 1.0 | knob | [routing](routing/index.md#we-pairs-fanexit) |
 | `we.pairs.locals` | on | default | [routing](routing/index.md#we-pairs-locals) |
 | `we.pairs.noTurnBack` | on | default | [routing](routing/index.md#we-pairs-noturnback) |
+| `we.pairs.again` | off | candidate | [routing](routing/index.md#we-pairs-again) |
+| `we.pairs.boneFirst` | off | candidate | [routing](routing/index.md#we-pairs-bonefirst) |
+| `we.pairs.viaAhead` | off | candidate | [routing](routing/index.md#we-pairs-viaahead) |
 | `we.pairs.wrap` | on | default | [routing](routing/index.md#we-pairs-wrap) |
 | `we.pairs.joinNear` | on | default | [routing](routing/index.md#we-pairs-joinnear) |
 | `we.pairs.keepExits` | on | default | [routing](routing/index.md#we-pairs-keepexits) |

@@ -935,3 +935,157 @@ Seed 0, `-Dwe.pairs=true -Dwe.viaPitches=46 -Dwe.viaPitches.late=8`, jar `night6
 With pairs KiCad reports no error at all (the nine skew errors of every run without pairs are gone), for 5
 connections fewer routed and 6 more open by KiCad's count than the same run without pairs: one seed, so the 5 is
 inside the noise. The pairs' own lines of the log (how many laid as a pair, tuned) are still to be read.
+
+## 2026-12-07, 09:13 to 09:42: a trial for the turn-back plans, `we.pairs.viaAhead` (not in the tree)
+
+The corner at U8 (`corner.nets`, seed 0, pairs, `we.placeLog`), three runs side by side, jar `u8/rr-ahead.jar` =
+0c584cd with `u8/via-ahead.patch` (worktree `../rr-turn`): for a joined pair's net `Paths.find` is offered no via
+point at which the straight way in from the connection's own pad and the straight way on to the goal turn sharper
+than COS (their cosine). The test at placing (`Context.turnsBack`) stays.
+
+| Run | Routed | Open, at U8 | Pairs laid | Time | Plans of the wide nets: placed | refused, turning back | refused, other | given up after 8 plans |
+|---|---|---|---|---|---|---|---|---|
+| `ca-off` (off; = `cp3` byte for byte) | 159/194 | 37, 34 | 5 | 1717 s | 2188 | 12 229 | 2397 | 1122 |
+| `ca0` (COS 0) | 158/194 | 35, 34 | 6 | 1101 s | 1541 | 2102 | 1771 | 28 |
+| `ca5` (COS -0.5) | 158/193 | 36, 33 | 7 | 969 s | 1505 | 3386 | 2017 | 160 |
+
+(Times side by side on a machine otherwise quiet; `cp3` took 2486 s beside a perturbed set.) The refused plans
+fall to a sixth to a quarter and the run takes 56 to 64 % of the time, with the result where it was: one connection
+fewer routed, one or two fewer open, one or two more pairs laid, all inside what one seed shows. `ca5` counts 193
+connections where the others count 194: not looked into. The corner is still far from the 3 open of the run without
+pairs, so the turn-back plans cost time and are not what loses U8. One seed, one corner: a trial, not a judgement.
+
+**The switch is in the tree** (the user, 2026-12-07: agreed), `we.pairs.viaAhead`, off, a candidate
+(`docs/switches/routing/`); uncommitted.
+
+**What loses U8 with pairs: a first reading of `ca0.log`** (no run made for it). Of its 35 open connections 23 are
+lead-ins or the pairs behind them: 14 are a ball to its port (`U8-P3 -> U8-P3'` and the like), every one "no way
+at all, even across other traces: 5 gaps round what it reaches too narrow for its trace", and every one names the
+same nearest gap, on F.Cu between pad J6-30 and a via of VIO_AUX; the log's summary puts 17 open connections "at
+J6", 12 of them walled in, with the router's own vias in the way (a via of VIO_AUX 13 times, of +3V3 12 times).
+Nine pairs are "routed as a pair, open", and of the seven laid five have "1 (or 2) of its pads not reached". So the
+loss is not in the wide trace's way out of the array but **at the ports**: a port stands where the lead-in from its
+ball cannot reach it, walled by plane vias the router itself put there. `PairNets`' port search asks for room of a
+trace's width round each port (`portFree`), not for a way to it. **To look at next (needs a corner run with a
+picture, 5 GB):** where the ports of U8's pairs stand against the plane vias (which is made first), and whether a
+port may be taken only where its ball reaches it on the empty board.
+
+## 2026-12-07, 09:55 to 10:13: where the ports stand at U8 (`cd5`, a picture)
+
+`cd5` = `ca5` again with `-Dwe.pairs.debug=true` (the main tree's jar with the switch, `u8/rr-dbg.jar`): the same SES
+byte for byte, 1050 s. Its `pair ... end` lines give every end's kind and place; `u8/cd5-ports.png` draws them over
+the pads, the top layer's traces and all vias (window x 149.5 to 163.5, y -119 to -108).
+
+**The reading of the morning was wrong in its cause.** The plane vias do not wall the ports in: there are four in
+the window. (The gap "between pad J6-30 and a via of VIO_AUX" that fourteen lines name is only the nearest narrow
+gap round a reach that covers the whole free top layer.) What the picture shows:
+
+- Of U8's 16 pair ends, 6 are **fanned** (leads laid to a spot outside the array when the pair is made: Z12, Z13,
+  Z11, Z7, Z3, Z6) and 10 are **ports** (a rectangle with two small pads outside the array, the ball joined to its
+  pad by a lead-in net that the router routes: Z14, Z15, Z9, Z0, Z10, Z8, Z4, Z5, Z1, Z2). The ports stand in a
+  strip 0.6 to 2.4 mm west and south of the corner, all on F.Cu.
+- **The lead-ins are what is open:** 18 of the 20 at U8 (L2, L4, L5, M4, N3, M6, N6, N1, P2, N4, P3, P4, R3, P6, P5,
+  R4, T3, R5); only L1 and one of Z2's arrive. Their balls are in columns 2 to 6 of the array: a lead-in has to cross
+  one to five columns of balls **on the top layer**, where one trace fits between two balls, and all of them towards
+  the same corner. Without pairs these balls leave by a dog-bone via to another layer (74 dog-bones under U8, 58
+  with pairs: the pairs' balls get none).
+- The pairs that are laid from a port (Z8, Z4, Z2, Z14, Z9) are laid in the open between U8 and J6, their wide
+  traces across the array's west side, so they are complete from port to connector and open at the balls ("1, 2 or
+  3 of its pads not reached"); and they close what little way the lead-ins had.
+
+**So U8 is lost because a pair's end inside a ball array is brought out on the top layer.** A port is a device for
+an end whose pads the wide trace cannot leave (a connector's row, an array's outer ring); for a ball two or more
+rings in it asks a top-layer escape that does not exist. **Direction, for the user to choose:** give a pair's balls
+their dog-bones as any ball gets them, and start the pair on the layer below from the two dog-bone vias (they stand
+a lattice step apart: the pair's via pair, turned as the lattice has them), with the port, if one is needed, on
+that layer; or keep such a pair as two loose nets up to the array's edge. Not tried.
+
+## 2026-12-07, 10:20 to 11:16: dog-bones first for a pair's balls deep in an array (`we.pairs.boneFirst`, the user: "Try 1")
+
+**Why the pairs' balls had no dog-bone** (scratch `BoneLook`, set-up only: the pairs joined, then `Dogbone.place`):
+of the 20 balls of U8's ten port ends 4 got one (L5, M6, N6, P6); without pairs every one three rings deep has one.
+The ends fanned in on the top layer (Z13 from L3/M3, Z7 from M5/N5) lay their two leads down the columns of the
+array, through the gaps the others' vias need.
+
+**The switch** (off; in the tree, uncommitted): an end whose two pads are balls of an array, one of them
+`Dogbone.DEPTH` rings deep or more, is neither launched nor fanned in on the balls' layer; it gets a port on a
+layer the balls are not on, and both balls get a dog-bone whatever their ring (`Pad.boneAlways`). The lead-ins then
+run from the dog-bones' vias to the port. Set-up: 18 of the pairs' balls boned, 76 of 98 under U8, 13 port ends.
+
+| Run (corner, seed 0, `viaAhead=-0.5`) | Routed | Open, at U8 | Pairs laid | of them complete | Dog-bones U8 | Time |
+|---|---|---|---|---|---|---|
+| `ca5`/`cd5` without | 158/193 | 36, 33 | 7 | 1 (Z12) | 58 of 91 | 969 s |
+| `cb5` every such port on B.Cu (`rr-bone.jar`) | 162/190 | 42, 35 | 4 | 3 (Z12, Z14, Z15) | 74 of 98 | 1681 s |
+| `cb6` the ports over B.Cu, In3.Cu, In2.Cu, the layer with the fewest first (`rr-bone2.jar`, the tree) | 163/190 | 34, 30 | 5 | 3 (Z12, Z13, Z8) | 74 of 98 | 1444 s |
+| `cn3` no pairs | 186/189 | 3, 2 | | | 74 of 97 | 554 s |
+
+Pictures (`u8/ports.py RUN LAYER INDEX OUT`): `cb5-B.png`, `cb6-F.png`. **What they show.** Where it gets through
+it is the designer's shape: two dog-bones, short leads to the port below, the pair from there, a via pair up, on to
+the connector on top (Z12 in `cb5`, Z13 and Z8 in `cb6`). In `cb5` thirteen ports stood in a pocket of 3 by 4 mm
+on one layer and the other nets' traces on B.Cu closed it; over three layers (`cb6`) it is a little better than
+without the switch (34 open against 36, three pairs whole against one) and takes half as long again. **Still
+open:** ten pairs' wide nets do not get from their port to J6 ("no room in 12 gaps ... too narrow for its trace
+with nothing in it"): the ports stand close together at the array's corner, a rectangle and two pads each, facing
+the same way, and a wide trace needs 0.85 mm of front. Not yet looked at layer by layer. One seed, one corner.
+
+## 2026-12-07, afternoon: a pair that stays open is routed again as two loose nets (`we.pairs.again`)
+
+**Why.** Read `cb6` once more for what stops the ten pairs: not one cause. The pair is two traces of 0.2 mm and a
+gap of 0.25 mm on a board whose single trace is 0.09 mm; under the array's west side and between the two columns of
+J6 a way that wide exists for a few pairs, not for sixteen. The open wide nets name gaps at both ends: at U8 beside
+the other pairs' ports and via pairs, at J6 between a pad and the lead-in vias of the ports there (Z6, Z4, Z2 and Z8
+have a port at J6 too: "too short ... leave no room between their ways out"). Starting the pair at its two dog-bone
+vias, which I proposed, would not help: under the array the way between two rows of vias is one trace wide. What
+the router lacks is the way back: a pair that finds no way stays open and its ports, lead-ins and vias stand in the
+way of the rest, though without pairs the same nets are routed (186 of 189).
+
+**The switch** (off; `PairNets.AGAIN`, `Router.routeBoard`): when a routing leaves pairs that were joined into one
+net not routed in full (`RoutingResult.lostPairs`, from `PairNets.lost`), the board is routed again with those pairs
+as two loose nets each from the join on (`PairNets.join(board, loose, asTwo)`); once more if that routing loses
+other pairs; a routing is kept only if it leaves fewer connections open than the best before. Not for a resumed
+routing. The report: "routed as two loose nets, a warning: as a pair it stayed open in a first routing".
+
+| Run (corner, seed 0, `viaAhead=-0.5`) | Routed | Open, at U8 | As pairs, whole | Loose | Time |
+|---|---|---|---|---|---|
+| `cn3` no pairs | 186/189 | 3, 2 | | | 554 s |
+| `cb6` `boneFirst` | 163/190 | 34, 30 | 3 | | 1444 s |
+| `cg1` `boneFirst` + `again` (`rr-again.jar`) | 185/188 | 3, 2 | 3 (Z12 83 % coupled, tuned; Z13 95 %, tuned; Z8 86 %, not tuned: no room for its meander, skew 3.09) | 13 | 1610 s |
+
+One further routing sufficed (13 pairs loose; it lost no other pair) and took 335 s of the 1610. The three open
+are the +3V3 connections open without pairs too (C67-1, C69-1, C117-1). Tests on the tree with `viaAhead`,
+`boneFirst` and `again`: 298, none failing (13:54 to 14:04). **Owed:** other seeds and the corner without
+`boneFirst` (`cg2` to `cg4`, running); a whole board (the mainboard with pairs, where ETH_TRD3 and ETH_TRD0 stayed
+open; Glasgow); Z8's skew: a pair laid but not tuned is over its limit, which the loose nets are too.
+
+**15:30, three more corner runs** (`rr-again2.jar`: the tree, with the report's wording mended; all `again`,
+`viaAhead=-0.5`; each needed one further routing):
+
+| Run | Seed | `boneFirst` | Open | As pairs | Loose | Time |
+|---|---|---|---|---|---|---|
+| `cg1` | 0 | on | 3 (the +3V3 three) | 3: Z12, Z13 tuned; Z8 not tuned, skew 3.09 | 13 | 1610 s |
+| `cg2` | 0 | off | 6 (the three, and U8-K1, K2, K3 to B.DIR7, B.Q7, B.Q5) | 2: Z12 tuned; Z6 not tuned, skew 10.59 | 14 | 1222 s |
+| `cg3` | 1 | on | 3 (the three) | 3: Z12, Z11, Z8, all tuned | 13 | 1474 s |
+| `cg4` | 1 | off | 3 (the three) | 1: Z6 not tuned, skew 14.42 | 15 | 1476 s |
+
+With `boneFirst` both seeds end at the three connections open without pairs and three pairs laid (five of six
+tuned); without it fewer pairs, one seed three more open, and Z6 laid from a top-layer port with a skew of 10 to
+14 mm. So in this corner `again` is what brings the board back and `boneFirst` what gets pairs through. Two seeds,
+one corner: no verdict yet; owed a whole board and perturbed runs.
+
+**15:31, the bench's ulx3s whole** (`boards/ulx3s.dsn`, `scratch-2026-12-06/ulx/`, `rr-again2.jar`, one run each;
+the board's usual result without pairs is 206/590, `nop`, as `build/perturb/R-def`):
+
+| Run | Routed | Laid as pairs | Time |
+|---|---|---|---|
+| `base` `pairs` | 208/605 | 4 (GPDI_D2, D1, D0, CLK); USB_FTDI_D and USB_FPGA_D open; FPDI_D1, D0, CLK not routed (no end) | 118 s |
+| `all` + `viaAhead=-0.5`, `boneFirst`, `again` | 220/607 | 6 (those, USB_FPGA_D by two via pairs, FPDI_CLK from ports at both ends, not tuned, skew 3.03); USB_FTDI_D open; FPDI_D1, D0 not routed | 298 s |
+
+No harm, two more pairs laid (which switch did it is not separated). `again` made one further routing (USB_FTDI_D
+loose) and did not keep it: it left no fewer open. So the time was 2.5 times for nothing there; and a pair that
+has no end at all ("not routed") is not `again`'s business, though it too could be two loose nets (`pairs.loose`).
+
+**16:45, the mainboard's nine pairs alone** (`round/sub.sh`, `mb18.nets`, `rr-again2.jar`, seeds 0, 1, 2; about 2
+min a run): without the three switches (`ag-b0` to `ag-b2`) 36/39 and 8 of 9 laid on each seed, ETH_TRD3 "routed as
+a pair, open"; with `viaAhead=-0.5`, `boneFirst`, `again` (`ag-a0` to `ag-a2`) **38/39 and 9 of 9 laid and tuned on
+each seed** (ETH_TRD3 by one via pair, coupled 97 %); the one open is a lead-in of PCIE_FPGA_TX_N at U1. Which of
+the three does it is not separated (ETH_TRD3 was lost to a sharp turn at its via, which is `viaAhead`'s business).

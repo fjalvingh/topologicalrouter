@@ -33,6 +33,9 @@ that a later change can be measured against them again.
 | `we.pairs.check` | on | default | With `pairs`: a pair's copper as it will be drawn is measured against all other copper by the rules where it is (the custom rules, the classes) before the pair is kept; a pair that breaks one is left open and reported. |
 | `we.pairs.locals` | on | default | With `pairs`: the nets made for the routing of a pair (its wide net, the leads to its ports) are to the custom rules of the class and name of the net they stand for (mainboard: a pair's leads keep the pairs' 0.2 mm in the U1 escape area, where every other net may come to 0.15). |
 | `we.pairs.noTurnBack` | on | default | With `pairs`: a pair's route may not turn by more than 90 degrees at a via (the sharpest turn its two vias are spaced for), judged by the trace pulled taut through the route's gates; the search plans again without that via. |
+| `we.pairs.again` | off | candidate | With `pairs`: where pairs routed as one wide net stay open, the board is routed again with those pairs as two loose nets each, and the routing with the fewest connections open is kept. |
+| `we.pairs.boneFirst` | off | candidate | With `pairs`: an end of a pair whose balls lie in a ball array, one of them three rings deep or more, starts at a port on a layer below, and both balls get a dog-bone; the lead-ins run from the dog-bones' vias to the port. |
+| `we.pairs.viaAhead` | off | candidate | With `pairs`: COS (-1 to 1) keeps the search from offering a pair's wide net a via point at which the straight way in from its pad and the straight way on to the goal turn sharper than that cosine, so that fewer plans are made only to be refused by `pairs.noTurnBack`. |
 | `we.pairs.wrap` | on | default | With `pairs`: where a pair turns at a via, the side on the outside of the turn, which passes the other net's via, is bent round that via at the clearance. |
 | `we.pairs.joinNear` | on | default | With `pairs`: a port's lead left open whose two ends lie at most 1 mm apart is joined by a straight piece where that keeps the clearance (see below). |
 | `we.pairs.keepExits` | on | default | With `pairs`: the vias to the planes, placed on the empty board, keep out of the way the pair's trace leaves each end (its width, as far as its width), else no trace could leave a fanned end among ground pins. |
@@ -270,6 +273,50 @@ each other's via without crossing: MPU_PCIE_CLK turned back at its via and its s
 switch the search does not keep a pair's route that turns more than that at a via. The turn is judged by the
 trace pulled taut through the route's gates, and the search plans again without that via. ETH_TRD3 on the
 mainboard finds no route without such a turn, and stays open.
+
+<a id="we-pairs-again"></a>**`pairs.again` (off): a pair that finds no way is routed as two nets.** A pair joined into one wide net
+needs a way of its whole width from end to end: on Glasgow two traces of 0.2 mm and a gap of 0.25 mm, where a
+single trace is 0.09 mm. In a dense corner there is no such way for every pair, and a pair that finds none stays
+open, though its two nets by themselves would have been routed; what it did lay (ports, lead-ins, vias) stands in
+the way of the rest. With the switch the board is routed a second time when a routing leaves joined pairs open:
+those pairs are two loose nets from the start, the pairs that were laid stay pairs. If that routing opens other
+pairs it is done once more; of the routings the one with the fewest connections open is the result. The report
+says of each such pair "routed as two loose nets, a warning: as a pair it stayed open in a first routing". In the
+corner of Glasgow at U8 (16 pairs, with `pairs.boneFirst`, one seed): 3 connections open, the same three as without
+pairs, against 34; three pairs laid as pairs and thirteen as loose nets; the time 1610 s against 1444 s.
+
+!w The result does not get worse than the first routing, but the time can double or triple: every further
+!w routing is a whole one. Not yet judged over perturbed runs or on a whole board.
+
+<a id="we-pairs-bonefirst"></a>**`pairs.boneFirst` (off): a pair leaves a ball array as a ball does.** A ball three rings deep in
+an array leaves through a dog-bone: a via in the gap beside it, put there before the routing, and a trace from
+the via on a layer below. A pair whose balls lie that deep was nevertheless brought out on the balls' own layer:
+fanned in to a spot outside the array, or by two lead-ins to a port there. On that layer one trace fits between two
+balls, and every pair of a corner wants the same few gaps; the leads fanned in also stood where the other balls'
+vias belong. In the corner of Glasgow at U8 (16 pairs), 18 of the 20 lead-ins stayed open and the pairs' balls
+had 4 dog-bones where they have 18 without pairs. With the switch such an end starts at a port on a layer the
+balls are not on (of the layers traces run on, the one with the fewest such ports so far, the farthest first), and
+both its balls get a dog-bone whatever their ring. The lead-ins run from the two vias to the port, the pair from
+the port, and it comes up by a via pair where its other end is on top. In that corner, one seed: 34 connections
+open against 36 and three pairs laid whole against one, in half as much time again.
+
+!w A first trial: the corner without pairs has 3 open. Ten of the sixteen pairs still do not get from their
+!w port to the connector; the ports stand close together at the array's corner.
+
+<a id="we-pairs-viaahead"></a>**`pairs.viaAhead=COS` (off): no via point behind the pad.** The rule above is tested when a plan is
+placed, on the trace pulled taut through its gates. A plan that fails it is refused and planned again without that
+via point, eight plans at most, and where a pair leaves a crowded array most of them fail in turn: in the corner
+of Glasgow at U8 (50 nets, 16 of them pairs) 12 229 of the 14 626 refused plans of the pairs were refused for
+turning back, and making them was 58 % of the run's time. With the switch the search is not offered such a via
+point in the first place. It cannot know the routes yet, so it takes the straight line from the connection's own
+pad to the via point and the straight line on to the goal, and leaves the point out when the turn between them is
+sharper than COS (the cosine: 0 is a quarter turn, -0.5 allows 120 degrees, -1 leaves nothing out). The test at
+placing stays, since a route may bend where the straight line does not. In that corner, one seed: the plans
+refused for turning back fell to 2102 (COS 0) and 3386 (COS -0.5), the run took 64 % and 56 % of the time, and the
+result stayed where it was (158 of 194 routed against 159, 35 and 36 open against 37, 6 and 7 pairs laid against 5).
+
+!i One corner on one seed: it is not judged yet over perturbed runs, and the corner still loses more with pairs
+!i than without, for another reason.
 
 <a id="we-pairs-wrap"></a>**`pairs.wrap` (on): the outer side round the inner via.** At a turn the side on the outside passes the other
 net's via. The spacing of the two vias keeps that clear only up to about 53 degrees: at PCIE_MPU_TX's
