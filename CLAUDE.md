@@ -66,9 +66,11 @@ left open are routed as two loose nets in a further routing; the one with the fe
 the corner ends as without pairs (3 open; 34 before) with three of sixteen pairs laid, on two seeds; ulx3s no
 harm. **Running into the night:** `mb-n7-pa0`, the mainboard with pairs and the three (compare `mb-n6-p0`: 1220,
 21 open, ETH_TRD3 and ETH_TRD0 open). Owed after it: Glasgow whole with them (17 GB, a night), perturbed runs.
-**The five `we.x.*` corrections on the mainboard, seeds 0 and 1:** no gain (4 fewer routed, 4 to 6 more open by
-KiCad both times); the user to decide whether they go in as plain code. **Proposed, waiting:** `we.viaPitches=46`
-as the default, without `late`. **Owed:** `fix1/quiet1.sh` (the bench's times old against new, a quiet machine).
+**Decided by the user this evening:** `we.viaPitches=46` is the default, without `late` (0 gives the old
+price; the baselines of `notes/state.md` and the bench control `build/perturb/R-def` are of the old default: a new
+control is owed); the five `we.x.*` corrections stay switches; the comparisons with Qt are out of the `app`
+comments. **The night starts when the user says so** (about 22:00): then Glasgow whole with pairs and the three.
+**Owed:** `fix1/quiet1.sh` (the bench's times old against new, a quiet machine).
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
 comments no longer refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history
 stays, "all documentation must stand by itself"): keep it so in whatever is written.

@@ -3,8 +3,8 @@ package to.etc.rr.app;
 import java.awt.Component;
 
 /**
- * A component whose height depends on the width it is given: text that wraps (Qt's {@code
- * QWidget.heightForWidth}, which Swing's layouts do not have; {@link RowsPanel} asks for it).
+ * A component whose height depends on the width it is given: text that wraps. Swing's
+ * layouts do not ask for it; {@link RowsPanel} does.
  */
 public interface HeightForWidth {
   /** The height this component wants when it is {@code width} pixels wide. */

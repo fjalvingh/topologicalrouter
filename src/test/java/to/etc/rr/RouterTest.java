@@ -2272,14 +2272,27 @@ class RouterTest {
         }
       }
       assertTrue(from, () -> "no trace from the way out of " + ball.name);
-      // the stub is drawn: a line of the ball's net from the ball's centre to the end's
+      // the stub is drawn: a line of the ball's net from the ball's centre to the end's, or as
+      // far as where a trace of the net joins it on its way (what is left past that is not drawn)
       boolean drawn = false;
       for (var e : result.polylines.entrySet()) {
         List<double[]> line = e.getValue();
+        if (result.wireNet.get(e.getKey()) != ball.netId || dist(line.get(0), ball.centre()) > 1e-9) {
+          continue;
+        }
+        double[] last = line.get(line.size() - 1);
+        boolean joined = false;
+        for (var o : result.polylines.entrySet()) {
+          List<double[]> other = o.getValue();
+          joined |=
+              o.getKey() != e.getKey()
+                  && result.wireNet.get(o.getKey()) == ball.netId
+                  && result.wireLayer.get(o.getKey()).equals(result.wireLayer.get(e.getKey()))
+                  && Math.min(dist(other.get(0), last), dist(other.get(other.size() - 1), last)) < 0.1;
+        }
         drawn |=
-            result.wireNet.get(e.getKey()) == ball.netId
-                && dist(line.get(0), ball.centre()) < 1e-9
-                && dist(line.get(line.size() - 1), end.centre()) < 1e-9;
+            dist(last, end.centre()) < 1e-9
+                || (joined && dist(last, end.centre()) < dist(ball.centre(), end.centre()));
       }
       assertTrue(drawn, () -> "the way out of " + ball.name + " is not drawn");
       assertFalse(result.vias.contains(end));

@@ -113,7 +113,7 @@ public class RowsPanel extends JPanel implements HeightForWidth {
   }
 
   /**
-   * The width the rows need, of what does not wrap: Qt's minimum size hint (a switch's text is not
+   * The width the rows need, of what does not wrap: its least width (a switch's text is not
    * cut off, so a window grows to show it).
    */
   public int naturalWidth() {

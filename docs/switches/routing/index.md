@@ -44,7 +44,7 @@ that a later change can be measured against them again.
 | <a id="we-pairs-debug"></a>`we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
 | `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | <a id="we-replan-worth"></a>`we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
-| `we.viaPitches` | 0 | candidate | N > 0: a via costs N median pad pitches of trace in every search, in place of 170. See below. |
+| `we.viaPitches` | 46 | default | A via costs N median pad pitches of trace in every search; 0: 170 pitches, the price before 2026-12-07. See below. |
 | <a id="we-viapitches-late"></a>`we.viaPitches.late` | 0 | candidate | K > 0, with `viaPitches`: the dear via (170 pitches) for the first routes and the first K rounds of the negotiation (or all of it, when it ends sooner), the cheap one for everything after. See below. |
 | `we.layerDir` | 0 | out | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. See below. |
 | <a id="we-layerdir-layers"></a>`we.layerDir.layers` | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
@@ -108,7 +108,10 @@ less trace, 3 traces wound round something against 14) but left more open: 320 o
 
 ![A route that changes layer twice against one that goes round on its layer](sw-viapitches.svg)
 
-At 170 median pad pitches a via is priced so that a connection stays on its layer while the negotiation sorts
+!v Since 2026-12-07 a via costs 46 median pad pitches by default; `-Dwe.viaPitches=0` gives the 170 pitches
+!v described first below, the price before.
+
+At 170 median pad pitches a via was priced so that a connection stays on its layer while the negotiation sorts
 that layer out (`viaCost`, below). But every search pays it, the first and the last: on the mainboard a via
 counts as 110 mm of trace, so any way round on one layer up to that much longer wins, on every net. The board
 fills both layers with long one-layer traces that run every way, and the nets that come late find walls on

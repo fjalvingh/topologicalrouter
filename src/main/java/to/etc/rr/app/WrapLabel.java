@@ -7,10 +7,9 @@ import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.text.View;
 
 /**
- * A {@link javax.swing.JLabel} as Qt's {@code QLabel}: plain or rich text (Qt's automatic choice:
- * text that starts with a tag is rich), wrapped at word boundaries when {@code wrap} is on
- * ({@code setWordWrap(True)}), and one line high when empty. {@link #text()} is the text as it was
- * given (Qt's {@code text()}); {@code getText()} is the HTML Swing draws.
+ * A {@link javax.swing.JLabel} of plain or rich text (text that starts with a tag is rich),
+ * wrapped at word boundaries when {@code wrap} is on, and one line high when empty. {@link
+ * #text()} is the text as it was given; {@code getText()} is the HTML Swing draws.
  */
 public class WrapLabel extends JLabel implements HeightForWidth {
   private final boolean wrap;
@@ -49,7 +48,7 @@ public class WrapLabel extends JLabel implements HeightForWidth {
     }
   }
 
-  /** Whether Qt would take this text as rich text ({@code Qt::mightBeRichText}, roughly). */
+  /** Whether this text is taken as rich text: it starts with a tag. */
   static boolean rich(String text) {
     String t = text.stripLeading();
     return t.startsWith("<") && t.indexOf('>') > 0;

@@ -65,6 +65,10 @@ the day has the reasons and the measurements.
   `grownBase`, `endsLeast`, `cornerCut`, and a ball-grid part with corner marks taken for an array (`arrayMarks`).
 - **The order of the width family** (2026-12-01): the via case, then necking.
 - **After the exact passage, the routed via at the rule** (2026-12-03), done the same day.
+- **`viaPitches=46` is the default, without `late`** (2026-12-07). **The five `we.x.*` corrections stay
+  switches** (2026-12-07): they gain nothing on the mainboard.
+- **No comparisons with other programs or toolkits in the comments** (2026-12-07, of the Qt comparisons in `app`):
+  "remove the Qt comparisons because that too has no bearing at all on the code base".
 
 ## The project
 

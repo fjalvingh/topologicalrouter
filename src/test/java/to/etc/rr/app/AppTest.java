@@ -191,13 +191,13 @@ class AppTest {
 
   // ---- what can be checked without a display ----
 
-  /** The pads of a layer are drawn in Qt's {@code QColor(c).lighter(150)}, to the bit. */
+  /** The pads of a layer are drawn in the layer's colour made half as light again, to the bit. */
   @Test
-  void padColoursAreQtsLighterLayerColours() {
-    String[] qt = {"#ff9d95", "#95beff", "#5bff9f", "#ffd960", "#f5ebff", "#61ffff"}; // (from Qt)
-    for (int i = 0; i < qt.length; i++) {
+  void padColoursAreTheLighterLayerColours() {
+    String[] lighter = {"#ff9d95", "#95beff", "#5bff9f", "#ffd960", "#f5ebff", "#61ffff"};
+    for (int i = 0; i < lighter.length; i++) {
       Color c = BoardView.lighter(Color.decode(BoardView.LAYER_COLORS[i]), 150);
-      assertEquals(qt[i], String.format("#%06x", c.getRGB() & 0xffffff), BoardView.LAYER_COLORS[i]);
+      assertEquals(lighter[i], String.format("#%06x", c.getRGB() & 0xffffff), BoardView.LAYER_COLORS[i]);
     }
   }
 
@@ -305,7 +305,7 @@ class AppTest {
         });
   }
 
-  /** Tool bar texts and shortcuts are Qt's (the ellipsis left off the button, as Qt does). */
+  /** The tool bar's texts and shortcuts (a button shows its text without the ellipsis). */
   @Test
   void toolBarAndShortcuts(@TempDir Path tmp) {
     Ui.onEdt(

@@ -110,7 +110,7 @@ final class RoutingPanel extends JPanel {
   }
 
   /**
-   * Shows the banner: {@code background}, {@code color}, padding and boldness as the stylesheet.
+   * Shows the banner: {@code background}, {@code color}, padding and boldness as given.
    */
   void banner(String text, Color background, Color color, int padding, boolean bold) {
     banner.setText(text);
@@ -123,7 +123,7 @@ final class RoutingPanel extends JPanel {
   }
 
   /**
-   * A line in the log (Qt's {@code appendPlainText}), keeping the last 2000. A log scrolled to its
+   * A line in the log, keeping the last 2000. A log scrolled to its
    * end stays at its end.
    */
   void say(String text) {
@@ -150,7 +150,7 @@ final class RoutingPanel extends JPanel {
     }
   }
 
-  /** The log as text (Qt's {@code toPlainText}). */
+  /** The log as text. */
   String logText() {
     return log.getText();
   }
@@ -189,11 +189,11 @@ final class RoutingPanel extends JPanel {
   }
 
   /**
-   * {@code QProgressBar} as Breeze draws it: a flat dark trough, the part done in the highlight
-   * colour, the whole percentage done ("%p%") in the middle.
+   * The progress bar, drawn in Breeze's manner: a flat dark trough, the part done in the highlight
+   * colour, the whole percentage done in the middle.
    */
   private static final class Progress extends JProgressBar {
-    /** Not set since it was made: no text (Qt's bar starts below its minimum, "reset"). */
+    /** Not set since it was made: no text (the bar starts below its minimum). */
     private boolean reset = true;
 
     Progress() {

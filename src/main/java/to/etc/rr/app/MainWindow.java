@@ -160,7 +160,7 @@ public final class MainWindow {
 
   // -- construction -------------------------------------------------------------------
 
-  /** A tool bar action (Qt's {@code QAction}): its text, what it does, a shortcut and a tip. */
+  /** A tool bar action: its text, what it does, a shortcut and a tip. */
   static final class Act extends AbstractAction {
     private final Runnable slot;
 
@@ -170,7 +170,7 @@ public final class MainWindow {
     }
 
     /**
-     * The text a tool bar button shows: Qt's {@code iconText()}, the action's text without the
+     * The text a tool bar button shows: the action's text without the
      * ellipsis that says a dialog follows.
      */
     static String stripped(String text) {
@@ -210,7 +210,7 @@ public final class MainWindow {
   }
 
   /**
-   * A tool bar button as Qt draws an action's in Breeze: flat, its text only (grey while the
+   * A tool bar button: flat, its text only (grey while the
    * action is disabled), a frame under the mouse. (Nimbus draws a disabled tool bar button's text
    * as bright as an enabled one's in these colours.)
    */
@@ -270,7 +270,7 @@ public final class MainWindow {
   }
 
   /**
-   * Qt's key sequence ("Ctrl+Shift+R") as a Swing key stroke; Ctrl is Command on a Mac, as in Qt.
+   * A shortcut written as "Ctrl+Shift+R" as a Swing key stroke; Ctrl is Command on a Mac.
    */
   static KeyStroke keyStroke(String shortcut) {
     int mods = 0;
@@ -1078,7 +1078,7 @@ public final class MainWindow {
   // -- settings --------------------------------------------------------------------------
 
   public void about() {
-    // (Qt's message box: the text, then the informative text; a label is transparent, where
+    // (the text, then the informative text below it; a label is transparent, where
     // Nimbus gives an editor pane a field's background)
     javax.swing.JLabel text =
         new javax.swing.JLabel(
@@ -1190,7 +1190,7 @@ public final class MainWindow {
     closed.add(r);
   }
 
-  /** Closes the window; a run still going is stopped (Qt's {@code closeEvent}). */
+  /** Closes the window; a run still going is stopped. */
   public void close() {
     if (job != null) {
       job.cancel();

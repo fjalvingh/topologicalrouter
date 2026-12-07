@@ -76,19 +76,19 @@ public final class BoardView extends JComponent {
   /** Trackpad: 100 pixels of travel is about 50 %. */
   public static final double ZOOM_PER_PIXEL = 0.004;
 
-  /** How a line is drawn: Qt's {@code QPen}. Width 0 with {@code cosmetic}: one pixel. */
+  /** How a line is drawn: a pen. Width 0 with {@code cosmetic}: one pixel. */
   record Pen(Color color, double width, boolean cosmetic, boolean dashed, int cap, int join) {
-    /** {@code QPen(color, 0)}: a hairline. */
+    /** A hairline: one pixel wide at any zoom. */
     static Pen hairline(Color color) {
       return new Pen(color, 0, true, false, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_BEVEL);
     }
 
-    /** {@code QPen(color, 0, Qt.DashLine)}. */
+    /** A dashed line one pixel wide. */
     static Pen dashed(Color color) {
       return new Pen(color, 0, true, true, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL);
     }
 
-    /** {@code QPen(color, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)}, width in mm. */
+    /** A solid line with round ends and round joins, its width in mm. */
     static Pen round(Color color, double width) {
       return new Pen(color, width, false, false, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     }
@@ -97,13 +97,13 @@ public final class BoardView extends JComponent {
       if (!cosmetic) {
         return new BasicStroke((float) width, cap, join, 10f);
       }
-      double px = Math.max(1.0, width) / scale; // (Qt: a cosmetic pen of width 0 is one pixel)
+      double px = Math.max(1.0, width) / scale; // (a cosmetic pen of width 0 is one pixel)
       float[] dash = dashed ? new float[] {(float) (4 * px), (float) (2 * px)} : null;
       return new BasicStroke((float) px, cap, join, 10f, dash, 0f);
     }
   }
 
-  /** A thing drawn: Qt's graphics item as far as this view uses it. */
+  /** A thing drawn: its shape, its pen and fill, and what a click on it selects. */
   public static final class Item {
     final Shape shape;
     Pen pen;
@@ -111,7 +111,7 @@ public final class BoardView extends JComponent {
     final double z;
     final long seq;
     boolean visible = true;
-    // a text (QGraphicsSimpleTextItem): drawn at (tx, ty), its top left corner, scaled by k
+    // a text: drawn at (tx, ty), its top left corner, scaled by k
     String text;
     double tx;
     double ty;
@@ -260,7 +260,7 @@ public final class BoardView extends JComponent {
         });
   }
 
-  /** Calls {@code listener} with what a click selected, or null for nothing (Qt's signal). */
+  /** Calls {@code listener} with what a click selected, or null for nothing. */
   public void onSelected(Consumer<Picked> listener) {
     selected.add(listener);
   }
@@ -405,7 +405,7 @@ public final class BoardView extends JComponent {
    * Draws the picture with the graphics card, or with the ordinary painter. Returns "" if it is now
    * as asked, else why the ordinary painter is in use. Never throws.
    *
-   * <p>Qt can give one view an OpenGL viewport at any time. Java2D chooses its pipeline once, when
+   * <p>Java2D chooses its pipeline once, when
    * the program starts ({@code -Dsun.java2d.opengl=true}, which {@link App} sets when the settings
    * ask for it): so this only says whether the window is drawn by the OpenGL pipeline.
    */
@@ -495,7 +495,7 @@ public final class BoardView extends JComponent {
 
   // -- moving around ---------------------------------------------------------------
 
-  /** Pixels per millimetre (Qt's {@code transform().m11()}). */
+  /** Pixels per millimetre. */
   public double scale() {
     return view.getScaleX();
   }
@@ -565,14 +565,14 @@ public final class BoardView extends JComponent {
     }
   }
 
-  /** The view pixel of this scene point (rounded, as Qt's {@code mapFromScene} gives a QPoint). */
+  /** The view pixel of this scene point (rounded to whole pixels). */
   public Point mapFromScene(Point2D p) {
     Point2D q = view.transform(p, null);
     return new Point((int) Math.round(q.getX()), (int) Math.round(q.getY()));
   }
 
   private void wheel(MouseWheelEvent e) {
-    // Qt's angle delta: 120 units a notch, positive away from the user. (Swing does not tell a
+    // The wheel's turn in units of 120 a notch, positive away from the user. (Swing does not tell a
     // trackpad's pixels from a wheel's notches: a trackpad's small steps come as fractions.)
     double units = -e.getPreciseWheelRotation() * 120.0;
     zoomAt(e.getPoint(), Math.exp(ZOOM_PER_WHEEL_UNIT * units));
@@ -1044,9 +1044,9 @@ public final class BoardView extends JComponent {
   // -- colours -------------------------------------------------------------------------
 
   /**
-   * Qt's {@code QColor.lighter(factor)}: the value (HSV) times factor / 100, and where that passes
-   * the top, the saturation lowered by as much. In Qt's 16-bit HSV, so the result is Qt's to the
-   * bit.
+   * The colour made lighter: the value (HSV) times factor / 100, and where that passes the top,
+   * the saturation lowered by as much. Computed in 16-bit HSV, which fixes the result to the bit
+   * (the pads' colours are tested so).
    */
   static Color lighter(Color c, int factor) {
     final int max = 0xffff;
@@ -1142,7 +1142,7 @@ public final class BoardView extends JComponent {
         div257(Math.round(rr * max)), div257(Math.round(gg * max)), div257(Math.round(bb * max)));
   }
 
-  /** Qt's 16-bit channel to 8 bits ({@code qt_div_257}). */
+  /** A 16-bit channel to 8 bits: divided by 257, rounded. */
   private static int div257(int x) {
     return (x - (x >> 8) + 0x80) >> 8;
   }

@@ -198,7 +198,7 @@ public final class SettingsDialog {
     return out;
   }
 
-  /** {@code QSpinBox} (whole numbers to 100000) or {@code QDoubleSpinBox} (3 decimals, to 1000). */
+  /** A spin box of whole numbers (to 100000) or of decimals (3 places, to 1000). */
   private JSpinner spin(boolean whole, double minimum) {
     JSpinner spin;
     if (whole) {
@@ -216,7 +216,7 @@ public final class SettingsDialog {
     return spin;
   }
 
-  /** Sets a spin box as Qt does: within its range, and (decimals) rounded to three places. */
+  /** Sets a spin box: within its range, and (decimals) rounded to three places. */
   private static void setSpin(JSpinner spin, double value) {
     SpinnerNumberModel m = (SpinnerNumberModel) spin.getModel();
     double lo = ((Number) m.getMinimum()).doubleValue();
@@ -298,7 +298,7 @@ public final class SettingsDialog {
         () -> !race.isSelected() ? (Object) 1 : (auto.isSelected() ? (Object) 0 : spin.getValue()));
   }
 
-  /** A spin box beside a switch: as wide as Qt makes it, not the whole row. */
+  /** A spin box beside a switch: as wide as its number needs, not the whole row. */
   private static void small(JSpinner spin) {
     Dimension d = spin.getPreferredSize();
     spin.setPreferredSize(new Dimension(Math.max(d.width, 76), d.height));
@@ -315,11 +315,11 @@ public final class SettingsDialog {
   }
 
   public Settings settings() {
-    for (JSpinner s : spinners) { // a number typed but not yet taken (Qt takes it at once)
+    for (JSpinner s : spinners) { // a number typed but not yet taken
       try {
         s.commitEdit();
       } catch (ParseException e) {
-        // not a number: the last good one stands, as in Qt
+        // not a number: the last good one stands
       }
     }
     Settings out = new Settings();
@@ -333,7 +333,7 @@ public final class SettingsDialog {
   // -- the window --------------------------------------------------------------------
 
   /**
-   * Shows the editor and waits; true if it was left with Save (Qt's {@code exec() == Accepted}).
+   * Shows the editor and waits; true if it was left with Save.
    */
   public boolean exec() {
     accepted = false;
@@ -342,7 +342,7 @@ public final class SettingsDialog {
   }
 
   /**
-   * Shows the editor without waiting (Qt's {@code show()}). Without a display it is laid out off
+   * Shows the editor without waiting. Without a display it is laid out off
    * screen, so it can still be drawn ({@link #grab}).
    */
   public void show() {
@@ -380,7 +380,7 @@ public final class SettingsDialog {
     close(false);
   }
 
-  /** The editor as it looks (Qt's {@code dialog.grab()}). */
+  /** The editor as it looks, as an image. */
   public BufferedImage grab() {
     if (dialog == null || !dialog.isShowing()) {
       Ui.layoutTree(content);

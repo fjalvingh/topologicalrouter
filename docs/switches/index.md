@@ -153,7 +153,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.planes.joinRescue` | 3, 6, on | knob | [planes](planes/index.md#we-planes-joinrescue) |
 | `we.replan.more` | 0 | candidate | [routing](routing/index.md#we-replan-more) |
 | `we.replan.worth` | 30 | knob | [routing](routing/index.md#we-replan-worth) |
-| `we.viaPitches` | 0 | candidate | [routing](routing/index.md#we-viapitches) |
+| `we.viaPitches` | 46 | default | [routing](routing/index.md#we-viapitches) |
 | `we.viaPitches.late` | 0 | candidate | [routing](routing/index.md#we-viapitches-late) |
 | `we.layerDir` | 0 | out | [routing](routing/index.md#we-layerdir) |
 | `we.layerDir.layers` | (alternate) | knob | [routing](routing/index.md#we-layerdir-layers) |

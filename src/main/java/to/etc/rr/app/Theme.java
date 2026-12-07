@@ -34,7 +34,7 @@ public final class Theme {
   /** Breeze dark: the highlight (selection, progress, focus). */
   public static final Color HIGHLIGHT = new Color(0x3daee9);
 
-  /** Qt's stylesheet colour "gray" (an SVG colour name). */
+  /** The colour "gray" (the SVG colour name). */
   public static final Color GRAY = new Color(0x808080);
 
   private static boolean installed;
@@ -66,7 +66,7 @@ public final class Theme {
     UIManager.put("menuText", TEXT);
     UIManager.put("infoText", TEXT);
     UIManager.put("controlText", TEXT);
-    // Qt's default on this kind of desktop: Noto Sans (or the system's sans serif) at 10 pt, 13 px.
+    // The usual font of a Linux desktop: the system's sans serif at 10 pt, 13 px.
     UIManager.put("defaultFont", new FontUIResource(Font.SANS_SERIF, Font.PLAIN, 13));
     try {
       UIManager.setLookAndFeel(new NimbusLookAndFeel());

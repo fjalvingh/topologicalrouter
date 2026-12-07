@@ -309,3 +309,20 @@ nothing on the mainboard:** the sum 202 and 207 against 193 and 211 (inside one 
 variant, which is the result, has 4 fewer routed and 6 and 4 more open by KiCad both times. They are corrections
 (the code does what it says), not improvements: whether they go in as plain code is the user's to decide, knowing
 this; Glasgow with them is still owed if the answer hangs on it.
+
+## 2026-12-07, 17:00: the user's decisions; `viaPitches=46` the default; the Qt comparisons out
+
+The user: commit the day; `we.viaPitches=46` the default without `late`; the five corrections stay switches; "remove
+the Qt comparisons because that too has no bearing at all on the code base" (`notes/decisions.md`).
+
+- **The default:** `CostParams.VIA_PITCHES` 46 (0: the price before, 170 pitches); the switch pages and
+  `notes/state.md`. One test failed with it, `aBallOfTheSecondRingIsRoutedFromItsWayOut`: "the way out of via141 is
+  not drawn". Looked at (scratch `WayOut`, the test's board at 46 and at 0): at 46 the connection of that net joins
+  the way out on the back part-way (at 22.18, 18.57; the way out runs to 23.5, 18.5) and the way out is drawn as
+  far as the join, the rest left off; the board is routed in full and clean. The test asked for the line to reach
+  the way out's end; it now also takes a line that ends nearer that end where a trace of the net ends on it.
+- **The comments of `app`** (ten files) and `AppTest` say what the code does without naming Qt; the test
+  `padColoursAreTheLighterLayerColours` (was `...AreQtsLighter...`). The theme's colours are still called Breeze's:
+  that is what they are.
+- Tests: 298, none failing (17:13 to 17:21). `tools/docs-check.sh`: OK.
+- **Owed by the new default:** a control of the perturbed bench (`build/perturb/R-def` is of 170 pitches).

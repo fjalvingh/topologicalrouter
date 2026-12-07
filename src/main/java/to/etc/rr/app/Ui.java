@@ -67,7 +67,7 @@ final class Ui {
   }
 
   /**
-   * Lays out a tree of components that has no window (off screen, Qt's offscreen platform): each
+   * Lays out a tree of components that has no window (off screen): each
    * container lays out its children, then they theirs.
    */
   static void layoutTree(Component c) {
@@ -79,7 +79,7 @@ final class Ui {
     }
   }
 
-  /** The component as an image, drawn the ordinary way (Qt's {@code QWidget.grab}). */
+  /** The component as an image, drawn the ordinary way. */
   static BufferedImage grab(JComponent c) {
     int w = Math.max(1, c.getWidth());
     int h = Math.max(1, c.getHeight());
@@ -95,7 +95,7 @@ final class Ui {
     return image;
   }
 
-  /** A font of the component's family at {@code px} pixels (a stylesheet's {@code font-size}). */
+  /** A font of the component's family at {@code px} pixels. */
   static Font size(Component c, float px, boolean bold) {
     return c.getFont().deriveFont(bold ? Font.BOLD : Font.PLAIN, px);
   }

@@ -18,6 +18,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 
 | Switch | Default | Status | What it does |
 |---|---|---|---|
+| [`we.viaPitches`](../routing/index.md#we-viapitches) | 46 | default | Now the default (it was 0, a via at 170 pitches): a via costs 46 median pad pitches of trace in every search. |
 | [`we.pairs.again`](../routing/index.md#we-pairs-again) | off | candidate | With `pairs`: where pairs routed as one wide net stay open, the board is routed again with those pairs as two loose nets each, and the routing with the fewest connections open is kept. |
 | [`we.pairs.boneFirst`](../routing/index.md#we-pairs-bonefirst) | off | candidate | With `pairs`: an end of a pair whose balls lie in a ball array, one of them three rings deep or more, starts at a port on a layer below, and both balls get a dog-bone; the lead-ins run from the dog-bones' vias to the port. |
 | [`we.pairs.viaAhead`](../routing/index.md#we-pairs-viaahead) | off | candidate | With `pairs`: COS (-1 to 1) keeps the search from offering a pair's wide net a via point at which the straight way in from its pad and the straight way on to the goal turn sharper than that cosine, so that fewer plans are made only to be refused by `pairs.noTurnBack`. |

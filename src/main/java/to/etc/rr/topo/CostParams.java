@@ -147,12 +147,13 @@ public final class CostParams {
 
   /** The defaults, scaled by the median pad pitch. */
   /**
-   * T26 ({@code -Dwe.viaPitches=N}, 0: off): a via costs N median pad pitches of trace in every
-   * search, in place of 1.7 {@link #presCap} (170 pitches, 110 mm on the mainboard). At 170 any
-   * way round on one layer up to that long is cheaper than a via; the mainboard routed 29 fewer
-   * connections open a variant at 30 mm (46 pitches) over three seeds, for 1.5 % more vias.
+   * T26 ({@code -Dwe.viaPitches=N}; 46, the default since 2026-12-07): a via costs N median pad
+   * pitches of trace in every search; 0: 1.7 {@link #presCap} (170 pitches, 110 mm on the
+   * mainboard), the price before. At 170 any way round on one layer up to that long is cheaper
+   * than a via; the mainboard routed 29 fewer connections open a variant at 30 mm (46 pitches)
+   * over three seeds, for 1.5 % more vias.
    */
-  public static final double VIA_PITCHES = Double.parseDouble(System.getProperty("we.viaPitches", "0"));
+  public static final double VIA_PITCHES = Double.parseDouble(System.getProperty("we.viaPitches", "46"));
 
   /**
    * With {@link #VIA_PITCHES}: {@code -Dwe.viaPitches.late=K} keeps the dear via (170 pitches) for
