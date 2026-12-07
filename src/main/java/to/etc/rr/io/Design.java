@@ -7,9 +7,9 @@ import java.util.Map;
 import to.etc.rr.board.Board;
 
 /**
- * A parsed DSN: the routable board plus what the SES writer needs (io/dsn.py ``Design``).
+ * A parsed DSN: the routable board plus what the SES writer needs.
  *
- * <p>The maps keep the order the Python's dicts do (insertion order).
+ * <p>The maps keep the order their entries were put in.
  */
 public final class Design {
   public String name;

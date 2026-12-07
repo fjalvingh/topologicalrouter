@@ -14,9 +14,8 @@ public final class Spatial {
   private Spatial() {}
 
   /**
-   * shapely ``STRtree``: geometries by index. Queries return the indices of the matching
-   * geometries in ascending order, which is the order the Python relies on wherever the first match
-   * wins.
+   * An STRtree of geometries, known by their index in the list. Queries return the indices of the
+   * matching geometries in ascending order, which callers rely on wherever the first match wins.
    */
   public static final class Tree {
     private final List<? extends Geometry> geoms;
@@ -58,7 +57,7 @@ public final class Spatial {
       return out;
     }
 
-    /** ``predicate="dwithin"``: geometries within {@code d} of {@code g}. */
+    /** The geometries within {@code d} of {@code g}. */
     public int[] dwithin(Geometry g, double d) {
       return dwithin(g, d, 0);
     }
@@ -88,7 +87,7 @@ public final class Spatial {
       return n == out.length ? out : Arrays.copyOf(out, n);
     }
 
-    /** ``predicate="intersects"``. */
+    /** The geometries that intersect {@code g}. */
     public int[] intersects(Geometry g) {
       List<Integer> out = new ArrayList<>();
       for (int i : candidates(g, 0.0)) {
@@ -104,7 +103,7 @@ public final class Spatial {
       return candidates(g, 0.0);
     }
 
-    /** The index of the nearest geometry (shapely ``STRtree.nearest``), or -1 for an empty tree. */
+    /** The index of the nearest geometry, or -1 for an empty tree. */
     public int nearest(Geometry g) {
       int best = -1;
       double bestD = Double.POSITIVE_INFINITY;
@@ -225,9 +224,8 @@ public final class Spatial {
   }
 
   /**
-   * scipy {@code cKDTree(pts).query(pts, k=2)[0][:, 1]}: for each point the distance to the
-   * nearest other point (0 where two points coincide), measured as cKDTree does, the square root of
-   * the sum of the squared differences. Exact (a sweep in x).
+   * For each point the distance to the nearest other point (0 where two points coincide),
+   * measured as the square root of the sum of the squared differences. Exact (a sweep in x).
    */
   public static double[] nearestOther(double[][] pts) {
     int n = pts.length;

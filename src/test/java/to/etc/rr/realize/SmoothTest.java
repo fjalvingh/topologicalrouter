@@ -25,7 +25,7 @@ class SmoothTest {
     return b;
   }
 
-  /** tests/test_router.py, test_corner_is_left_alone_where_an_arc_would_break_a_rule. */
+  /** A corner is left alone where an arc would break a rule. */
   @Test
   void cornerIsLeftAloneWhereAnArcWouldBreakARule() {
     List<double[]> corner = List.of(new double[] {2, 2}, new double[] {18, 2}, new double[] {18, 18});

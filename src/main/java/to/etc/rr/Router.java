@@ -67,9 +67,9 @@ import to.etc.rr.util.Num;
 
 
 /**
- * The whole pipeline (design section 10): setup, global selection, regret-order commit, negotiated
- * rip-up, refinement, realisation with DRC feedback, and via insertion for connections that no
- * single layer can complete (section 12) (router.py).
+ * The whole pipeline: setup, global selection, regret-order commit, negotiated rip-up, refinement,
+ * realisation with DRC feedback, and via insertion for connections that no single layer can
+ * complete.
  */
 public final class Router {
   /**
@@ -103,10 +103,9 @@ public final class Router {
   }
 
   /**
-   * The keyword arguments of {@code route_board}. {@code stop} (not in the Python, whose front end
-   * kills the routing process): set it to stop the routing; {@link #routeBoard} then throws {@link
-   * Parallel.Stopped} at the next report. {@code maps}: how a layer's map is built (a test builds
-   * them from the Python's triangulation).
+   * The arguments of {@link #routeBoard}. {@code stop}: set it to stop the routing; {@link
+   * #routeBoard} then throws {@link Parallel.Stopped} at the next report. {@code maps}: how a
+   * layer's map is built (a test can give maps built from a triangulation of its own).
    */
   public static final class Args {
     public CostParams params;
@@ -203,7 +202,7 @@ public final class Router {
    * 2.4 mm) left the choice to copper and the via count where it fell. Measured over perturbed
    * runs with every variant raced (2026-11), choosing on vias first takes ALU from 10 vias to 7,
    * RAM Selector Tree from 115 to 99, blinkSP1 from 43 to 39, with copper no longer than the first
-   * complete variant's. (The Python's key has no vias.)
+   * complete variant's.
    */
   public record Key(int open, int violations, int vias, double copper) implements Comparable<Key> {
     @Override
@@ -231,8 +230,8 @@ public final class Router {
 
   /**
    * The routing as it stands, to be taken up again on another copy of the maps ({@link #adopt}): by
-   * the parent of a raced variant, or by a later run ({@code route_board(resume=...)}). (The
-   * Python's {@code kept} dict.) Nothing in it is changed once it is made.
+   * the parent of a raced variant, or by a later run ({@code Args.resume}). Nothing in it is
+   * changed once it is made.
    */
   public static final class Kept {
     public Key key;
@@ -1802,7 +1801,7 @@ public final class Router {
   public record Reached(Board board, List<Layer> layers, Map<Integer, Double> narrowed) {}
 
   /**
-   * Narrower traces for the nets of pads no trace reaches at the net's width (design 4.1): a
+   * Narrower traces for the nets of pads no trace reaches at the net's width: a
    * fine-pitch part whose pins are closer than its class's width and clearance allow, which a
    * designer routes by hand with thinner traces. Such a net is narrowed halfway down to the
    * narrowest trace the board's rules allow ({@code Rules.minWidth}; 0, not known: nothing is
@@ -1927,7 +1926,7 @@ public final class Router {
   }
 
   /**
-   * Wires that join nothing their net's other wires do not join already (section 11).
+   * Wires that join nothing their net's other wires do not join already.
    *
    * <p>A connection may go through pads and vias its net has, and beside its net's copper it costs
    * next to nothing, so a piece of it can run from pad to pad beside a wire that joins those two
@@ -2113,7 +2112,7 @@ public final class Router {
 
   /**
    * Names a map as it was built: a routing can only be gone on from on the same one. (A SHA-1 of
-   * its vertices, triangles and edge kinds, as the Python's of its tables; the two do not compare.)
+   * its vertices, triangles and edge kinds.)
    */
   public static String print(PlanarMap pmap) {
     MessageDigest digest;
@@ -2267,7 +2266,7 @@ public final class Router {
   }
 
   /**
-   * One routing pass, raced over several variants (section 22).
+   * One routing pass, raced over several variants.
    *
    * <p>How a pass ends depends strongly on small differences early on, so the spare cores each run
    * the whole pass with a different search weighting and price growth, in heats of {@link
@@ -2280,9 +2279,9 @@ public final class Router {
    * most of that but make the routing depend on the machine. The choice does not depend on which
    * finishes first. With {@link Options#raceAll} every heat is raced.
    *
-   * <p>Each variant works on a copy of the context ({@link Context#copy}, as the Python's forked
-   * worker on its copy of the process); the sinks of progress and events are shared, so only the
-   * plain variant reports progress, and live events come from all of them.
+   * <p>Each variant works on a copy of the context ({@link Context#copy}); the sinks of progress
+   * and events are shared, so only the plain variant reports progress, and live events come from
+   * all of them.
    */
   static Portfolio routePortfolio(
       Context ctx, int drcRounds, boolean dropViolators, boolean resumed) {
@@ -2370,8 +2369,8 @@ public final class Router {
     ctx.seed += index;
     ctx.variant = index;
     // The variants' settings are relative to the given ones (a heuristic weight set by the user, a
-    // perturbed run): the weighting multiplied, the growth scaled about the plain variant's. (The
-    // Python sets them outright, which drops a weight set by the user whenever variants race.)
+    // perturbed run): the weighting multiplied, the growth scaled about the plain variant's. (Set
+    // outright, they would drop a weight set by the user whenever variants race.)
     double[] v = VARIANTS[index % VARIANTS.length];
     ctx.params.hWeight = v[0] * ctx.params.hWeight;
     ctx.params.presGrowth = v[1] * (ctx.params.presGrowth / VARIANTS[0][1]);
@@ -2664,7 +2663,7 @@ public final class Router {
     Ripup.settle(ctx, Set.of(), true);
     stage(ctx, "settled", null);
 
-    // Realisation, with DRC feedback into Phase 3 (13.2).
+    // Realisation, with DRC feedback into Phase 3.
     ctx.report("geometry");
     Realized now = realize(ctx);
     stage(ctx, "drawn", now);
@@ -3670,9 +3669,8 @@ public final class Router {
   private record LayerRealized(Set<Integer> changed, Realized realized) {}
 
   /**
-   * Geometry of every layer. Layers are independent, so each gets a worker. (Here a worker thread
-   * works on the layer's own state, which nothing else touches meanwhile; the Python's forked
-   * worker hands back a snapshot of the state with its straightened wire ends.)
+   * Geometry of every layer. Layers are independent, so each gets a worker. (A worker thread works
+   * on the layer's own state, which nothing else touches meanwhile.)
    */
   public static Realized realize(Context ctx) {
     Board board = ctx.boardWithVias();
@@ -3710,7 +3708,7 @@ public final class Router {
 
   private static LayerRealized realizeTask(Context ctx, Board board, int index) {
     Layer layer = ctx.layers.get(index);
-    // Let each trace leave its pad through the edge it is heading for (M8).
+    // Let each trace leave its pad through the edge it is heading for.
     Set<Integer> changed = Terminals.straighten(layer.state, board);
     Realized r = Relax.realize(layer.state, board, RELAX_ROUNDS);
     return new LayerRealized(changed, r);
@@ -3810,7 +3808,7 @@ public final class Router {
       }
       ctx.narrowed.add(
           new Context.Narrowed(v.layer, g, pmap.edgeV[2 * g], pmap.edgeV[2 * g + 1], Sites.capacityOf(pmap, g)));
-      state.cap[g] = pyMin(state.cap[g], state.load[g] - 1.0);
+      state.cap[g] = firstMin(state.cap[g], state.load[g] - 1.0);
       state.hist[g] += ctx.params.histInc;
       changed = true;
     }
@@ -3864,12 +3862,12 @@ public final class Router {
     return given;
   }
 
-  /** Python's {@code min} of two floats (the first wins a tie). */
-  private static double pyMin(double a, double b) {
+  /** The smaller of two doubles: the first unless the second is less (the first wins a tie). */
+  private static double firstMin(double a, double b) {
     return b < a ? b : a;
   }
 
-  private static double pyMax(double a, double b) {
+  private static double firstMax(double a, double b) {
     return b > a ? b : a;
   }
 
@@ -3883,7 +3881,7 @@ public final class Router {
     double dx = bx - ax;
     double dy = by - ay;
     double t = ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy);
-    t = pyMin(1.0, pyMax(0.0, t));
+    t = firstMin(1.0, firstMax(0.0, t));
     return Geo.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy);
   }
 }

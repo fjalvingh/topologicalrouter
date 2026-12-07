@@ -9,10 +9,9 @@ import to.etc.rr.topo.Search;
 import to.etc.rr.topo.Search.Route;
 
 /**
- * A route from pad to pad, in pieces (plan/path.py {@code Path}; renamed: {@code Path} is
- * java.nio's). Between consecutive pieces is a joint: a point where a via is to be made, or the id
- * of a pad or via of the connection's net that is there already, which the route runs through or
- * changes layer at.
+ * A route from pad to pad, in pieces (named so because {@code Path} is java.nio's). Between
+ * consecutive pieces is a joint: a point where a via is to be made, or the id of a pad or via of
+ * the connection's net that is there already, which the route runs through or changes layer at.
  */
 public final class Plan {
   /** A joint: a pad or via that is there ({@code pad >= 0}), or the point of a via to be made. */
@@ -25,7 +24,7 @@ public final class Plan {
       return new Joint(-1, x, y);
     }
 
-    /** A via to be made (the Python's joint that is not an int). */
+    /** A via to be made, not a pad or via that is there already. */
     public boolean isVia() {
       return pad < 0;
     }

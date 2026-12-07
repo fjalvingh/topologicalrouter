@@ -31,22 +31,21 @@ import to.etc.rr.geom.Geo;
 import to.etc.rr.util.Num;
 
 /**
- * Specctra DSN reader and a minimal writer (io/dsn.py, design section 4).
+ * Specctra DSN reader and a minimal writer.
  *
  * <p>Reads the sections the router needs: boundary, rules, keepouts, placement, library (images and
  * padstacks), network and fixed wiring. v1 routes a single layer, so pads are taken from one signal
  * layer.
  *
- * <p><b>S-expressions</b> are represented as the Python represents them: a list is a {@code
- * List<Object>} whose elements are {@code String} atoms (quotes removed) and nested lists. The
- * Python's {@code node[i]} is {@code node.get(i)}; where the Python would fail on a list where it
- * expects a string (a TypeError), the Java fails with a ClassCastException, which {@link #readDsn}
- * reports as an unreadable file just as the Python does.
+ * <p><b>S-expressions</b>: a list is a {@code List<Object>} whose elements are {@code String}
+ * atoms (quotes removed) and nested lists. Where a list stands where a string is expected, or
+ * the other way round, the reader fails with a ClassCastException, which {@link #readDsn} reports
+ * as an unreadable file.
  *
- * <p>Deviation: the Java board model holds an obstacle's shape as a {@code Polygon}. Where the
- * Python makes an obstacle of a shape that is several polygons (a keepout drawn as a polygon that
- * crosses itself, say), the Java makes one obstacle of each of them, in order, with the same net,
- * layers and clearance. (None of the boards in {@code boards/} has one.)
+ * <p>The board model holds an obstacle's shape as a {@code Polygon}. A shape that is several
+ * polygons (a keepout drawn as a polygon that crosses itself, say) becomes one obstacle for each
+ * of them, in order, with the same net, layers and clearance. (None of the boards in {@code
+ * boards/} has one.)
  */
 public final class Dsn {
   private Dsn() {}
@@ -70,7 +69,7 @@ public final class Dsn {
     UNIT_MM = Collections.unmodifiableMap(m);
   }
 
-  /** ``UNIT_MM[unit]`` (KeyError: NoSuchElementException). */
+  /** How many mm the DSN's {@code unit} is; an unknown unit throws NoSuchElementException. */
   static double unitMm(String unit) {
     Double v = UNIT_MM.get(unit);
     if (v == null) {
@@ -88,14 +87,13 @@ public final class Dsn {
   /**
    * Tiny s-expression reader. Returns nested lists of strings.
    *
-   * <p>The Python finds its tokens with the pattern {@code [()]|(?:"(?:[^"\\]|\\.)*"|[^\s()"]+)+}
-   * and then takes the quotes off each quoted part; this does the same by hand (Java's regex
-   * engine recurses on long quoted strings). A token may join quoted and bare parts, as in the pin
-   * reference "Out-I"-1. A quote that is never closed is skipped, as the pattern skips it.
+   * <p>The tokens are those of the pattern {@code [()]|(?:"(?:[^"\\]|\\.)*"|[^\s()"]+)+}, with
+   * the quotes taken off each quoted part; they are found by hand, not with the pattern (Java's
+   * regex engine recurses on long quoted strings). A token may join quoted and bare parts, as in
+   * the pin reference "Out-I"-1. A quote that is never closed is skipped, as the pattern skips it.
    *
-   * <p>Where the text does not start with a list, the Python returns that first atom; the Java
-   * refuses it (IllegalArgumentException), which every caller treats as the Python treats the
-   * atom: as not a DSN (or not a KiCad board).
+   * <p>Text that does not start with a list is refused (IllegalArgumentException), which every
+   * caller treats as not a DSN (or not a KiCad board).
    */
   public static List<Object> parseSexpr(String text) {
     text = STRING_QUOTE.matcher(text).replaceAll(""); // KiCad writes a bare quote here
@@ -218,7 +216,7 @@ public final class Dsn {
     throw new ClassCastException("not a list: " + o);
   }
 
-  /** An atom (a TypeError in the Python where it is a list). */
+  /** An atom (a ClassCastException where it is a list). */
   static String str(Object o) {
     if (o instanceof String s) {
       return s;
@@ -257,7 +255,7 @@ public final class Dsn {
     return pts;
   }
 
-  /** (geometry, layer, circle radius or None) for a DSN shape descriptor, in mm, or None. */
+  /** Geometry, layer and (for a circle) radius of a DSN shape descriptor, in mm; or null. */
   static Shape shape(Object descriptor, double scale, boolean flat) {
     List<Object> desc = asList(descriptor);
     Object kind = desc.get(0);
@@ -299,7 +297,7 @@ public final class Dsn {
       if (pts.size() == 1) { // a round pad (KiCad writes an oval of equal sides so)
         return new Shape(Pad.circlePolygon(pts.get(0)[0], pts.get(0)[1], half, flat), layer, half);
       }
-      // Its round ends and corners circumscribed, as circles are (circle_polygon):
+      // Its round ends and corners circumscribed, as circles are (Pad.circlePolygon):
       // a polygon inside the true copper would let a trace come too close.
       List<Geometry> parts = new ArrayList<>();
       parts.add(
@@ -318,7 +316,7 @@ public final class Dsn {
     return null;
   }
 
-  /** A LineString of the points (an empty one for none, as shapely makes). */
+  /** A LineString of the points (an empty one for none). */
   static LineString line(List<double[]> pts) {
     if (pts.isEmpty()) {
       return Geo.F.createLineString(new Coordinate[0]);
@@ -436,22 +434,10 @@ public final class Dsn {
         | NoSuchElementException error) {
       throw new IllegalArgumentException(
           "not a readable Specctra DSN file: a required section is missing or malformed ("
-              + pythonName(error)
-              + ": "
-              + error.getMessage()
+              + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName())
               + ")",
           error);
     }
-  }
-
-  private static String pythonName(RuntimeException e) {
-    if (e instanceof IndexOutOfBoundsException) {
-      return "IndexError";
-    }
-    if (e instanceof NoSuchElementException) {
-      return "KeyError";
-    }
-    return "TypeError";
   }
 
   /** Which routed layers a list of DSN layer names is on. */
@@ -463,7 +449,7 @@ public final class Dsn {
     LayerSets(List<String> all, List<String> use) {
       this.use = use;
       for (int i = 0; i < use.size(); i++) {
-        index.put(use.get(i), i); // (the last of equal names wins, as in the Python's dict)
+        index.put(use.get(i), i); // (the last of equal names wins)
       }
       flip.put(all.get(0), all.get(all.size() - 1));
       flip.put(all.get(all.size() - 1), all.get(0));
@@ -558,7 +544,7 @@ public final class Dsn {
     }
     if (!unknown.isEmpty()) {
       throw new IllegalArgumentException(
-          "layers " + pyList(unknown) + " not in design (has " + pyList(allLayers) + ")");
+          "layers " + nameList(unknown) + " not in design (has " + nameList(allLayers) + ")");
     }
     LayerSets layerSet = new LayerSets(allLayers, use);
 
@@ -623,8 +609,8 @@ public final class Dsn {
       }
       outline = Geo.difference(outline, Geo.union(cut));
     }
-    // (The Python keeps an outline of several polygons that has no cutout as it is; the Java
-    // board's outline is one polygon, so the largest is taken there too.)
+    // (The board's outline is one polygon: of an outline that is still several polygons, with
+    // or without a cutout, the largest is taken.)
     if (!(outline instanceof Polygon)) {
       outline = largest(outline);
     }
@@ -668,7 +654,7 @@ public final class Dsn {
     // The default class's clearance (the class named kicad_default or default, else the structure
     // rule's) is the clearance of every net no other class gives one; a net of a class that asks
     // another keeps that (Rules.netClearance). With neither, the largest of the classes' stands for
-    // the default, as safe as it gets. (The Python takes the largest of all for every net.)
+    // the default, as safe as it gets.
     Double defaultClearance = truthy(clearance) ? clearance : null;
     for (NetClass c : classes) {
       if (c.cls().size() > 1
@@ -687,7 +673,7 @@ public final class Dsn {
         }
       }
     }
-    // A DSN need not carry rules (section 4): whatever is missing takes the built-in default.
+    // A DSN need not carry rules: whatever is missing takes the built-in default.
     Rules rules = new Rules();
     Map<String, String> defaulted = new LinkedHashMap<>();
     if (truthy(width)) {
@@ -1300,8 +1286,8 @@ public final class Dsn {
     return best;
   }
 
-  /** Python's {@code str(list)} of strings. */
-  private static String pyList(List<String> names) {
+  /** A list of names as text, each in single quotes: {@code ['a', 'b']}. */
+  private static String nameList(List<String> names) {
     List<String> q = new ArrayList<>();
     for (String n : names) {
       q.add("'" + n + "'");

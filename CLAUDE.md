@@ -64,7 +64,16 @@ site is where the documentation is read.
 (`mb-n6-p0`, the user's request). All four with `night6/rr-via.jar` = c7eb7ea with `night6/via-late.patch`
 alone (the review's fix of `viaPitches.late`, asked for that evening; the rest of the review's fixes are not in
 it). Results in `night6/night.out` and
-the run directories. Before 22:15 after a reboot: `pgrep -af night6/go.sh`, and if it is gone start it again
+the run directories. **Glasgow (`glasgow-n6-l`) was killed at 22:26 for want of memory (my fault:
+`notes/12-review-fixes.md`, the last entry) and started again at 22:28 outside `night.sh`**: its line is in
+`night6/glasgow-l.out`. **After them** `night6/after.sh` runs by itself (`night6/after-go.sh`): the mainboard
+with 0c584cd's jar (`mb-n6-a0`: must equal `mb-n6-l0`; the first run with the state check that reports) and
+with the five `we.x.*` corrections (`mb-n6-x0`, `-x1`, and `glasgow-n6-x` if memory allows); results in
+`night6/after.out`. **Also queued that night** (`notes/12-review-fixes.md`, the last entry): `night6/gap.sh` (three corner runs at U8
+of the trial switch `we.pairs.viaAhead`, jar `u8/rr-ahead.jar`, worktree `../rr-turn`; `gap.out`), `night6/test-go.sh`
+(the tests of the comments' rewrite; `test-go.out`), `night6/late.sh` after `after.sh` (the bench's times old against
+new, `fix1/quiet1/`; `late.out`). **Uncommitted:** the documentation and 99 source files' comments without the Python
+(comments only; commit when the user asks, after reading `test-go.out`). Before 22:15 after a reboot: `pgrep -af night6/go.sh`, and if it is gone start it again
 (`nohup bash build/eval-2026-11-17/night6/go.sh > build/eval-2026-11-17/night6/go.out 2>&1 &`). **Next morning:** read them (`t28/sum.sh`, KiCad's counts), journal them in
 `notes/09-stock-taking.md` (via) and `notes/11-pairs.md` (pairs), then propose the via default to the user.
 

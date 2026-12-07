@@ -19,7 +19,7 @@ import to.etc.rr.topo.Site;
 import to.etc.rr.topo.Step;
 import to.etc.rr.topo.TopoState;
 
-/** Phase 3: negotiated rip-up and reroute, and Phase 4 refinement (plan/ripup.py, section 10). */
+/** Phase 3: negotiated rip-up and reroute, and Phase 4 refinement. */
 public final class Ripup {
   private Ripup() {}
 
@@ -210,7 +210,7 @@ public final class Ripup {
       }
 
       // 2. Rip-up set: wires on over-capacity gates, plus the blocking set of the cheapest relaxed
-      //    path of each unrouted connection (8.5).
+      //    path of each unrouted connection.
       Set<Integer> rip = new HashSet<>();
       boolean repairExcess = ctx.repairViolators != null && "excess".equals(repRip(ctx));
       if (repairExcess) {
@@ -689,7 +689,7 @@ public final class Ripup {
    * places none (one placed can be what another was waiting for: its vias are new places to change
    * layer). Nothing is ripped up, so this only ever adds. Returns the number placed.
    *
-   * <p>Negotiation does not do this: there an over-full gate is cheaper than a via (9), so that it
+   * <p>Negotiation does not do this: there an over-full gate is cheaper than a via, so that it
    * settles which connections share a layer, and an open connection that could go round by vias
    * keeps asking for the gate instead.
    */
@@ -833,7 +833,7 @@ public final class Ripup {
   private record Try(int w, Set<Integer> move) {}
 
   /**
-   * Detours undone by moving what is in the way (design 11a).
+   * Detours undone by moving what is in the way.
    *
    * <p>Most of the copper a routing has beyond what its connections would take alone on the board
    * is in a few long detours, and what forces each of them is a handful of other wires: crossing
@@ -1629,7 +1629,7 @@ public final class Ripup {
   /**
    * What a via is worth in length of trace when a routing is tidied: the track it takes away, which
    * is the width it keeps clear, on every layer. A route is better without a via if that makes it
-   * no more than this much longer. (Not the price of a via while the board is negotiated (9): that
+   * no more than this much longer. (Not the price of a via while the board is negotiated: that
    * one decides who gets a layer, and would trade a via for a detour of many times its size.)
    */
   public static double viaWorth(Context ctx) {

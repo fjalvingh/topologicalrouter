@@ -14,7 +14,7 @@ import to.etc.rr.topo.TopoState;
 import to.etc.rr.util.IntList;
 
 /**
- * Choosing the pad edge a trace leaves through (realize/terminals.py; post-processing, M8).
+ * Choosing the pad edge a trace leaves through (post-processing).
  *
  * <p>The topological search starts a wire on whichever edge of the pad's keep-off ring gave the
  * cheapest path, which is rarely the edge the taut trace would pick. The realised trace then turns

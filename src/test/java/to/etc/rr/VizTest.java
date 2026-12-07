@@ -23,7 +23,7 @@ import to.etc.rr.ProgressEstimate.Timings;
 import to.etc.rr.board.Board;
 import to.etc.rr.viz.Svg;
 
-/** Port of tests/test_viz.py: the picture of a result, and the estimate of the time left. */
+/** The picture of a result, and the estimate of the time left. */
 class VizTest {
   static int count(String text, String what) {
     int n = 0;
@@ -72,7 +72,7 @@ class VizTest {
   /**
    * Feeds an estimator one heat as the router reports it: every variant takes 4 s to reach rip-up,
    * then {@code rounds} rounds of 1 s (the last 8 without improvement), 2 s of geometry and one
-   * repair of 3 s. Calls {@code yield} with the time after each event (the Python's generator).
+   * repair of 3 s. Calls {@code yield} with the time after each event.
    */
   static void run(
       Estimator est, int rounds, double at, String heat, boolean complete, DoubleConsumer yield) {

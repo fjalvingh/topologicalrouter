@@ -15,10 +15,7 @@ import to.etc.rr.topo.Search;
 import to.etc.rr.topo.TopoState;
 import to.etc.rr.util.Rng;
 
-/**
- * Section 16 performance targets (milestone M9), measured (bench/perf.py). Prints the table; the
- * Python's {@code --write} (appending it to bench/results.md) is not ported.
- */
+/** The performance targets, measured. Prints the table of each target and what was measured. */
 public final class Perf {
   private Perf() {}
 
@@ -118,7 +115,7 @@ public final class Perf {
 
   public static void main(String[] argv) throws IOException {
     List<String> lines = new ArrayList<>();
-    lines.add("| measurement | target (section 16) | measured | |");
+    lines.add("| measurement | target | measured | |");
     lines.add("|---|---|---|---|");
     for (String[] row : measure()) {
       lines.add("| " + String.join(" | ", row) + " |");

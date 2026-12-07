@@ -83,7 +83,7 @@ How to run it, and what it does with a board: [`docs/using/`](docs/using/index.m
 The tests build small boards and check what the router must do with them;
 `plan.PlanTest` checks that the planning phases decide the same whatever the
 number of worker threads; a few compare the reader and the geometry with
-fixtures the Python dumped when the port was made. See
+stored results. See
 [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
 ## Benchmarks
@@ -97,7 +97,7 @@ java -cp build/libs/rr-1.0.0-all.jar to.etc.rr.bench.Perturb [--out DIR | --comp
 
 `Run` routes every board of `boards/` and records completion, length ratio,
 vias and time (`--experiments` runs the design's E1 to E5 comparisons);
-`Perf` measures the section 16 performance targets; `DumpRoute` routes one
+`Perf` measures the performance targets; `DumpRoute` routes one
 board and writes what came out as JSON beside the SES, the tool behind every
 measurement; `Perturb` routes every board over nine small perturbations in
 parallel and compares two such sets, which is how a change of the routing is
@@ -110,7 +110,7 @@ See [`docs/using/`](docs/using/index.md#using-it-as-a-library).
 
 ## How this was made
 
-Most of RubberRouter, and of the Python WeaveEngine it came from, was written by large language
+Most of RubberRouter was written by large language
 models (Anthropic's Claude, in Claude Code), directed, reviewed and tested by
 the project's author. Every change was checked against real boards and
 KiCad's own design rules check, but you should know how it was made when you

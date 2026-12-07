@@ -2,22 +2,18 @@
 
 How to change the router without making it worse. The code's layout is in
 [`docs/architecture/`](docs/architecture/index.md), how it routes in
-[`docs/routing-explained/`](docs/routing-explained/index.md). Comments that cite
-"design" and a section number refer to the design document of the Python
-WeaveEngine, where the algorithms were first worked out; it is not part of this
-repository.
+[`docs/routing-explained/`](docs/routing-explained/index.md).
 
 ## 1. Two kinds of change
 
 **A change that is meant only to save time** has to give the same routing to
-the last digit, on every board, with and without it (design 12.3, "the rule
-this leaves for speed work"). Check it with `bench.DumpRoute` on the boards
+the last digit, on every board, with and without it. Check it with `bench.DumpRoute` on the boards
 of `boards/` and compare the dumps; the SES files must be identical.
 
 **A change of the routing** is judged on results, over a spread, never on one
 run. How a pass ends depends strongly on small differences early on: on
 blinkSP1 a change of 4 % in the via price moves the result between 41 and 52
-connections (design 12.6), and ALU's vias change with nothing but a
+connections, and ALU's vias change with nothing but a
 different choice of diagonal in a few triangles. So:
 
 - Run each board several times with small perturbations that should not
@@ -60,8 +56,8 @@ patch beside it): that is what stops the same experiment being run twice.
 JAR=build/libs/rr-1.0.0-all.jar
 java -cp $JAR to.etc.rr.bench.DumpRoute out/blink.json "boards/blinkSP1.dsn" --portfolio 1 --quiet
 java -cp $JAR to.etc.rr.bench.Run --write            # every board, the metrics, bench/results-run-java.md
-java -cp $JAR to.etc.rr.bench.Run --experiments      # E1 to E5 of the design (17.3)
-java -cp $JAR to.etc.rr.bench.Perf                   # the section 16 targets
+java -cp $JAR to.etc.rr.bench.Run --experiments      # the boards with one part of the method off at a time
+java -cp $JAR to.etc.rr.bench.Perf                   # the performance targets
 java -cp $JAR to.etc.rr.bench.Perturb --jobs 10 --heap 6g --out build/perturb/NEW
 java -cp $JAR to.etc.rr.bench.Perturb --compare build/perturb/OLD build/perturb/NEW
 ```
@@ -206,7 +202,7 @@ Three kinds:
   assert what the router must do: a board routes, the result is clean, a pad
   in a keepout is reached where its copper is free, a via slides.
   `SitesTest.randomOperationsKeepTheInvariants` runs 10,000 random operations
-  on the map and checks the invariant of design 7.2 after each.
+  on the map and checks the rule that keeps the wires planar (`TopoState.checkInvariants`) after each.
 - **Determinism tests** (`plan.PlanTest`, `ParallelTest`, `CopyTest`): the
   plan phases on ten synthetic boards decide the same with 1 and 4 worker
   threads, in batches, and with the exact-undo check on; `PlanRun` writes
@@ -243,9 +239,9 @@ The rules that make the same input give the same routing:
 ## 5. Style
 
 - Google Java Format, 2 spaces, 100 columns.
-- Comments say why the code is as it is. Many classes still name the Python
-  file they came from and cite the design document by section; keep those
-  references, they are how a decision can be traced back.
+- Comments say why the code is as it is, in the code's own terms: what it
+  does, what it was measured on, what it replaced. No comment needs another
+  program or a document outside the repository to be understood.
 - Hot loops (`Kernel`, `RelaxKernel`) work on flat primitive arrays and local
   variables, with no objects made per node. Elsewhere, records and small
   classes with public fields.

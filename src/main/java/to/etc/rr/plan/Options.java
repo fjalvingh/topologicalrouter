@@ -1,6 +1,10 @@
 package to.etc.rr.plan;
 
-/** Feature switches for the section 17.3 experiments (plan/context.py {@code Options}). */
+/**
+ * Feature switches: what the router does and what it leaves out. The first five are what {@code
+ * bench.Run --experiments} turns off, one or several at a time, to measure what each is worth (its
+ * E1 to E5).
+ */
 public final class Options {
   /** Phase 1 (E2). */
   public boolean globalSelection = true;
@@ -20,10 +24,10 @@ public final class Options {
   /** Phase 4: reroute each wire once, keep it if shorter. */
   public boolean refine = true;
 
-  /** Routes may change layer through vias (12.3). */
+  /** Routes may change layer through vias. */
   public boolean vias = true;
 
-  /** Move each via to where its traces run straighter (13.3). */
+  /** Move each via to where its traces run straighter. */
   public boolean slide = true;
 
   /** Round sharp corners where the design rules leave room. */
@@ -194,7 +198,7 @@ public final class Options {
 
   public Options() {}
 
-  /** A copy ({@code dataclasses.replace(options)}). */
+  /** A copy. */
   public Options copy() {
     Options o = new Options();
     o.globalSelection = globalSelection;

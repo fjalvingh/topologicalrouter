@@ -6,7 +6,7 @@ import to.etc.rr.board.Pad;
 import to.etc.rr.board.Rules;
 import to.etc.rr.util.Rng;
 
-/** The boards of tests/conftest.py. */
+/** The boards many tests share: a grid of jittered pads and a small board of three nets. */
 public final class TestBoards {
   private TestBoards() {}
 

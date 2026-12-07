@@ -4,7 +4,7 @@ import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 
-/** The version and home page (weaveengine/__init__.py). */
+/** The version and home page. */
 public final class Version {
   public static final String VERSION = "1.0.0";
   public static final String HOME = "https://github.com/fjalvingh/topologicalrouter";
@@ -13,12 +13,12 @@ public final class Version {
 
   /**
    * Characters the console's encoding cannot show (Windows, with the output redirected) are printed
-   * as replacements instead of stopping the program ({@code safe_output}).
+   * as replacements instead of stopping the program.
    *
-   * <p>A Java {@link PrintStream} already replaces what its encoding cannot show, where Python's
-   * streams raise; this makes the two streams such print streams in the console's encoding ({@code
-   * stdout.encoding}, {@code stderr.encoding}) that flush every line, so that what a front end
-   * prints arrives in order and whole, whatever reads it.
+   * <p>A Java {@link PrintStream} already replaces what its encoding cannot show; this makes the
+   * two streams such print streams in the console's encoding ({@code stdout.encoding}, {@code
+   * stderr.encoding}) that flush every line, so that what a front end prints arrives in order and
+   * whole, whatever reads it.
    */
   public static void safeOutput() {
     System.setOut(stream(FileDescriptor.out, System.out, "stdout.encoding"));

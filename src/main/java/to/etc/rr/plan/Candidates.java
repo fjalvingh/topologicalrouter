@@ -21,7 +21,7 @@ import to.etc.rr.topo.Search.Route;
 import to.etc.rr.topo.TopoState;
 
 /**
- * Candidate generation and scoring (plan/candidates.py, design sections 9.1 - 9.5).
+ * Candidate generation and scoring.
  *
  * <p>The layers of one connection are searched one after another; the connections themselves are
  * spread over the worker threads by {@link #generateAll}.
@@ -52,7 +52,7 @@ public final class Candidates {
   }
 
   /**
-   * Up to K topologically distinct routes per usable layer on the current state (9.3): route,
+   * Up to K topologically distinct routes per usable layer on the current state: route,
    * penalise every gate of the result, search again. {@code first}, if given, is filled per layer
    * with the outcome of the plain search there, as {@link Paths#find} takes it.
    */
@@ -146,7 +146,10 @@ public final class Candidates {
     return out;
   }
 
-  /** Whole-path cost: in-search cost plus the lookahead terms of section 9. */
+  /**
+   * Whole-path cost: in-search cost plus the terms that look ahead (the demand it overflows, the
+   * airwires it crosses, the connections it cuts off).
+   */
   public static double score(Context ctx, Connection conn, Candidate cand) {
     CostParams params = ctx.params;
     Options opts = ctx.options;
@@ -156,7 +159,7 @@ public final class Candidates {
       total += params.wD * demandOverflow(ctx, layer, conn, cand.path);
     }
     if (opts.lookahead) {
-      // A barrier on one layer can be bypassed on another: scale by layer availability (9.5).
+      // A barrier on one layer can be bypassed on another: scale by layer availability.
       double share = 1.0 / ctx.layers.size();
       total += share * params.lambdaX * airwireCrossings(ctx, layer, conn, cand.path);
       total += share * params.lambdaSever * severed(ctx, layer, conn, cand.path).size();
@@ -184,7 +187,7 @@ public final class Candidates {
     return total;
   }
 
-  /** How many unrouted airwires this path separates (9.4). */
+  /** How many unrouted airwires this path separates. */
   public static int airwireCrossings(Context ctx, Layer layer, Connection conn, GatePath path) {
     Set<Integer> others = new TreeSet<>();
     for (int g : path.gates) {
@@ -201,7 +204,7 @@ public final class Candidates {
     return n;
   }
 
-  /** Unrouted connections cut off by barrier loops this path would close (9.5). */
+  /** Unrouted connections cut off by barrier loops this path would close. */
   public static Set<Integer> severed(Context ctx, Layer layer, Connection conn, GatePath path) {
     PlanarMap pmap = layer.pmap;
     TopoState state = layer.state;
@@ -257,8 +260,8 @@ public final class Candidates {
   }
 
   /**
-   * Best route on the current state: on one layer under the full cost model (the lookahead terms of
-   * section 9), or through vias if that is cheaper.
+   * Best route on the current state: on one layer under the full cost model (the terms of {@link
+   * #score} that look ahead), or through vias if that is cheaper.
    */
   public static Plan bestRoute(Context ctx, Connection conn) {
     // the plain search on each layer: both ways start with it
@@ -281,8 +284,7 @@ public final class Candidates {
 
   /**
    * Phase 1 candidates for every connection. Read-only on the state, so the connections are spread
-   * over workers (section 3 rule 7), each on its own copy of the context (the searches keep caches
-   * in the maps).
+   * over workers, each on its own copy of the context (the searches keep caches in the maps).
    */
   public static Map<Integer, List<Candidate>> generateAll(Context ctx) {
     List<Integer> ids = new ArrayList<>(ctx.conns.keySet());
@@ -340,8 +342,7 @@ public final class Candidates {
   }
 
   /**
-   * Hands {@code sink} (wire id, route or null) for the unrouted connections {@code wireIds} (the
-   * Python yields them).
+   * Hands {@code sink} (wire id, route or null) for the unrouted connections {@code wireIds}.
    *
    * <p>Routes are computed for {@code params.batch} connections at a time against one snapshot of
    * the state, in parallel; the sink commits each route before the next one is handed it. A route

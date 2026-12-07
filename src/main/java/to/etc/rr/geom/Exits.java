@@ -17,7 +17,7 @@ import to.etc.rr.realize.Drc;
 import to.etc.rr.topo.PlanarMap;
 
 /**
- * Where a trace may leave a pad (geom/exits.py, design section 13.1, step 4).
+ * Where a trace may leave a pad.
  *
  * <p>A trace ends on its pad's keep-off ring and a straight stub joins that point to the pad
  * centre (to the pad's anchor on the layer, where the centre lies in a keepout: {@link #anchors}).
@@ -63,8 +63,8 @@ public final class Exits {
    * of the pad's copper that is clear of every keepout by that much. Of the copper that is (the pad
    * drawn in by half the trace, so that the trace's round end stays on the pad; the whole pad if
    * that leaves nothing), the largest piece is taken, and in it its centroid, or where that falls
-   * outside it (a piece that is not convex), the point GEOS and JTS find inside it ({@code
-   * point_on_surface}, {@code getInteriorPoint}). That is the middle of the part of the pad left
+   * outside it (a piece that is not convex), the point JTS finds inside it ({@code
+   * getInteriorPoint}). That is the middle of the part of the pad left
    * free, as far from the keepout as the pad allows, and it does not depend on which way the pad is
    * entered. A pad with no such copper at all keeps its centre: no stub from it is legal, so it
    * stays unreachable, as before.
@@ -432,7 +432,7 @@ public final class Exits {
     Spatial.Tree tree = new Spatial.Tree(shapes);
     double[] fractions = new double[SAMPLES];
     for (int i = 0; i < SAMPLES; i++) {
-      fractions[i] = i * (1.0 / (SAMPLES - 1)); // np.linspace(0, 1, SAMPLES)
+      fractions[i] = i * (1.0 / (SAMPLES - 1)); // evenly from 0 to 1
     }
     // (a stub keeps the larger of its net's clearance and what the copper asks, plus half its width)
     // (where local rules hold, with the width and clearances of the place the pad's end is in)

@@ -5,12 +5,12 @@ import java.util.Map;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.operation.distance.IndexedFacetDistance;
 
-/** Gate width estimate and capacity (geom/capacity.py, design section 6.3). */
+/** Gate width estimate and capacity. */
 public final class Capacity {
   private Capacity() {}
 
   /**
-   * Width estimate w(e) of every edge (6.3).
+   * Width estimate w(e) of every edge.
    *
    * <p>w(e) = min(|e|, dist(u, obstacle(v)), dist(v, obstacle(u))). The distance terms stop slanted
    * edges between parallel obstacles being overestimated. They are skipped when both ends lie on

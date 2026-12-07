@@ -29,7 +29,7 @@ import to.etc.rr.geom.Geo;
 import to.etc.rr.geom.Spatial;
 
 /**
- * Vias that join pads to their net's plane (plan/fanout.py, design 11.2).
+ * Vias that join pads to their net's plane.
  *
  * <p>A net with a copper plane (a pour, in KiCad a zone) is not routed as traces: the plane joins
  * its pads when the CAD tool fills it. A pad the plane does not reach, because the plane is on
@@ -183,7 +183,7 @@ public final class Fanout {
     }
     for (Pour pour : board.pours) {
       if (wanted.contains(pour.net())) {
-        // Roughly where KiCad's fill of a pour of ``net`` will be: its outline, held off the board
+        // Roughly where KiCad's fill of a pour of `net` will be: its outline, held off the board
         // edge and foreign copper, without the parts narrower than a fill's minimum width.
         Spatial.Tree t = room.tree(pour.layer());
         List<Geometry> held = new ArrayList<>();
@@ -363,7 +363,7 @@ public final class Fanout {
       if (spot == null) {
         left.add(pad);
         // Why: how far the copper of its plane is, and if that is within reach, what refuses each
-        // place in it a via could stand at (the tests of ``legal``, in their order).
+        // place in it a via could stand at (the tests of `legal`, in their order).
         double far = Double.POSITIVE_INFINITY;
         boolean within = false;
         for (PourFill pf : pours.getOrDefault(pad.netId, List.of())) {

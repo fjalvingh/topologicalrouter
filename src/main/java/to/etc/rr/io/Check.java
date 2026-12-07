@@ -27,7 +27,7 @@ import to.etc.rr.geom.Spatial;
 import to.etc.rr.util.Num;
 
 /**
- * Independent measurement of a written SES file against the DSN it was routed from (io/check.py).
+ * Independent measurement of a written SES file against the DSN it was routed from.
  *
  * <p>Nothing here uses the router's own data: the session file is parsed back and the copper it
  * describes is measured with JTS against the pads (round pads as true circles), the other traces
@@ -491,7 +491,7 @@ public final class Check {
     }
   }
 
-  /** {@code float(rules.get(key, 0.0))} of a JSON value (null is a TypeError). */
+  /** The number under {@code key}, 0.0 if there is none (a JSON null is an error). */
   private static double get(JsonObject rules, String key) {
     JsonElement v = rules.get(key);
     if (v == null) {

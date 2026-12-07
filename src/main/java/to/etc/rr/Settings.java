@@ -31,12 +31,11 @@ import to.etc.rr.topo.PlanarMap;
 import to.etc.rr.util.Num;
 
 /**
- * User settings, kept in {@code settings.json} (design section 23) (settings.py).
+ * User settings, kept in {@code settings.json}.
  *
  * <p>Every knob a front end exposes lives here, with its default and a one-line description. The
  * file is plain JSON, so it can be edited by hand; unknown keys are ignored and missing ones take
- * their defaults. The file is the Python's: the same keys (the Python's names, {@link #NAMES}), the
- * same values, written the same way, so one file serves both.
+ * their defaults. The keys in the file are {@link #NAMES}.
  */
 public final class Settings {
   /** What a front end shows of a setting: its label, a one-line description and its group. */
@@ -230,7 +229,7 @@ public final class Settings {
   public double teardropMaxWidth = 2.0;
   public double teardropBreathing = 1.5;
 
-  /** The settings' names in the file, in the order of the Python's dataclass. */
+  /** The settings' names in the file, in the order they are written. */
   public static final List<String> NAMES =
       List.of(
           "workers",
@@ -317,7 +316,7 @@ public final class Settings {
     }
   }
 
-  /** The settings as the Python's {@code asdict}: name -> value, in its order. */
+  /** The settings as a map: name -> value, in the order of {@link #NAMES}. */
   public Map<String, Object> asMap() {
     Map<String, Object> out = new LinkedHashMap<>();
     for (String name : NAMES) {
@@ -363,10 +362,10 @@ public final class Settings {
     try {
       String text = Files.readString(Path.of(path), StandardCharsets.UTF_8);
       JsonReader reader = new JsonReader(new StringReader(text));
-      reader.setStrictness(Strictness.LENIENT); // (NaN and Infinity, as Python's json reads them)
+      reader.setStrictness(Strictness.LENIENT); // (NaN and Infinity are read too)
       data = JsonParser.parseReader(reader);
       if (reader.peek() != com.google.gson.stream.JsonToken.END_DOCUMENT) {
-        return settings; // (extra data: json raises)
+        return settings; // (more after the value: not a settings file)
       }
     } catch (IOException | RuntimeException e) {
       return settings;
@@ -386,8 +385,9 @@ public final class Settings {
   }
 
   /**
-   * {@code type(default)(value)}: the value as the setting's type takes it, as Python's {@code
-   * int()}, {@code float()} and {@code bool()} do; null where they raise (TypeError, ValueError).
+   * The value as the setting's type (that of its default, {@code def}) takes it: a boolean by
+   * {@link #truth}; an int from a boolean, a number (truncated) or a string of digits; a double
+   * from a boolean, a number or a string that is a number. Null where it cannot be taken.
    */
   static Object convert(Object def, JsonElement value) {
     if (def instanceof Boolean) {
@@ -406,7 +406,7 @@ public final class Settings {
         if (Double.isNaN(v) || Double.isInfinite(v)) {
           return null;
         }
-        return (int) v; // (truncation, as int() of a float)
+        return (int) v; // (truncation)
       }
       String s = p.getAsString().strip().replace("_", "");
       if (!s.matches("[+-]?[0-9]+")) {
@@ -432,7 +432,10 @@ public final class Settings {
     return Num.parse(s);
   }
 
-  /** Python's truth of a JSON value. */
+  /**
+   * The truth of a JSON value: false for null, false, 0, an empty string and an empty array or
+   * object; true for everything else.
+   */
   private static boolean truth(JsonElement v) {
     if (v == null || v.isJsonNull()) {
       return false;
@@ -495,7 +498,7 @@ public final class Settings {
     return o;
   }
 
-  /** The cost parameters these settings set, by the Python's names. */
+  /** The cost parameters these settings set, by the names {@code CostParams.set} takes. */
   public Map<String, Number> costOverrides() {
     Map<String, Number> out = new LinkedHashMap<>();
     out.put("K", candidates);
@@ -694,11 +697,10 @@ public final class Settings {
   }
 
   /**
-   * {@code settings.json} beside the program: in the project folder when run from its build (the
-   * Python: next to {@code main.py} when run from source), else in the folder of the installed
-   * application (the folder holding {@code lib/} with the jar, or holding the jar), so the app and
-   * its settings travel together. If that folder cannot be written to, the user's configuration
-   * folder is used.
+   * {@code settings.json} beside the program: in the project folder when run from its build, else
+   * in the folder of the installed application (the folder holding {@code lib/} with the jar, or
+   * holding the jar), so the app and its settings travel together. If that folder cannot be
+   * written to, the user's configuration folder is used.
    */
   public static String defaultPath() {
     Path here = programFolder();

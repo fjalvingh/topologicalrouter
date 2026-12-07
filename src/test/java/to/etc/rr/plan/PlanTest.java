@@ -54,7 +54,7 @@ class PlanTest {
   }
 
   /**
-   * 2.3: {@link Ripup#unvia} after a settle without it never leaves more vias, more open
+   * {@link Ripup#unvia} after a settle without it never leaves more vias, more open
    * connections or an over-full gate, and undoes what it does not keep exactly (checked).
    */
   @Test

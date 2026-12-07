@@ -88,5 +88,4 @@ and Franco Preparata** (1984).
 The idea of routing a board by topology first is older than this router. **Finch, Mackenzie, Balsdon and
 Symonds** of Racal-Redac described it at the Design Automation Conference in 1984, and
 **Tal Dayan**'s thesis *Rubber-band based topological router* (University of California, Santa Cruz, 1997)
-worked it out for printed circuit boards; it lives on in TopoR. The Python WeaveEngine, from which RubberRouter
-was ported, worked out its own form of the method and measured it; its design document is the record of that.
+worked it out for printed circuit boards; it lives on in TopoR.

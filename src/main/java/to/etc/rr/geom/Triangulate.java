@@ -19,7 +19,7 @@ import org.tinfour.common.VertexMergerGroup;
 import org.tinfour.standard.IncrementalTin;
 
 /**
- * Constrained Delaunay triangulation of free space (geom/triangulate.py, design section 6.1).
+ * Constrained Delaunay triangulation of free space.
  *
  * <p>Built with Tinfour. Where points are cocircular the diagonal it chooses is a tie, and a
  * different choice there changes where a routing ends.
@@ -267,7 +267,7 @@ public final class Triangulate {
     return new Result(pslg.verts(), tris, pslg.vObs(), pslg.segs(), pslg.vNbr());
   }
 
-  /** Triangulation checks from design 17.1. Returns a list of problems (empty = OK). */
+  /** Checks a triangulation. Returns a list of problems (empty = OK). */
   public static List<String> checkTriangulation(FreeSpace fs, double[][] verts, int[][] tris, Map<Long, Integer> segs) {
     List<String> problems = new ArrayList<>();
     Set<Long> edges = new HashSet<>();

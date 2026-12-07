@@ -12,7 +12,7 @@ import to.etc.rr.board.Pad;
 import to.etc.rr.board.Rules;
 import to.etc.rr.geom.Geo;
 
-/** The boards of tools/dump_plan.py (from tests/test_router.py and tests/test_own_copper.py). */
+/** The small boards the tests of the planning and of the router share, by name. */
 public final class PlanBoards {
   private PlanBoards() {}
 
@@ -49,7 +49,7 @@ public final class PlanBoards {
     return board;
   }
 
-  /** tests/conftest.py's grid board, with nets of four or five pads. */
+  /** The grid board ({@link TestBoards#gridBoard}), with nets of four or five pads. */
   public static Board multiBoard() {
     Board board = TestBoards.gridBoard(6, 10.0, 4, 1.0);
     for (Pad pad : board.pads) {

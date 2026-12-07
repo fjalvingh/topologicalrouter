@@ -12,8 +12,7 @@ import java.util.TreeSet;
 import to.etc.rr.util.IntList;
 
 /**
- * Topological state (topo/state.py, design section 7): ordered wires per gate, corner counts per
- * triangle.
+ * Topological state: ordered wires per gate, corner counts per triangle.
  */
 public final class TopoState {
   public final PlanarMap map;
@@ -22,12 +21,11 @@ public final class TopoState {
   public List<IntList> gateOrder;
 
   /**
-   * Per triangle, the count of wires cutting off each local corner: {@code corner[3*t+k]}. (The
-   * Python's {@code corner_cnt} and its flat mirror {@code corner} are this one table.)
+   * Per triangle, the count of wires cutting off each local corner: {@code corner[3*t+k]}.
    */
   public int[] corner;
 
-  /** Per edge, the number of wires on it (the Python's {@code count}, = len(gate_order[e])). */
+  /** Per edge, the number of wires on it (the size of {@code gateOrder.get(e)}). */
   public int[] count;
 
   public Map<Integer, List<Step>> wirePath = new LinkedHashMap<>();
@@ -47,7 +45,7 @@ public final class TopoState {
   public Map<Integer, Double> weight = new HashMap<>();
 
   /**
-   * Wires of one net side by side on a gate are one trace there (11): they take the room of one.
+   * Wires of one net side by side on a gate are one trace there: they take the room of one.
    * The net of each wire (-1: of no net; kept when the wire is taken out), and the wires of each
    * net that are in.
    */
@@ -63,12 +61,12 @@ public final class TopoState {
   /** Per gate: {@code epoch} when a wire last came or went there. */
   public long[] stamp;
 
-  /** Caches other modules attach to the state (the Python's {@code state.__dict__["_name"]}). */
+  /** Caches other modules attach to the state, each by its name. */
   public final Map<String, Object> attached = new LinkedHashMap<>();
 
   /**
-   * Notes of what changes to the map did to the state ({@code Sites.journal}; the Python's {@code
-   * _journal}). null until asked for: only then are notes kept.
+   * Notes of what changes to the map did to the state ({@code Sites.journal}). null until
+   * asked for: only then are notes kept.
    */
   public List<Sites.Note> journal;
 
@@ -174,7 +172,7 @@ public final class TopoState {
   /**
    * The load on a gate, from the wires on it: every run of neighbours of one net counts once, as
    * its widest wire. A run at an end of the gate that is a via of its own net counts nothing: there
-   * it is the via's copper, inside the room the via keeps clear (12.2).
+   * it is the via's copper, inside the room the via keeps clear.
    */
   public double tally(int edgeId) {
     IntList row = gateOrder.get(edgeId);
@@ -202,7 +200,7 @@ public final class TopoState {
         runs.set(0, 0.0);
       }
     }
-    double sum = 0.0; // (Python's sum(): compensated)
+    double sum = 0.0;
     for (double r : runs) {
       sum += r;
     }
@@ -360,10 +358,10 @@ public final class TopoState {
       int slot = s.slot();
       IntList row = gateOrder.get(edgeId);
       row.insert(slot, wireId);
-      slot = Math.max(0, Math.min(slot, row.size() - 1)); // (where Python's insert put it)
+      slot = Math.max(0, Math.min(slot, row.size() - 1)); // (where the insert put it)
       stamp[edgeId] = epoch;
       // Its two neighbours: beside one of its own net it joins that run; between two of one net it
-      // splits theirs in two (``remove`` has the converse); at a via, the via decides.
+      // splits theirs in two (`remove` has the converse); at a via, the via decides.
       int a = slot > 0 ? netOf(row.get(slot - 1)) : -1;
       int b = slot + 1 < row.size() ? netOf(row.get(slot + 1)) : -1;
       if ((mine >= 0 && (a == mine || b == mine))
@@ -561,7 +559,7 @@ public final class TopoState {
   }
 
   /**
-   * Section 7.2: around every corner the two adjacent edges agree on the nested wires, and every
+   * The invariant: around every corner the two adjacent edges agree on the nested wires, and every
    * wire on an edge cuts one of its two end corners.
    */
   public List<String> invariantErrors(int limit) {
@@ -593,8 +591,7 @@ public final class TopoState {
   }
 
   /**
-   * The first {@code cnt} wires of an edge, counted from its end {@code cornerV} (the Python's
-   * {@code _near}).
+   * The first {@code cnt} wires of an edge, counted from its end {@code cornerV}.
    */
   public List<Integer> near(int edgeId, int cornerV, int cnt) {
     IntList order = gateOrder.get(edgeId);

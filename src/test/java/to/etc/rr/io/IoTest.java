@@ -35,11 +35,10 @@ import to.etc.rr.geom.Geo;
 import to.etc.rr.util.Num;
 
 /**
- * Port of tests/test_io.py.
+ * Reading and writing: the DSN, the session, what a KiCad board and its rules add, and the check
+ * of a session against its DSN.
  *
- * <p>The tests that need the router, the command line or the settings (deferred while those were
- * not ported) are at the end. Not ported: {@code test_the_version_is_the_package_s} compares with
- * pyproject.toml; here the version is compared with build.gradle's.
+ * <p>The tests that need the router, the command line or the settings are at the end.
  */
 class IoTest {
   static final String KICAD_STYLE =
@@ -265,7 +264,7 @@ class IoTest {
     assertEquals(original, reread);
   }
 
-  /** A hand-made routing (the router is not ported yet). */
+  /** A hand-made routing (these tests need no router). */
   record Routing(
       Board board,
       Map<Integer, List<double[]>> polylines,
@@ -608,8 +607,8 @@ class IoTest {
   }
 
   /**
-   * A DSN need not carry rules (design section 4); each missing value is defaulted on its own and
-   * reported. (The part on Settings is not ported: settings.py is not.)
+   * A DSN need not carry rules; each missing value is defaulted on its own and reported. (The
+   * part on Settings: {@link #aRuleSetInTheSettingsIsNotReportedAsDefaulted}.)
    */
   @Test
   void missingRulesTakeDefaults() throws Exception {
@@ -635,7 +634,7 @@ class IoTest {
     assertEquals(
         Set.of("trace_width", "clearance", "via_diameter", "via_drill"), bare.defaulted.keySet());
     assertEquals(full.board.pads.size(), bare.board.pads.size());
-    // (the messages, as the Python words them)
+    // (the messages, word for word)
     assertEquals("trace width 0.2 mm", bare.defaulted.get("trace_width"));
     assertEquals("clearance 0.2 mm", bare.defaulted.get("clearance"));
     assertEquals("via diameter 0.6 mm", bare.defaulted.get("via_diameter"));
@@ -794,7 +793,7 @@ class IoTest {
     assertEquals(-3.0, real.centre()[1], 1e-9);
     Point centre = Geo.point(real.centre()[0], real.centre()[1]);
     assertTrue(real.shape.contains(centre));
-    // (as the Python has it)
+    // (the message word for word, the shape to the last digit)
     assertEquals(
         "from strip.kicad_pcb/.kicad_pro: the shapes of 1 custom pads (a DSN has only their"
             + " outline's hull)",
@@ -811,7 +810,7 @@ class IoTest {
     return Dsn.readDsn(tmp.resolve(name + ".dsn").toString());
   }
 
-  /** What the Python makes of the obstacles: net, layers, clearance, copper, area, vertices. */
+  /** The obstacles as text: net, layers, clearance, copper, area, vertices. */
   private static List<String> obstacles(Board board) {
     List<String> out = new ArrayList<>();
     for (Obstacle o : board.obstacles) {
@@ -879,7 +878,7 @@ class IoTest {
         assertTrue(slots.get(0).shape.covers(p));
       }
     }
-    // (as the Python has it)
+    // (the message, word for word)
     assertEquals("from hole.kicad_pcb/.kicad_pro: 2 holes kept clear", design.kicad);
     assertEquals(
         List.of(
@@ -920,7 +919,7 @@ class IoTest {
     assertFalse(texts.isEmpty());
     assertFalse(holes.isEmpty());
     assertEquals(1.55, holes.get(0).clearance, 1e-9);
-    // (as the Python has it)
+    // (the message word for word, the obstacles one by one)
     assertEquals(
         "from text.kicad_pcb/.kicad_pro: 1 holes kept clear, 1 texts and drawings on copper",
         design.kicad);
@@ -968,7 +967,7 @@ class IoTest {
     assertEquals(-1, opened.get(0).netId);
     assertFalse(opened.get(0).copper);
     assertEquals(Set.of(0), opened.get(0).layers);
-    // (as the Python has it)
+    // (the message word for word, the obstacles one by one)
     assertEquals(
         "from mask.kicad_pcb/.kicad_pro: solder-mask openings wider than the clearance on 1 pads,"
             + " 1 openings in the solder mask",
@@ -1034,7 +1033,7 @@ class IoTest {
     for (Pad p : design.board.pads) {
       assertTrue(Geo.intersection(ties.get(0).shape, p.shape).getArea() < 1e-9);
     }
-    // (as the Python has it)
+    // (the message word for word, the obstacles one by one)
     assertEquals("from tie.kicad_pcb/.kicad_pro: 1 texts and drawings on copper", design.kicad);
     assertEquals(
         List.of("-1 [0] 0.0 false 4.0 5", "-1 [0] 0.0 true 0.16 5"), obstacles(design.board));
@@ -1170,7 +1169,7 @@ class IoTest {
     assertTrue(Math.abs(narrow.getArea() - (10 - (4 - Math.PI) * 1.25 * 1.25)) < 0.1);
     assertFalse(narrow.contains(Geo.point(0.1, 3.9)));
     assertTrue(narrow.contains(Geo.point(1.25, 3.9)));
-    // (as the Python has it)
+    // (the shapes to the last digit)
     assertEquals(96.48578060903222, square.getArea(), 1e-9);
     assertEquals(37, square.getNumPoints());
     assertEquals(92.0, cut.getArea(), 1e-9);
@@ -1343,7 +1342,7 @@ class IoTest {
     assertTrue(Check.measure(Dsn.readDsn(dsn), ses).trackToEdge >= 0.5);
   }
 
-  /** The part of test_missing_rules_take_defaults on Settings: a setting made is not reported. */
+  /** The part of {@link #missingRulesTakeDefaults} on Settings: a setting made is not reported. */
   @Test
   void aRuleSetInTheSettingsIsNotReportedAsDefaulted() throws Exception {
     Design bare = load("board.dsn", without(without(KICAD_STYLE, "rule"), "via"));
@@ -1417,7 +1416,7 @@ class IoTest {
             .edge());
   }
 
-  /** The version is the build's (test_the_version_is_the_package_s: pyproject.toml's). */
+  /** The version is the build's: the one build.gradle gives. */
   @Test
   void theVersionIsTheBuilds() throws Exception {
     Matcher m =

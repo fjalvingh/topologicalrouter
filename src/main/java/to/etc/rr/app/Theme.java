@@ -7,13 +7,13 @@ import javax.swing.plaf.FontUIResource;
 import javax.swing.plaf.nimbus.NimbusLookAndFeel;
 
 /**
- * The look of the application's windows (no Python counterpart: Qt takes the desktop's style).
+ * The look of the application's windows.
  *
- * <p>The Python app looks as the desktop's Qt style makes it; on the machine it was made on that is
- * KDE's Breeze in its dark colours, and its own colours (the board's background, the panel's
- * selection box, the banners) are chosen for a dark window. Swing cannot follow the desktop's style
- * (its GTK look is poor and does not know KDE), so the windows are Nimbus in Breeze's dark colours,
- * whatever the desktop: the closest to the Python's picture without another library.
+ * <p>The application's own colours (the board's background, the panel's selection box, the
+ * banners) are chosen for a dark window, that of KDE's Breeze in its dark colours. Swing cannot
+ * follow the desktop's style (its GTK look is poor and does not know KDE), so the windows are
+ * Nimbus in Breeze's dark colours, whatever the desktop: the closest to Breeze without another
+ * library.
  */
 public final class Theme {
   /** Breeze dark: the window. */

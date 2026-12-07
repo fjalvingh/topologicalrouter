@@ -8,10 +8,10 @@ import java.util.Set;
 import to.etc.rr.board.Pad;
 
 /**
- * What a click picked in the {@link BoardView}: the Python's selection dict. Its keys and their
- * order are the Python's: {@code "kind"} ("pad", "via", "trace" or "part"), the facts shown in the
- * panel (strings), and, for the view itself, {@code "outline"} (polylines to highlight), {@code
- * "pad"}, {@code "trace"} and {@code "layer index"}.
+ * What a click picked in the {@link BoardView}: values by key, in the order they were put. The
+ * keys are {@code "kind"} ("pad", "via", "trace" or "part"), the facts shown in the panel
+ * (strings), and, for the view itself, {@code "outline"} (polylines to highlight), {@code "pad"},
+ * {@code "trace"} and {@code "layer index"}.
  */
 public final class Picked {
   /** The keys that are not facts to show (the self-test leaves them out of what it prints). */
@@ -32,12 +32,12 @@ public final class Picked {
     return (String) info.get("kind");
   }
 
-  /** A value by its key (the Python's {@code info.get(key)}), or null. */
+  /** A value by its key, or null. */
   public Object get(String key) {
     return info.get(key);
   }
 
-  /** A fact as text, or "" when there is none (the Python's falsy {@code info.get(key)}). */
+  /** A fact as text, or "" when there is none. */
   public String text(String key) {
     Object v = info.get(key);
     return v == null ? "" : v.toString();
@@ -59,13 +59,13 @@ public final class Picked {
     return v == null ? -1 : (Integer) v;
   }
 
-  /** The whole dict, in order. */
+  /** The whole map, in order. */
   public Map<String, Object> asMap() {
     return info;
   }
 
   /**
-   * The facts as Python prints the dict without its internal keys: {@code {'kind': 'pad', 'name':
+   * The facts as one line of text, without the internal keys: {@code {'kind': 'pad', 'name':
    * 'K99-1', ...}} (what the self-test prints, "{}" for nothing picked).
    */
   public static String repr(Picked p) {
@@ -73,24 +73,27 @@ public final class Picked {
     if (p != null) {
       for (var e : p.info.entrySet()) {
         if (!INTERNAL.contains(e.getKey())) {
-          parts.add(pyRepr(e.getKey()) + ": " + pyRepr(String.valueOf(e.getValue())));
+          parts.add(inQuotes(e.getKey()) + ": " + inQuotes(String.valueOf(e.getValue())));
         }
       }
     }
     return "{" + String.join(", ", parts) + "}";
   }
 
-  /** Python's {@code repr} of a list of strings. */
+  /** A list of strings as text: each in quotes ({@link #inQuotes}), {@code ['a', 'b']}. */
   public static String repr(List<String> texts) {
     List<String> parts = new ArrayList<>();
     for (String t : texts) {
-      parts.add(pyRepr(t));
+      parts.add(inQuotes(t));
     }
     return "[" + String.join(", ", parts) + "]";
   }
 
-  /** Python's {@code repr} of a string. */
-  static String pyRepr(String s) {
+  /**
+   * A string in quotes, with what cannot stand in them escaped: single quotes, or double ones
+   * where the text holds a single quote and no double one.
+   */
+  static String inQuotes(String s) {
     char quote = s.indexOf('\'') >= 0 && s.indexOf('"') < 0 ? '"' : '\'';
     StringBuilder out = new StringBuilder().append(quote);
     for (int i = 0; i < s.length(); i++) {

@@ -10,14 +10,13 @@ import to.etc.rr.topo.Search;
 import to.etc.rr.topo.TopoState;
 
 /**
- * State of the kernels, and a self-test that can never crash (accel.py).
+ * State of the kernels, and a self-test that can never crash.
  *
- * <p>In the Python the search and the relaxation each have a hot loop compiled with numba, with the
- * same loops in plain Python to fall back on; {@code check()} finds out which is in use and puts it
- * in words for the user. Here the kernels are plain Java, always there, so the status is always
- * "compiled". What is kept is what front ends use: the {@link Status} with its message and warning,
- * and a check that runs both kernels once on a tiny board (it never raises: anything wrong is
- * reported in the status).
+ * <p>The kernels are the hot loops of the search and of the relaxation. They are plain Java,
+ * always there, with nothing slower to fall back on, so the status is "compiled" whenever they
+ * work. Here is what front ends use: the {@link Status} with its message and warning, and a check
+ * that runs both kernels once on a tiny board (it never throws: anything wrong is reported in the
+ * status).
  */
 public final class Accel {
   public static final String SLOWDOWN = "the same results, but roughly 10 to 50 times slower";
@@ -44,7 +43,7 @@ public final class Accel {
     return check(false);
   }
 
-  /** Runs both kernels on a tiny board. Never raises. */
+  /** Runs both kernels on a tiny board. Never throws. */
   public static synchronized Status check(boolean force) {
     if (status != null && !force) {
       return status;

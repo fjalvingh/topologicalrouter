@@ -13,9 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 /**
- * Port of tests/test_parallel.py, for workers that are threads. A worker process that dies there is
- * a worker that throws here: the batch does not wait for ever, it raises. The test of workers that
- * outlive their parent process has no counterpart (worker threads are daemons of this process).
+ * Batches and races of work over worker threads ({@link Parallel}). A worker that dies is a worker
+ * that throws: the batch does not wait for ever, it raises. No worker can outlive the process
+ * (worker threads are its daemons), so there is nothing to test of that.
  */
 class ParallelTest {
   static List<Integer> range(int n) {

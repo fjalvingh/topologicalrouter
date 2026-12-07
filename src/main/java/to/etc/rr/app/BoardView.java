@@ -51,18 +51,17 @@ import to.etc.rr.realize.Drc;
 import to.etc.rr.util.Num;
 
 /**
- * Picture of the board and its traces (app.py {@code BoardView}). Scene units are millimetres,
- * with y pointing down as on the screen: a board point (x, y) is the scene point (x, -y), as in the
- * Python.
+ * Picture of the board and its traces. Scene units are millimetres, with y pointing down as on
+ * the screen: a board point (x, y) is the scene point (x, -y).
  *
  * <p>Scroll (wheel or two fingers): zoom, about the point under the cursor, by an amount
  * proportional to the movement. Right or middle button drag: pan. Left click: select what is under
  * the cursor.
  *
- * <p>The Python draws with Qt's graphics scene: items with a pen, a brush and a z value, which the
- * view paints in z order (the later of two at one z on top). This class keeps the same items
- * ({@link Item}) and paints them itself with Graphics2D: a pen of width 0 is Qt's cosmetic
- * hairline, one pixel at any zoom, and the dashes of a cosmetic pen are in pixels.
+ * <p>The picture is a scene of items ({@link Item}), each with a pen, a brush and a z value, which
+ * this class paints itself with Graphics2D in z order (the later of two at one z on top). A
+ * cosmetic pen of width 0 is a hairline, one pixel at any zoom, and the dashes of a cosmetic pen
+ * are in pixels.
  */
 public final class BoardView extends JComponent {
   public static final String[] LAYER_COLORS = {
@@ -149,9 +148,8 @@ public final class BoardView extends JComponent {
   public record Drop(int layer, List<double[]> outline) {}
 
   /**
-   * What {@link #showRouting} draws (the Python's {@code last} tuple). {@code vias}: centres
-   * ({@code double[]}) or {@link Pad}s; {@code changed}: wires just placed or rerouted, drawn
-   * highlighted on top.
+   * What {@link #showRouting} draws. {@code vias}: centres ({@code double[]}) or {@link Pad}s;
+   * {@code changed}: wires just placed or rerouted, drawn highlighted on top.
    */
   public record Routing(
       List<Events.Wire> wires,
@@ -658,7 +656,7 @@ public final class BoardView extends JComponent {
   }
 
   /**
-   * What is at board point (x, y). Only what is switched on can be picked (design section 23).
+   * What is at board point (x, y). Only what is switched on can be picked.
    * Detail that is merely too small to draw at this zoom still can.
    */
   public Picked pick(double x, double y) {
@@ -814,7 +812,7 @@ public final class BoardView extends JComponent {
     return null;
   }
 
-  /** The length of a polyline (Python's compensated {@code sum} of {@code math.dist}). */
+  /** The length of a polyline: the sum of its segments' lengths. */
   static double length(List<double[]> pts) {
     double s = 0.0;
     for (int i = 0; i + 1 < pts.size(); i++) {

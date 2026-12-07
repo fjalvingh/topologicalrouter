@@ -36,15 +36,12 @@ import to.etc.rr.io.Dsn;
 import to.etc.rr.plan.Events;
 
 /**
- * Port of tests/test_app.py: the desktop application, driven without a person.
+ * The desktop application, driven without a person.
  *
- * <p>The Python runs the app on Qt's offscreen platform. Here the window runs off screen when there
- * is no display ({@code java.awt.headless}, as the test task runs), so the self-test, the view and
- * the settings editor are tested without one; {@link #selfTestInAWindow} does the same in a real
- * window and runs only where there is a display ({@code ./gradlew testApp}).
- *
- * <p>Not ported: {@code test_app_warns_when_kernels_are_unavailable} (the Java has no compiled
- * kernels to fall back from).
+ * <p>The window runs off screen when there is no display ({@code java.awt.headless}, as the test
+ * task runs), so the self-test, the view and the settings editor are tested without one; {@link
+ * #selfTestInAWindow} does the same in a real window and runs only where there is a display
+ * ({@code ./gradlew testApp}).
  */
 class AppTest {
   @BeforeAll
@@ -62,7 +59,7 @@ class AppTest {
     return new Run(status, bytes.toString(StandardCharsets.UTF_8));
   }
 
-  /** The checks of test_app_opens_routes_shows_and_exports. */
+  /** Opens a board, routes it, shows it and exports it, checking each step. */
   static void opensRoutesShowsAndExports(Path tmp) throws Exception {
     String dsn = tmp.resolve("board.dsn").toString();
     String ses = tmp.resolve("board.ses").toString();
@@ -121,7 +118,7 @@ class AppTest {
     return p == null ? null : p.kind();
   }
 
-  /** Design section 23: only what is switched on can be picked. */
+  /** Only what is switched on can be picked. */
   @Test
   void hiddenThingsCannotBeSelected() {
     Ui.onEdt(
@@ -192,21 +189,21 @@ class AppTest {
         });
   }
 
-  // ---- beyond the Python's tests: what can be checked without a display ----
+  // ---- what can be checked without a display ----
 
   /** The pads of a layer are drawn in Qt's {@code QColor(c).lighter(150)}, to the bit. */
   @Test
   void padColoursAreQtsLighterLayerColours() {
-    String[] qt = {"#ff9d95", "#95beff", "#5bff9f", "#ffd960", "#f5ebff", "#61ffff"}; // (PySide6)
+    String[] qt = {"#ff9d95", "#95beff", "#5bff9f", "#ffd960", "#f5ebff", "#61ffff"}; // (from Qt)
     for (int i = 0; i < qt.length; i++) {
       Color c = BoardView.lighter(Color.decode(BoardView.LAYER_COLORS[i]), 150);
       assertEquals(qt[i], String.format("#%06x", c.getRGB() & 0xffffff), BoardView.LAYER_COLORS[i]);
     }
   }
 
-  /** The picture, drawn into an image: the Python's colours where they should be. */
+  /** The picture, drawn into an image: the view's colours where they should be. */
   @Test
-  void theBoardIsDrawnInThePythonsColours() {
+  void theBoardIsDrawnInItsColours() {
     BufferedImage image =
         Ui.onEdt(
             () -> {

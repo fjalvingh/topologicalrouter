@@ -10,7 +10,7 @@ import to.etc.rr.Settings;
 import to.etc.rr.Version;
 
 /**
- * The RubberRouter desktop application (design section 23) (app.py {@code main}).
+ * The RubberRouter desktop application.
  *
  * <p>Import a DSN, watch it being routed, export the SES. The window never routes itself: a {@code
  * Session.Job} does that on another thread and the window draws what it reports.

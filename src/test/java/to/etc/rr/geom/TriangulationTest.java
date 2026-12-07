@@ -17,9 +17,9 @@ import to.etc.rr.board.Pad;
 import to.etc.rr.board.Rules;
 import to.etc.rr.topo.PlanarMap;
 
-/** tests/test_triangulation.py. */
+/** The triangulation of a board ({@link PlanarMap}): its soundness, its edges, their capacity. */
 class TriangulationTest {
-  /** 17.1: every boundary segment is an edge, no triangle in a hole, areas add up. */
+  /** Every boundary segment is an edge, no triangle in a hole, areas add up. */
   @Test
   void triangulationChecks() {
     Map<String, Board> boards = new LinkedHashMap<>(Generators.syntheticSuite());

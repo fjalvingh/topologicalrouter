@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Design rules (board.py ``Rules``). {@code traceWidth} and {@code clearance} are the default
+ * Design rules. {@code traceWidth} and {@code clearance} are the default
  * class's; {@code netWidth} and {@code netClearance} hold the nets of other classes whose width or
  * clearance differs. Two items of different nets keep the larger of their two clearances apart, as
  * KiCad checks it; an item with no net (a keepout, text on copper) asks the default.
@@ -17,8 +17,8 @@ import java.util.Map;
  * hold only in a part of the board (a courtyard, a rule area) or for some items: {@link #locals},
  * whose planning answers ({@link #view}) give the base and the extras by place.
  *
- * <p>The values here are the built-in defaults (design section 4): what a DSN that does not give a
- * rule is routed with.
+ * <p>The values here are the built-in defaults: what a DSN that does not give a rule is routed
+ * with.
  */
 public final class Rules {
   public double traceWidth = 0.2;
@@ -31,7 +31,7 @@ public final class Rules {
 
   /**
    * The clearances of nets whose class asks other than {@code clearance}, the margin included as
-   * there (Python: one clearance for every net, the largest).
+   * there.
    */
   public Map<Integer, Double> netClearance = new LinkedHashMap<>();
 
@@ -91,7 +91,7 @@ public final class Rules {
     this.clearance = clearance;
   }
 
-  /** A copy (dataclasses.replace / copy.copy with the maps copied). */
+  /** A copy, with the maps copied. */
   public Rules copy() {
     Rules r = new Rules(traceWidth, clearance);
     r.edgeClearance = edgeClearance;

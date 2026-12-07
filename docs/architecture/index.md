@@ -3,15 +3,15 @@ menu:
   title: Architecture
   sort: 40
 ---
-# Architecture of the Java port
+# Architecture
 
 How the code is put together: the packages, the pipeline a board goes
-through, the data it is carried in, and how work is spread over threads. The
-algorithms themselves, and why they are as they are, are in the design
-document of the Python, `../../WeaveEngine/docs/design.md`; section numbers
-below (for example "design 8.2") refer to it. Most classes' Javadoc still
-names the Python file they were ported from and keeps its comments, which
-explain why the code is as it is.
+through, the data it is carried in, and how work is spread over threads.
+The ideas behind it (the map, capacity, the search, vias, the negotiation,
+the drawing) are explained with pictures in [how it routes](../routing-explained/index.md)
+and, shorter, in [the mathematics](../mathematics/index.md); this page says
+where each of them is in the code. Why a piece of code is as it is stands in
+its Javadoc.
 
 ## 1. One picture
 
@@ -30,15 +30,15 @@ explain why the code is as it is.
     │     plan.Breakout.back: ways out on the far layer from the dog-bones' vias (off by default)
     │     plan.Fanout.before: vias from pads to their net's plane, on the empty board
     │     Router.branches: a connection to the plane's copper for each plane pad no via serves
-    │     Router.reach: with --narrow-nets, nets narrowed all along to reach fine-pitch pins (design 4.1)
+    │     Router.reach: with --narrow-nets, nets narrowed all along to reach fine-pitch pins
     │     per layer: geom.Inflate/FreeSpace → geom.Triangulate → topo.PlanarMap (+ geom.Capacity, geom.Exits)
     │               topo.TopoState (the wires on the gates)
     │     plan.Context: the layers, the connections (Context.decompose: spanning tree per net),
     │                   the airwires, the demand map, the barrier
     │     Router.routePortfolio: raced variants, each Router.routeOnce on a Context.copy()
-    │        Phase 1  plan.Candidates.generateAll → plan.Select.select         (design 10, Phase 1)
-    │        Phase 2  plan.Commit.commitAll                                    (Phase 2)
-    │        Phase 3  plan.Ripup.negotiate                                     (Phase 3)
+    │        Phase 1  plan.Candidates.generateAll → plan.Select.select         (a plan for every connection)
+    │        Phase 2  plan.Commit.commitAll                                    (the plans put on the map)
+    │        Phase 3  plan.Ripup.negotiate                                     (rip up and route again)
     │        Phase 4  plan.Ripup.settle: legalise, refine, fill, untangle, unvia, replan, rescue
     │        geometry Router.realize: realize.Terminals, Relax (with Drc); repair rounds
     │        Router.giveBack: gates narrowed after a broken rule get their room back
@@ -65,8 +65,10 @@ explain why the code is as it is.
 
 ## 2. Packages
 
-All under `to.etc.rr`. One Python module is usually one Java class
-of the same name; the module's functions are its static methods in camelCase.
+All under `to.etc.rr`. Most classes are a group of static methods on the
+data of `board` and `topo` (`Ripup.negotiate(ctx)`, `Paths.find(ctx, conn)`):
+what a step needs is passed to it, and the state of a routing is in one
+object, `plan.Context`.
 
 ### `board`: the board model
 
@@ -87,9 +89,9 @@ Units are millimetres as `double`, epsilon 1e-6.
 
 | Class | Role |
 |---|---|
-| `Dsn` | the Specctra DSN reader (s-expressions, `parseSexpr`): structure, placement, library, network, wiring; rule defaults when a DSN leaves them out (design 4); `writeDsn` for tests |
+| `Dsn` | the Specctra DSN reader (s-expressions, `parseSexpr`): structure, placement, library, network, wiring; rule defaults when a DSN leaves them out; `writeDsn` for tests |
 | `Design` | what `readDsn` returns: the `Board`, the DSN's name, unit and resolution, net ids and names, placements, via shapes, what was defaulted |
-| `Kicad` | reads the `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` beside a DSN for what the DSN leaves out (design 4.1): local and hole clearances, drills, text and drawings on copper, custom pad outlines, mask openings, project minimums, named rule areas, courtyards, the copper zones (priority, clearance, rounded corners), the custom rules and the net classes' pair gap and width (`projectPairs`); `apply` puts them on the `Design` (the rules as `Rules.locals`; what the differential pairs ask on `Board.pairs`, `pairs`: the class's gap and width, a rule's `diff_pair_gap` for the board or inside the rule areas its condition names, a rule's `skew` within pairs, the last rule that holds for both nets counting), rounds a pour's corners as its zone's fill has them and takes out of a pour what a zone of another net and higher priority covers (`overlaid`: KiCad fills that one there) |
+| `Kicad` | reads the `.kicad_pcb`, `.kicad_pro` and `.kicad_dru` beside a DSN for what the DSN leaves out: local and hole clearances, drills, text and drawings on copper, custom pad outlines, mask openings, project minimums, named rule areas, courtyards, the copper zones (priority, clearance, rounded corners), the custom rules and the net classes' pair gap and width (`projectPairs`); `apply` puts them on the `Design` (the rules as `Rules.locals`; what the differential pairs ask on `Board.pairs`, `pairs`: the class's gap and width, a rule's `diff_pair_gap` for the board or inside the rule areas its condition names, a rule's `skew` within pairs, the last rule that holds for both nets counting), rounds a pour's corners as its zone's fill has them and takes out of a pour what a zone of another net and higher priority covers (`overlaid`: KiCad fills that one there) |
 | `Dru` | the `.kicad_dru` reader: rules, their layers and constraints (values with units, as KiCad reads them; a constraint's words without a value, such as `within_diff_pairs`, as `flags`), and the conditions understood (`parseCondition`) |
 | `Ses` | the Specctra session writer: wires as polyline paths, vias, teardrops as fans of short traces (`teardropTracks`) |
 | `Check` | the independent check of a written SES against the rules: reads the session back and measures every trace against pads, keepouts, fixed copper and the board edge, and every via against the areas that forbid vias and the holes of the other vias |
@@ -99,27 +101,30 @@ Units are millimetres as `double`, epsilon 1e-6.
 | Class | Role |
 |---|---|
 | `Geo` | the geometry operations on JTS the router uses: buffers at 16 segments per quarter circle, overlay with OverlayNG (`union`, `difference`), precision, `segmentize`, exact quarter-turn `affinityRotate`, a fast `hypot` |
-| `Inflate`, `FreeSpace` | obstacles inflated by clearance plus half a trace (with local rules: by what a trace there still owes the item, `Locals.View.owed`), merged; the outline shrunk; the free space of a layer with obstacle ids (design 5) |
+| `Inflate`, `FreeSpace` | obstacles inflated by clearance plus half a trace (with local rules: by what a trace there still owes the item, `Locals.View.owed`), merged; the outline shrunk; the free space of a layer with obstacle ids |
 | `Triangulate` | constrained Delaunay triangulation of the free space (Tinfour); `fromTriangles` builds the same tables from triangles made elsewhere |
-| `Capacity` | the width of each gate and how many traces fit through it (design 6.3) |
-| `Exits` | per pad edge, the window a trace may leave through so that its stub keeps its clearance (design 13.1, Terminals); the anchor of a pad whose centre lies in a keepout or across the board edge; `bridges`: a pad no trace can leave (its same-net neighbour so near that the map merges them) joined by a straight trace to the nearest pad of its net where every clearance holds (on, `-Dwe.bridge=false` off) |
+| `Capacity` | the width of each gate and how many traces fit through it |
+| `Exits` | per pad edge, the window a trace may leave through so that its stub keeps its clearance (used by `realize.Terminals`); the anchor of a pad whose centre lies in a keepout or across the board edge; `bridges`: a pad no trace can leave (its same-net neighbour so near that the map merges them) joined by a straight trace to the nearest pad of its net where every clearance holds (on, `-Dwe.bridge=false` off) |
 | `Edt`, `Spatial` | exact distance transform, nearest-neighbour queries, the small pieces of scipy the router uses |
 
 ### `topo`: the planar map and the topological search
 
-This is the core (design 6 to 9, 12.2).
+This is the core: the map of a layer, how many traces fit through each of
+its gates, the wires as an order at every gate, the search that finds a wire
+a way, and the vias as holes in the map ([how it routes](../routing-explained/index.md),
+sections 4 to 8).
 
 | Class | Role |
 |---|---|
 | `PlanarMap` | a layer's triangulation as flat arrays: vertices, edges, triangles, neighbours, per-half-edge transitions (`tr`), edge kinds (gate, wall, pad terminal), owners, capacities, where local rules hold the gate's mix (`edgeMix`: what a wire of each kind of net puts on it, `on`), pad centres and anchors. Mutable: via sites add and flip edges; every change is logged (`siteLog`) and stamped per edge (`edgeChanged`) |
 | `TopoState` | the wires: per gate the ordered wires crossing it (`gateOrder`), per triangle corner the count of wires cutting it, each wire's steps; `insert`, `remove`, `tally` (load, with same-net runs counted once), history prices, stamps, `checkInvariants`, `copy`, `journal`; `fits`, `overflow` and `overflowedGates` take a gate between two pads or vias of one net that holds only that net's wires as never full (`ownGap`, `PlanarMap.gapNet`: a trace keeps no clearance from its own net's pads) |
 | `Step` | one step of a wire: gate, triangle, corner, slot |
-| `Kernel` | the A* over `(half-edge, slot)` nodes (`astar`, design 8), its admissible estimate that knows the net's own copper (`estimate`, 8.4), reading a path back (`walkBack`), and the via points a search may change layer at (`viaPoints`, `roomy`). Hot loops on flat arrays and a per-thread `Workspace` |
+| `Kernel` | the A* over `(half-edge, slot)` nodes (`astar`), its estimate of the way still to go, which never says too much and knows the net's own copper (`estimate`), reading a path back (`walkBack`), and the via points a search may change layer at (`viaPoints`, `roomy`). Hot loops on flat arrays and a per-thread `Workspace` |
 | `Search` | one search on one layer with its options (normal, hard capacity, relaxed, through pads of the net, with seeds and reach): `Search.search` returns the `Route` and what was reached; the cache of own-copper distance maps |
-| `Sites`, `Site` | via sites in the map (design 12.2): create, legalise (flip), wake, sleep, move, delete, with log, rewind, replay and journal undo; `capacityOf`: a gate's room by its width less what the vias at its ends keep clear |
-| `Barrier` | union-find over obstacle groups for the barrier-closure cost (design 9.5) |
-| `Runs` | airwire paths and `crossCount` of two gate paths (design 9.4) |
-| `CostParams`, `Costs` | the cost model's parameters, scaled by the median pad pitch (design 9, 20); `viaTries`: how many plans `Paths.place` makes for a connection whose via does not fit (8) |
+| `Sites`, `Site` | via sites in the map: create, legalise (flip), wake, sleep, move, delete, with log, rewind, replay and journal undo; `capacityOf`: a gate's room by its width less what the vias at its ends keep clear |
+| `Barrier` | what a wire would shut in: every routed wire joins the two obstacles it ends on, every full gate the two at its ends, kept as a union-find over the obstacles. A wire that joins two obstacles already joined closes a loop, and the connections still open that the loop would cut off are what the wire is charged for (the closure cost of `Candidates`). A union-find cannot take a join back, so it is built again from what is routed whenever wires have been taken out (`Context.rebuildBarrier`: in each round of the negotiation after its rip-up, and in the settle's passes) |
+| `Runs` | airwire paths and `crossCount`: how often two gate paths cross |
+| `CostParams`, `Costs` | the cost model's parameters, scaled by the median pad pitch; `viaTries`: how many plans `Paths.place` makes for a connection whose via does not fit (8) |
 
 ### `plan`: routes across layers and the phases
 
@@ -127,13 +132,13 @@ This is the core (design 6 to 9, 12.2).
 |---|---|
 | `Context` | the whole routing of one board: layers (`Layer`: map, state, barrier, capacities, history), connections, the unrouted set, airwire index, demand map, parameters, options. `decompose` and `spanningPairs` make the connections (a spanning tree per net over groups of touching pads; a pad that lies under another of its net, or that no trace gets away from, `shutIn`, is never the end of a connection where its group has another); `commit` (with pairs: a pair's plan that turns more than a quarter at a via is refused, `turnsBack`, the way into and out of the via seen along the string pulled taut through its gates, `leaves`), `rip`, `lift`, `putBack`, `record`, `undo`, `snapshot`, `restore`; `wireCopper` (what a wire adds, a ride beside its net's copper counted as the search counts it); `copy` for a worker thread |
 | `Connection` | a connection, or a piece of one through vias (`parent`, `pieces`, `sites`), with its marks of failure |
-| `Paths`, `Plan`, `Legal` | the route of a connection across layers (`Paths.find`, design 12.3: a chain of searches, one per layer, seeded at via points), committing it with retries (`place`), finding the triangle a point lies in (`locate`: the triangles sorted into cells, kept up to date triangle by triangle from the edges a map change touched, `PlanarMap.movedEdges`; `-Dwe.check.locate=true` compares the cells with a fresh sorting after every update), the legal positions of vias (`Legal`: free on every layer, outside `Board.viaKeepouts`), the result in pieces with joints (`Plan`) |
+| `Paths`, `Plan`, `Legal` | the route of a connection across layers (`Paths.find`: a chain of searches, one per layer, seeded at via points), committing it with retries (`place`), finding the triangle a point lies in (`locate`: the triangles sorted into cells, kept up to date triangle by triangle from the edges a map change touched, `PlanarMap.movedEdges`; `-Dwe.check.locate=true` compares the cells with a fresh sorting after every update), the legal positions of vias (`Legal`: free on every layer, outside `Board.viaKeepouts`), the result in pieces with joints (`Plan`) |
 | `Candidates` | Phase 1: K diverse candidates per connection on the empty map, scored (`generateAll`); `routeBatch`, the reroute of a batch of connections used by every later phase |
-| `Select` | Phase 1: one candidate per connection for all at once (iterated conditional modes, design 10) |
+| `Select` | Phase 1: one candidate per connection for all at once (iterated conditional modes: each connection in turn takes the candidate that is best given what the others hold now, until nothing changes; from several random starts, the best kept) |
 | `Commit` | Phase 2: commit in regret order, replaying the chosen candidate, then a corridor search, then a free one |
 | `Ripup` | Phase 3 `negotiate` (negotiated congestion), and Phase 4 `settle`: `legalise`, `refine`, `fill`, `untangle` (undo long detours), `unvia` (vias that a wire in the way keeps: the wire is moved), `replan` (vias where a trace would do), `rescue` (the wires in the way of an open connection give way to it; failing that, the connections whose vias stand at the ends of the gaps without room), `viaWorth`. The settle ends with no gate over capacity (`overFull`, `legalise`: `replan` can leave one where a via it took out let the triangles fall back) |
-| `Slide` | vias moved towards the line between their traces' corners, with the geometry checked (design 13.3) |
-| `Fanout` | a via beside each pad its net's pour does not reach (design 11.2), or a trace to a via of its net that stands in the pour already: before routing on the empty board (`before`: the vias and stubs become pads of the board, as a dog-bone's do), and after it among the traces for the pads that had no place (`fanout`; a pad with a branch, `Router.branches`, is left to that) |
+| `Slide` | vias moved towards the line between their traces' corners, with the geometry checked |
+| `Fanout` | a via beside each pad its net's pour does not reach, or a trace to a via of its net that stands in the pour already: before routing on the empty board (`before`: the vias and stubs become pads of the board, as a dog-bone's do), and after it among the traces for the pads that had no place (`fanout`; a pad with a branch, `Router.branches`, is left to that) |
 | `Breakout` | before routing, the way out of an area array for each ball shut in on its own layer that gets no dog-bone: a stub into a channel between the balls outside it and along it to past the outer row, the channels given out by `Dogbone.assign` (as many balls as can be, then turned towards their nets), every stub clear of the board by `Room`; the stub and the round at its end are pads, the end standing for the ball (`Pad.stubEnd`). A ball of the outer row gets a stub straight out to the same line. `back`: the same on the far layer from the via of a dog-bone, between two columns of vias, for a via whose net has nothing else to join under the array (`within`); the via is then boned to the stub's end |
 | `Dogbone` | before routing, a via in a gap of an area array (BGA) for each deep ball and each ball of a plane net, joined by a stub: the lattice of the array (`lattice`), the gaps by a least-cost assignment (`assign`, the gap away from the array's middle cheapest), each via and stub kept clear of everything (`Room`); the stub is a pad of the ball's net, the via stands for the ball in its connections (`Pad.boned`, `Pad.boneOf`, `Pad.terminal`) |
 | `Room` | what a via and stub put down by themselves keep clear of, per layer, and the test of it (`Fanout`, `Dogbone`): clearances, the distance between drilled holes (within a net too), the areas that forbid vias |
@@ -151,7 +156,7 @@ This is the core (design 6 to 9, 12.2).
 
 | Class | Role |
 |---|---|
-| `Relax`, `RelaxKernel` | the rubber band with thickness (design 13.1): each wire pulled taut against discs at the vertices it passes, radii from the wires between; kept per wire while nothing on its gates changed; repair discs after the check (13.2). The kernel departs from the design's funnel in four places, each met on a real board: a disc is not dropped while the string that would leave runs through it (`held`, `cuts`, `drops`: the limit on the turn round a disc is an estimate); a disc that shows only behind the one the string is on is not touched (`behind`); a string that still has discs of its own is blocked by a disc of the other string only where it runs through it; and a string hung from a new disc does not go back to an earlier disc of that side. What the wires of a gate keep from a vertex is worked out for the local rules of everything within that distance (`Locals.placeWithin`), not of the vertex alone. A repair disc at a vertex of the wire's own route only widens the wire's disc there, and the wires on the far side of a repaired wire get the disc with it (`cutAll`). An arc held beyond the disc's limit is drawn as it is, up to `HELD_MOST`, not as a chord, and an end straightened into its pad keeps the wire's own extra clearance too (`mergePressedEnds`, `besides`) |
+| `Relax`, `RelaxKernel` | the rubber band with thickness: each wire pulled taut against discs at the vertices it passes, radii from the wires between; kept per wire while nothing on its gates changed; repair discs after the check (a disc added or widened where the check found copper too near). The kernel is the funnel algorithm with discs for points, kept as two taut strings from the start, one to the last disc met on each side, each free to touch discs of either side (a disc, unlike a point, reaches into the other side's string anywhere along it). It has four rules of its own, each met on a real board: a disc is not dropped while the string that would leave runs through it (`held`, `cuts`, `drops`: the limit on the turn round a disc is an estimate); a disc that shows only behind the one the string is on is not touched (`behind`); a string that still has discs of its own is blocked by a disc of the other string only where it runs through it; and a string hung from a new disc does not go back to an earlier disc of that side. What the wires of a gate keep from a vertex is worked out for the local rules of everything within that distance (`Locals.placeWithin`), not of the vertex alone. A repair disc at a vertex of the wire's own route only widens the wire's disc there, and the wires on the far side of a repaired wire get the disc with it (`cutAll`). An arc held beyond the disc's limit is drawn as it is, up to `HELD_MOST`, not as a chord, and an end straightened into its pad keeps the wire's own extra clearance too (`mergePressedEnds`, `besides`) |
 | `Exact` | the drawing measured against the board's own rules with no tolerance: a trace short by a few micrometres pushed off (locally, or as a chain where it is squeezed between one that cannot move and a third), kept only if the layer is no worse; on by default right after each layer's drawing for what is at most 5 um short (`-Dwe.exact.early`, `earlyMost`), and as a last step up to 20 um with `-Dwe.exact` (off) |
 | `Terminals` | where a trace leaves its pad: ends pressed against a corner moved to the next edge, ends at via sites |
 | `Drc` | the check of the realised geometry: trace to foreign copper, trace to trace, to the edge, to vias; a trace may come four fifths into the routing margin before it objects (`MARGIN_SLACK`) |
@@ -162,18 +167,18 @@ This is the core (design 6 to 9, 12.2).
 
 | Class | Role |
 |---|---|
-| `Router` | the pipeline (design 10): `routeBoard` (neck, ways out of arrays, dog-bones, plane vias first, maps, context, raced variants, smoothing and teardrops, fanout, diagnosis, result), `routeOnce` (Phases 1 to 4, realisation, repair, `drop` of violators, settle again, `fillLast`, slide), `realize`, `penalise` (DRC feedback into prices), `redundant` (what to draw), `Key` (how good a routing is: open, violations, vias, copper), `Raced` (what each raced variant gave), `Kept` and `adopt` (a routing carried to another copy of the maps: raced variants, Improve) |
+| `Router` | the pipeline: `routeBoard` (neck, ways out of arrays, dog-bones, plane vias first, maps, context, raced variants, smoothing and teardrops, fanout, diagnosis, result), `routeOnce` (Phases 1 to 4, realisation, repair, `drop` of violators, settle again, `fillLast`, slide), `realize`, `penalise` (DRC feedback into prices), `redundant` (what to draw), `Key` (how good a routing is: open, violations, vias, copper), `Raced` (what each raced variant gave), `Kept` and `adopt` (a routing carried to another copy of the maps: raced variants, Improve) |
 | `RoutingResult` | the result: polylines, nets and layers per wire, vias, teardrops, violations, unrouted, `why` (the `Diagnosis.Open` of each thing left open), `escapes` and `stuck` (the `Escape.Made` and `Escape.Left` of the balls of open connections), `pairs` (the `Pairs.Report` of each differential pair), `wireCap` (traces written narrower than their net: plane stubs), `Stats`, the `Kept` routing to go on from |
 | `Parallel` | the thread pool: `run` a batch (results merged in submission order), `firstAccepted` (a heat of tasks that can stop the rest when one is accepted; the race accepts none, so every heat runs to its end), `StopFlag` with a parent, `Stopped` |
-| `Settings` | the application's settings file (the Python's, byte for byte), descriptions for the editor, rules detected in a board, `costParams` |
+| `Settings` | the application's settings file (plain JSON, `settings.json`; unknown keys ignored, missing ones at their defaults), descriptions for the editor, rules detected in a board, `costParams` |
 | `Session` | the router on a background thread for a front end: `Session.Job`, events as maps through a queue, cancel |
-| `ProgressEstimate` | the time left (design 24): a middle figure with its range, from the run's own measured rounds and the time the same run took before (`timings.json`) |
-| `Accel` | the start-up self-check of the kernels (there is no fallback to switch to; it reports) |
+| `ProgressEstimate` | the time left: a middle figure with its range, from the run's own measured rounds and the time the same run took before (`timings.json`) |
+| `Accel` | the start-up self-check: it runs the search's and the relaxation's inner loops (`Kernel`, `RelaxKernel`) once on a tiny board and reports in a `Status` with a message for the front end; it never throws |
 | `Version`, `Main` | version and home page; the entry point choosing command line, application or self-test |
 
 ### `cli`, `app`, `viz`, `bench`, `util`
 
-- `cli.Cli`: the command line, parsing as argparse does; `prepare` (read, apply
+- `cli.Cli`: the command line (an option may be shortened to a prefix no other has, and written `--opt=value`); `prepare` (read, apply
   KiCad, rules, notes), `route`, the notes about narrowed nets, planes left
   and unreachable pads (`whyBuried`), and why each open connection or plane
   pad is open (`whyNote`), summed up by what is in the way (`whyNotes`); the
@@ -185,9 +190,13 @@ This is the core (design 6 to 9, 12.2).
   `SelfTest` (drives the window without a person), Swing helpers. The window
   never routes: `Session.Job` does, on its thread.
 - `viz.Svg`: an SVG of a result or of a map.
-- `bench`: `Run` (the metrics on every board, the E1 to E5 experiments),
-  `Perf` (performance targets), `DumpRoute` (a routing in the Python dump's
-  form, with what every raced variant gave), `Perturb` (every board over nine
+- `bench`: `Run` (the metrics on every board, and the same boards with one
+  part of the method switched off at a time: the order by regret, the choice
+  of all plans at once, the look-ahead of airwires and closure, the demand
+  map, the rip-up),
+  `Perf` (performance targets), `DumpRoute` (a routing written as JSON: the
+  statistics, every wire's polyline, net and layer, the vias, what is open,
+  the violations, and what every raced variant gave), `Perturb` (every board over nine
   perturbations in parallel child JVMs, summarised, and two such sets
   compared), `Generators` (synthetic boards: grids, escape, channel, two-layer SMD).
 - `util`: `Rng` (a seeded `java.util.Random` with the few draws the router
@@ -196,7 +205,7 @@ This is the core (design 6 to 9, 12.2).
 
 ## 3. The pipeline in detail
 
-`Router.routeBoard` (design 10, 22, 23a):
+`Router.routeBoard`:
 
 0. **Power layers.** A layer the DSN declares `(type power)` is in
    `Board.powerLayers`: it keeps its map, so that vias through it are checked
@@ -387,7 +396,7 @@ This is the core (design 6 to 9, 12.2).
    ends at is left off, the stubs of the others, of the ways out and of the plane vias are written as traces; `RoutingResult` with `Stats`, the diagnosis (`why`), the pairs' report (`pairs`) and the
    `Kept` routing.
 
-**Going on from a routing** (`Args.resume`, design 23a): the maps are built
+**Going on from a routing** (`Args.resume`): the maps are built
 afresh, the kept routing put on them exactly, and everything from Phase 3 on
 runs again. The result is kept only if it is better by `Key`.
 
@@ -398,7 +407,11 @@ runs again. The result is kept only if it is better by `Key`.
   vias it has pieces on. Ripping any piece rips the whole.
 - A **wire** is a sequence of `Step`s: the gates it crosses, in which triangle,
   cutting which corner, at which slot in the gate's order. `TopoState` holds
-  the orders; the invariant of design 7.2 guarantees the set is planar.
+  the orders and keeps one rule that makes the set of wires planar: at every
+  corner of every triangle, the wires that cut the corner are the first on
+  both of its gates counted from that corner, the same wires in the same
+  order, and every wire on a gate cuts one of the two corners at its ends
+  (`TopoState.checkInvariants`).
 - A **via** is a `Site`: a tiny triangular hole at the same point on every
   layer (`Sites.SITE_RADIUS`), dormant or owned by a net with a keep-off.
   Creating, flipping, moving and deleting are logged (`PlanarMap.siteLog`) so
@@ -419,8 +432,11 @@ runs again. The result is kept only if it is better by `Key`.
 
 ## 5. Threads and determinism
 
-Everything the Python does in forked processes is done in threads here
-(`Parallel`). The rules, kept by every use:
+All work that runs in parallel (the raced variants, the building of the
+layers' maps, the searches of a batch, the placing of the first plans, the
+layers of a drawing and of the finishing) runs on the threads of one pool
+(`Parallel`).
+The rules, kept by every use:
 
 - **A worker never decides the order of anything.** Batch results are merged
   in submission order; a heat's variants all run to their end and the best
@@ -439,7 +455,8 @@ Everything the Python does in forked processes is done in threads here
   order is by an id or a sorted set, never by a hash table's iteration. Sets
   whose order matters are `LinkedHashSet` (insertion order) or `TreeSet`.
   Floating point is Java's own (`Math.sqrt`, `Math.atan2`, plain sums), so a
-  result is reproducible on any JVM but not bit-identical with the Python's.
+  result is the same on any JVM and any machine with the same number of
+  raced variants (`--portfolio`).
 
 ## 6. Where to add things
 
@@ -454,11 +471,11 @@ Everything the Python does in forked processes is done in threads here
   where it enters `Room` (`Thing.from`) and the map (`Diagnosis.of` for a pad),
   so that what it stands in the way of can say so.
 - **A new cost**: in-search costs go into `Kernel.astar` through
-  `CostParams` (keep the estimate admissible, design 8.4); whole-path costs
+  `CostParams` (keep the estimate admissible: it may never say more than the way on will cost, or the search stops being exact); whole-path costs
   into `Candidates`' scoring.
 - **A new setting**: a field in `Settings` with a `Description` (group, label,
-  tip) and its name in `Settings.NAMES`, in the Python's order and spelling,
-  so the file stays shared; carry it into `Options` or `CostParams` in
+  tip) and its name in `Settings.NAMES` (the keys of the file, in the order they are
+  written); carry it into `Options` or `CostParams` in
   `Session.work` and `Cli`.
 - **A new CLI option**: `Cli.parse` (the option table, `HELP`, the cases) and
   `Cli.Args`.

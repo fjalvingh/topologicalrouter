@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import to.etc.rr.topo.Runs.GatePath;
 
-/** One 2-pin connection; its wire id is {@code wireId} (plan/context.py {@code Connection}). */
+/** One 2-pin connection; its wire id is {@code wireId}. */
 public final class Connection {
   public final int wireId;
   public final int netId;
@@ -34,7 +34,7 @@ public final class Connection {
   public boolean dead;
 
   /**
-   * A connection routed through vias (12.3) is made of pieces, one per layer it runs on: each an
+   * A connection routed through vias is made of pieces, one per layer it runs on: each an
    * ordinary connection of its own, from pad or via to via or pad, with this one as its {@code
    * parent}. They come and go together. Wire ids of the pieces, in order.
    */

@@ -5,7 +5,7 @@ import to.etc.rr.app.App;
 import to.etc.rr.cli.Cli;
 
 /**
- * Entry point (main.py and {@code python -m weaveengine.cli}): with no arguments, with {@code
+ * Entry point: with no arguments, with {@code
  * --app} (and perhaps a board to open) or with {@code --self-test}, the desktop application
  * ({@link App}); otherwise the command line ({@link Cli}).
  */

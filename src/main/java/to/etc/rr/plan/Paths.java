@@ -19,7 +19,7 @@ import to.etc.rr.topo.Site;
 import to.etc.rr.topo.Sites;
 
 /**
- * Routes that may change layer (plan/path.py, design section 12.3).
+ * Routes that may change layer.
  *
  * <p>A route is a chain of searches, one per layer it runs on, joined by vias. The first search
  * starts at the connection's pad; each later one starts from every point the search before could
@@ -28,11 +28,9 @@ import to.etc.rr.topo.Sites;
  * it.
  *
  * <p>Where the search before reached copper its net already has on both layers, a through-hole pad
- * or a via, the next one starts from that as well, at no cost: the layer change is there already
- * (11).
+ * or a via, the next one starts from that as well, at no cost: the layer change is there already.
  *
- * <p>The route itself is a {@link Plan} (the Python's {@code Path}); where a via may be is {@link
- * Legal}.
+ * <p>The route itself is a {@link Plan}; where a via may be is {@link Legal}.
  */
 public final class Paths {
   private Paths() {}
@@ -41,7 +39,7 @@ public final class Paths {
   public static final double GRID = Legal.GRID;
 
   /**
-   * How a route is to be found (the keyword arguments of {@code find} and {@code place}, with their
+   * How a route is to be found (the options of {@code find} and {@code place}, with their
    * defaults). {@code mode}, {@code hardCap} and {@code congestion} go to every search.
    */
   public static final class How {

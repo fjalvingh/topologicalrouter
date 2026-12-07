@@ -4,7 +4,7 @@ import java.util.Set;
 import org.locationtech.jts.geom.Polygon;
 import to.etc.rr.geom.Geo;
 
-/** A pad or a via (board.py ``Pad``). */
+/** A pad or a via. */
 public final class Pad {
   public int padId;
 
@@ -83,7 +83,7 @@ public final class Pad {
     this.layers = layers == null ? null : java.util.Collections.unmodifiableSet(new java.util.TreeSet<>(layers));
   }
 
-  /** A copy with the same fields (dataclasses.replace). */
+  /** A copy with the same fields. */
   public Pad copy() {
     Pad p = new Pad(padId, netId, shape, name, layers);
     p.radius = radius;

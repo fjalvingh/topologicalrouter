@@ -17,14 +17,13 @@ import to.etc.rr.board.Pad;
 import to.etc.rr.board.Rules;
 
 /**
- * Preprocessing (geom/inflate.py, design section 5): inflate copper so a wire is a zero-width
- * curve.
+ * Preprocessing: inflate copper so a wire is a zero-width curve.
  */
 public final class Inflate {
   public static final int WALL = -1;
   /**
    * How far a grown corner may stand out, in growths: beyond it the corner is cut off flat, that far
-   * from the copper's corner ({@code -Dwe.mitreLimit}, T18 experiment; 1.1 as the Python has it). The
+   * from the copper's corner ({@code -Dwe.mitreLimit}, T18 experiment; 1.1 unless set). The
    * true offset of a corner is round, a growth away; a square corner cut at 1.1 stands a tenth of the
    * growth outside it on the diagonal, and the gap between two pads' corners is measured two tenths
    * of the growth narrow (PCBWorld 0086: 0.108 mm of a gap of 0.976, where a 0.47 mm trace has
@@ -349,7 +348,7 @@ public final class Inflate {
       }
     }
 
-    // Terminal ownership (5.4): a boundary segment belongs to pad P when it lies on P's own
+    // Terminal ownership: a boundary segment belongs to pad P when it lies on P's own
     // inflated boundary.
     List<Integer> padIds = new ArrayList<>(inflatedPads.keySet());
     List<Geometry> padRings = new ArrayList<>();

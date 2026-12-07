@@ -11,10 +11,9 @@ import to.etc.rr.io.Ses;
 /** Teardrops ({@link Teardrop}) and the tracks that fill them. */
 class TeardropTest {
   /**
-   * tests/test_router.py, test_a_teardrop_fill_met_from_a_long_pads_side_ends_on_the_pad: a QFP
-   * pin at 45 degrees met by its track from the side (hackrf-marzipan, U23-72). The teardrop is
-   * short and wide, its outer fill lines nearly along the pad's edge; every line ends with its round
-   * end over the pad.
+   * A teardrop's fill met from a long pad's side ends on the pad: a QFP pin at 45 degrees met by
+   * its track from the side (hackrf-marzipan, U23-72). The teardrop is short and wide, its outer
+   * fill lines nearly along the pad's edge; every line ends with its round end over the pad.
    */
   @Test
   void aTeardropFillMetFromALongPadsSideEndsOnThePad() {

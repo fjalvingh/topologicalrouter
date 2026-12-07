@@ -14,12 +14,12 @@ import to.etc.rr.geom.Edt;
 import to.etc.rr.geom.Geo;
 
 /**
- * The slot-aware topological search (topo/search.py, design section 8): one A*, in {@link Kernel}.
+ * The slot-aware topological search: one A*, in {@link Kernel}.
  *
  * <p>This class prepares its arguments and reads its answer. A search runs on one layer. It may
  * start from a pad or from seeds, points a via could come through from another layer, and it
  * reports what it reached besides the goal, so that a route across layers is a chain of these
- * searches ({@code plan/path.py}).
+ * searches ({@code plan.Paths}).
  */
 public final class Search {
   /**
@@ -59,7 +59,7 @@ public final class Search {
     /** The seed it starts from; -1 = it starts on a pad. */
     public int seed = -1;
 
-    /** The pieces before this one: it came through pads of its net (11). */
+    /** The pieces before this one: it came through pads of its net. */
     public List<Route> lead = new ArrayList<>();
 
     /** The pad its last step ends on (-1: it ends in a triangle). */
@@ -185,14 +185,14 @@ public final class Search {
     int how(int node);
   }
 
-  /** What a search is asked besides its pads (the Python's keyword arguments, with their defaults). */
+  /** What a search is asked besides its pads, each with its default. */
   public static final class Options {
     public CostParams params;
 
     /**
-     * "normal" - only crossing-free slots are explored; "relaxed" - crossings allowed at {@code
-     * cross_penalty} each, reported in {@link Route#blocking} (the result cannot be inserted);
-     * "corridor" - like normal, restricted to the edge set {@code corridor}.
+     * "normal" - only crossing-free slots are explored; "relaxed" - crossings allowed at {@link
+     * CostParams#crossPenalty} each, reported in {@link Route#blocking} (the result cannot be
+     * inserted); "corridor" - like normal, restricted to the edge set {@code corridor}.
      */
     public String mode = "normal";
 
@@ -304,7 +304,7 @@ public final class Search {
     return new Options();
   }
 
-  // ---- the coarse distance map (search.py ``_far``, ``_own``) ----
+  // ---- the coarse distance map ----
 
   /** The coarse map of how far a net's copper is: (map, x0, y0, cell), nx by ny cells. */
   public record Far(double[] map, int nx, int ny, double x0, double y0, double cell) {}
@@ -377,8 +377,8 @@ public final class Search {
    * What a search for a wire of {@code net} reads about its net: the places beside the net's wires
    * (gates, and the places on each), the net's pads on this layer (if the wire may go {@code
    * through} them) and how far its wires are from everywhere. Kept while neither the wires nor the
-   * map change: a connection is searched several times over before anything moves. (As in the
-   * Python, the key does not name the state: two states on one map at one epoch share it.)
+   * map change: a connection is searched several times over before anything moves. (The key
+   * does not name the state: two states on one map at one epoch share it.)
    */
   private static Own own(PlanarMap pmap, TopoState state, int net, boolean through) {
     // (through or not, the places and the distances are the same: one entry serves both, and a
@@ -467,7 +467,7 @@ public final class Search {
   }
 
   /**
-   * Cheapest planar path to {@code dstPad} on this layer (the Python's {@code route}): the route
+   * Cheapest planar path to {@code dstPad} on this layer: the route
    * (null if none) and, with {@code o.reach}, what was reached.
    *
    * <p>It starts from {@code srcPad} (null: none), from the pads {@code o.starts} (pad -> cost so
@@ -477,7 +477,7 @@ public final class Search {
    * <p>{@code penalty} adds a per-gate cost (candidate diversification). {@code hardCap} forbids
    * exceeding capacity instead of pricing it. {@code weight} is the load the wire puts on a gate (1
    * for a base-width trace). {@code net}: the wire's net; beside a wire of the same net it is the
-   * same trace and costs no room and next to no length (11). {@code through}: it may also run into a
+   * same trace and costs no room and next to no length. {@code through}: it may also run into a
    * pad of its net that is on its way and go on from there; the route then has a {@code lead}, the
    * pieces before the last.
    *
@@ -664,9 +664,9 @@ public final class Search {
    * piece, with the pieces before it as its {@code lead}.
    *
    * <p>null if a piece crosses a gate twice. Such a route runs along one side of a wire, round its
-   * end and back along the other: it cannot be inserted (7.3), and what it says is that the wire is
+   * end and back along the other: it cannot be inserted, and what it says is that the wire is
    * in the way. No other route is looked for: the next cheapest go round by the same wire, further
-   * out (8.4).
+   * out.
    */
   static Route read(PlanarMap pmap, TopoState state, int node, Parents parents, double cost, boolean relaxed) {
     double[] mids = pmap.edgeMid;

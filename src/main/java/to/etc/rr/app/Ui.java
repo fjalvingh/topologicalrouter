@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
 
-/** Small Swing helpers the app's classes share (no Python counterpart). */
+/** Small Swing helpers the app's classes share. */
 final class Ui {
   private Ui() {}
 

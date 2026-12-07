@@ -921,3 +921,17 @@ and refused: the search can know the way into a via point and refuse the ways ou
 (for the nets routed as a pair only), or the points round a refused via be struck together. Either changes
 only runs with `pairs`.
 
+
+## 2026-12-07: the whole mainboard with pairs (night6, `mb-n6-p0`)
+
+Seed 0, `-Dwe.pairs=true -Dwe.viaPitches=46 -Dwe.viaPitches.late=8`, jar `night6/rr-via.jar`:
+
+| Run | Routed of 1243 | Variants' sum | KiCad open | KiCad errors | Vias | Length | Time |
+|---|---|---|---|---|---|---|---|
+| `mainboard-pairs5` (pairs, dear via, the earlier code) | 1216 | 300 | 26 in 25 | skew 1 | 1888 | 31939 mm | 13711 s |
+| `mb-n6-p0` (pairs, 46 late 8) | 1220 | 255 | 21 in 19 | **none** | 1952 | 31190 mm | 13640 s |
+| `mb-n6-l0` (no pairs, 46 late 8) | 1225 | 193 | 15 in 15 | skew 9 | 1898 | 29856 mm | 13961 s |
+
+With pairs KiCad reports no error at all (the nine skew errors of every run without pairs are gone), for 5
+connections fewer routed and 6 more open by KiCad's count than the same run without pairs: one seed, so the 5 is
+inside the noise. The pairs' own lines of the log (how many laid as a pair, tuned) are still to be read.

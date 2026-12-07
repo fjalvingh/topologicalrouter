@@ -19,8 +19,8 @@ import to.etc.rr.board.Pad;
 import to.etc.rr.util.Num;
 
 /**
- * Drives the window without a person: open, route, export, check (app.py {@code self_test}). Used
- * to test the application, including a packaged build:
+ * Drives the window without a person: open, route, export, check. Used to test the application,
+ * including a packaged build:
  *
  * <pre>
  * rr --self-test board.dsn [--ses out.ses] [--screenshot out.png] [--gpu]
@@ -30,10 +30,9 @@ import to.etc.rr.util.Num;
  * <p>{@code --gpu}: with graphics-card drawing switched on for this run (the settings file is left
  * alone).
  *
- * <p>The Python's loop calls {@code processEvents} between its looks at the window; here the event
- * thread runs by itself, and this thread (not the event thread) looks at the window through {@code
- * invokeAndWait}. Without a display the window runs off screen (as the Python's test runs it on
- * Qt's offscreen platform), and its pictures are drawn all the same.
+ * <p>The event thread runs by itself, and this thread (not the event thread) looks at the window
+ * through {@code invokeAndWait}. Without a display the window runs off screen, and its pictures
+ * are drawn all the same.
  */
 public final class SelfTest {
   private SelfTest() {}
@@ -47,7 +46,7 @@ public final class SelfTest {
     }
   }
 
-  /** Lets the event thread handle what is waiting (the Python's twenty rounds of processEvents). */
+  /** Lets the event thread handle what is waiting: twenty rounds, 10 ms apart. */
   private static void settle() {
     for (int i = 0; i < 20; i++) {
       Ui.onEdt(() -> {});

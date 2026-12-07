@@ -17,7 +17,7 @@ import to.etc.rr.geom.Spatial;
 import to.etc.rr.util.Num;
 
 /**
- * Corner smoothing (realize/smooth.py; post-processing, M8).
+ * Corner smoothing (post-processing).
  *
  * <p>Relaxation leaves a trace as straight runs joined at corners, some of them sharp. Each corner
  * that turns by more than a few degrees is replaced by the largest arc that fits: tangent to both
@@ -57,7 +57,7 @@ public final class Smooth {
     u1y = u1y / l1;
     u2x = u2x / l2;
     u2y = u2y / l2;
-    double cosA = Relax.pyMax(-1.0, Relax.pyMin(1.0, u1x * u2x + u1y * u2y));
+    double cosA = Relax.firstMax(-1.0, Relax.firstMin(1.0, u1x * u2x + u1y * u2y));
     double alpha = Math.acos(cosA); // angle inside the corner
     double turn = Math.PI - alpha;
     double radius = d * Math.tan(alpha / 2.0);
@@ -140,16 +140,16 @@ public final class Smooth {
       List<Geometry> shapes = new ArrayList<>();
       for (Copper c : copper) {
         shapes.add(c.shape());
-        farthest = Relax.pyMax(farthest, c.apart());
+        farthest = Relax.firstMax(farthest, c.apart());
       }
       copperTree = new Spatial.Tree(shapes);
     }
     if (rules.local()) {
-      farthest = Relax.pyMax(farthest, rules.widestAny());
+      farthest = Relax.firstMax(farthest, rules.widestAny());
     }
     double widest = rules.traceWidth;
     for (double w : rules.netWidth.values()) {
-      widest = Relax.pyMax(widest, w);
+      widest = Relax.firstMax(widest, w);
     }
     double edge = rules.outlineInset() - rules.baseWidth() / 2.0;
     Geometry boundary = board.outline.getBoundary(); // the edge and its cutouts
@@ -180,7 +180,7 @@ public final class Smooth {
           continue;
         }
         double reach =
-            SHARE * Relax.pyMin(Geo.hypot(b[0] - a[0], b[1] - a[1]), Geo.hypot(c[0] - b[0], c[1] - b[1]));
+            SHARE * Relax.firstMin(Geo.hypot(b[0] - a[0], b[1] - a[1]), Geo.hypot(c[0] - b[0], c[1] - b[1]));
         boolean done = false;
         for (double part : TRIES) {
           List<double[]> arc = reach * part > 1e-4 ? arc(a, b, c, reach * part) : null;
@@ -290,10 +290,10 @@ public final class Smooth {
       long m = rules.maskAt(p[0], p[1], layer);
       in &= m;
       maybe |= m;
-      half = Relax.pyMax(half, rules.widthIn(net, layer, m) / 2.0);
+      half = Relax.firstMax(half, rules.widthIn(net, layer, m) / 2.0);
     }
     Locals.Side side = new Locals.Side(net, Locals.TRACK, layer, in, in, maybe);
-    widest = Relax.pyMax(widest, 2 * half);
+    widest = Relax.firstMax(widest, 2 * half);
     LineString line = Geo.line(arc);
     List<double[]> ring = new ArrayList<>(arc.size() + 1);
     ring.add(corner);

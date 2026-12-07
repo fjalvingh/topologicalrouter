@@ -4,14 +4,11 @@ import java.util.Arrays;
 import to.etc.rr.geom.Geo;
 
 /**
- * The search kernel (topo/kernel.py, design sections 3, 8 and 19.7): the slot-aware A* on flat
- * arrays.
+ * The search kernel: the slot-aware A* on flat arrays.
  *
- * <p>The Python compiles these functions with numba, and runs them as plain Python without it;
- * here they are plain Java (so {@link #AVAILABLE} is always true, and the fallback machinery of
- * accel.py has no counterpart). The Python's {@code Tables} copy of the map's transitions is not
- * needed: the search reads {@link PlanarMap#tr} itself. What is left of {@code Tables} is the
- * search's workspace ({@link Workspace}), one per thread.
+ * <p>Plain static methods on primitive arrays. Nothing is compiled apart, so {@link #AVAILABLE} is
+ * always true. The search reads the map's transitions from {@link PlanarMap#tr} itself; what it
+ * keeps besides is its workspace ({@link Workspace}), one per thread.
  */
 public final class Kernel {
   private Kernel() {}
@@ -23,7 +20,7 @@ public final class Kernel {
   public static final int SLOTS = 16;
 
   /**
-   * What a length costs beside a wire of the same net: next to nothing (11), but shorter is still
+   * What a length costs beside a wire of the same net: next to nothing, but shorter is still
    * better.
    */
   public static final double RIDE = 0.05;
@@ -32,11 +29,11 @@ public final class Kernel {
   public static final int THROUGH = 2;
 
   /**
-   * The search workspace (what the Python keeps in {@code Tables}): per node its cost so far, its
-   * parent and the transition that led to it, the nodes touched (to reset them), the heap, and per
-   * edge the places beside the net's wires ({@code ride}) and which pad of the net it belongs to
-   * ({@code own}). Between searches {@code g} is infinite, {@code parent} -1, {@code ride} and
-   * {@code own} zero everywhere. Sized from {@link PlanarMap#edgeRoom}; it grows with the map.
+   * The search workspace: per node its cost so far, its parent and the transition that led to it,
+   * the nodes touched (to reset them), the heap, and per edge the places beside the net's wires
+   * ({@code ride}) and which pad of the net it belongs to ({@code own}). Between searches {@code
+   * g} is infinite, {@code parent} -1, {@code ride} and {@code own} zero everywhere. Sized from
+   * {@link PlanarMap#edgeRoom}; it grows with the map.
    *
    * <p>Never shared between threads: {@link #get} gives each thread its own.
    */
@@ -97,8 +94,8 @@ public final class Kernel {
 
     private void push(double f, double cost, int node) {
       if (size >= heapF.length) {
-        // (The Python gives up with -2 and searches again with a heap four times as large: the
-        // same search, so growing in place gives the same result.)
+        // The heap is full: four times as large, in place. The search goes on as it was, so its
+        // result does not depend on the size the heap started with.
         int n = 4 * heapF.length;
         heapF = Arrays.copyOf(heapF, n);
         heapG = Arrays.copyOf(heapG, n);
@@ -175,7 +172,7 @@ public final class Kernel {
     return WORKSPACE.get();
   }
 
-  /** What a search is asked (the arguments of the Python's {@code astar} that are not the map's or the state's). */
+  /** What a search is asked: the arguments of {@link #astar} besides the map and the state. */
   public static final class Query {
     public int[] starts = new int[0];
     public double[] startCost = new double[0];
@@ -297,7 +294,7 @@ public final class Kernel {
   }
 
   /**
-   * The one search (design section 8). Cheapest way to {@code q.dstPad}.
+   * The one search. Cheapest way to {@code q.dstPad}.
    *
    * <p>It starts from the pad edges {@code starts} (each at its {@code startCost}) and from seeds: a
    * point in the middle cell of triangle {@code seedTri[i]} at {@code seedCost[i]} (a via from
@@ -317,7 +314,7 @@ public final class Kernel {
    * one such place to the next it adds next to no length.
    *
    * <p>{@code w.own[e]} is 1 + k on the edges of pad k of the net being routed, other than those the
-   * wire starts and ends on (11). Such a pad is the net's copper: the wire may run into it and go on
+   * wire starts and ends on. Such a pad is the net's copper: the wire may run into it and go on
    * from any of its edges ({@code ownEdge[ownPtr[k]:ownPtr[k + 1]]}), as a new piece. {@code
    * ownCost} and {@code ownNode} are filled, per pad, with the cheapest arrival.
    */
@@ -586,7 +583,7 @@ public final class Kernel {
     }
   }
 
-  // ---- locating points (plan/path.py uses these) ----
+  // ---- locating points (plan.Paths uses these) ----
 
   /** T1 experiment: a via keeps room for at least this many wires from each corner (0: none). */
   static final int T1_VIA_ROOM = Integer.getInteger("we.t1.viaRoom", 0);
@@ -652,7 +649,7 @@ public final class Kernel {
   public record ViaPoints(double[] x, double[] y, double[] cost, int[] tri) {}
 
   /**
-   * Where a search may change layer (12.3). {@code best[t]} is the cost at which it reached the
+   * Where a search may change layer. {@code best[t]} is the cost at which it reached the
    * middle of triangle t. Five points are tried in each triangle reached: the incentre, the
    * centroid, and one towards each corner. A point is kept if a via may be there ({@code legal}, a
    * grid of nx by ny cells from x0 y0, [i*ny+j]), it has room ({@link #roomy}), it is more than
@@ -805,7 +802,7 @@ public final class Kernel {
     return i;
   }
 
-  /** {@code np.searchsorted(a, v)} (side left): the first index whose value is not below v. */
+  /** The first index of the sorted array a whose value is not below v. */
   public static int searchSorted(double[] a, double v) {
     int lo = 0;
     int hi = a.length;

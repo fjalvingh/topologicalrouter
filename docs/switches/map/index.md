@@ -15,7 +15,7 @@ gaps with nothing to spare (to-do item T18, "exact against the rule").
 | Switch | Default | Status | What it does |
 |---|---|---|---|
 | `we.cornerCut` | on | default | A square corner of a grown shape is cut where the true, round offset is, not a tenth of the growth outside it. A round pad's shallow corners are left whole. See below. `geom.Inflate`. |
-| <a id="we-mitrelimit"></a>`we.mitreLimit` | 1.1 | knob | With `cornerCut=false` only: how far a grown corner may stand out, in growths, before it is cut flat (1.1 as the Python has it). 1.0 cuts every corner and makes the map half as large again. |
+| <a id="we-mitrelimit"></a>`we.mitreLimit` | 1.1 | knob | With `cornerCut=false` only: how far a grown corner may stand out, in growths, before it is cut flat. 1.0 cuts every corner and makes the map half as large again. |
 | <a id="we-inflateround"></a>`we.inflateRound` | 0 | out | N > 0: round corners of N segments a quarter in place of cut ones, the corners on the true offset (8 was measured). Opens ulx3s's ball gaps and PCBWorld 0024's, but 2.5 times the map's triangles and the larger boards two to four times as slow; it trades boards on PCBWorld. Stays off (the user, 2026-12-01). |
 | <a id="we-inflateroundall"></a>`we.inflateRoundAll` | off | out | With `inflateRound`: every item round, not only where two corners close a passage. Measured together with it; "only where needed" gains nothing. |
 | <a id="we-inflatetangent"></a>`we.inflateTangent` | on | knob | With `inflateRound`: a convex polygon offset by hand, its sides at exactly the growth and only its corners standing out. Off: every side stands out a little too. |

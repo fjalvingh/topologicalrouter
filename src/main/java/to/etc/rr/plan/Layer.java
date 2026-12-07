@@ -10,20 +10,17 @@ import to.etc.rr.topo.PlanarMap;
 import to.etc.rr.topo.Runs.GatePath;
 import to.etc.rr.topo.TopoState;
 
-/**
- * One copper layer: its planar map and topological state (plan/context.py {@code Layer}, section
- * 12, option 2).
- */
+/** One copper layer: its planar map and topological state. */
 public final class Layer {
   public final int index;
   public final String name;
   public final PlanarMap pmap;
   public final TopoState state;
 
-  /** Per gate (9.2); grows with the map. */
+  /** The demand per gate; grows with the map. */
   public double[] demand;
 
-  /** Gate -> the unrouted connections whose airwire crosses it (9.4). */
+  /** Gate -> the unrouted connections whose airwire crosses it. */
   public Map<Integer, Set<Integer>> airIndex = new HashMap<>();
 
   public Barrier barrier = new Barrier();

@@ -60,17 +60,14 @@ import to.etc.rr.topo.TopoState;
 import to.etc.rr.util.Num;
 
 /**
- * Port of tests/test_router.py: the whole pipeline on synthetic boards.
+ * The whole pipeline on synthetic boards.
  *
  * <p>Not here: the decomposition halves and the tests that need no router are in {@code
- * plan.ContextTest} ({@code test_a_via_plan_that_does_not_fit_leaves_no_trace}, {@code
- * test_a_connection_lifted_is_put_back_exactly}); {@code test_corner_is_left_alone_where_an_arc
- * _would_break_a_rule} is in {@code realize.SmoothTest}, {@code test_a_teardrop_fill_met
- * _from_a_long_pads_side_ends_on_the_pad} in {@code realize.TeardropTest}. Not ported: {@code
- * test_racing_without_fork_routes_as_with_it} (the raced variants are threads, there is no other
- * way of starting them), {@code test_python_fallback_without_numba} (there is no fallback), and of
- * {@code test_kernel_self_check_never_crashes_and_falls_back} only what {@link Accel} has: the
- * check reports the kernels ready.
+ * plan.ContextTest} (a via plan that does not fit leaves no trace, a connection lifted is put
+ * back exactly); the corner left alone where an arc would break a rule is in {@code
+ * realize.SmoothTest}, the teardrop fill met from a long pad's side in {@code
+ * realize.TeardropTest}. The raced variants are threads, with no other way of starting them, and
+ * of the kernels' self-check ({@link Accel}) there is only that it reports the kernels ready.
  */
 class RouterTest {
   static Options options() {
@@ -112,7 +109,7 @@ class RouterTest {
   }
 
   /**
-   * Independent oracle (17.1): no two traces on a layer intersect, clearances hold for each trace's
+   * Independent oracle: no two traces on a layer intersect, clearances hold for each trace's
    * own width, every trace joins the pads of its connection.
    */
   static void assertClean(Board board0, RoutingResult result) {
@@ -1122,7 +1119,7 @@ class RouterTest {
     return out;
   }
 
-  /** Section 22: for a given portfolio size the outcome is the same on one core and on many. */
+  /** For a given portfolio size the outcome is the same on one core and on many. */
   @Test
   void resultDoesNotDependOnTheNumberOfWorkers() {
     Board board = Generators.randomGrid(8, 8, 14, 4, false);
@@ -1474,7 +1471,7 @@ class RouterTest {
     assertTrue(phases.indexOf("commit") < phases.indexOf("geometry"));
   }
 
-  /** What is left of test_kernel_self_check_never_crashes_and_falls_back: the kernels are ready. */
+  /** The kernels' self-check: the kernels are ready. */
   @Test
   void kernelSelfCheck() {
     Accel.Status good = Accel.check(true);
@@ -1757,7 +1754,7 @@ class RouterTest {
   }
 
   /**
-   * M14: connections no single layer can hold are completed with vias in the same pass, legally,
+   * Connections no single layer can hold are completed with vias in the same pass, legally,
    * and the result is the same whether or not variants are raced.
    */
   @Test
@@ -1787,7 +1784,7 @@ class RouterTest {
     }
   }
 
-  /** Section 12.5: the kept variant's via sites are made again on the parent's maps. */
+  /** The kept variant's via sites are made again on the parent's maps. */
   @Test
   void racedVariantsHandTheirViasBack() {
     Board board = crossingBoard();
@@ -1799,7 +1796,7 @@ class RouterTest {
       assertTrue(layer.state.checkInvariants());
       assertEquals(result.stats.viaSites, layer.pmap.sites.size());
     }
-    // Vias that were moved (13.3) stand on the parent's maps where the variant's traces end.
+    // Vias that were moved stand on the parent's maps where the variant's traces end.
     for (int net = 0; net < 4; net++) {
       assertTrue(netIsConnected(result, net));
     }
@@ -1819,7 +1816,7 @@ class RouterTest {
   }
 
   /**
-   * M15: with sliding the same connections and vias, copper no longer, a clean check, every trace
+   * With sliding the same connections and vias, copper no longer, a clean check, every trace
    * still on its via; and on at least one of the crossing boards the vias do move and the copper
    * gets shorter. (Whether negotiation leaves a via somewhere sliding can improve depends on the
    * map's detail: on one triangulation of the board of 4 pairs the vias are already where sliding
@@ -1886,7 +1883,7 @@ class RouterTest {
   }
 
   /**
-   * 13.1 step 4: the stub from a pad's centre to its keep-off ring must keep its clearance from the
+   * The stub from a pad's centre to its keep-off ring must keep its clearance from the
    * next pad. Over the gap between two pads it does not, so that part of the ring is no way out.
    */
   @Test
@@ -1941,8 +1938,7 @@ class RouterTest {
 
   /**
    * Routing a board that is routed already goes on from that routing: its state comes back with the
-   * result, and the outcome is the earlier one unless something is gained. (The Python also sends
-   * it through pickle, to another process: here it stays in this one.)
+   * result, and the outcome is the earlier one unless something is gained.
    */
   @Test
   void aRoutingIsGoneOnFromAndNeverMadeWorse() {

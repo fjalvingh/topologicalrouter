@@ -11,11 +11,10 @@ import javax.swing.JPanel;
 import javax.swing.border.EmptyBorder;
 
 /**
- * A column of rows, each one component across the whole width or a label and a field: Qt's {@code
- * QVBoxLayout}, {@code QFormLayout} and two-column {@code QGridLayout} as the Python app uses them,
- * with what Swing's own layouts lack, text that wraps to the width it is given ({@link
- * HeightForWidth}). Hidden components take no room, as in Qt. One row may stretch: it takes the
- * height that is left (the Python's {@code addWidget(log, 1)}).
+ * A column of rows, each one component across the whole width or a label and a field: a vertical
+ * box, a form and a two-column grid in one, with what Swing's own layouts lack, text that wraps to
+ * the width it is given ({@link HeightForWidth}). Hidden components take no room. One row may
+ * stretch: it takes the height that is left (the log's row in the routing panel).
  */
 public class RowsPanel extends JPanel implements HeightForWidth {
   private record Row(Component left, Component right, boolean stretch) {

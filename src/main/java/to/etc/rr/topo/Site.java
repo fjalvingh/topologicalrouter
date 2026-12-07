@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A via site created inside the planar map (topo/sites.py ``Site``, design section 12.2).
+ * A via site created inside the planar map .
  *
  * <p>A site is a tiny triangular hole put into a triangle of the map. Its three edges are terminal
  * edges of the site's own pad id. While the site is dormant (net -1) it takes no room and wires

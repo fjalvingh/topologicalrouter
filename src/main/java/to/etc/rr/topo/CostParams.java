@@ -5,8 +5,7 @@ import java.lang.reflect.Modifier;
 import java.util.Map;
 
 /**
- * Cost model parameters (topo/costs.py ``CostParams``, design sections 9 and 20). All costs are
- * millimetre-equivalents.
+ * Cost model parameters. All costs are millimetre-equivalents.
  */
 public final class CostParams {
   /** Present-congestion weight. */
@@ -51,10 +50,10 @@ public final class CostParams {
   /** A* heuristic weight; above 1 trades optimality of the estimate for speed. */
   public double hWeight = 1.0;
 
-  /** Connections rerouted against one snapshot of the state, in parallel (section 22). */
+  /** Connections rerouted against one snapshot of the state, in parallel. */
   public int batch = 1;
 
-  /** Per via (12.7): more than an over-full gate ever costs, see {@link #presCap}. */
+  /** Per via: more than an over-full gate ever costs, see {@link #presCap}. */
   public double viaCost = 170.0;
 
   /**
@@ -146,7 +145,7 @@ public final class CostParams {
     return 10.0 * crossPenalty;
   }
 
-  /** Section 20 defaults, scaled by the median pad pitch. */
+  /** The defaults, scaled by the median pad pitch. */
   /**
    * T26 ({@code -Dwe.viaPitches=N}, 0: off): a via costs N median pad pitches of trace in every
    * search, in place of 1.7 {@link #presCap} (170 pitches, 110 mm on the mainboard). At 170 any
@@ -160,7 +159,7 @@ public final class CostParams {
    * the first routes and the first K rounds of the main negotiation, and the cheap one after
    * ({@link #late}: also where the negotiation ends before round K, and after the race). On
    * blinkSP1 the cheap via from the start left 2.3 connections open a variant after the negotiation
-   * against 1.1: layers changed before anything had been sorted out (12.7).
+   * against 1.1: layers changed before anything had been sorted out.
    */
   public static final int VIA_LATE_ROUND = Integer.getInteger("we.viaPitches.late", 0);
 
@@ -169,8 +168,8 @@ public final class CostParams {
   }
 
   /**
-   * Section 20 defaults, scaled by the median pad pitch, then {@code overrides} (by the Python's
-   * names, {@code pres_fac}, or the Java's, {@code presFac}).
+   * The defaults, scaled by the median pad pitch, then {@code overrides}. A parameter is named as
+   * its field, {@code presFac}, or with underscores, {@code pres_fac}.
    */
   public static CostParams forMap(PlanarMap pmap, Map<String, ? extends Number> overrides) {
     double pitch = Costs.medianPadPitch(pmap);
@@ -182,7 +181,7 @@ public final class CostParams {
     // A via is dearer than an over-full gate ever gets. A connection then stays on one layer while
     // rip-up sorts that layer out, and changes layer only if its route there is still over-full in
     // several places at the highest price; with a cheap via it would change layer in the first
-    // round, before anything has been sorted out (12.7).
+    // round, before anything has been sorted out.
     params.viaCost = VIA_PITCHES > 0.0 && VIA_LATE_ROUND <= 0 ? VIA_PITCHES * pitch : 1.7 * params.presCap();
     params.viaLate = VIA_PITCHES > 0.0 && VIA_LATE_ROUND > 0 ? VIA_PITCHES * pitch : 0.0;
     for (var e : overrides.entrySet()) {
@@ -191,7 +190,7 @@ public final class CostParams {
     return params;
   }
 
-  /** Sets a parameter by name; IllegalArgumentException for one there is not (TypeError). */
+  /** Sets a parameter by name; IllegalArgumentException for one there is not. */
   public void set(String name, Number value) {
     Field f = field(name);
     if (f == null) {

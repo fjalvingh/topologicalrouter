@@ -28,7 +28,7 @@ import to.etc.rr.util.IntList;
 import to.etc.rr.util.Num;
 
 /**
- * Geometry realisation (realize/relax.py, design section 13.1): the rubber band with thickness.
+ * Geometry realisation: the rubber band with thickness.
  *
  * <p>A polyline is a {@code List<double[]>} of {x, y} points.
  */
@@ -53,7 +53,7 @@ public final class Relax {
   /**
    * A disc a wire passes: centre, radius, on its left, the vertex (-1: none), the gate and the
    * wire's place on it, the angle its route sweeps there, and its place among the wire's own discs
-   * (the Python's 9-tuple, compared field by field as the tuple is).
+   * (compared field by field: {@link #DISC_ORDER}).
    */
   public record Disc(
       double x,
@@ -67,9 +67,9 @@ public final class Relax {
       int place) {}
 
   /**
-   * A disc the repair gives a wire (13.2): (place of the disc the trace touched before the
+   * A disc the repair gives a wire: (place of the disc the trace touched before the
    * trouble, of the one after, centre, radius, side, the foot of the trace there, its direction).
-   * Compared field by field, as the Python's tuple.
+   * Compared field by field.
    */
   public record Cut(
       int place,
@@ -95,15 +95,15 @@ public final class Relax {
   /** An end pressed against a corner of its pad edge. */
   public record Clamped(int wire, boolean atStart, int vertex) {}
 
-  /** The Python's {@code report} dict. */
+  /** What {@link #relax} is asked besides its arguments, and what it found on the way. */
   public static final class Report {
-    /** In: only find the clamped ends ({@code report["detect_only"]}). */
+    /** In: only find the clamped ends. */
     public boolean detectOnly;
 
-    /** Out, with {@link #detectOnly}: {@code report["clamped"]}. */
+    /** Out, with {@link #detectOnly}: the clamped ends. */
     public List<Clamped> clamped;
 
-    /** Out otherwise: {@code report["touched"]}. */
+    /** Out otherwise: per wire, the discs its trace touches. */
     public Map<Integer, List<Touch>> touched;
 
     /** Out: what two neighbouring wires keep from each other at a vertex ({@code Run.spacing}). */
@@ -144,19 +144,19 @@ public final class Relax {
     double of(int w1, int w2, int vertex);
   }
 
-  /** What {@link #realize} returns: (polylines, violations, wire_net). */
+  /** What {@link #realize} returns: per wire its polyline, the violations, per wire its net. */
   public record Realized(
       Map<Integer, List<double[]>> polylines,
       List<Drc.Violation> violations,
       Map<Integer, Integer> wireNet) {}
 
-  // ---- Python's min and max of two floats (the first wins a tie) ----
+  // ---- min and max of two doubles in which the first wins a tie ----
 
-  static double pyMax(double a, double b) {
+  static double firstMax(double a, double b) {
     return b > a ? b : a;
   }
 
-  static double pyMin(double a, double b) {
+  static double firstMin(double a, double b) {
     return b < a ? b : a;
   }
 
@@ -227,7 +227,7 @@ public final class Relax {
         return c;
       };
 
-  /** {@code tuple(sorted(cuts.values()))}: the cuts of a wire in order, as a key. */
+  /** The cuts of a wire in order, as a key. */
   private static List<Cut> sortedCuts(Map<CutKey, Cut> cuts) {
     if (cuts == null || cuts.isEmpty()) {
       return List.of();
@@ -254,8 +254,8 @@ public final class Relax {
    * independently of every other wire. Wires pulled against the same vertices then run side by
    * side at exactly the spacing they owe, as parallel lines and concentric arcs.
    *
-   * <p>{@code cuts} gives a wire more discs to keep clear of than its own triangles tell it about
-   * (13.2): wire id -> discs, as {@link #realize} collects them.
+   * <p>{@code cuts} gives a wire more discs to keep clear of than its own triangles tell it
+   * about: wire id -> discs, as {@link #realize} collects them.
    *
    * <p>A wire leaves its pad anywhere in the window of its pad edge. Foreign wires passing that pad
    * keep their distance from the point it leaves through, so the wires near such points are pulled
@@ -272,7 +272,7 @@ public final class Relax {
     return new Run(state, board, cuts).relax(report);
   }
 
-  /** The Python's closures of {@code relax}, over one run. */
+  /** One run of {@code relax}: what its steps share, and the steps. */
   private static final class Run {
     final TopoState state;
     final Board board;
@@ -352,7 +352,7 @@ public final class Relax {
         both.addAll(ring.get(e.getValue()[1]));
         own.put(e.getKey(), both);
       }
-      // Vertices of active via sites (12.2): a wire of another net keeps the via's keep-off from
+      // Vertices of active via sites: a wire of another net keeps the via's keep-off from
       // them, whatever lies in between.
       viaKeep = Sites.keepAt(pmap);
       for (Site site : pmap.sites.values()) {
@@ -378,7 +378,7 @@ public final class Relax {
         return 0.0;
       }
       if (view == null) {
-        return d + half.get(w1) + half.get(w2) + pyMax(more.get(w1), more.get(w2));
+        return d + half.get(w1) + half.get(w2) + firstMax(more.get(w1), more.get(w2));
       }
       // (where local rules hold: the two traces' widths there, and what the rules give the pair)
       int n2 = wireNet.get(w2);
@@ -571,7 +571,7 @@ public final class Relax {
           // (T18: an active via's keep-off is from its middle, where the wire is held from: without
           // the hole's radius, and with the margin there is room for)
           double off = open != 0.0 && net >= 0 ? via - Sites.SITE_RADIUS - (wish - mu) : via;
-          total = pyMax(total, off + beside(w, p, vertex));
+          total = firstMax(total, off + beside(w, p, vertex));
         }
         out[i] = total;
       }
@@ -839,7 +839,7 @@ public final class Relax {
         at = site.centre;
         Sites.Keep vk = viaKeep.get(apex);
         if (vk != null) {
-          r = pyMax(r, vk.keep() + beside(w, p, apex));
+          r = firstMax(r, vk.keep() + beside(w, p, apex));
         }
       }
       return new Making(at, r, left, -1, e, k, 1.5 * Math.PI, false);
@@ -881,7 +881,7 @@ public final class Relax {
       } else {
         row.add(0, other);
       }
-      double sum = 0.0; // (Python's sum(): compensated)
+      double sum = 0.0;
       for (int i = 0; i + 1 < row.size(); i++) {
         sum += spacing(row.get(i), row.get(i + 1), vertex);
       }
@@ -1041,7 +1041,7 @@ public final class Relax {
           y[row] = disc.y();
           r[row] = disc.left() ? disc.r() : -disc.r();
           left[row] = disc.left();
-          most[row] = pyMax(0.0, disc.swept() - Math.PI) + Math.PI / 2.0;
+          most[row] = firstMax(0.0, disc.swept() - Math.PI) + Math.PI / 2.0;
           places[row] = disc.place();
           row++;
         }
@@ -1113,7 +1113,7 @@ public final class Relax {
           wh[end] =
               Math.abs(den) < 1e-12
                   ? (lo + hi) / 2.0
-                  : pyMin(pyMax(((pa[0] - ux) * ry - (pa[1] - uy) * rx) / den, lo), hi);
+                  : firstMin(firstMax(((pa[0] - ux) * ry - (pa[1] - uy) * rx) / den, lo), hi);
         }
         where.put(w, wh);
       }
@@ -1289,7 +1289,7 @@ public final class Relax {
           if (site != null) {
             Sites.Keep vk = viaKeep.get(v);
             if (vk != null) {
-              r = pyMax(r, vk.keep() + beside(w, p, v));
+              r = firstMax(r, vk.keep() + beside(w, p, v));
             }
           }
           if (dist >= r - 1e-4) {
@@ -1663,7 +1663,7 @@ public final class Relax {
           double[] c = pr.corner();
           besides.put(
               pr.wire(),
-              pyMax(
+              firstMax(
                   besides.getOrDefault(pr.wire(), 0.0),
                   beside(pr.wire(), view == null ? null : board.rules.locals.placeWithin(c[0], c[1], d, pmap.layer))));
         }
@@ -1759,10 +1759,10 @@ public final class Relax {
     r = Math.abs(r);
     double start = Math.atan2(come[1] - cy, come[0] - cx);
     double span = Num.floorMod(turn * (Math.atan2(go[1] - cy, go[0] - cx) - start), 2.0 * Math.PI);
-    if (span > pyMax(most, HELD_MOST)) {
+    if (span > firstMax(most, HELD_MOST)) {
       span = 0.0; // barely touched: a hair's turn the other way
     }
-    int n = Math.max(1, (int) Math.ceil(span / pyMin(ARC_STEP, 2.0 * Math.acos(r / (r + ARC_OUT)))));
+    int n = Math.max(1, (int) Math.ceil(span / firstMin(ARC_STEP, 2.0 * Math.acos(r / (r + ARC_OUT)))));
     double out = r / Math.cos(span / (2 * n));
     List<double[]> pts = new ArrayList<>(n + 2);
     pts.add(come);
@@ -1805,7 +1805,7 @@ public final class Relax {
         double cy = c0[1];
         boolean atVia = pmap.sites.containsKey(pmap.edgeOwner[e]);
         // A via site's edge is microns long: look a trace width away at least.
-        double ahead = atVia ? pyMax(0.5 * len, pitch) : 0.5 * len;
+        double ahead = atVia ? firstMax(0.5 * len, pitch) : 0.5 * len;
         double[] far = null;
         if (first) {
           for (int i = 1; i < line.size() && far == null; i++) {
@@ -1882,7 +1882,7 @@ public final class Relax {
     double widestHalf = 0.0;
     boolean any = false;
     for (double h : half.values()) {
-      widestHalf = any ? pyMax(widestHalf, h) : h;
+      widestHalf = any ? firstMax(widestHalf, h) : h;
       any = true;
     }
     for (Pressed pr : pressed) {
@@ -1988,7 +1988,7 @@ public final class Relax {
       long m = rules.maskAt(c.x, c.y, layer);
       in &= m;
       maybe |= m;
-      half = pyMax(half, rules.widthIn(net, layer, m) / 2.0);
+      half = firstMax(half, rules.widthIn(net, layer, m) / 2.0);
     }
     Locals.Side side = new Locals.Side(net, Locals.TRACK, layer, in, in, maybe);
     for (Pad p : vias) {
@@ -2063,7 +2063,7 @@ public final class Relax {
   }
 
   public static double polylineLength(List<double[]> line) {
-    double sum = 0.0; // (Python's sum(): compensated)
+    double sum = 0.0;
     for (int i = 0; i + 1 < line.size(); i++) {
       double[] a = line.get(i);
       double[] b = line.get(i + 1);
@@ -2099,9 +2099,9 @@ public final class Relax {
 
   /**
    * Relax, check, and where a trace comes out too close to another or to a via, give it the discs
-   * it did not know of and pull again (13.2). One layer.
+   * it did not know of and pull again. One layer.
    *
-   * <p>Returns (polylines, violations, wire_net).
+   * <p>Returns per wire its polyline, the violations, and per wire its net.
    */
   public static Realized realize(TopoState state, Board board, int repairRounds) {
     PlanarMap pmap = state.map;
@@ -2186,7 +2186,7 @@ public final class Relax {
         lastLines = lines;
         lastViolations = violations;
       }
-      double compensated = 0.0; // (Python's sum(): compensated)
+      double compensated = 0.0;
       for (Drc.Violation v : violations) {
         compensated += v.required - v.distance;
       }
@@ -2361,7 +2361,7 @@ public final class Relax {
       double dx = pmap.vx[v] - pmap.vx[u];
       double dy = pmap.vy[v] - pmap.vy[u];
       double t = ((at[0] - pmap.vx[u]) * dx + (at[1] - pmap.vy[u]) * dy) / (dx * dx + dy * dy);
-      t = pyMin(1.0, pyMax(0.0, t));
+      t = firstMin(1.0, firstMax(0.0, t));
       double dist = Geo.hypot(at[0] - pmap.vx[u] - t * dx, at[1] - pmap.vy[u] - t * dy);
       if (dist < nearest) {
         nearest = dist;
@@ -2677,7 +2677,7 @@ public final class Relax {
         double dy = by - ay;
         double n2 = dx * dx + dy * dy;
         double t2 =
-            n2 == 0.0 ? 0.0 : pyMin(1.0, pyMax(0.0, ((at[0] - ax) * dx + (at[1] - ay) * dy) / n2));
+            n2 == 0.0 ? 0.0 : firstMin(1.0, firstMax(0.0, ((at[0] - ax) * dx + (at[1] - ay) * dy) / n2));
         double px = ax + t2 * dx;
         double py = ay + t2 * dy;
         double gap = Geo.hypot(at[0] - px, at[1] - py);

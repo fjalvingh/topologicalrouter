@@ -29,10 +29,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Perturbed runs of the bench boards, in parallel, summarised as the design document measures: per
- * board the median and range over small changes of the margin, the search weighting and the price
- * growth, never one run. And the comparison of two such sets (A/B), copper compared only where
- * completion is equal.
+ * Perturbed runs of the bench boards, in parallel, summarised per board as the median and range
+ * over small changes of the margin, the search weighting and the price growth, never one run. And
+ * the comparison of two such sets (A/B), copper compared only where completion is equal.
  *
  * <pre>
  * ./gradlew perturb --args='[--boards ALU,blinkSP1] [--runs base,m0.015 | --margin M] [--jobs N] [--threads T]
@@ -44,7 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>Each run is a child JVM running {@link DumpRoute} (its dump, SES and printed output are kept in
  * the output directory), {@code --threads} threads each (default 4: the variants race in heats of
  * four) and {@code --portfolio 8}, so a run routes as on an ordinary machine with 8 workers whatever
- * the threads (the result does not depend on them, section 22). As many runs at once as the cores
+ * the threads (the result does not depend on them). As many runs at once as the cores
  * and the free memory allow. Copper, vias and completion do not depend on how many run together;
  * wall times do (shared memory bandwidth), so compare those only between sets made the same way.
  */

@@ -193,3 +193,84 @@ corrections of state the code already believes it has; whether they go in as pla
 wait for a mainboard night, is the user's.
 
 The machine was free again at 21:44 (46 GB available), the night's waiter running.
+
+## 2026-12-06, 22:26: the night's Glasgow run killed, by my timing runs; started again at 22:28
+
+The user gave the machine over ("The machine is yours"); I took the last time I had seen (21:52) for the
+time it was and started four runs to time old against new code "before the night's runs at 22:15"
+(`fix1/quiet.sh`: km11g-big and RAM Selector Tree, each with `base.jar` and `new5.jar`). It was 22:25: the
+night's four runs had started at 22:15 with 46 GB free and take 44.4 GB (three mainboards 8.9 GB each,
+Glasgow 17.7). At 22:26:33 the kernel's out-of-memory killer killed Glasgow's JVM (`journalctl -k`: "Out of
+memory: Killed process 352919 (java) ... anon-rss:17056004kB"), 11 min 25 s into its run. The three mainboard
+runs were not touched.
+
+Done at once: my four timing runs stopped (22:27; 27 GB available after), the killed run's files kept
+(`night6/killed-2226/`), **Glasgow started again at 22:28** with the same command, jar and directory
+(`glasgow-n6-l`, outside `night.sh`, whose summary reads `night6/glasgow-l.out` when the mainboards end). Its
+result is the one that was planned, about 13 minutes later. No timing was got.
+
+The lesson (also in the memory notes): `date` first, before anything that depends on the hour; and nothing
+beside an agreed set of runs that fills the machine.
+
+**After the night's runs** (`night6/after.sh`, started by `night6/after-go.sh` when `night.sh` has ended
+and Glasgow is gone; jar `night6/rr-0c584cd.jar` = 0c584cd; the night's via switches): `mb-n6-a0` (seed 0,
+nothing more: must be `mb-n6-l0` byte for byte, and is the first mainboard run with the state check that
+reports, T3), `mb-n6-x0`, `-x1` (seeds 0, 1 with `x.hist`, `x.hold`, `x.paths`, `x.restore`, `x.catchUp`,
+against `mb-n6-l0`, `-l1`), and `glasgow-n6-x` (the same five, against `glasgow-n6-l`) only where 52 GB are
+available; nothing where fewer than 34 are. Results: `night6/after.out`.
+
+## 2026-12-06, 22:45 to 23:00: the documentation and the comments without the Python; the night's gaps filled
+
+**The user:** "Remove references to python except in the root page, where we refer to that code as the inspiration.
+We do not need to repeat that everywhere, and all documentation must stand by itself." And of the kill at 22:26:
+"mistake understood, no harm done. Do make sure to make the most of the time available in the night."
+
+**Documentation.** `docs/architecture/index.md` rewritten in the code's own terms (the 25 "design N.N" citations
+gone; what a citation carried is written out: `Barrier`'s closure, `TopoState`'s rule, `Select`, the relaxation's
+funnel, "admissible"). The other pages, `README.md` and `DEVELOPMENT.md` likewise; left are `docs/index.md`'s one
+line of history and the same line at the README's start. `tools/docs-check.sh`: OK.
+
+**The comments of the code** (three agents, one part of the sources each, brief `jd/brief.md` in the session's
+scratchpad): 99 files, comments only. Checked with a scratch tool that strips comments and white space and compares
+with `HEAD`: no code differs but three lines changed on purpose (the test names `spanningTreeTakesEqualWeightsInOrder`
+and `theBoardIsDrawnInItsColours`, and `bench.Perf`'s table header without "(section 16)"). Main and tests compile.
+**Left, being behaviour and not comment:** `Dsn.readDsn`'s message names the error as Python would (`IndexError`,
+`KeyError`, `TypeError`: `Dsn.pythonName`; `IoTest` holds the words); `Settings.NAMES` are the names with underscores;
+identifiers `pyMin`/`pyMax`/`pyRepr`/`pyList`; about 40 comments in `app` that explain a colour or a layout by Qt (a
+public library, exact where a test asserts Qt's values); `tools/pairs.py` in `plan/Pairs.java` (this project's own
+tool). The tests run in the night (`night6/test-go.sh`, result in `night6/test-go.out`).
+
+**The night's gaps.** Beside `night.sh` and `after.sh`, each started with `nohup setsid`, none beside a full machine:
+
+- `night6/gap.sh` (→ `gap.out`): when Glasgow (`glasgow-n6-l`) has ended and the mainboards still run, three corner
+  runs at U8 with pairs (`u8/ahead.sh`: 15 GB, about 40 min) of a trial for the turn-back plans (`notes/11-pairs.md`,
+  the evening's entry): jar `u8/rr-ahead.jar` = 0c584cd with `u8/via-ahead.patch` (worktree `../rr-turn`),
+  `-Dwe.pairs.viaAhead=COS`: for a joined pair's net the search is offered no via point at which the straight way in
+  from its pad and the straight way on to the goal turn sharper than COS. Runs `ca-off` (must equal `cp3`), `ca0`
+  (COS 0), `ca5` (COS -0.5), each with `we.placeLog`. A trial to measure, not a choice: the user chooses how.
+- `night6/test-go.sh`: the tests, after `gap.sh`. `after.sh` waits for both.
+- `night6/late.sh` (→ `late.out`): after `after.sh` (about 06:30) the corner runs if `gap.sh` could not make them,
+  then the bench's times old against new, one run at a time (`fix1/quiet1.sh`, `fix1/quiet1/`; the timing owed).
+
+## 2026-12-07, morning: the night's first batch ran; my queue behind it did not (a waiter of mine)
+
+**What ran:** `night.sh`'s four runs, to their end (Glasgow 01:42, the mainboards 02:14; `night6/night.out`,
+`night6/glasgow-l.out`; journaled in `notes/09-stock-taking.md` and `notes/11-pairs.md`).
+
+**What did not run: everything queued behind it** (`gap.sh`'s corner runs, the tests, `after.sh`'s three mainboards
+and Glasgow with the corrections, `late.sh`'s timing). The machine stood idle from 02:14 to 08:57, six and three
+quarter hours. **Why (my mistake):** the waiters wait with `pgrep -f 'java.*glasgow-n6-l/rr.jar'`, and `pgrep -f`
+matches the whole command line of every process. The shell from which I started `test-go.sh` (a `A && B && nohup
+setsid bash ... &` list, which bash runs in a subshell that lives as long as its last command) carried that very
+pattern in its command line, as part of the text I had it write into `after.sh`. `gap.sh` waited for it, `test-go.sh`
+for `gap.sh`, `after.sh` for both, `late.sh` for `after.sh`. **The rule from it:** a waiter tests for a run by its
+pid or by a file the run writes at its end (`time.txt`, the `rc` line), never by `pgrep -f` on a text that a
+script, an editor or a shell may also carry; and a queue is checked once after its first hand-over, not left unseen.
+
+**08:57:** the user asked for news. Stopped the waiters (`after.sh`, `after-go.sh`, `gap.sh`, `late.sh`: no run was
+among them) and the stuck shell; the tests then ran: **298 tests, no failure** (`night6/test-go.out`, 08:57 to
+09:07), on the tree with the comments rewritten and the messages and names made standard (the user, 00:18: "Yes,
+make the names standard. We have no users yet. Commit after."): `Dsn.readDsn`'s message gives Java's own message of
+what was missing; the application's "No such file: ..." and "No permission to read the file: ..."; `firstMin`,
+`firstMax`, `inQuotes`, `nameList` for `pyMin`, `pyMax`, `pyRepr`, `pyList`. **Still owed, to be agreed for a
+window:** `after.sh` (45 GB, about 4 hours), the corner runs (`u8/ahead.sh`, 15 GB, 40 min), `fix1/quiet1.sh`.

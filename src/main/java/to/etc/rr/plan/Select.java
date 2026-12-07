@@ -12,10 +12,7 @@ import to.etc.rr.topo.CostParams;
 import to.etc.rr.topo.Runs;
 import to.etc.rr.util.Rng;
 
-/**
- * Phase 1: choose one candidate per connection for all connections at once (plan/select.py, section
- * 10).
- */
+/** Phase 1: choose one candidate per connection for all connections at once. */
 public final class Select {
   private Select() {}
 

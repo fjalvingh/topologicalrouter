@@ -16,7 +16,7 @@ import to.etc.rr.realize.Drc;
 import to.etc.rr.topo.PlanarMap;
 import to.etc.rr.topo.TopoState;
 
-/** What {@link Router#routeBoard} gives (router.py {@code Result}). */
+/** What {@link Router#routeBoard} gives. */
 public final class RoutingResult implements Ses.Routed {
   /** Working copy of the input, with the vias added as pads. */
   public final Board board;
@@ -86,7 +86,7 @@ public final class RoutingResult implements Ses.Routed {
   /** The balls of open connections that have no such way out, and why. */
   public List<Escape.Left> stuck = List.of();
 
-  /** The numbers of a routing (the Python's {@code stats} dict; its keys in camelCase). */
+  /** The numbers of a routing. */
   public static final class Stats {
     public int connections;
     public int routed;
@@ -186,8 +186,7 @@ public final class RoutingResult implements Ses.Routed {
   }
 
   /**
-   * The same result without the maps and states: all a front end needs to draw and export (in the
-   * Python: small enough to send between processes).
+   * The same result without the maps and states: all a front end needs to draw and export.
    */
   public RoutingResult summary() {
     Map<Integer, Connection> open = new LinkedHashMap<>();

@@ -29,8 +29,8 @@ act before routing starts, so they change every variant alike.
 **`padArcs`.** The DSN gives a pad with rounded corners as a polygon whose corners lie on the arcs. Its sides lie
 inside the arcs, a few micrometres. Taken as the polygon, the pad is that much too small, and a trace drawn at
 its clearance from the polygon is that much too near the copper. With a margin of 0.01 mm nobody noticed; at
-0.001 mm KiCad's DRC found it on five PCBWorld boards. With the arcs held, the margin 0.001 passes. The parity
-tests read the pads the file's way or the Python's (`Dsn.readDsn(path, layers, heldArcs, flatOnAxes)`).
+0.001 mm KiCad's DRC found it on five PCBWorld boards. With the arcs held, the margin 0.001 passes. The tests
+that compare the reader with stored results can read the pads as the plain polygons too (`Dsn.readDsn(path, layers, heldArcs, flatOnAxes)`).
 
 **`roundPads`.** A round pad is a 16-sided polygon drawn just outside its circle (its sides touch the circle).
 With a corner on each axis, two balls of a row face each other corner to corner. Each corner stands 2 % of the

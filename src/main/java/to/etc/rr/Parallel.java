@@ -15,13 +15,12 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /**
- * Parallelism (parallel.py, design section 22).
+ * Parallelism.
  *
- * <p>The Python spreads work over forked processes: every worker inherits a copy-on-write snapshot
- * of the maps and the topological state, and may change its copy freely. Here the workers are
- * threads, so a worker that changes what it is given must be given its own copy: the {@code copier}
- * of a batch makes one per worker, once, at the start of the batch (as a fork is a snapshot). With
- * no copier the workers share {@code shared} and must only read it.
+ * <p>The workers are threads, so a worker that changes what it is given (the maps, the
+ * topological state) must be given its own copy: the {@code copier} of a batch makes one per
+ * worker, once, at the start of the batch, a snapshot the worker may change freely. With no copier
+ * the workers share {@code shared} and must only read it.
  *
  * <p>Results are put together in the order of the items, so they do not depend on the number of
  * workers or on which finishes first.

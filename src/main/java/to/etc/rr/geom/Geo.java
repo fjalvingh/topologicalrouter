@@ -25,14 +25,13 @@ import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 import org.locationtech.jts.precision.GeometryPrecisionReducer;
 
 /**
- * The geometry operations the router uses, done with JTS (as the Python WeaveEngine did them with
- * shapely, which is GEOS).
+ * The geometry operations the router uses, done with JTS.
  */
 public final class Geo {
-  /** Global epsilon (board.py ``EPS``). */
+  /** Global epsilon. */
   public static final double EPS = 1e-6;
 
-  /** shapely's default buffer resolution (segments per quarter circle). */
+  /** The default buffer resolution (segments per quarter circle). */
   public static final int QUAD_SEGS = 16;
 
   public static final GeometryFactory F = new GeometryFactory();
@@ -52,7 +51,7 @@ public final class Geo {
     return F.createPoint(new Coordinate(x, y));
   }
 
-  /** shapely ``box(minx, miny, maxx, maxy)``, with its vertex order (ccw=True). */
+  /** The rectangle from (minx, miny) to (maxx, maxy), counter-clockwise from (maxx, miny). */
   public static Polygon box(double minx, double miny, double maxx, double maxy) {
     return F.createPolygon(
         new Coordinate[] {
@@ -92,12 +91,12 @@ public final class Geo {
     return line(points.toArray(new double[0][]));
   }
 
-  /** shapely ``geom.buffer(d)`` (round joins, 16 segments per quarter). */
+  /** {@code g} grown by {@code d} (round joins, 16 segments per quarter). */
   public static Geometry buffer(Geometry g, double d) {
     return buffer(g, d, QUAD_SEGS);
   }
 
-  /** shapely ``geom.buffer(d, quad_segs=q)``. */
+  /** {@code g} grown by {@code d}, round joins of {@code quadSegs} segments per quarter. */
   public static Geometry buffer(Geometry g, double d, int quadSegs) {
     BufferParameters p = new BufferParameters();
     p.setQuadrantSegments(quadSegs);
@@ -162,7 +161,7 @@ public final class Geo {
     return union(parts);
   }
 
-  /** shapely ``geom.buffer(d, join_style="mitre", mitre_limit=limit)``. */
+  /** {@code g} grown by {@code d} with mitred joins, the mitre limit {@code limit}. */
   public static Geometry bufferMitre(Geometry g, double d, double limit) {
     BufferParameters p = new BufferParameters();
     p.setQuadrantSegments(QUAD_SEGS);
@@ -171,7 +170,7 @@ public final class Geo {
     return BufferOp.bufferOp(g, d, p);
   }
 
-  /** shapely ``geom.buffer(d, cap_style=..., join_style=...)`` in full. */
+  /** {@code g} grown by {@code d}, with every parameter of the buffer given. */
   public static Geometry buffer(Geometry g, double d, int quadSegs, int cap, int join, double mitre) {
     BufferParameters p = new BufferParameters();
     p.setQuadrantSegments(quadSegs);
@@ -182,9 +181,9 @@ public final class Geo {
   }
 
   /**
-   * shapely ``set_precision(g, grid)``. As in GEOS, the result keeps the grid as its precision
-   * model, so what is later made of it is on the grid too: points that {@link #segmentize} adds are
-   * rounded to it (GEOS does that; JTS only does it when the geometry carries the grid).
+   * {@code g} with its coordinates rounded to {@code grid}. The result keeps the grid as its
+   * precision model, so what is later made of it is on the grid too: points that {@link
+   * #segmentize} adds are rounded to it (JTS only does that when the geometry carries the grid).
    */
   public static Geometry setPrecision(Geometry g, double grid) {
     GeometryPrecisionReducer r = new GeometryPrecisionReducer(new PrecisionModel(1.0 / grid));
@@ -243,24 +242,24 @@ public final class Geo {
     return t.transform(g);
   }
 
-  /** shapely ``affinity.rotate(g, degrees, origin=(x, y))`` (counter-clockwise). */
+  /** {@code g} turned by {@code degrees} counter-clockwise about (x, y). */
   public static Geometry rotate(Geometry g, double degrees, double x, double y) {
     return AffineTransformation.rotationInstance(Math.toRadians(degrees), x, y).transform(g);
   }
 
-  /** shapely ``affinity.translate``. */
+  /** {@code g} moved by (dx, dy). */
   public static Geometry translate(Geometry g, double dx, double dy) {
     return AffineTransformation.translationInstance(dx, dy).transform(g);
   }
 
-  /** shapely ``affinity.scale(g, sx, sy, origin=(x, y))``. */
+  /** {@code g} scaled by sx and sy about (x, y). */
   public static Geometry scale(Geometry g, double sx, double sy, double x, double y) {
     return AffineTransformation.scaleInstance(sx, sy, x, y).transform(g);
   }
 
   /**
-   * shapely ``affinity.affine_transform(g, [a, b, d, e, xoff, yoff])``: {@code x' = a * x + b * y +
-   * xoff}, {@code y' = d * x + e * y + yoff}, evaluated in that order (as shapely does).
+   * The affine transformation {@code x' = a * x + b * y + xoff}, {@code y' = d * x + e * y +
+   * yoff}, evaluated in that order.
    */
   public static Geometry affine(
       Geometry g, double a, double b, double d, double e, double xoff, double yoff) {
@@ -271,9 +270,9 @@ public final class Geo {
   }
 
   /**
-   * shapely ``affinity.rotate(g, degrees, origin=(x0, y0))`` exactly: the angle converted as {@code
-   * degrees * pi / 180}, a cosine or sine below 2.5e-16 taken as 0 (so a quarter turn is exact),
-   * and shapely's matrix. {@link #rotate} differs from it in the last bits.
+   * {@code g} turned by {@code degrees} counter-clockwise about (x0, y0), by {@link #affine}: the
+   * angle converted as {@code degrees * pi / 180}, and a cosine or sine below 2.5e-16 taken as 0
+   * (so a quarter turn is exact). {@link #rotate} differs from it in the last bits.
    */
   public static Geometry affinityRotate(Geometry g, double degrees, double x0, double y0) {
     if (g.isEmpty()) {
@@ -298,7 +297,7 @@ public final class Geo {
         y0 - x0 * sinp - y0 * cosp);
   }
 
-  /** shapely ``affinity.rotate(g, degrees)``: about the centre of its bounding box. */
+  /** {@code g} turned by {@code degrees} about the centre of its bounding box. */
   public static Geometry affinityRotate(Geometry g, double degrees) {
     if (g.isEmpty()) {
       return g;
@@ -309,33 +308,32 @@ public final class Geo {
   }
 
   /**
-   * shapely ``unary_union`` / ``union_all`` of a list: the geometries as one collection, unioned
-   * with OverlayNG (what GEOS 3.9 and later use; JTS's {@code Geometry.union} still uses the old
-   * overlay unless told otherwise).
+   * The union of a list: the geometries as one collection, unioned with OverlayNG (JTS's {@code
+   * Geometry.union} still uses the old overlay unless told otherwise).
    */
   public static Geometry union(Collection<? extends Geometry> geoms) {
     return OverlayNGRobust.union(
         F.createGeometryCollection(geoms.toArray(new Geometry[0])));
   }
 
-  /** shapely ``a.difference(b)`` (OverlayNG, as GEOS). */
+  /** {@code a} less {@code b} (OverlayNG). */
   public static Geometry difference(Geometry a, Geometry b) {
     return OverlayNGRobust.overlay(a, b, OverlayNG.DIFFERENCE);
   }
 
-  /** shapely ``a.intersection(b)`` (OverlayNG, as GEOS). */
+  /** What {@code a} and {@code b} share (OverlayNG). */
   public static Geometry intersection(Geometry a, Geometry b) {
     return OverlayNGRobust.overlay(a, b, OverlayNG.INTERSECTION);
   }
 
-  /** shapely ``a.symmetric_difference(b)`` (OverlayNG, as GEOS). */
+  /** What is in one of {@code a} and {@code b} and not in the other (OverlayNG). */
   public static Geometry symDifference(Geometry a, Geometry b) {
     return OverlayNGRobust.overlay(a, b, OverlayNG.SYMDIFFERENCE);
   }
 
   /**
-   * shapely ``g.bounds``: {minx, miny, maxx, maxy}, all NaN for an empty geometry (JTS gives a
-   * null envelope there).
+   * The bounding box of {@code g}: {minx, miny, maxx, maxy}, all NaN for an empty geometry (JTS
+   * gives a null envelope there).
    */
   public static double[] bounds(Geometry g) {
     if (g.isEmpty()) {
@@ -345,7 +343,7 @@ public final class Geo {
     return new double[] {e.getMinX(), e.getMinY(), e.getMaxX(), e.getMaxY()};
   }
 
-  /** The polygons of a geometry (``getattr(g, "geoms", [g])`` filtered to polygons). */
+  /** The polygons of a geometry: itself, or those among its parts. Empty ones are left out. */
   public static List<Polygon> polygons(Geometry g) {
     List<Polygon> out = new ArrayList<>();
     collect(g, out);
@@ -372,7 +370,7 @@ public final class Geo {
     return F.createMultiPolygon(polys.toArray(new Polygon[0]));
   }
 
-  /** The coordinates of a ring as [N+1][2], closed (``np.asarray(ring.coords)``). */
+  /** The coordinates of a ring as [N+1][2], closed. */
   public static double[][] coords(LineString ring) {
     Coordinate[] cs = ring.getCoordinates();
     double[][] out = new double[cs.length][];

@@ -10,7 +10,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.Polygon;
 import to.etc.rr.geom.Geo;
 
-/** Internal board model (board.py ``Board``, design section 4). Units are millimetres. */
+/** Internal board model. Units are millimetres. */
 public final class Board {
   public Polygon outline;
   public Rules rules = new Rules();
@@ -94,8 +94,8 @@ public final class Board {
   }
 
   /**
-   * {@code copy.copy(board)}: a new board with the same outline, rules and lists (the lists
-   * themselves shared, as in the Python: replace one, do not change it).
+   * A shallow copy: a new board with the same outline, rules and lists (the lists themselves
+   * shared: replace one, do not change it).
    */
   public Board shallowCopy() {
     Board b = new Board(outline);
@@ -155,7 +155,7 @@ public final class Board {
     Pad found = null;
     for (Pad p : pads) {
       if (p.padId == padId) {
-        found = p; // (the Python's dict keeps the last of equal ids)
+        found = p; // (of equal ids the last counts)
       }
     }
     if (found == null) {

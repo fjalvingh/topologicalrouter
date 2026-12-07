@@ -62,14 +62,12 @@ import to.etc.rr.util.Num;
 import to.etc.rr.viz.Svg;
 
 /**
- * The main window (app.py {@code MainWindow}): the board in the middle, the "Routing" dock on the
- * right, the actions in a tool bar above. The window never routes itself: a {@link Session.Job}
- * does that on its own thread, and a timer on the event thread draws what it reports (Qt's
- * {@code QTimer}: a {@link javax.swing.Timer}).
+ * The main window: the board in the middle, the "Routing" dock on the right, the actions in a tool
+ * bar above. The window never routes itself: a {@link Session.Job} does that on its own thread,
+ * and a timer on the event thread (a {@link javax.swing.Timer}) draws what it reports.
  *
  * <p>The window's content ({@link #root}) is made at once; the frame only when it is shown, so the
- * window can also run without a display, off screen (as the Python's self-test runs on Qt's
- * offscreen platform).
+ * window can also run without a display, off screen (the self-test and the tests do that).
  */
 public final class MainWindow {
   /** False in the self-test: no dialogs that wait for a click. */
@@ -457,7 +455,7 @@ public final class MainWindow {
   // -- board -----------------------------------------------------------------------------
 
   public void openDialog() {
-    // (the Python's dirname of no file is "": Qt's dialog then starts in the working folder)
+    // (with no board open yet the dialog starts in the working folder)
     File folder =
         dsnPath != null
             ? new File(dsnPath).getAbsoluteFile().getParentFile()
@@ -472,13 +470,16 @@ public final class MainWindow {
     }
   }
 
-  /** What Python's {@code str()} of the error says (the errors of files as Python words them). */
+  /**
+   * The error in words for the user: a file that is not there or may not be read by what is wrong
+   * and its path in quotes; any other error by its message.
+   */
   static String describe(Exception error) {
     if (error instanceof NoSuchFileException e) {
-      return "[Errno 2] No such file or directory: " + Picked.pyRepr(e.getFile());
+      return "No such file: " + Picked.inQuotes(e.getFile());
     }
     if (error instanceof AccessDeniedException e) {
-      return "[Errno 13] Permission denied: " + Picked.pyRepr(e.getFile());
+      return "No permission to read the file: " + Picked.inQuotes(e.getFile());
     }
     return error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName();
   }
@@ -1205,8 +1206,8 @@ public final class MainWindow {
   }
 
   /**
-   * The window as an image (app.py {@code picture}): drawn again the ordinary way, as Qt's {@code
-   * grab} does, whatever draws it on the screen.
+   * The window as an image: drawn again the ordinary way into the image, whatever draws it on the
+   * screen.
    */
   public BufferedImage picture() {
     layout();

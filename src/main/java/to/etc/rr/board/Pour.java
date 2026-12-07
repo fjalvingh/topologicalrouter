@@ -3,7 +3,7 @@ package to.etc.rr.board;
 import org.locationtech.jts.geom.Geometry;
 
 /**
- * One copper plane: its net, layer index and outline (board.py ``Board.pours`` entries), and how
+ * One copper plane (an entry of {@code Board.pours}): its net, layer index and outline, and how
  * the CAD tool fills it where that is known ({@link Fill}; null: not known).
  */
 public record Pour(int net, int layer, Geometry outline, Fill fill) {

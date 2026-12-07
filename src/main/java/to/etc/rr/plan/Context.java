@@ -39,11 +39,10 @@ import to.etc.rr.util.IntList;
 import to.etc.rr.util.Num;
 
 /**
- * Shared routing context: layers, connections, demand map, airwire index, barrier (Phase 0)
- * (plan/context.py).
+ * Shared routing context: layers, connections, demand map, airwire index, barrier (Phase 0).
  *
- * <p>Workers are threads: a worker that is to search on its own gets a {@link #copy()}, which is to
- * the Python's forked worker what a fork is, a snapshot it may change freely.
+ * <p>Workers are threads: a worker that is to search on its own gets a {@link #copy()}, a snapshot
+ * it may change freely.
  */
 public final class Context {
   /** mm: how far a drawn trace may be from the real one. */
@@ -339,7 +338,7 @@ public final class Context {
    * A copy that may be changed without touching this one: every layer's map and state, the
    * connections, the unrouted set, the parameters. What is only read is shared: the board, the
    * options, where a via may be, the sinks of progress and events (which must therefore be
-   * thread-safe). For a worker thread, as a fork is for the Python's worker.
+   * thread-safe). A worker thread that is to change the state gets one.
    */
   public Context copy() {
     Context c = new Context(this);
@@ -381,7 +380,7 @@ public final class Context {
   // ---- spanning pairs, decomposition ----
 
   /**
-   * Minimum spanning tree over pad positions (section 11). Pads whose copper touches ({@code
+   * Minimum spanning tree over pad positions. Pads whose copper touches ({@code
    * touching}, pairs of indices into {@code pads}) are joined already: the tree is over the groups
    * they make, each pair of groups joined at its nearest two pads, and no connection is made inside
    * a group.
@@ -468,7 +467,7 @@ public final class Context {
         if (a == b) {
           between[a][b] = 0.0;
         } else if (between[a][b] <= 0.0) {
-          // (no weight is no edge to scipy; a pad on each side of the board at one place)
+          // (a weight of 0 would be no edge; a pad on each side of the board at one place)
           between[a][b] = 1e-6;
         }
       }
@@ -497,7 +496,7 @@ public final class Context {
       for (int x = 0; x < ia.size(); x++) {
         for (int y = 0; y < ib.size(); y++) {
           double d = dist[ia.get(x)][ib.get(y)];
-          if (Double.isNaN(least) || d < least) { // (np.argmin: the first of the least)
+          if (Double.isNaN(least) || d < least) { // (the first of the least)
             least = d;
             bx = x;
             by = y;
@@ -527,10 +526,9 @@ public final class Context {
   }
 
   /**
-   * scipy's {@code minimum_spanning_tree} of a dense matrix (0 and infinity: no edge), as its
-   * Kruskal does it: the entries in row-major order, stably sorted by weight, each kept if it joins
-   * two trees (union by rank, paths compressed). Returns the kept entries (row, column) in
-   * row-major order, as {@code tree.tocoo()} lists them.
+   * The minimum spanning tree of a dense matrix (0 and infinity: no edge), by Kruskal's method:
+   * the entries in row-major order, stably sorted by weight, each kept if it joins two trees
+   * (union by rank, paths compressed). Returns the kept entries (row, column) in row-major order.
    */
   static List<int[]> minimumSpanningTree(double[][] m) {
     int n = m.length;
@@ -898,7 +896,7 @@ public final class Context {
     return new Decomposed(pairs, buried);
   }
 
-  // ---- vias (12.3) ----
+  // ---- vias ----
 
   public boolean vias() {
     return options.vias && layers.size() > 1;
@@ -921,7 +919,7 @@ public final class Context {
         return c;
       }
     }
-    throw new IllegalArgumentException("no pad " + pad); // (KeyError)
+    throw new IllegalArgumentException("no pad " + pad);
   }
 
   /** The board with the vias as pads (for realisation, DRC and output). */
@@ -946,7 +944,7 @@ public final class Context {
   }
 
   /**
-   * Moves a via to {@code point} on every layer (13.3): nothing about any wire changes but where it
+   * Moves a via to {@code point} on every layer: nothing about any wire changes but where it
    * will be drawn. Returns false, with nothing changed, if the via may not stand there (fixed
    * copper, the board edge, another via) or a map refuses the move ({@link Sites#move}). {@code
    * sure}: no test, to put a via back where it was.
@@ -1061,7 +1059,7 @@ public final class Context {
     }
   }
 
-  /** Phase 0: airwire paths and the demand map (9.2). */
+  /** Phase 0: airwire paths and the demand map. */
   private void setup() {
     for (Connection c : conns.values()) {
       for (int li : c.layers) {
@@ -1101,7 +1099,7 @@ public final class Context {
 
   /**
    * Enters the connection among those still to be routed, or takes it out: the unrouted set, the
-   * demand map (9.2) and the airwire index (9.4).
+   * demand map and the airwire index.
    */
   void waiting(Connection conn, boolean waiting) {
     if (waiting) {
@@ -1143,7 +1141,7 @@ public final class Context {
     weld(layer, conn, path);
   }
 
-  /** A plan does not fit after all (the Python's ValueError inside {@code commit}). */
+  /** A plan does not fit after all: thrown, and caught, while it is committed. */
   private static final class Refused extends RuntimeException {
     /** For a diagnosis: where the via was that did not fit, and what it did not fit beside. */
     final Refusal said;
@@ -1840,7 +1838,7 @@ public final class Context {
       Layer layer = layers.get(conns.get(w).layer);
       layer.state.remove(w);
       if (layer.paths.remove(w) == null) {
-        throw new IllegalStateException("wire " + w + " has no path"); // (KeyError)
+        throw new IllegalStateException("wire " + w + " has no path");
       }
       if (w != conn.wireId) {
         conns.remove(w);
@@ -2158,8 +2156,8 @@ public final class Context {
 
   /**
    * Says where the work stands. {@code more} goes to the live events only: what an estimate of the
-   * time left needs (progress.py). Throws {@link Parallel.Stopped} once this variant's result is no
-   * longer wanted.
+   * time left needs ({@code ProgressEstimate}). Throws {@link Parallel.Stopped} once this variant's
+   * result is no longer wanted.
    */
   public void report(String phase, double done, double total, Map<String, Object> more) {
     if (stop != null && stop.isSet()) {
@@ -2280,8 +2278,8 @@ public final class Context {
 
   /**
    * The polylines with the points left out that matter less than {@code tolerance} (for drawing
-   * only): shapely's {@code simplify(preserve_topology=False)}, Douglas and Peucker, coordinates
-   * rounded to 3 decimals.
+   * only): Douglas and Peucker's simplification, each line by itself, coordinates rounded to 3
+   * decimals.
    */
   public static List<List<double[]>> thin(List<List<double[]>> lines, double tolerance) {
     List<List<double[]>> out = new ArrayList<>();

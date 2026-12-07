@@ -35,8 +35,7 @@ import to.etc.rr.Settings;
 import to.etc.rr.util.Num;
 
 /**
- * Editor for {@code settings.json}: one tab per group, one row per setting (app.py {@code
- * SettingsDialog}).
+ * Editor for {@code settings.json}: one tab per group, one row per setting.
  *
  * <p>On/off settings are switches. A number that can also be left to the program ("use every
  * core", "use the DSN's value") is a switch for that plus the number, which is only enabled when

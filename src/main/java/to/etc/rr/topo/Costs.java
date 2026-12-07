@@ -3,7 +3,7 @@ package to.etc.rr.topo;
 import java.util.Arrays;
 import to.etc.rr.geom.Spatial;
 
-/** Cost model helpers (topo/costs.py, design sections 9 and 20). See {@link CostParams}. */
+/** Cost model helpers. See {@link CostParams}. */
 public final class Costs {
   private Costs() {}
 
@@ -16,7 +16,7 @@ public final class Costs {
     double[] dist = Spatial.nearestOther(pts);
     Arrays.sort(dist);
     int n = dist.length;
-    // np.median: the middle value, or the mean of the two middle ones.
+    // The median: the middle value, or the mean of the two middle ones.
     double median = n % 2 == 1 ? dist[n / 2] : (dist[n / 2 - 1] + dist[n / 2]) / 2.0;
     return median != 0.0 ? median : 1.0;
   }

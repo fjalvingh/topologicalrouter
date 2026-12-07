@@ -23,16 +23,15 @@ import to.etc.rr.geom.Inflate;
 import to.etc.rr.geom.Triangulate;
 
 /**
- * The planar map (topo/planar_map.py, design section 6).
+ * The planar map of one layer.
  *
  * <p>Built once. The only thing that changes it afterwards is the creation of via sites ({@code
- * topo.Sites}, design section 12.2), which appends to it ({@link #appendRoom}).
+ * topo.Sites}), which appends to it ({@link #appendRoom}).
  *
- * <p>The Python keeps each table twice, as a numpy array and as a list for the hot loops; here each
- * is one flat array, with room to grow: {@code numVertices}, {@code numEdges} and {@code
- * numTriangles} say how much of it is in use. Per triangle 3 entries ({@code triV[3*t+k]}), per edge
- * 2 ({@code edgeV[2*e+i]}), per vertex 1. A table is replaced by a larger one when the map grows, so
- * code must not hold on to an array across the creation of a site.
+ * <p>Each table is one flat array, with room to grow: {@code numVertices}, {@code numEdges} and
+ * {@code numTriangles} say how much of it is in use. Per triangle 3 entries ({@code
+ * triV[3*t+k]}), per edge 2 ({@code edgeV[2*e+i]}), per vertex 1. A table is replaced by a larger
+ * one when the map grows, so code must not hold on to an array across the creation of a site.
  */
 public final class PlanarMap {
   public static final int GATE = 0;
@@ -152,7 +151,7 @@ public final class PlanarMap {
 
   public int layer;
 
-  // ---- derived (the Python's __post_init__) ----
+  // ---- derived (worked out by derive()) ----
 
   /** Pad id -> its terminal edges, in edge order. */
   public Map<Integer, List<Integer>> padEdges = new LinkedHashMap<>();
@@ -169,7 +168,7 @@ public final class PlanarMap {
   /** Via sites by pad id ({@code topo.Sites}). */
   public Map<Integer, Site> sites = new LinkedHashMap<>();
 
-  /** The site each hole vertex belongs to (the Python's {@code _site_of_vertex}). */
+  /** The site each hole vertex belongs to. */
   public Map<Integer, Site> siteOfVertex = new LinkedHashMap<>();
 
   /**
@@ -178,7 +177,7 @@ public final class PlanarMap {
    */
   public Map<Integer, double[]> exitWindow = new LinkedHashMap<>();
 
-  // ---- transitions (design section 3, rule 3) ----
+  // ---- transitions ----
 
   /** Fields per transition in {@link #tr}. */
   public static final int TR = 6;
@@ -246,18 +245,16 @@ public final class PlanarMap {
   public static final int MOVED_LISTED = 4096;
 
   /**
-   * Caches other modules attach to the map (the Python's {@code pmap.__dict__["_name"]}), by that
-   * name.
+   * Caches other modules attach to the map, each by its name.
    */
   public final Map<String, Object> attached = new LinkedHashMap<>();
 
   /**
-   * Everything {@code topo.Sites} did to the map since it was built ({@code Sites.log}; the
-   * Python's {@code _site_log}).
+   * Everything {@code topo.Sites} did to the map since it was built ({@code Sites.log}).
    */
   public List<Sites.LogEntry> siteLog = new ArrayList<>();
 
-  /** Slots of the tables that hold no site at present ({@code Sites.freeSlots}; {@code _free_slots}). */
+  /** Slots of the tables that hold no site at present ({@code Sites.freeSlots}). */
   public List<Sites.Slot> freeSlots = new ArrayList<>();
 
   /**
@@ -269,7 +266,7 @@ public final class PlanarMap {
   private PlanarMap() {}
 
   /**
-   * A fully independent copy (for a worker thread, which changes its own copy: the Python forks).
+   * A fully independent copy (for a worker thread, which changes its own copy).
    * Tables are cloned, maps and lists copied, and the sites copied with them: the copy's {@link
    * #sites}, {@link #siteOfVertex} and log point at its own {@link Site} objects. The free space's
    * geometries are shared (they are not changed; only its map of obstacle boundaries is, and that
@@ -380,7 +377,7 @@ public final class PlanarMap {
     return out;
   }
 
-  // ---- accessors in the Python's terms ----
+  // ---- accessors ----
 
   public int edgeU(int e) {
     return edgeV[2 * e];
@@ -398,7 +395,7 @@ public final class PlanarMap {
     return triE[3 * t + k];
   }
 
-  /** The local index of edge e in triangle t ({@code tri_e_list[t].index(e)}), or -1. */
+  /** The local index of edge e in triangle t, or -1. */
   public int localEdge(int t, int e) {
     for (int k = 0; k < 3; k++) {
       if (triE[3 * t + k] == e) {
@@ -444,7 +441,7 @@ public final class PlanarMap {
     return build(board, layer, Triangulate::triangulate);
   }
 
-  /** Builds the map with a triangulation of one's choice (a fixture made by the Python). */
+  /** Builds the map with a triangulation of one's choice (a fixed one, for a test). */
   public static PlanarMap build(
       Board board, int layer, Function<FreeSpace, Triangulate.Result> triangulator) {
     FreeSpace fs = Inflate.preprocess(board, layer);
@@ -508,7 +505,7 @@ public final class PlanarMap {
       }
     }
     pmap.padAnchor = Exits.anchors(board, layer);
-    // A pad edge from which no trace can legally leave is a wall (13.1, step 4).
+    // A pad edge from which no trace can legally leave is a wall.
     Exits.Windows w = Exits.exitWindows(board, layer, pmap);
     if (!w.dead().isEmpty()) {
       for (int e : w.dead()) {
@@ -546,7 +543,7 @@ public final class PlanarMap {
     return pmap;
   }
 
-  /** Assemble the section 6.2 tables from a triangle soup and its boundary classification. */
+  /** Assemble the map's tables from a triangle soup and its boundary classification. */
   public static PlanarMap fromTriangles(
       double[][] verts,
       int[][] tris,
@@ -675,7 +672,7 @@ public final class PlanarMap {
     return m;
   }
 
-  /** The Python's {@code __post_init__}: everything derived from the tables, worked out anew. */
+  /** Everything derived from the tables, worked out anew. */
   public void derive() {
     triCen = new double[2 * triV.length / 3];
     for (int t = 0; t < numTriangles; t++) {
@@ -726,13 +723,13 @@ public final class PlanarMap {
     int a = triV[3 * t];
     int b = triV[3 * t + 1];
     int c = triV[3 * t + 2];
-    // (numpy's mean: the sum, then divided)
+    // (the sum, then divided)
     triCen[2 * t] = (vx[a] + vx[b] + vx[c]) / 3.0;
     triCen[2 * t + 1] = (vy[a] + vy[b] + vy[c]) / 3.0;
   }
 
   /**
-   * Per-half-edge successor tuples (design section 3, rule 3).
+   * Per-half-edge successor tuples.
    *
    * <p>Half-edge {@code h = 2*e + side} means "just crossed e into edgeT[e][side]".
    */
@@ -828,9 +825,8 @@ public final class PlanarMap {
 
   /**
    * Room for {@code nv} more vertices, {@code ne} more edges and {@code nt} more triangles, which
-   * are then in use with empty contents (as topo/sites.py makes them: vertex (0, 0) of no obstacle,
-   * edge (0, 0) a wall of no triangle, triangle (0, 0, 0)). Returns {v0, e0, t0}: the first new
-   * vertex, edge and triangle.
+   * are then in use with empty contents (vertex (0, 0) of no obstacle, edge (0, 0) a wall of no
+   * triangle, triangle (0, 0, 0)). Returns {v0, e0, t0}: the first new vertex, edge and triangle.
    */
   public int[] appendRoom(int nv, int ne, int nt) {
     int v0 = numVertices;

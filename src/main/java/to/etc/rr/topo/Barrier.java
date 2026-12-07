@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Barrier closure (topo/barrier.py, design section 9.5): union-find over obstacle groups.
+ * Barrier closure: union-find over obstacle groups.
  *
  * <p>Welds are committed wires (joining their two end obstacles) and full gates (joining their two
  * endpoint obstacles). A weld inside one group closes a loop. Union-find cannot delete, so this is

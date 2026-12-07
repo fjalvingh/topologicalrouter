@@ -14,7 +14,7 @@ import to.etc.rr.board.Rules;
 import to.etc.rr.geom.Geo;
 import to.etc.rr.util.Rng;
 
-/** Synthetic benchmark boards (bench/generators.py, design section 17.2). */
+/** Synthetic benchmark boards. */
 public final class Generators {
   private Generators() {}
 

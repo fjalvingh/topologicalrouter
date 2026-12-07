@@ -22,7 +22,7 @@ import to.etc.rr.geom.Spatial;
 import to.etc.rr.io.Ses;
 
 /**
- * Teardrops where a trace meets a pad or via (realize/teardrop.py; post-processing, M8).
+ * Teardrops where a trace meets a pad or via (post-processing).
  *
  * <p>A teardrop is a list of six points: [pad centre, pad point, track left, track right, pad
  * point, tip]. The first five are the outline, the sixth is the centre of the track where the
@@ -112,7 +112,7 @@ public final class Teardrop {
     double ux = p[0] - cx;
     double uy = p[1] - cy;
     double dist = Geo.hypot(ux, uy);
-    double r = Relax.pyMin(WIDTH * radius, maxWidth / 2.0);
+    double r = Relax.firstMin(WIDTH * radius, maxWidth / 2.0);
     if (dist <= r || halfWidth >= r) {
       return null;
     }
@@ -216,7 +216,7 @@ public final class Teardrop {
       parts.add(Geo.polygon(poly.subList(0, 5)));
     }
     for (Geometry part : parts) {
-      if (!part.isValid()) { // (an outline that crosses itself: refused as it was, ``fits``)
+      if (!part.isValid()) { // (an outline that crosses itself: refused as it was, by Fits.test)
         return part;
       }
     }
@@ -298,7 +298,7 @@ public final class Teardrop {
     }
     double beyond = rules.widestClearance() - rules.baseClearance(); // the most any asks beyond a net's
     for (Copper c : copper) {
-      beyond = Relax.pyMax(beyond, c.asks() - rules.baseClearance());
+      beyond = Relax.firstMax(beyond, c.asks() - rules.baseClearance());
     }
     List<Integer> ids = new ArrayList<>(polylines.keySet());
     List<LineString> lines = new ArrayList<>();
@@ -319,7 +319,7 @@ public final class Teardrop {
           pieces.addAll(Drc.pieces(rules, w, wireNet.get(w), polylines.get(w), layer));
         }
       }
-      beyond = Relax.pyMax(beyond, rules.widestAny() - rules.baseClearance());
+      beyond = Relax.firstMax(beyond, rules.widestAny() - rules.baseClearance());
     }
     List<Geometry> pieceLines = new ArrayList<>();
     for (Drc.Piece p : pieces) {
@@ -331,7 +331,7 @@ public final class Teardrop {
     double widestNet = rules.traceWidth;
     boolean firstWidth = true;
     for (double v : rules.netWidth.values()) {
-      widestNet = firstWidth ? v : Relax.pyMax(widestNet, v);
+      widestNet = firstWidth ? v : Relax.firstMax(widestNet, v);
       firstWidth = false;
     }
     Geometry boundary = board.outline.getBoundary();
@@ -341,7 +341,7 @@ public final class Teardrop {
     for (int i = 0; i < keepouts.size(); i++) {
       keepShapes.add(keepouts.get(i).shape);
       double a = rules.apart(-1, keepouts.get(i).clearance);
-      beyondK = i == 0 ? a : Relax.pyMax(beyondK, a);
+      beyondK = i == 0 ? a : Relax.firstMax(beyondK, a);
     }
     Spatial.Tree treeK = keepouts.isEmpty() ? null : new Spatial.Tree(keepShapes);
     // (copper of another net, or of none, that reaches into a pad or comes within the clearance of
@@ -399,7 +399,7 @@ public final class Teardrop {
       }
       double half = rules.width(net) / 2.0;
       double clearance = rules.clearance(net);
-      double roomy = clearance * Relax.pyMax(1.0, breathing);
+      double roomy = clearance * Relax.firstMax(1.0, breathing);
       // (Where local rules hold: none at an end where the trace is narrowed there.)
       boolean[] narrowed = new boolean[2];
       if (rules.local() && line.size() >= 2) {
@@ -436,7 +436,7 @@ public final class Teardrop {
           if (!leave.isEmpty()) {
             for (int g = 0; g < leave.getNumGeometries(); g++) {
               double dd = pc.distance(leave.getGeometryN(g));
-              reach = g == 0 ? dd : Relax.pyMax(reach, dd);
+              reach = g == 0 ? dd : Relax.firstMax(reach, dd);
             }
           }
           ends.add(
@@ -455,7 +455,7 @@ public final class Teardrop {
       // Of the trace between its two pads each end's teardrop may take half: on a trace shorter
       // than two teardrops they would otherwise reach past each other, each with its point inside
       // the other's pad.
-      double sum = 0.0; // (Python's sum(): compensated)
+      double sum = 0.0;
       for (int i = 0; i + 1 < line.size(); i++) {
         sum += dist(line.get(i), line.get(i + 1));
       }
@@ -468,7 +468,7 @@ public final class Teardrop {
       if (padA != null
           && padB != null
           && share > 0.0
-          && Relax.pyMin(LENGTH * sizeA, maxLength) + Relax.pyMin(LENGTH * sizeB, maxLength)
+          && Relax.firstMin(LENGTH * sizeA, maxLength) + Relax.firstMin(LENGTH * sizeB, maxLength)
               > 2.0 * share) {
         // No room for two teardrops: each takes half of the trace, and they are made together, so
         // that they meet in one line across the trace, as wide as the trace. (Each made by itself
@@ -478,7 +478,7 @@ public final class Teardrop {
         double[][] tries = {
           {maxWidth, roomy},
           {maxWidth, clearance},
-          {Relax.pyMin(maxWidth, 2.0 * Relax.pyMin(sizeA, sizeB)) / 2.0, clearance}
+          {Relax.firstMin(maxWidth, 2.0 * Relax.firstMin(sizeA, sizeB)) / 2.0, clearance}
         };
         for (double[] tr : tries) {
           double widest = tr[0];
@@ -530,13 +530,13 @@ public final class Teardrop {
           {LENGTH, maxWidth, roomy},
           {LENGTH / 2.0, maxWidth, roomy},
           {LENGTH / 2.0, maxWidth, clearance},
-          {LENGTH / 2.0, Relax.pyMin(maxWidth, 2.0 * end.size()) / 2.0, clearance}
+          {LENGTH / 2.0, Relax.firstMin(maxWidth, 2.0 * end.size()) / 2.0, clearance}
         };
         for (double[] tr : tries) {
           double[] p =
               pointAt(
                   end.pts(),
-                  end.reach() + Relax.pyMin(Relax.pyMin(tr[0] * end.size(), maxLength), share));
+                  end.reach() + Relax.firstMin(Relax.firstMin(tr[0] * end.size(), maxLength), share));
           List<double[]> poly = p != null ? shaped(end.pad(), p, tr[1], half, anchors) : null;
           if (poly != null
               && fits.test(written(List.of(poly), rules.drawn(net)), List.of(end.pad()), tr[2])) {
@@ -564,7 +564,7 @@ public final class Teardrop {
     return polygonal(at, outline, p, half, widest);
   }
 
-  /** The Python's {@code fits} closure of one wire. */
+  /** What the test of a teardrop's copper needs, for one wire ({@link #test}). */
   private record Fits(
       Board board,
       Geometry boundary,

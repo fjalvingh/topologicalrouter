@@ -27,11 +27,11 @@ import javax.swing.text.html.HTMLDocument;
 
 /**
  * The "Routing" dock of the main window: the kernel banner, the board, progress and time, the
- * figures, the layer switches, the selection and the log (app.py {@code MainWindow._build_panel}).
+ * figures, the layer switches, the selection and the log.
  * The window ({@link MainWindow}) fills it; this class only lays it out.
  */
 final class RoutingPanel extends JPanel {
-  /** The figures, by key: (key, label) in the Python's order. */
+  /** The figures, by key: (key, label) in the order they are shown. */
   static final String[][] STATS = {
     {"routed", "Connections routed"},
     {"open", "Still open"},
@@ -252,9 +252,8 @@ final class RoutingPanel extends JPanel {
   }
 
   /**
-   * The selection: text that can be selected with the mouse (the Python's label with {@code
-   * TextSelectableByMouse}), plain or rich, wrapped, on a dark box ("background: #20242a; color:
-   * #e6e6e6; padding: 6px").
+   * The selection: text that can be selected with the mouse, plain or rich, wrapped, on a dark
+   * box ("background: #20242a; color: #e6e6e6; padding: 6px").
    */
   static final class SelectionText extends JEditorPane implements HeightForWidth {
     private static final Color BOX = new Color(0x20242a);

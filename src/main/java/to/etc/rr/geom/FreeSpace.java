@@ -5,7 +5,7 @@ import java.util.Map;
 import org.locationtech.jts.geom.Geometry;
 
 /**
- * Routable region and its classified boundary (geom/inflate.py ``FreeSpace``).
+ * Routable region and its classified boundary.
  *
  * @param free the routable region (a Polygon or MultiPolygon)
  * @param rings per obstacle ring: its closed coordinates [N+1][2]

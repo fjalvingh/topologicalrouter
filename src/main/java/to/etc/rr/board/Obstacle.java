@@ -3,7 +3,7 @@ package to.etc.rr.board;
 import java.util.Set;
 import org.locationtech.jts.geom.Polygon;
 
-/** Keepout or fixed copper (board.py ``Obstacle``). {@code netId} -1 means it belongs to no net. */
+/** Keepout or fixed copper. {@code netId} -1 means it belongs to no net. */
 public final class Obstacle {
   public Polygon shape;
   public int netId = -1;

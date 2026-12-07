@@ -16,8 +16,7 @@ KiCad board, and what its options are. How to build it is in the repository's RE
   Java 21 there gives `UnsupportedClassVersionError ... class file version
   69.0`; point `JAVA_HOME` at a Java 25.
 - No native code. The dependencies are JTS 1.20 (geometry), Tinfour 2.2
-  (constrained Delaunay triangulation) and Gson 2.13 (settings files). The
-  Python's compiled kernels (numba) are plain Java here.
+  (constrained Delaunay triangulation) and Gson 2.13 (settings files).
 
 ## Running
 
@@ -282,7 +281,7 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--portfolio N` | routing variants raced per pass, the best kept (default: one per worker, at most 8; 1 = off) |
 | `--heat N` | variants raced at once (default 4). Each works on one thread and holds a routing of the whole board, so a larger heat is faster on a machine with cores to spare and takes that much more memory (a large board: about 2 GB of heap per variant). A board the first heat connects completely ends there, so on such a board a larger heat lets more variants compete and the result can differ |
 | `--fast` | quicker and less thorough: what costs most time for what it gains is left out (at most 2 variants raced unless `--portfolio` says otherwise; the repair rips a wire of an over-full gap without first trying it elsewhere, and does not negotiate again after a rule was broken), and more connections may stay open. Without it the router does all it can |
-| `--quiet`, `--seed N` | no progress bar; the random seed (it changes nothing by itself, see the design, section 22) |
+| `--quiet`, `--seed N` | no progress bar; the seed of the router's random draws (the restarts of its first choice of plans; each raced variant takes the seed plus its number). The same seed gives the same result |
 
 Further behaviours are set by Java system properties, `-Dwe.NAME=VALUE`: some
 hundred switches, most of them on by default with `=false` as the way back
@@ -293,8 +292,7 @@ repeat the measurement, and tools that change no routing. A switch that is off
 is turned on by `=true` only. All of them, grouped by the step they change and
 with drawings, are in [the router's switches](../switches/index.md).
 
-Options may be abbreviated to a unique prefix and written `--opt=value`, as
-with Python's argparse.
+Options may be abbreviated to a unique prefix and written `--opt=value`.
 
 ## Settings
 
@@ -304,7 +302,8 @@ the DSN, warning about any the board does not give (above all the edge
 clearance, which no DSN carries). Settings are kept in `settings.json`: beside
 `settings.gradle` when run from the build, beside the installed program's
 `lib/` or jar, else in the user's configuration folder (`Settings.defaultPath`).
-The file is the Python's, byte for byte, so one file serves both programs.
+The file is plain JSON and may be edited by hand: a key it does not know is
+ignored, a missing one takes its default.
 `timings.json` beside it remembers how long each board took, for the estimate
 of the time left.
 

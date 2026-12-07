@@ -19,12 +19,10 @@ import to.etc.rr.geom.Geo;
 import to.etc.rr.geom.Spatial;
 
 /**
- * Design-rule check (realize/drc.py, design section 13.2). JTS in batch, via an STRtree.
+ * Design-rule check. JTS in batch, via an STRtree.
  *
  * <p>The violations come in the order of the traces, and for each trace in the order of the
- * copper (or the other trace) it is too close to. The Python lists them in the order its STRtree
- * returns its matches, which is the tree's own order; the same violations, in another order where
- * one trace has more than one.
+ * copper (or the other trace) it is too close to.
  */
 public final class Drc {
   /** mm. Traces are simplified to within half a micron, so allow one micron. */
@@ -288,7 +286,7 @@ public final class Drc {
       }
     }
 
-    // Wire to wire: independent crossing oracle (17.1) for every pair, and copper-to-copper spacing
+    // Wire to wire: independent crossing oracle for every pair, and copper-to-copper spacing
     // s between different nets, the larger of their classes' (or the local rules').
     List<LineString> lines = new ArrayList<>();
     for (Piece p : pieces) {
@@ -564,7 +562,7 @@ public final class Drc {
     }
   }
 
-  /** The middle of the shortest line between a and b (shapely ``shortest_line(a, b).interpolate(0.5, normalized=True)``). */
+  /** The middle of the shortest line between a and b. */
   static double[] closest(Geometry a, Geometry b) {
     Coordinate[] pts = DistanceOp.nearestPoints(a, b);
     LineString s = Geo.F.createLineString(pts);

@@ -20,7 +20,7 @@ import to.etc.rr.util.Num;
 
 
 /**
- * Via sites created inside the planar map (topo/sites.py, design section 12.2).
+ * Via sites created inside the planar map.
  *
  * <p>A site is a tiny triangular hole put into a triangle of the map. Its three edges are terminal
  * edges of the site's own pad id. While the site is dormant (net -1) it takes no room and wires
@@ -46,12 +46,12 @@ import to.etc.rr.util.Num;
  * spoke is a gate whose capacity and wire order hold the via's surroundings in the same terms as
  * the rest of the map.
  *
- * <p>The Python keeps the map's log and free slots in {@code pmap.__dict__}, the state's journal
- * in {@code state.__dict__}; here they are fields: {@link PlanarMap#siteLog}, {@link
- * PlanarMap#freeSlots}, {@link PlanarMap#movedWires}, {@link TopoState#journal}.
+ * <p>The map's log and free slots and the state's journal are fields of those: {@link
+ * PlanarMap#siteLog}, {@link PlanarMap#freeSlots}, {@link PlanarMap#movedWires}, {@link
+ * TopoState#journal}.
  */
 public final class Sites {
-  /** mm: size of the hole in the map; inside the routing margin (design section 4). */
+  /** mm: size of the hole in the map; inside the routing margin. */
   public static final double SITE_RADIUS = 0.002;
 
   /** A site keeps this many hole radii from the edges of the triangle it splits. */
@@ -74,10 +74,10 @@ public final class Sites {
     }
   }
 
-  /** Every table of an edge ({@code _edge_row}). */
+  /** Every table of an edge. */
   public record EdgeRow(int u, int v, int t0, int t1, int kind, int owner, double width) {}
 
-  /** Every table of a triangle ({@code _triangle_row}). */
+  /** Every table of a triangle. */
   public record TriRow(int[] verts, int[] edges, int[] nbrs) {}
 
   public record TriAt(int tri, TriRow row) {}
@@ -351,7 +351,7 @@ public final class Sites {
     }
   }
 
-  // (the Python's _centroid: sum() of the three, then divided)
+  // (the sum of the three, then divided)
   private static double centroidX(PlanarMap pmap, int[] tri) {
     return (pmap.vx[tri[0]] + pmap.vx[tri[1]] + pmap.vx[tri[2]]) / 3.0;
   }
@@ -374,7 +374,7 @@ public final class Sites {
     writeTriangle(pmap, t, row.verts(), row.edges(), row.nbrs());
   }
 
-  /** Sets every table of edge {@code e}. {@code width} NaN = estimate it (6.3). */
+  /** Sets every table of edge {@code e}. {@code width} NaN = estimate it. */
   private static void writeEdge(
       PlanarMap pmap, int e, int a, int b, int t0, int t1, int kind, int owner, double width) {
     int u = Math.min(a, b);
@@ -624,7 +624,7 @@ public final class Sites {
     for (int i = 0; i < 3; i++) {
       int j = (i + 1) % 3;
       int k = (i + 2) % 3;
-      // Width estimate of a spoke (6.3): its length, or the distance from the site to the corner's
+      // Width estimate of a spoke: its length, or the distance from the site to the corner's
       // whole obstacle if that is nearer.
       Geometry geom = geoms.get(pmap.vObs[a[i]]);
       int[][] spokeOf = {{spokes.get(2 * i), p[i], big[k], small[i]}, {spokes.get(2 * i + 1), p[j], small[i], big[i]}};
@@ -805,7 +805,7 @@ public final class Sites {
 
   /**
    * Notes of what changes to the map did to the state, so that a site that turns out not to fit
-   * can be taken out again ({@link #undo}). (Kept only once asked for, as in the Python.)
+   * can be taken out again ({@link #undo}). (Kept only once asked for.)
    */
   public static List<Note> journal(TopoState state) {
     if (state.journal == null) {
@@ -1112,7 +1112,7 @@ public final class Sites {
     int ePd = x.ePd();
     int eDq = x.eDq();
 
-    // The wires, by which corner they cut (7.1). Along the old gate from p, those cutting p come
+    // The wires, by which corner they cut. Along the old gate from p, those cutting p come
     // first, in each triangle.
     int[] c1 = cornerRow(state, t1);
     int[] c2 = cornerRow(state, t2);
@@ -1242,7 +1242,7 @@ public final class Sites {
     throw new IllegalArgumentException(v + " is not in " + Arrays.toString(a));
   }
 
-  /** Width estimate of a gate between vertices u and v (6.3). */
+  /** Width estimate of a gate between vertices u and v. */
   private static double width(PlanarMap pmap, int u, int v, double length) {
     Map<Integer, Geometry> geoms = pmap.freeSpace != null ? pmap.freeSpace.obsGeom() : Map.of();
     int ou = pmap.vObs[u];
@@ -1400,8 +1400,8 @@ public final class Sites {
 
   /**
    * Moves the site to {@code point} without changing how anything is joined: the hole's three
-   * vertices go there together, and every wire keeps the gates it crosses and its place on each
-   * (13.3). Only lengths and capacities change.
+   * vertices go there together, and every wire keeps the gates it crosses and its place on each.
+   * Only lengths and capacities change.
    *
    * <p>Returns false, changing nothing, if a triangle at the site would turn over or be left with
    * less than {@link #MOVE_KEEPS} of its area (a move is a step: further is another move), or if a
@@ -1868,7 +1868,7 @@ public final class Sites {
       rows.put(ce.getKey(), row);
     }
 
-    // whoever may want this undone says how far back (``undo``); the planner empties it every round
+    // whoever may want this undone says how far back (`undo`); the planner empties it every round
     List<Note> notes = journal(state);
     notes.add(new WiresNote(pathsOf(state, wires)));
     for (int e : spokesAndHole(site)) {
@@ -2042,7 +2042,7 @@ public final class Sites {
   }
 
   /**
-   * Capacity of a gate from its width estimate (6.3), less the keep-off of an active site at
+   * Capacity of a gate from its width estimate, less the keep-off of an active site at
    * either end. (A trace of the via's own net that lies against the via needs no room beyond that
    * keep-off: it is not counted in the gate's load, {@link TopoState#tally}.)
    */

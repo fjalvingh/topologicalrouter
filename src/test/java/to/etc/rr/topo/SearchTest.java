@@ -17,7 +17,10 @@ import org.junit.jupiter.api.Test;
 import to.etc.rr.TestBoards;
 import to.etc.rr.util.Rng;
 
-/** tests/test_search.py. */
+/**
+ * The search for one connection's way through the map ({@link Search}): against brute force, the
+ * blockers the relaxed search names, corridors and capacity.
+ */
 class SearchTest {
   static PlanarMap grid() {
     return PlanarMap.build(TestBoards.gridBoard(), 0);
@@ -28,8 +31,8 @@ class SearchTest {
   }
 
   /**
-   * Brute-force oracle: plain graph search over (half-edge, slot) states with the section 8.2 rules
-   * written out from the raw tables.
+   * Brute-force oracle: plain graph search over (half-edge, slot) states with the rules of going
+   * from gate to gate written out from the raw tables.
    */
   static boolean reachable(PlanarMap pmap, TopoState state, int src, int dst) {
     Set<List<Integer>> seen = new HashSet<>();
@@ -95,9 +98,9 @@ class SearchTest {
   }
 
   /**
-   * 17.1: the search against brute force on small boards.
+   * The search against brute force on small boards.
    *
-   * <p>The oracle allows a path to cross a gate twice; the router must not (7.3). So: no path found
+   * <p>The oracle allows a path to cross a gate twice; the router must not. So: no path found
    * by the oracle means none from the search, every path from the search is one the oracle agrees
    * exists, and the cases where only the oracle finds one (paths that need a repeat crossing) stay
    * rare.
@@ -131,7 +134,7 @@ class SearchTest {
     assertTrue(onlyOracle <= 0.05 * (found + blocked + onlyOracle));
   }
 
-  /** 8.5: ripping up the blocking set of the relaxed path makes the connection routable. */
+  /** Ripping up the blocking set of the relaxed path makes the connection routable. */
   @Test
   void relaxedSearchNamesTheBlockers() {
     Rng rng = new Rng(11);
@@ -159,7 +162,7 @@ class SearchTest {
           state.remove(w);
         }
         if (Search.route(pmap, state, a, b, params) == null) {
-          // The cheapest way is now one that crosses a gate twice, which is no route (8.4); but
+          // The cheapest way is now one that crosses a gate twice, which is no route; but
           // no wire stands in the way any more: the relaxed search has nothing left to name.
           Search.Route again =
               Search.route(pmap, state, a, b, Search.options().params(params).mode("relaxed"));

@@ -22,10 +22,7 @@ import to.etc.rr.realize.Drc;
 import to.etc.rr.topo.PlanarMap;
 
 /**
- * SVG rendering of a board, its planar map and realised traces (viz/svg.py).
- *
- * <p>(Numbers are written with Java's rounding, which can differ from Python's in the last digit
- * where a value is exactly half-way: the picture is the same.)
+ * SVG rendering of a board, its planar map and realised traces.
  */
 public final class Svg {
   public static final String[] NET_COLORS = {
@@ -99,7 +96,7 @@ public final class Svg {
     exportSvg(result.board, filename, pic);
   }
 
-  /** A Python tuple of ints as {@code str} gives it: "(1, 2)", "(1,)". */
+  /** Ints between parentheses, a single one with its comma: "(1, 2)", "(1,)". */
   static String tuple(int[] items) {
     StringBuilder sb = new StringBuilder("(");
     for (int i = 0; i < items.length; i++) {

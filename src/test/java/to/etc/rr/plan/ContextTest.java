@@ -31,10 +31,9 @@ import to.etc.rr.topo.Step;
 import to.etc.rr.topo.TopoState;
 
 /**
- * The tests of tests/test_router.py and tests/test_own_copper.py that need no router: on the
- * context, the decomposition, a via plan that does not fit, lifting and putting back, a shared via,
- * and the search that rides on its net's trace. A board "routed" here is routed by {@code
- * Router.routeOnce}, as the Python's tests do with {@code router._route_once}.
+ * The tests of the planning that need no router: on the context, the decomposition, a via plan
+ * that does not fit, lifting and putting back, a shared via, and the search that rides on its
+ * net's trace. A board "routed" here is routed by {@code Router.routeOnce}.
  */
 class ContextTest {
   static List<Layer> layers(Board board) {
@@ -53,8 +52,7 @@ class ContextTest {
   }
 
   /**
-   * The board routed (tests/test_own_copper.py {@code routed}), as the context the phases worked
-   * in.
+   * The board routed, as the context the phases worked in.
    */
   static Context routed(Board board) {
     Options options = new Options();
@@ -125,8 +123,8 @@ class ContextTest {
   }
 
   @Test
-  void spanningTreeIsScipysKruskal() {
-    // Equal weights: scipy keeps the entries in row-major order of a stable sort.
+  void spanningTreeTakesEqualWeightsInOrder() {
+    // Equal weights: the entries are taken in row-major order (a stable sort).
     double[][] m = {{0, 1, 1, 2}, {1, 0, 1, 1}, {1, 1, 0, 1}, {2, 1, 1, 0}};
     List<int[]> tree = Context.minimumSpanningTree(m);
     assertEquals(
@@ -159,8 +157,8 @@ class ContextTest {
                 l.pmap.numEdges
               });
         }
-        // (The Python makes sites.legalise fail; here the plan is refused once it is in, its vias
-        // settled: more to take out again.)
+        // (The plan is refused once it is in, its vias settled: the most there is to take out
+        // again.)
         int[] asked = new int[1];
         assertFalse(ctx.commit(conn, path, pieces -> asked[0]++ < 0));
         assertEquals(1, asked[0]);
@@ -215,7 +213,7 @@ class ContextTest {
     assertEquals(Arrays.toString(a), Arrays.toString(b));
   }
 
-  /** All that a connection's coming and going touches (test_router.py {@code everything}). */
+  /** All that a connection's coming and going touches. */
   private static List<Object> everything(Context ctx, List<int[]> sizes) {
     List<Object> out = new ArrayList<>();
     for (int i = 0; i < ctx.layers.size(); i++) {

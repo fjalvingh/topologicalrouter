@@ -36,7 +36,7 @@ import to.etc.rr.geom.Spatial;
 import to.etc.rr.util.Num;
 
 /**
- * What a KiCad board says that its Specctra export does not (io/kicad.py, design 4.1).
+ * What a KiCad board says that its Specctra export does not.
  *
  * <p>KiCad's DSN export carries the pads, the outline, the zones and the net classes, and leaves
  * out much the board's own design rules check holds traces to: text and drawings on copper layers,
@@ -52,8 +52,7 @@ import to.etc.rr.util.Num;
  * <p>Coordinates here are those of KiCad's DSN export: millimetres, y turned over.
  *
  * <p>The s-expressions are those of {@link Dsn#parseSexpr}. The STRtree queries return their hits
- * in index order, where shapely gives them in its tree's order; that changes at most the order in
- * which the pads a drawing touches are unioned.
+ * in index order, so the pads a drawing touches are unioned in the order of the board's pads.
  */
 public final class Kicad {
   private Kicad() {}
@@ -254,7 +253,7 @@ public final class Kicad {
 
   // -- the project ------------------------------------------------------------------
 
-  /** A .kicad_pro file as JSON (strict, as Python's json is, less its NaN). */
+  /** A .kicad_pro file as strict JSON: nothing lenient is taken, nor anything after the value. */
   static JsonElement readJson(String path) throws IOException {
     String text = Files.readString(Path.of(path), StandardCharsets.UTF_8);
     JsonReader reader = new JsonReader(new StringReader(text));
@@ -410,7 +409,7 @@ public final class Kicad {
         out.rules = projectRules(stem + ".kicad_pro");
         out.maskBridgeIgnored = SEVERITY && ignored(stem + ".kicad_pro", "solder_mask_bridge");
       } catch (IOException
-          | RuntimeException e) { // (OSError, ValueError, KeyError, TypeError)
+          | RuntimeException e) { // (unreadable, or not what a project file holds)
         // left without
       }
       try {
@@ -1116,7 +1115,7 @@ public final class Kicad {
     }
   }
 
-  /** {@code place(*_numbers(node, 2)) if node else None}. */
+  /** The node's two numbers as a point, placed by {@code place}; null for no node. */
   private static double[] pt(List<Object> node, Place place) {
     if (node == null || node.isEmpty()) {
       return null;

@@ -17,8 +17,8 @@ import to.etc.rr.TestBoards;
 import to.etc.rr.board.Board;
 
 /**
- * {@link PlanarMap#copy} and {@link TopoState#copy}: a worker thread changes its own copy (the
- * Python forks its workers, each with a copy-on-write snapshot), and the original does not see it.
+ * {@link PlanarMap#copy} and {@link TopoState#copy}: a worker thread changes its own copy, and the
+ * original does not see it.
  */
 class CopyTest {
   /** The map and the state as text: everything a site or a wire changes. */

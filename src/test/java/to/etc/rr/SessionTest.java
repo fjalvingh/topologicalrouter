@@ -24,7 +24,7 @@ import to.etc.rr.io.Dsn;
 import to.etc.rr.plan.Events;
 import to.etc.rr.plan.Options;
 
-/** Port of tests/test_session.py: the settings file, and routing in a {@link Session.Job}. */
+/** The settings file, and routing in a {@link Session.Job}. */
 class SessionTest {
   @Test
   void settingsRoundTripAndBadFiles(@TempDir Path tmp) throws Exception {

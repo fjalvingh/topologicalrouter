@@ -16,7 +16,7 @@ import to.etc.rr.topo.PlanarMap;
 import to.etc.rr.util.Num;
 
 /**
- * Running the router for a front end: on its own thread, with live events and cancel (session.py).
+ * Running the router for a front end: on its own thread, with live events and cancel.
  *
  * <p>A {@link Job} routes one DSN on a background thread, so the front end stays responsive and can
  * stop the run. Events arrive through {@link Job#poll()} as maps:
@@ -40,10 +40,8 @@ import to.etc.rr.util.Num;
  * outcome of a pass. {@code wires} is a list of {@code plan.Events.Wire} (layer index, net id,
  * points); it is rough (gate midpoints) until {@code final} is true.
  *
- * <p>The Python runs the routing in a process of its own (spawned, as the front end may be a GUI
- * with threads) and streams the events through a pipe; cancelling kills that process. Here it is a
- * thread, the events go through a thread-safe queue, and cancelling sets a stop flag the routing
- * looks at every time it reports progress ({@link Parallel.Stopped}).
+ * <p>The routing runs on a thread, the events go through a thread-safe queue, and cancelling sets
+ * a stop flag the routing looks at every time it reports progress ({@link Parallel.Stopped}).
  */
 public final class Session {
   private Session() {}
@@ -117,7 +115,7 @@ public final class Session {
               "want",
               new double[] {applied.clearance(), applied.edge()}));
     } catch (Parallel.Stopped stopped) {
-      // cancelled: nothing more to say (the Python's process is killed)
+      // cancelled: nothing more to say
     } catch (Throwable error) { // report, never die silently
       if (stop.isSet()) {
         return;
@@ -221,7 +219,7 @@ public final class Session {
 
     /**
      * Whether the run is over: its last event ("done" or "error") has been polled, or it was
-     * cancelled (the Python's {@code finished} attribute).
+     * cancelled.
      */
     public boolean finished() {
       return finished;
@@ -264,7 +262,7 @@ public final class Session {
 
     /**
      * Blocks until the run ends; returns the final ("done" or "error") event, or null if {@code
-     * timeout} (seconds) passed first. (The Python's {@code wait}: a name {@code Object} has.)
+     * timeout} (seconds) passed first. (Not named {@code wait}: {@code Object} has that name.)
      */
     public Map<String, Object> waitFor(Double timeout, Consumer<Map<String, Object>> onEvent) {
       double end = timeout == null ? Double.POSITIVE_INFINITY : ProgressEstimate.now() + timeout;

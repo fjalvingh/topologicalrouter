@@ -35,7 +35,7 @@ import to.etc.rr.plan.Pairs;
 import to.etc.rr.util.Num;
 import to.etc.rr.viz.Svg;
 
-/** Command line: read a Specctra DSN, route it, write a SES (and optionally an SVG) (cli.py). */
+/** Command line: read a Specctra DSN, route it, write a SES (and optionally an SVG). */
 public final class Cli {
   private Cli() {}
 
@@ -181,7 +181,7 @@ public final class Cli {
         + " (join them in KiCad)";
   }
 
-  // ---- arguments (argparse) ----
+  // ---- arguments ----
 
   /** The parsed arguments. */
   public static final class Args {
@@ -221,7 +221,7 @@ public final class Cli {
     public int seed = 0;
   }
 
-  /** Raised for arguments that cannot be parsed: argparse's message, and exit status 2. */
+  /** Thrown for arguments that cannot be parsed: the message, and exit status 2. */
   public static final class Usage extends IllegalArgumentException {
     public final int status;
 
@@ -380,8 +380,8 @@ public final class Cli {
   }
 
   /**
-   * argparse: options anywhere, long ones by any unique prefix, {@code --opt=value} too. Throws
-   * {@link Usage} (an IllegalArgumentException) with argparse's text for what it cannot take.
+   * Parses the arguments: options anywhere, long ones by any unique prefix, {@code --opt=value}
+   * too. Throws {@link Usage} (an IllegalArgumentException) saying what it cannot take.
    */
   public static Args parse(List<String> argv) {
     Args a = new Args();
@@ -551,7 +551,7 @@ public final class Cli {
 
   // ---- the command ----
 
-  /** {@code f"{v:.Nf}"}, with Python's "nan" and "inf". */
+  /** {@code v} with {@code digits} decimals; "nan", "inf" or "-inf" where it is no number. */
   static String fixed(double v, int digits) {
     if (Double.isNaN(v)) {
       return "nan";

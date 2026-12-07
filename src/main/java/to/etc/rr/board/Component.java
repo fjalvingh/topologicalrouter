@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A placed part, for display and selection (board.py ``Component``); the router itself only needs
+ * A placed part, for display and selection; the router itself only needs
  * its pads.
  */
 public final class Component {

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import to.etc.rr.board.Board;
 import to.etc.rr.board.Pad;
 
-/** The synthetic boards (design section 17.2): their sizes, and that a seed gives one board. */
+/** The synthetic boards: their sizes, and that a seed gives one board. */
 class GeneratorsTest {
   @Test
   void theSuiteHasItsBoards() {

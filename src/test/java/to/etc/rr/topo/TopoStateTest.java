@@ -14,7 +14,10 @@ import to.etc.rr.board.Pad;
 import to.etc.rr.util.IntList;
 import to.etc.rr.util.Rng;
 
-/** tests/test_topo_state.py. */
+/**
+ * The wires on the map's gates ({@link TopoState}): putting in and taking out, the invariants,
+ * snapshot and restore, and how wires of one net on a gate count.
+ */
 class TopoStateTest {
   @Test
   void insertRemoveCounts() {
@@ -85,7 +88,7 @@ class TopoStateTest {
     assertTrue(state.checkInvariants());
   }
 
-  /** M2 acceptance (17.1): random inserts and removes via the search, invariants after every one. */
+  /** Random inserts and removes via the search, invariants after every one. */
   @Test
   void randomInsertRemoveKeepsInvariants() {
     PlanarMap pmap = SearchTest.grid();

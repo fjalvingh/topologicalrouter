@@ -2969,3 +2969,33 @@ figures. Owed: the perturbed bench and the mainboard with it, to see that the la
 Kept results: every run of every board complete (km11g-big 11 open -> 0; blinkSP1 0). The late via keeps the
 bench's gains and drops blinkSP1's loss; km11g-small's variants leave more open (22 against 13), its kept
 results all complete. Owed: the mainboard and Glasgow (`night6/night.sh`, the night of 2026-12-06 to 07).
+
+## 2026-12-07: the via price with `late`, the mended one (night6)
+
+Jar `night6/rr-via.jar` (c7eb7ea with the mended `viaPitches.late`), `-Dwe.viaPitches=46 -Dwe.viaPitches.late=8`,
+against night5's controls (dear via `c`, 46 from the first round `v`). Routed of 1243; the sum of the eight
+variants' open connections; KiCad's open connections (of 2358, in nets); vias; length; time:
+
+| Mainboard | Routed | Variants' sum | KiCad open | Vias | Length | Time |
+|---|---|---|---|---|---|---|
+| seed 0, dear (`mb-n5-c0`) | 1222 | 236 | 20 in 19 | 1912 | 31324 mm | 16069 s |
+| seed 0, 46 (`mb-n5-v0`) | 1224 | 216 | 18 in 16 | 1941 | 31355 mm | 12968 s |
+| seed 0, 46 late 8 (`mb-n6-l0`) | **1225** | **193** | **15 in 15** | 1898 | 29856 mm | 13961 s |
+| seed 1, dear (`mb-n5-c1`) | 1214 | 287 | 28 in 22 | 1896 | 31434 mm | 14892 s |
+| seed 1, 46 (`mb-n5-v1`) | **1225** | **195** | 16 in 15 | 1993 | 31633 mm | 12932 s |
+| seed 1, 46 late 8 (`mb-n6-l1`) | **1225** | 211 | 17 in 14 | 1966 | 30886 mm | 14234 s |
+
+KiCad's errors are the pairs' skew alone in all six (8 or 9 `skew_out_of_range`).
+
+| Glasgow (of 1334; the control of 1336) | Routed | Variants' sum | KiCad open | Time |
+|---|---|---|---|---|
+| dear (`glasgow-n5-c`) | 1309 | 269 | 25 in 24 | 9775 s |
+| 46 (`glasgow-n5-v`) | **1313** | **247** | **19 in 18** | 7915 s |
+| 46 late 8 (`glasgow-n6-l`) | 1308 | 256 | 24 in 23 | 11625 s (four runs beside it, and started again at 22:28) |
+
+**What it says.** Both cheap-via settings beat the dear via on both mainboard seeds (by 20 to 76 in the variants'
+sum, a seed's noise being about 25) and on Glasgow. Between 46 from the first round and 46 from round 8 the mainboard
+does not decide (seed 0: late better by 23, seed 1: plain better by 16; both inside the noise), Glasgow is better
+with the plain 46 (5 connections, 9 in the sum), and blinkSP1 on its outline too (`notes/12-review-fixes.md`: 8 of 9
+runs complete against 5). `late` gives the shorter boards (29.9 and 30.9 m against 31.4 and 31.6) and fewer vias.
+**Proposed to the user: `we.viaPitches=46` as the default, without `late`**, `late` kept as a switch.

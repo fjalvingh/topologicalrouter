@@ -16,7 +16,7 @@ import to.etc.rr.topo.Search.Route;
 import to.etc.rr.topo.Step;
 import to.etc.rr.topo.TopoState;
 
-/** Phase 2: commit in regret order (plan/commit.py, section 10). */
+/** Phase 2: commit in regret order. */
 public final class Commit {
   private Commit() {}
 

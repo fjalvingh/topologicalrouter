@@ -34,13 +34,13 @@ import to.etc.rr.util.Num;
 import to.etc.rr.util.Rng;
 
 /**
- * Via sites created inside the map (design section 12.2; milestone M13).
+ * Via sites created inside the map.
  *
  * <p>The maps are Tinfour's triangulations of the test boards. Which site can be deleted, and how
  * many flips a site takes, depend on the map's detail, so {@link #deletingEverySiteGivesTheMapBack}
  * allows a deletion to be refused (a wire would cross a new edge twice) and checks that the rest
  * give the map back and leave the state sound. {@link #randomOperationsKeepTheInvariants} ends
- * with the crossing oracle of the realised geometry (design 17.1).
+ * with the crossing oracle of the realised geometry.
  */
 class SitesTest {
   /** Checks the map's tables against each other after it has been changed. */
@@ -364,7 +364,7 @@ class SitesTest {
 
   /**
    * The via keeps its room clear for foreign traces; a trace of its own net that lies against it
-   * is the via's copper (design section 11).
+   * is the via's copper.
    */
   @Test
   void aTraceAgainstAViaOfItsNetTakesNoRoomThere() {
@@ -425,9 +425,9 @@ class SitesTest {
   }
 
   /**
-   * M13 acceptance: 10,000 random inserts, removes, new sites, and sites woken and put to sleep;
-   * the invariant of 7.2 after every one, the map's own tables checked regularly, and no crossing
-   * in the realised geometry at the end.
+   * 10,000 random inserts, removes, new sites, and sites woken and put to sleep; the state's
+   * invariants after every one, the map's own tables checked regularly, and no crossing in the
+   * realised geometry at the end.
    */
   @Test
   void randomOperationsKeepTheInvariants() {
@@ -524,7 +524,7 @@ class SitesTest {
           }
         }
       } else if (roll < 0.84 && !made.isEmpty()) {
-        // Move a site a little, awake or asleep, with whatever wires pass it (13.3).
+        // Move a site a little, awake or asleep, with whatever wires pass it.
         Site site = rng.choice(made);
         double reach = Double.POSITIVE_INFINITY;
         for (int e : site.spokes) {
@@ -665,7 +665,7 @@ class SitesTest {
     assertTrue(count.get("delete refused") <= count.get("delete") / 20, count.toString());
     assertTrue(pmap.numEdges == peakEdges && peakEdges <= firstEdges + 9 * 62); // slots are reused: no growth without end
     System.out.println("random operations: " + count + " flips at creation " + flips);
-    // Independent crossing oracle (17.1) on a well-filled board.
+    // Independent crossing oracle on a well-filled board.
     List<Integer> ends = new ArrayList<>(pads);
     for (Site s : made) {
       if (s.active()) {
@@ -787,7 +787,7 @@ class SitesTest {
   }
 
   /**
-   * M13 acceptance: a via put in by hand realises with no design-rule violation and no crossing, on
+   * A via put in by hand realises with no design-rule violation and no crossing, on
    * both layers, with foreign traces going round it. (On Tinfour's maps.)
    */
   @org.junit.jupiter.params.ParameterizedTest
@@ -849,7 +849,7 @@ class SitesTest {
   }
 
   /**
-   * M15: a via moved in the map realises with no violation, its own traces ending on it and the
+   * A via moved in the map realises with no violation, its own traces ending on it and the
    * others still going round it. (On Tinfour's maps.)
    */
   @org.junit.jupiter.params.ParameterizedTest
@@ -916,7 +916,7 @@ class SitesTest {
     }
   }
 
-  /** A site that turns out not to fit is undone: the map and every wire exactly as before (12.4). */
+  /** A site that turns out not to fit is undone: the map and every wire exactly as before. */
   @Test
   void aSiteCanBeTakenOutAgain() {
     Board board = TestBoards.gridBoard(6, 10.0, 3, 1.0);
@@ -973,7 +973,7 @@ class SitesTest {
     assertNotNull(Search.route(pmap, state, 3, 32)); // and the search still works on it
   }
 
-  /** A raced variant's sites are made again on the parent's maps from its log (12.5). */
+  /** A raced variant's sites are made again on the parent's maps from its log. */
   @Test
   void theLogRebuildsTheSameMapElsewhere() {
     Board board = TestBoards.gridBoard(6, 10.0, 3, 1.0);
@@ -1003,7 +1003,7 @@ class SitesTest {
   }
 
   /**
-   * 12.3: a search reports what it reached on the way, and another search can start from such a
+   * A search reports what it reached on the way, and another search can start from such a
    * point, as from a via. The way back costs what the way there did.
    */
   @Test
@@ -1041,7 +1041,7 @@ class SitesTest {
       longest = Math.max(longest, pmap.edgeLen[pmap.triE[3 * t + k]]);
     }
     assertEquals(seen.best[t] + 2.5, back.cost, 0.75 * longest);
-    // ``bound`` cuts the search short: nothing dearer than it is reported.
+    // `bound` cuts the search short: nothing dearer than it is reported.
     assertEquals(null, Search.route(pmap, state, 7, 28, Search.options().hardCap(true).bound(r.cost - 1.0)));
     assertEquals(r.cost, Search.route(pmap, state, 7, 28, Search.options().hardCap(true).bound(r.cost + 1.0)).cost, 1e-6 * r.cost);
   }
@@ -1117,7 +1117,10 @@ class SitesTest {
     assertEquals(List.of(), again.invariantErrors());
   }
 
-  /** Deletions rewind and replay with the rest of the map's log (12.2), so snapshots and raced variants still work. */
+  /**
+   * Deletions rewind and replay with the rest of the map's log, so snapshots and raced variants
+   * still work.
+   */
   @Test
   void aDeletionIsLoggedLikeEverythingElse() {
     Board board = TestBoards.gridBoard(6, 10.0, 3, 1.0);
@@ -1165,7 +1168,10 @@ class SitesTest {
     assertEquals(List.of(), state.invariantErrors());
   }
 
-  /** A site moved (13.3) rewinds exactly and replays on another copy of the map, wires and capacities with it. */
+  /**
+   * A site moved rewinds exactly and replays on another copy of the map, wires and capacities
+   * with it.
+   */
   @Test
   void aMoveIsLoggedLikeEverythingElse() {
     Board board = TestBoards.gridBoard(6, 10.0, 3, 1.0);

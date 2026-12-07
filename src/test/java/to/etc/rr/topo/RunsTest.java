@@ -12,11 +12,11 @@ import org.locationtech.jts.geom.LineString;
 import to.etc.rr.geom.Geo;
 import to.etc.rr.util.Rng;
 
-/** tests/test_runs.py. */
+/** {@link Runs}: its counts of crossings and of closed barriers against brute force. */
 class RunsTest {
   private record Wire(int a, int b, Runs.GatePath path) {}
 
-  /** 17.1: topological crossing count against geometric crossings in free space. */
+  /** Topological crossing count against geometric crossings in free space. */
   @Test
   void crossCountMatchesGeometry() {
     PlanarMap pmap = SearchTest.grid();
@@ -78,7 +78,7 @@ class RunsTest {
     assertEquals(0, sum);
   }
 
-  /** 17.1: union-find closure detection against brute-force connectivity. */
+  /** Union-find closure detection against brute-force connectivity. */
   @Test
   void barrierClosureMatchesConnectivity() {
     Rng rng = new Rng(2);

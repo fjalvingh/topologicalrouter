@@ -20,10 +20,9 @@ import to.etc.rr.plan.Options;
 import to.etc.rr.plan.PlanBoards;
 
 /**
- * A connection and the copper its net already has (design section 11): it joins a trace of its net
- * where that saves copper, runs through a pad of its net that is in its way, and changes layer
- * where its net already does (tests/test_own_copper.py: the tests that route a board; the others
- * are in {@code plan.ContextTest}).
+ * A connection and the copper its net already has: it joins a trace of its net where that saves
+ * copper, runs through a pad of its net that is in its way, and changes layer where its net
+ * already does (the tests that route a board; the others are in {@code plan.ContextTest}).
  */
 class OwnCopperTest {
   static Options plain() {

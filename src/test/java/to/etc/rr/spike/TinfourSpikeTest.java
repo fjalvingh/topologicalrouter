@@ -16,7 +16,10 @@ import org.tinfour.common.SimpleTriangle;
 import org.tinfour.common.Vertex;
 import org.tinfour.standard.IncrementalTin;
 
-/** Compares Tinfour's CDT with Triangle's on PSLGs dumped by tools/dump_pslg.py. */
+/**
+ * Compares Tinfour's CDT with Triangle's on PSLGs dumped as JSON, one file a board, in the
+ * directory {@code pslg.dir} (or {@code PSLG_DIR}) names; without one it does nothing.
+ */
 @Tag("spike")
 class TinfourSpikeTest {
   @Test

@@ -98,7 +98,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 | [`we.bridge.merged`](../pads/index.md#we-bridge-merged) | on | default | Two pads of one net so near that the map merges their grown copper are joined by a straight trace before routing, where the trace lies within what the two pads shut off already (PCBWorld 0034). |
 | [`we.cornerCut`](../map/index.md#we-cornercut) | on | default | A square corner of a grown shape is cut where the true, round offset is, not a tenth of the growth outside it. |
 | [`we.endsAlways`](../widths/index.md#we-endsalways) | on | default | A trace wider than the pad it ends on is narrowed near the pad (`Router.ends`) also on a board whose KiCad files hold no local rules. |
-| [`we.mitreLimit`](../map/index.md#we-mitrelimit) | 1.1 | knob | With `cornerCut=false` only: how far a grown corner may stand out, in growths, before it is cut flat (1.1 as the Python has it). |
+| [`we.mitreLimit`](../map/index.md#we-mitrelimit) | 1.1 | knob | With `cornerCut=false` only: how far a grown corner may stand out, in growths, before it is cut flat. |
 | [`we.neckShut`](../widths/index.md#we-neckshut) | on | default | Where a part's pads cannot be reached at the default width, the nets that end inside its courtyard are narrowed there: halfway to the board's least width if that reaches them, else to it (PCBWorld 0024). |
 | [`we.ringApart`](../widths/index.md#we-ringapart) | off | out | With `neckShut`: the pads of one net on such a part are each joined from outside it, not to each other (0024's ring of four ground bars). |
 | [`we.roundPads`](../pads/index.md#we-roundpads) | on | default | A round pad's 16-sided polygon lies with a side, not a corner, towards its neighbours in a row, a column or a diagonal. |

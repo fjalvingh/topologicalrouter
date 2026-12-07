@@ -25,10 +25,10 @@ import to.etc.rr.util.Num;
 
 /**
  * How long a run still has to go: an estimate as a range, and a console bar that shows it
- * (progress.py; named so as not to clash with {@code plan.Progress}, the sink of progress reports).
+ * (named so as not to clash with {@code plan.Progress}, the sink of progress reports).
  *
  * <p>How long a run takes is not known in advance, because three things in it go on until a rule
- * says stop (design section 24):
+ * says stop:
  *
  * <ul>
  *   <li>rip-up runs until some rounds in a row bring no improvement;
@@ -48,7 +48,7 @@ import to.etc.rr.util.Num;
 public final class ProgressEstimate {
   // Before a run has measured them itself: durations as shares of what its
   // variant took to reach rip-up ("the start": candidates, selection, commit).
-  // From the raced variants of the five boards (design section 24).
+  // From the raced variants of the five boards.
 
   /** One round of rip-up. */
   static final double[] ROUND = {0.03, 0.5};
@@ -142,7 +142,7 @@ public final class ProgressEstimate {
   /**
    * How long each board took the last time, by the board file and the settings it was routed with:
    * the one thing that says closely how long it will take again. A small file beside the settings
-   * (the Python's {@code timings.json}: the same keys and format).
+   * ({@code timings.json}).
    */
   public static final class Timings {
     public final String path;

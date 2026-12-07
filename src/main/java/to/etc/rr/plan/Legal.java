@@ -10,7 +10,7 @@ import to.etc.rr.board.Rules;
 import to.etc.rr.geom.Geo;
 
 /**
- * Where a via's centre may be (plan/path.py {@code Legal}): inside every layer's free space, shrunk
+ * Where a via's centre may be: inside every layer's free space, shrunk
  * so that the via copper keeps its clearance from fixed copper and the board edge, and outside the
  * areas that forbid vias ({@code Board.viaKeepouts}). The exact
  * regions, and a coarse grid of them for testing many points at once. Other vias and the traces are
@@ -88,7 +88,7 @@ public final class Legal {
     }
   }
 
-  /** {@code all(shapely.contains_xy(region, x, y) for region in regions)}. */
+  /** Whether the point is inside every one of the exact regions (not on an outline). */
   public synchronized boolean exactly(double x, double y) {
     Coordinate c = new Coordinate(x, y);
     for (IndexedPointInAreaLocator loc : locators) {

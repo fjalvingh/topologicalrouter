@@ -359,9 +359,9 @@ routing, so each is judged by itself over the perturbed bench before it is let i
 
 ## The cost parameters: `--cost NAME=VALUE`
 
-The search's and the negotiation's numbers are fields of `topo.CostParams` (design sections 9 and 20). Only the
-bench program takes them: `bench.DumpRoute ... --cost maxRounds=200 --cost viaTries=4` (the Python's names,
-`pres_fac`, work too). They are the defaults below, but four are scaled by the board's median pad pitch
+The search's and the negotiation's numbers are fields of `topo.CostParams`. Only the
+bench program takes them: `bench.DumpRoute ... --cost maxRounds=200 --cost viaTries=4` (the names written with
+underscores, `pres_fac`, work too). They are the defaults below, but four are scaled by the board's median pad pitch
 (`CostParams.forMap`), and `viaCost` follows from them.
 
 | Parameter | Default | What it is |

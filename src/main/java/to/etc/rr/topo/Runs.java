@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Gate-sequence paths and topological crossing counts (topo/runs.py, design section 9.4). */
+/** Gate-sequence paths and topological crossing counts. */
 public final class Runs {
   private Runs() {}
 
@@ -85,8 +85,8 @@ public final class Runs {
         sideUPositive[e] = sideU > 0;
       }
     }
-    // (np.argsort is not stable; equal parameters along the segment would mean it passes through
-    // a vertex, which the test of the sides excludes.)
+    // (No two are equal, so the order does not depend on the sort: equal parameters along the
+    // segment would mean it passes through a vertex, which the test of the sides excludes.)
     Integer[] idx = hit.toArray(new Integer[0]);
     Arrays.sort(idx, (a, b) -> Double.compare(tAt[a], tAt[b]));
     int[] gates = new int[idx.length];

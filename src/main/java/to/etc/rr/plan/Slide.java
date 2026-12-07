@@ -17,7 +17,7 @@ import to.etc.rr.util.Num;
 import to.etc.rr.topo.Site;
 
 /**
- * Sliding vias (plan/slide.py, design section 13.3).
+ * Sliding vias.
  *
  * <p>Where a via stands is part of the geometry, not of the topology: moved a little, it leaves
  * every wire on the gates it crosses, in the same order. The search cannot place it well, because
@@ -250,7 +250,7 @@ public final class Slide {
     if (dist(a, b) < 1e-9) {
       return null;
     }
-    // shapely: line.interpolate(line.project(Point(here))), as GEOS's LengthIndexedLine does it
+    // the point of the line nearest to here, as GEOS's LengthIndexedLine finds it
     double dx = b[0] - a[0];
     double dy = b[1] - a[1];
     double len = Math.sqrt(dx * dx + dy * dy);

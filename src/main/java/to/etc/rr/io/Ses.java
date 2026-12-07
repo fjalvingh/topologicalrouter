@@ -15,11 +15,7 @@ import to.etc.rr.geom.Geo;
 import to.etc.rr.util.Num;
 
 /**
- * Specctra SES (session) writer: each wire is a polyline {@code path} with width (io/ses.py, design
- * section 4).
- *
- * <p>The Python imports {@code tip_of} from realize/teardrop.py without using it; its port is
- * {@link to.etc.rr.realize.Teardrop#tipOf}.
+ * Specctra SES (session) writer: each wire is a polyline {@code path} with width.
  */
 public final class Ses {
   private Ses() {}
@@ -31,8 +27,8 @@ public final class Ses {
   public static final double SHORTEST = 0.01;
 
   /**
-   * What {@link #writeSes} writes of a routing: the fields of the router's {@code Result} it uses
-   * (router.py ``Result``). A record with these components implements it.
+   * What {@link #writeSes} writes of a routing: the fields of the router's {@code Result} it uses.
+   * A record with these components implements it.
    */
   public interface Routed {
     /** Working copy of the input, with the vias added as pads. */
@@ -97,7 +93,7 @@ public final class Ses {
     // Outer lines: the teardrop's sides moved in by half a trace width. At the
     // track that brings both to the track's centre (the sides are tangent to
     // its round end); where the copper is wide there too (one piece from pad to
-    // pad, ``teardrops``), the lines start side by side across it.
+    // pad, `teardrops`), the lines start side by side across it.
     double[][] a = inset(t1, left, t2, half);
     double[][] b = inset(t2, right, t1, half);
     double[] first = a[0];

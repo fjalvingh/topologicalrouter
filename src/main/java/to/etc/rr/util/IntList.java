@@ -2,7 +2,7 @@ package to.etc.rr.util;
 
 import java.util.Arrays;
 
-/** A growable list of ints (a Python list of ints where it is hot: a gate's wire order). */
+/** A growable list of ints, for where a list is hot: a gate's wire order. */
 public final class IntList {
   private int[] a;
   private int n;
@@ -43,7 +43,7 @@ public final class IntList {
     return a[i];
   }
 
-  /** Python's negative indices: get(-1) is the last. */
+  /** As {@link #get}, and a negative index counts from the end: at(-1) is the last. */
   public int at(int i) {
     return get(i < 0 ? n + i : i);
   }
@@ -62,7 +62,7 @@ public final class IntList {
     a[n++] = v;
   }
 
-  /** {@code list.insert(i, v)} (i is clamped to 0..size, as in Python). */
+  /** Puts v in at index i, moving what follows up (i is clamped to 0..size). */
   public void insert(int i, int v) {
     i = Math.max(0, Math.min(i, n));
     if (n == a.length) {

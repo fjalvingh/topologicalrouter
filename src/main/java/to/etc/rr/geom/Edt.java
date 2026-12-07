@@ -1,14 +1,13 @@
 package to.etc.rr.geom;
 
 /**
- * The exact Euclidean distance transform of a grid (scipy's {@code
- * ndimage.distance_transform_edt}, used by topo/search.py ``_far``).
+ * The exact Euclidean distance transform of a grid, used by {@code topo.Search} for its coarse
+ * map of distances.
  *
  * <p>For every cell that is set, the distance (in cells) to the nearest cell that is not set; 0 for
- * a cell that is not set. scipy works out the nearest feature and then takes the square root of
- * the integer squared distance to it; this works out the squared distance exactly (Felzenszwalb
+ * a cell that is not set. The squared distance, an integer, is worked out exactly (Felzenszwalb
  * and Huttenlocher, "Distance transforms of sampled functions", two passes of the lower envelope
- * of parabolas) and takes its square root, so the values are the same.
+ * of parabolas) and its square root taken.
  */
 public final class Edt {
   private Edt() {}
@@ -18,8 +17,7 @@ public final class Edt {
 
   /**
    * The distance transform of {@code set}, a grid of {@code nx} by {@code ny} cells indexed {@code
-   * [i * ny + j]}. A grid with no cell that is not set gives infinity everywhere (scipy gives
-   * nonsense there; the Python never asks).
+   * [i * ny + j]}. A grid with no cell that is not set gives infinity everywhere.
    */
   public static double[] transform(boolean[] set, int nx, int ny) {
     int n = nx * ny;

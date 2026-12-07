@@ -18,11 +18,11 @@ import to.etc.rr.topo.CostParams;
 import to.etc.rr.topo.PlanarMap;
 
 /**
- * Benchmark runner: records the section 1 metrics for each board and configuration (bench/run.py).
+ * Benchmark runner: records the metrics of a routing for each board and configuration.
  *
  * <pre>
  * java -cp ... to.etc.rr.bench.Run                 # full pipeline on every board
- * java -cp ... to.etc.rr.bench.Run --experiments   # the section 17.3 comparisons (E1 - E5)
+ * java -cp ... to.etc.rr.bench.Run --experiments   # the router with one stage off (E1 - E5)
  * java -cp ... to.etc.rr.bench.Run --write         # also write bench/results.md
  * </pre>
  *

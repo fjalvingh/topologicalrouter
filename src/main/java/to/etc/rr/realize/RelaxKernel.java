@@ -4,7 +4,7 @@ import to.etc.rr.util.Num;
 
 
 /**
- * Compiled string pulling for the relaxation (realize/kernel.py, design sections 3 and 13.1).
+ * String pulling for the relaxation.
  *
  * <p>A wire passes a row of discs, each on a known side: the vertices of the triangles it crosses,
  * with as radius the room the wires between it and the vertex take up. Its trace is the shortest
@@ -17,9 +17,9 @@ import to.etc.rr.util.Num;
  * strings from the start, one to the last disc met on each side, each free to touch discs of either
  * side.
  *
- * <p>The Python's numba kernels, as plain static methods on primitive arrays. Where the Python
- * returns a pair, the Java writes it to a scratch array the caller passes ({@code h}: at least two
- * doubles), or packs two ints in a long ({@link #reach}), so the loops allocate nothing.
+ * <p>Plain static methods on primitive arrays. A method with two results writes them to a scratch
+ * array the caller passes ({@code h}: at least two doubles), or packs two ints in a long ({@link
+ * #reach}), so the loops allocate nothing.
  */
 public final class RelaxKernel {
   private static final double TWO_PI = 2.0 * Math.PI;
