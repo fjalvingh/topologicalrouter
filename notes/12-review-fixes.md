@@ -326,3 +326,56 @@ the Qt comparisons because that too has no bearing at all on the code base" (`no
   that is what they are.
 - Tests: 298, none failing (17:13 to 17:21). `tools/docs-check.sh`: OK.
 - **Owed by the new default:** a control of the perturbed bench (`build/perturb/R-def` is of 170 pitches).
+
+## 2026-12-07, 23:02 to 23:50: `N-def`, the perturbed bench at the new default (46 pitches)
+
+`build/perturb/N-def` (`night7/rr-195b257.jar`, 81 runs at 3 jobs, 2920 s): **the control from now on**. Against
+`R-def` (170 pitches), median (range), no violation in either:
+
+| Board | Routed `R-def` | Routed `N-def` | More / same / fewer | Vias | Copper | Wall, s |
+|---|---|---|---|---|---|---|
+| ALU | 409 / 409 | 409 / 409 | 0 / 9 / 0 | 7 (2 to 9), now 5 (4 to 6) | +0.40 % | 38.4, now 22.3 |
+| RAM Selector Tree | 400 / 400 | 400 / 400 | 0 / 9 / 0 | 61 (53 to 82), now 70 (49 to 83) | -1.77 % | 316.6, now 297.6 |
+| blinkSP1 | 57 (55 to 58) / 58 | 58 (57 to 58) / 58 | 7 / 1 / 1 | 38, now 36 | -5.62 % | 26.2, now 12.8 |
+| km11g-big | 395 (393 to 396) / 396 | 396 / 396, all nine | 6 / 3 / 0 | 324, now 329 (301 to 374) | -6.13 % | 870.8, now 309.9 |
+| km11g-small | 246 (240 to 248) / 248 | 244 (243 to 247) / 247, none open in either | 0 / 9 / 0 | 223, now 228 | -4.67 % | 95.3, now 83.1 |
+| omnibone-bareboard | 33 / 33 | 33 / 33 | 0 / 9 / 0 | 13, now 12 | -2.10 % | 4.3, now 4.0 |
+| ulx3s | 206 (205 to 207) / 590 | 205 (204 to 206) / 590 | 0 / 7 / 2 | 155, now 158 | -0.01 % | 154.4, now 122.5 |
+
+Micromouse2026PCB and Word of RAM unchanged (no vias). The times are of 3 jobs beside two large runs against 7
+jobs then: not a timing. km11g-big complete on all nine and blinkSP1 on most is the gain the default was chosen for.
+
+## 2026-12-08, 04:52 to 05:36: the bench's times, old against new (`fix1/quiet1.sh`)
+
+`base.jar` (c7eb7ea) against `new5.jar` (0c584cd), one run at a time, **not on a quiet machine**: the mainboard
+(`mb-n7-pa0b`, heat 8) ran beside it, load 15 to 20. Every SES identical.
+
+| Board | Wall old, s | Wall new, s | User old, s | User new, s |
+|---|---|---|---|---|
+| ALU | 32.20 | 28.80 | 150.44 | 144.66 |
+| Micromouse2026PCB | 4.04 | 4.58 | 33.92 | 36.76 |
+| RAM Selector Tree | 382.31 | 262.38 | 1170.77 | 891.02 |
+| Word of RAM | 4.80 | 5.21 | 38.29 | 40.81 |
+| km11g-small | 71.23 | 65.84 | 360.64 | 322.60 |
+| omnibone-bareboard | 3.58 | 3.52 | 32.85 | 32.59 |
+| ulx3s | 111.30 | 105.93 | 397.52 | 384.50 |
+| km11g-big | 797.64 | 713.32 | 3492.45 | 2973.07 |
+
+The large boards are faster (RAM Selector Tree 31 % of wall, km11g-big 11 %, 15 % of user time), the small ones
+within the noise of a loaded machine. blinkSP1 is not in it (its outline changed between the jars).
+
+## 2026-12-08, 06:00 to 07:58: the mainboard at the plain default (46 pitches), seeds 0 and 1
+
+`mb-n7-d0`, `mb-n7-d1` (`night7/base.sh`: `rr-195b257.jar`, no switch, `--heat 8`, `-Xmx16g`, 18.0 GB resident,
+1:41:03 and 1:36:10):
+
+| Run | Routed | Open a variant | KiCad open | Vias | Length |
+|---|---|---|---|---|---|
+| `mb-n7-d0` (seed 0) | 1224 / 1243 | 216 | 18 in 16 nets | 1941 | 31355 mm |
+| `mb-n7-d1` (seed 1) | 1225 / 1243 | 195 | 16 in 15 nets | 1993 | 31633 mm |
+| `mb-n6-l0` (46 with `late=8`, seed 0) | 1225 / 1243 | 193 | 15 in 15 nets | 1898 | 29856 mm |
+| `mb-n6-l1` (46 with `late=8`, seed 1) | 1225 / 1243 | 211 | 17 in 14 nets | 1966 | 30886 mm |
+
+Routed and KiCad's open are those of `mb-n5-v0` and `-v1` (46 from the start, the night of 2026-12-05: 1224 / 1225,
+18 / 16), as they should be. **These two are the mainboard's baselines at the default.** KiCad's skew errors (8, 9)
+are the pairs routed as single nets, as in every run without pairs.

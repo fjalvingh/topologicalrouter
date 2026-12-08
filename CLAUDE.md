@@ -56,21 +56,20 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-07, evening)
+## Now (2026-12-08, morning)
 
-**The day of 2026-12-07** (`notes/11-pairs.md` and `notes/12-review-fixes.md`, the last entries; all of it
-uncommitted: commit only when asked). **Pairs at Glasgow's U8:** three trial switches, off, documented:
-`we.pairs.viaAhead=COS` (no via point behind the pad: the corner's time down 36 to 44 %), `we.pairs.boneFirst` (an
-end deep in a ball array starts at a port on a layer below, its balls get dog-bones) and `we.pairs.again` (pairs
-left open are routed as two loose nets in a further routing; the one with the fewest open is kept). With all three
-the corner ends as without pairs (3 open; 34 before) with three of sixteen pairs laid, on two seeds; ulx3s no
-harm. **Running into the night:** `mb-n7-pa0`, the mainboard with pairs and the three (compare `mb-n6-p0`: 1220,
-21 open, ETH_TRD3 and ETH_TRD0 open). Owed after it: Glasgow whole with them (17 GB, a night), perturbed runs.
-**Decided by the user this evening:** `we.viaPitches=46` is the default, without `late` (0 gives the old
-price; the baselines of `notes/state.md` and the bench control `build/perturb/R-def` are of the old default: a new
-control is owed); the five `we.x.*` corrections stay switches; the comparisons with Qt are out of the `app`
-comments. **The night starts when the user says so** (about 22:00): then Glasgow whole with pairs and the three.
-**Owed:** `fix1/quiet1.sh` (the bench's times old against new, a quiet machine).
+**The night of 2026-12-07 to 08** (`build/eval-2026-11-17/night7/`; `notes/11-pairs.md` and
+`notes/12-review-fixes.md`, the last entries; uncommitted: commit only when asked). The pairs' three trial switches
+(`we.pairs.viaAhead=-0.5`, `boneFirst`, `again`; committed 0c378ba) on the whole boards: **the mainboard**
+(`mb-n7-pa0b`, seed 0, heat 8) 1223 / 1243, KiCad 19 open, 5 of 9 pairs laid, against pairs alone (`mb-n6-p0`) 1220,
+21, 7 laid, and no pairs 1225, 15; **Glasgow** (`glasgow-n7-pa`) 1287 / 1334, KiCad 45 open, no pair laid, against
+24 without pairs and 118 with pairs alone: not a gain yet. Its ADC pairs with no end stay unrouted unless
+`we.pairs.loose` is on too (`adc-l`: 192 / 193 as without pairs): **the next Glasgow run takes the four** (6 hours,
+18 GB). **`again` needs more heap** (it keeps the best result; the mainboard ran out of 8 GB: `night7/mb8.sh` gives
+20 GB at heat 8). Both whole runs had one further routing, not two (`night7/again-passes.patch`, a scratch patch,
+not in the tree). **`we.viaPitches=46` is the default** (195b257); the bench control is now `build/perturb/N-def`
+(with pairs: `N-pairs`, `N-pairs3`). The bench's times old against new are made (`fix1/quiet1`, every SES
+identical, the large boards faster), though beside a mainboard run. The five `we.x.*` corrections stay switches.
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
 comments no longer refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history
 stays, "all documentation must stand by itself"): keep it so in whatever is written.

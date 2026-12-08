@@ -1089,3 +1089,99 @@ min a run): without the three switches (`ag-b0` to `ag-b2`) 36/39 and 8 of 9 lai
 a pair, open"; with `viaAhead=-0.5`, `boneFirst`, `again` (`ag-a0` to `ag-a2`) **38/39 and 9 of 9 laid and tuned on
 each seed** (ETH_TRD3 by one via pair, coupled 97 %); the one open is a lead-in of PCIE_FPGA_TX_N at U1. Which of
 the three does it is not separated (ETH_TRD3 was lost to a sharp turn at its via, which is `viaAhead`'s business).
+
+## 2026-12-07 night to 12-08: the mainboard with the three ran out of heap; the perturbed bench with pairs
+
+**`mb-n7-pa0` gave no result** (16:45 to 02:47, 10:02:52): `java.lang.OutOfMemoryError: Java heap space` in its
+third routing (8 GB heap, `t28/mbx.sh`). `we.pairs.again` keeps the best routing's result while it routes again,
+and the mainboard at 8 GB is at its heap's limit in one routing already: 9108 full collections against 1 in
+`mb-n6-p0`, most of the ten hours spent collecting. What the log still tells: the second routing (ETH_TRD0, ETH_TRD3
+and PCIE_MPU_TX as loose nets) left fewer open than the first, so a third was made (MPU_PCIE_CLK loose as well).
+Glasgow's second routing, looked at with `jcmd GC.class_histogram` at 02:48, holds 7.2 GB live of 16: one
+`RoutingResult`, one `Kept`, nine `Context`: nothing kept that should not be; it is the kept result on top of a
+routing that the 8 GB did not hold. **A run with `again` needs more heap than one without** (to do: say so on the
+switch's page; or let the kept result drop its `kept` state while routing again). Run again from 02:48 as
+`mb-n7-pa0b`: `night7/mb8.sh`, `--heat 8`, `-Xmx20g`, `night7/rr-passes.jar` with `-Dwe.pairs.again.passes=1` (a
+scratch patch, `night7/again-passes.patch`: one further routing, not two, to end within the night).
+
+**The perturbed bench** (`night7/night.sh`, `rr-195b257.jar`, 3 jobs; control `N-def`, `12-review-fixes.md`):
+`N-pairs` (`-Dwe.pairs=true`, 3024 s) and `N-pairs3` (pairs with `viaAhead=-0.5`, `boneFirst`, `again`, 3894 s).
+The eight boards without pairs: every figure as `N-def` in both sets. ulx3s, median (range) of nine:
+
+| Set | Routed | Open | Vias | Wall, s |
+|---|---|---|---|---|
+| `N-def` (no pairs) | 205 (204 to 206) / 590 | 384 (384 to 385) | 158 (153 to 159) | 122.5 (112.6 to 150.5) |
+| `N-pairs` | 218 (216 to 218) / 605 | 387 (387 to 389) | 156 (151 to 156) | 157.2 (133.9 to 167.9) |
+| `N-pairs3` | 220 (213 to 222) / 609 | 387 (386 to 387) | 159 (154 to 162) | 364.6 (299.0 to 475.9) |
+
+`N-pairs` to `N-pairs3`: more routed in 4 runs, the same in 5, fewer in none; copper +7.55 % (0.34 to 9.83); no
+violation anywhere; 2.3 times the time. (The connection count differs with pairs, so "open" against `N-def` is not
+like for like.) So on the bench the three do no harm and lay a little more on the one board with pairs, at more
+than twice its time, which is `again`'s further routing.
+
+**Glasgow whole with pairs and the three** (`glasgow-n7-pa`, 23:00 to 04:52, 5:51:51 for two routings, 18 GB;
+`night7/rr-passes.jar`, `--heat 8`, the via 46 with `late=8`, `again.passes=1`):
+
+| Run | Routed | Open a variant | KiCad open | Vias | Time |
+|---|---|---|---|---|---|
+| `glasgow-n6-l` (no pairs, the same via) | 1308 / 1334 | 256 | 24 in 23 nets | 1069 | 3:13:46 |
+| `glasgow-p0` (pairs, 2026-12-05, the dear via) | 1216 / 1333 | 619 | 118 in 82 nets | | 3:28 |
+| `glasgow-n7-pa` (pairs and the three) | **1287 / 1334** | 342 | **45 in 33 nets** | 1035 | 5:51:51 |
+
+The first routing lost 21 pairs (all sixteen of the LVDS corner, /ADC/A3, /USB, the four Vin); the second routed
+them as loose nets and was kept. **Not one pair is laid as a pair** (KiCad's pair measure: coupled 20 % of the
+length, 0 of 25 pairs at 80 % or more), and the board is still 21 connections behind the routing without pairs.
+Part of that is the pairs `again` does not take: /ADC/A1, /ADC/A4 and /ADC/A4raw are "not routed" (no end found:
+six connections open that a routing without pairs makes), and /ADC/A2 is "routed as a pair, open" in the kept
+second routing, which a third (`passes` was 1) would have taken. KiCad: hole_clearance 1, starved_thermal 89, as
+`glasgow-n6-l`. So on Glasgow the three bring the board most of the way back (118 open to 45) but leave it worse than
+without pairs and with no pair to show for it: **pairs on Glasgow is not a gain yet**. What it asks: a pair with
+no end routed as two loose nets as well (it is open by the pair logic alone), and the corner's pairs themselves
+(0.65 mm wide where a trace is 0.09: `11-pairs.md` above).
+
+**05:37, Glasgow's ADC nets alone** (`u8/adc.nets`, the 37 nets named /ADC/; `u8/sub2.sh`, `night7/rr-195b257.jar`,
+seed 0), to see what the pairs with no end cost and whether `we.pairs.loose` answers it:
+
+| Run | Routed | The eight ADC pairs | Time |
+|---|---|---|---|
+| `adc-n` no pairs | 192 / 193 | | 140 s |
+| `adc-p` pairs and the three | 182 / 195 | A2 and A3 laid (one via pair, ports at both ends; skew 5.32 and 1.13, coupled 89 and 70 %); A1, A4, A4raw **not routed**; A1raw, A2raw, A3raw loose (short) | 172 s |
+| `adc-l` those and `pairs.loose` | 192 / 193 | A2 laid (two via pairs, skew 8.63); A3 loose after a first routing; the other six loose | 323 s |
+
+So the pairs with no end are ten or more of Glasgow's open connections with pairs on, and **`pairs.loose` brings
+the count back to that without pairs** (192 / 193). It belongs with `again` on a board like this: the next Glasgow
+run takes the four (a night; not run yet). A3 was laid in `adc-p` and lost in `adc-l`: one seed, not judged.
+
+**The mainboard with pairs and the three, run again** (`mb-n7-pa0b`, 02:48 to 05:57, 3:08:08 for two routings at
+`--heat 8`, 22.6 GB resident under `-Xmx20g`, 8 full collections; seed 0, the via 46 with `late=8`):
+
+| Run | Routed | Open a variant | KiCad open | Pairs laid and tuned | Vias | Length |
+|---|---|---|---|---|---|---|
+| `mb-n6-l0` no pairs | 1225 / 1243 | 193 | 15 in 15 nets | | 1898 | 29856 mm |
+| `mb-n6-p0` pairs | 1220 / 1243 | 255 | 21 in 19 nets | 7 of 9 (ETH_TRD3, ETH_TRD0 open) | 1952 | 31190 mm |
+| `mb-n7-pa0b` pairs and the three | 1223 / 1243 | 196 | 19 in 15 nets | 5 of 9 | 1902 | 29688 mm |
+
+The first routing lost ETH_TRD0, ETH_TRD3 and PCIE_MPU_TX (as the run that ran out of heap); the second routed
+them loose and was kept. In it MPU_PCIE_RX, PCIE_FPGA_TX, PCIE_REFCLK, ETH_TRD2 and ETH_TRD1 are laid and tuned
+(coupled 73 to 97 %), **MPU_PCIE_CLK is open as a pair** (a third routing would have taken it; `passes` was 1),
+PCIE_MPU_TX is loose with 49 mm of skew, ETH_TRD0's N has no trace. KiCad: skew_out_of_range 3 (the loose pairs),
+no other error. So against pairs alone: three more routed, the variants back at the level without pairs, but two
+pairs fewer laid (PCIE_MPU_TX and MPU_PCIE_CLK were laid in `mb-n6-p0`). The pairs alone are all nine laid with the
+three (16:45 above): on the whole board they are lost to the other nets, which is the open matter (a pair is not
+routed first). One seed, heat 8 against heat 4: no verdict.
+
+**05:46 to 06:20, the corner at U8 with the four** (the three and `pairs.loose`; `cg5` seed 0, `cg6` seed 1,
+`night7/rr-195b257.jar`), against `cg1` and `cg3` (the three, 3 open each: the +3V3 three):
+
+| Run | Seed | Routed | Open | Time |
+|---|---|---|---|---|
+| `cg5` | 0 | 184 / 189 | 5: the three, U8-K1 to B.DIR7 (its via does not fit), Z10_N J6-43 to U8-P2 | 1622 s |
+| `cg6` | 1 | 184 / 188 | 4: the three, and the lead U8-P2' to U8-P2 (reported with net "null") | 2064 s |
+
+One and two more open than without `loose`, both at Z10's ball P2, and the time up to 40 % more on seed 1. So
+`loose` is not free in the corner though it gives the ADC its pairs back: two seeds, not judged; to look at before
+Glasgow's next run: what `loose` changes for a pair that has ends (Z10), and the open lead's net name "null" (a
+fault of the report).
+Laid as pairs: `cg5` five (Z12, Z14, Z13, Z4 tuned; Z6 not tuned, skew 20.53), `cg6` three (Z15 tuned; Z10 skew
+1.96; Z6 not tuned), against three each in `cg1` and `cg3`: with `loose` the corner trades a connection or two
+for up to two more pairs.
