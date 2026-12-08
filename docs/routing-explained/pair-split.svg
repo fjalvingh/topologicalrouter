@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 250" width="700" height="250" font-family="sans-serif" font-size="12">
+  <!-- to scale, 100 px a mm: the mainboard's DiffPair-100 (traces 0.205 mm, 0.204 apart), vias 0.45/0.25 mm -->
+  <rect x="0" y="0" width="700" height="250" fill="#ffffff"/>
+  <!-- the wide trace as routed: 0.614 mm, on the top layer to the via, on the bottom layer after it -->
+  <rect x="62" y="69.3" width="288" height="61.4" fill="#dddddd"/>
+  <circle cx="350" cy="100" r="63.5" fill="#dddddd"/>
+  <rect x="350" y="69.3" width="288" height="61.4" fill="#d6e4f0"/>
+  <!-- the end's pads, side by side -->
+  <rect x="20" y="69" width="42" height="21" fill="#c8a000"/>
+  <rect x="20" y="110" width="42" height="21" fill="#c8a000"/>
+  <rect x="638" y="69" width="42" height="21" fill="#c8a000"/>
+  <rect x="638" y="110" width="42" height="21" fill="#c8a000"/>
+  <!-- the two traces on the top layer, to their vias across the line -->
+  <polyline points="41,79.5 330,79.5 350,59" fill="none" stroke="#c0392b" stroke-width="20.5" stroke-linejoin="round"/>
+  <polyline points="41,120.5 330,120.5 350,141" fill="none" stroke="#2c5aa0" stroke-width="20.5" stroke-linejoin="round"/>
+  <!-- the two traces on the bottom layer -->
+  <polyline points="350,59 370,79.5 659,79.5" fill="none" stroke="#c0392b" stroke-width="20.5" stroke-opacity="0.55" stroke-linejoin="round"/>
+  <polyline points="350,141 370,120.5 659,120.5" fill="none" stroke="#2c5aa0" stroke-width="20.5" stroke-opacity="0.55" stroke-linejoin="round"/>
+  <!-- the two vias -->
+  <circle cx="350" cy="59" r="22.5" fill="#888888"/><circle cx="350" cy="59" r="12.5" fill="#ffffff"/>
+  <circle cx="350" cy="141" r="22.5" fill="#888888"/><circle cx="350" cy="141" r="12.5" fill="#ffffff"/>
+  <text x="70" y="40">top layer</text>
+  <text x="560" y="40">bottom layer</text>
+  <text x="66" y="66">P</text><text x="66" y="146">N</text>
+  <text x="20" y="172">an end: its two pads</text>
+  <text x="250" y="200">one wide via in the routing, two vias in the pair</text>
+  <text x="70" y="225" fill="#555555">grey: the wide trace and via as routed (0.614 mm); red P and blue N: the pair drawn inside them</text>
+</svg>

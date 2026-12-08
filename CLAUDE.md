@@ -5,7 +5,7 @@ RubberRouter, `rr` for short, is a topological PCB autorouter in Java (package `
 Python WeaveEngine (`../WeaveEngine`), whose name it carried until 2026-12-03; the journal still says WeaveEngine.
 The `-Dwe.*` switches keep their prefix, and the SES and DSN files still say `host_cad weaveengine`. **Jars built
 before the rename (all of `build/eval-2026-11-17/`) have the classes as `to.etc.weaveengine.*`; the scripts there
-name that package.** The aim after the routing work is a KiCad plugin.
+name that package.** The KiCad plugin is in `kicad-plugin/` (a first version, not yet tried inside the editor).
 
 ## Where things are
 
@@ -20,6 +20,7 @@ name that package.** The aim after the routing work is a KiCad plugin.
 | `DEVELOPMENT.md` | How a change is judged, the boards and what each tests, the tests |
 | `docs/` | The documentation: how the router is used (`using/`), how it routes (`routing-explained/`), the code (`architecture/`), every `-Dwe.*` switch by group (`switches/`), the mathematics behind it |
 | `README.md` | What it is, building, tests, benchmarks |
+| `kicad-plugin/` | The KiCad plugin (first version, 2026-12-08; `notes/13-kicad-plugin.md`, T28): its package, `package.py` builds the manager's zip |
 
 **How to write them.** The evidence goes in the journal (a dated entry, every number). The conclusion goes in
 `state.md`, `todo.md`, `decisions.md` or `tried.md`, replacing what it overrides: those files are kept current,

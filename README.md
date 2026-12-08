@@ -10,8 +10,8 @@ real boards. Check whatever it gives you with KiCad's design rules check before 
 
 This began as a port of the Python WeaveEngine and has been developed on its
 own since November 2026. The two route the same boards to the same standard,
-not in the same way. The aim is a KiCad plugin, so that a board can be routed
-from inside KiCad.
+not in the same way. A KiCad plugin (`kicad-plugin/`, a first version) routes a board
+from inside KiCad's PCB editor.
 
 How the router works: it plans the routing as topology first (which side of
 each pad and trace every connection passes, in a triangulation of the board),

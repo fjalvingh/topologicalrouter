@@ -1,7 +1,7 @@
 # To do
 
 The numbered list, agreed with the user; the only copy. A new item takes the next free number; a done or dropped
-item keeps its number, marked so, and no number is used twice. **Next free: T28.** Each item says what it is,
+item keeps its number, marked so, and no number is used twice. **Next free: T29.** Each item says what it is,
 where it stands and what is next; the journal has the evidence (the first full write-ups of T6, T7, T8 and T12 to
 T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
 
@@ -110,6 +110,11 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   polygon grown by the clearance), which touches the pad, exit and check code; the pads' own overlap stays the
   board's error. Taking the polygon whole as an obstacle of no net would make the pads "closer to other copper
   than the clearance" and leave them open.
+
+- **T28. The KiCad plugin** (the user, 2026-12-08; `kicad-plugin/`, `13-kicad-plugin.md`). A first version: an
+  action plugin that writes the board, exports the DSN in a Python of its own, runs the router and imports the
+  session; tried outside the editor (a small board the whole way, KiCad no error). Next: the user tries it in
+  the editor; then Windows and macOS (finding Python and Java), the manager's install, undo.
 
 ## Done or dropped
 

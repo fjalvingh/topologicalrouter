@@ -1353,3 +1353,27 @@ beyond the two pads (their copper along the pads' line). KiCad on `on2` (`smoke/
 drawn at 0.1 mm, 10 at 0.205; one dangling track of PCIE_MPU_TX_P at U1 (146, 138), 1.5 mm, which `off` has as well
 (not the neck's). ETH_TRD0's loss is the routing's, one seed on two variants: the night's runs judge it.
 `night8/rr-neck.jar` was rebuilt with the mend before `neck.sh` started. The night's report: `night8/read.py`.
+
+### 2026-12-08, 19:10 to 19:25: a review of the day's pair code, three mends
+
+An independent reading of the day's changes (faceApart, neck, the removal of `viaPitches.late`; code only, nothing
+run) found three faults, all under `pairs.neck`; the off case it found unchanged (the same lists, the same order,
+`Locals` doing nothing without necks).
+
+1. **`round` with `neck` let a side come within clearance of the end's outer pad.** The mend of 18:45 accepted any
+   crossing of the pads' line beyond the pads' copper; at the crossing the side nearer the pads lies half the
+   wide trace in, and nothing else checks it (the room holds the end's pads, the last check leaves a pair's own
+   pads out). Now the crossing must lie beyond the pads by half the wide trace and the clearance, both as they
+   are where it crosses, on its layer (a neck's in its core, the pair's elsewhere). ETH_TRD2 at the magjack still
+   passes: on `smoke/k-on2` its traces keep 0.30 and 0.42 mm from the other net's pads (rule 0.1).
+2. **The 64 areas.** `necks` added areas up to the 64th, and `Router.neck`, after the join, adds its own without a
+   check: a board near the limit would end in an exception. `necks` stops at 62, as the others do.
+3. **A neck with a wider gap but narrower traces** (h above the pair's half) was made, and every route through it
+   then refused (the band assumes the sides move in). Such a neck is not made; the pair keeps its width there
+   (and breaks the area's gap rule, as without the switch).
+
+Also left as found: the taper's cut at a core's entry is capped by the line so far, not the last wide stretch
+(legal, not 45 degrees); and `laidBadly` compares `d - clearance` where it compared `d` with `clearance`, which
+can differ within an ulp of the threshold (`nkoff0` against `fc0` tests that). Compiled, not yet tested
+(Glasgow takes 16.8 GB): the tests run in `after.sh` before the neck runs, or at the end of `now.sh`. `night8/rr-neck.jar`
+rebuilt at 19:21 (the jar of 18:48 kept as `rr-neck-1848.jar`).

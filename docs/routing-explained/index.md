@@ -348,3 +348,65 @@ On the kept result:
 - **Stitch**: more vias where a trace wider than its via changes layer.
 - **Fanout**: plane vias among the traces for the plane pads that found no place on the empty board.
 - The report on differential pairs, and the session file (SES) is written.
+
+## 13. Differential pairs
+
+!i Routing a pair as a pair is being tried and is off by default (`-Dwe.pairs=true`, [the
+!i switches](../switches/routing/index.md#differential-pairs-as-pairs-pairs) of the pairs). Without it, each net of a pair is
+!i routed by itself, and the report says how far apart the two came.
+
+The two nets of a differential pair must run side by side at a fixed gap, change layer together, and end
+up the same length. Routed one by one, each net takes its own way. So the router routes a pair as one net,
+and only after the routing makes two traces of it.
+
+```plantuml title="A pair from the board to its two traces: before, during and after the routing."
+start
+:Join: each pair becomes one wide net,
+as wide as its two traces and the gap;
+:Ends: at each end of the pair, a place
+where the wide trace starts;
+:Route the board, the wide nets among the others
+(sections 4 to 11);
+:Split: the two traces drawn inside
+the wide trace and its vias;
+:Check the pair's copper against
+all other copper, by the rules where it is;
+:Tune the skew: a meander on the shorter trace;
+:Report each pair: how it was laid, or why not;
+stop
+```
+
+**One wide net.** Before the routing, each pair becomes one net whose trace is as wide as the pair: two
+traces and the gap between them (on the omnibone mainboard 0.205 + 0.204 + 0.205 = 0.614 mm). Where it
+changes layer it takes one via as large as the pair's two vias side by side. The router knows nothing more
+of it: the map, the search, the negotiation and the drawing route it as any wide net, except that where a
+pair and a single net compete for room, the pair wins.
+
+**Its ends.** Where the two pads of an end lie side by side, the wide trace starts in front of them. Where
+they do not (a pin between them, two balls of a grid), each net gets a short lead of its own from its pad to
+a place where the two meet. Where no such place is found, or a net has more than two pads, the pair starts
+at a **port** in front of the part, and the pads are routed to the port as nets of their own. Each end faces
+one way or the other across the line through its pads, both ends chosen together, so that the positive net
+leaves one end on the left and arrives at the other on the right: the two traces never cross.
+
+**The split.** After the routing, the wide trace's centre line gives the two traces: each half the pair's
+pitch to one side of it, round every bend. At an end they run on to their own pads. At a via the pair gets
+two vias side by side across the line, and where the route turns there, the trace on the outside of the
+turn bends round the other net's via. Everything drawn lies inside the copper the wide trace and its via
+were routed with, so it keeps the clearances they kept from everything else.
+
+![A pair as routed and as drawn, to scale: the grey wide trace and via of the routing, the red and blue traces of the pair drawn inside them, changing layer through two vias side by side.](pair-split.svg)
+
+**The last check, and the skew.** Before a pair is kept, its two traces, their leads and vias are measured
+as they will be written against all other copper, by the rules that hold where each piece is (the custom
+rules as well as the net classes). A pair that breaks one is left open, and the report says where. Then the
+shorter trace of a pair whose two lengths differ by more than the skew allows gets a meander of round bumps
+where there is room beside it, the lengths measured as KiCad measures them.
+
+**When a pair cannot be laid.** The report gives the reason: its pads not side by side and no place to meet,
+the two traces crossing at an end, no room for the wide trace, a rule broken. A pair short enough not to need
+coupling (its pads within 5 mm) is routed as two nets with a warning. Longer ones are left open, unless
+switches say otherwise: `pairs.loose` routes them as two nets as well, and `pairs.again` routes the board once
+more with the pairs that stayed open as two nets each, and keeps whichever routing leaves fewer open. Where
+the custom rules let a pair be narrower inside a rule area (a neck-down at a part's pins), `pairs.neck` routes
+and draws it narrower there ([the switch](../switches/routing/index.md#we-pairs-neck)).

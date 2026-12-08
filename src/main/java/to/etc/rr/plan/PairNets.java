@@ -208,19 +208,17 @@ public final class PairNets {
         double w = Math.min(width, Math.max(rules.drawnIn(pair.p(), layer, m), rules.drawnIn(pair.n(), layer, m)));
         double g = Math.max(rules.pair(Rules.track(pair.p(), layer, m), Rules.track(pair.n(), layer, m)), e.getValue() + rules.margin);
         double h = (w + g) / 2.0;
-        if (2.0 * h + w >= 2.0 * half + width - 1e-6) {
+        if (2.0 * h + w >= 2.0 * half + width - 1e-6 || h > half + 1e-9 || l.areas.size() >= 62) {
+          // (not narrower; or a wider gap with narrower traces, each side further out than the
+          // pair's, which the band from the area's edge to its core does not lead to; or the areas
+          // nearly all taken: Router.neck still adds its own after the join)
           continue;
         }
         Geometry core = Geo.buffer(a.shape, -((half - h) + width));
         if (core.isEmpty()) {
           continue;
         }
-        int at;
-        try {
-          at = l.area("pair neck-down in " + a.name, core, a.layers);
-        } catch (IllegalStateException full) {
-          continue; // (more than 64 areas: the pair keeps its width there)
-        }
+        int at = l.area("pair neck-down in " + a.name, core, a.layers);
         narrow.put(at, 2.0 * h + w);
         out.add(new Neck(a.name, a.shape, core, a.layers, h, w, g));
       }
@@ -231,7 +229,6 @@ public final class PairNets {
     return out;
   }
 
-  /** A pair that is not routed as a pair, and why. */
   /**
    * A pair that is not routed as one: why, the connections its nets have, and whether its nets are
    * routed as two loose nets instead of being left out ({@code loose}: {@code pairs.loose}, or a
@@ -3000,13 +2997,17 @@ public final class PairNets {
     End first = reversed ? f.b() : f.a();
     End last = reversed ? f.a() : f.b();
     List<double[]> all = new ArrayList<>();
-    for (List<double[]> l : lines) {
-      all.addAll(l);
+    List<Integer> allLayers = new ArrayList<>(); // (each point's layer)
+    for (int k = 0; k < lines.size(); k++) {
+      all.addAll(lines.get(k));
+      allLayers.addAll(java.util.Collections.nCopies(lines.get(k).size(), layers.get(k)));
     }
-    int s0 = side(first, all, true);
+    int s0 = side(f, first, all, allLayers, true);
     List<double[]> back = new ArrayList<>(all);
     java.util.Collections.reverse(back);
-    int s1 = side(last, back, false);
+    List<Integer> backLayers = new ArrayList<>(allLayers);
+    java.util.Collections.reverse(backLayers);
+    int s1 = side(f, last, back, backLayers, false);
     return new Chain(lines, layers, chainVias, reversed, s0 == s1 ? s0 : 0);
   }
 
@@ -3077,7 +3078,7 @@ public final class PairNets {
    * N turned a quarter to the left), P is on the left; arriving from that side, on the right. A route
    * that goes round the end ({@link #START_TURN}) counts as on the side it starts to.
    */
-  private static int side(End end, List<double[]> pts, boolean out) {
+  private static int side(Fat f, End end, List<double[]> pts, List<Integer> layers, boolean out) {
     double[] q = along(pts, reach(end));
     double[] p = end.pAt();
     double[] n = end.nAt();
@@ -3086,7 +3087,7 @@ public final class PairNets {
     double s = -uy * (q[0] - end.mid()[0]) + ux * (q[1] - end.mid()[1]); // (q - mid) . normal
     double[] fc = end.facing();
     double fn = -uy * fc[0] + ux * fc[1]; // (facing . normal: the facing is the normal or its opposite)
-    if (Math.abs(fn) > 1e-9 && (s > 0) != (fn > 0) && round(end, pts, q)) {
+    if (Math.abs(fn) > 1e-9 && (s > 0) != (fn > 0) && round(f, end, pts, layers, q)) {
       return (fn > 0) == out ? 1 : -1;
     }
     if (Math.abs(s) < 1e-9) {
@@ -3100,7 +3101,7 @@ public final class PairNets {
    * Whether the route {@code pts} (from the end's anchor up to {@code q}) leaves the end forward and
    * first crosses the pads' line at least a pitch beyond the outer pad ({@link #START_TURN}).
    */
-  private static boolean round(End end, List<double[]> pts, double[] q) {
+  private static boolean round(Fat f, End end, List<double[]> pts, List<Integer> layers, double[] q) {
     double[] o = end.anchor();
     double[] fc = end.facing();
     double[] t = away(pts, START);
@@ -3127,15 +3128,23 @@ public final class PairNets {
         double cx = a[0] + (b[0] - a[0]) * k - m[0];
         double cy = a[1] + (b[1] - a[1]) * k - m[1];
         if (NECK) {
-          // (beyond the pads, however near: a route narrowed in a neck goes round its end closer
-          // than a pitch beyond the outer pad; the magjack J1601, 2.03 mm pitch, 1.0 mm beyond)
+          // (beyond the pads by the pair's clearance and its copper there, however near: a route
+          // narrowed in a neck goes round its end closer than a pitch beyond the outer pad; the
+          // magjack J1601, 2.03 mm pitch, 1.0 mm beyond. The side nearer the pads is checked here
+          // only: the wide net owns both pads, so the routing kept it no clearance from them, and
+          // the last check leaves a pair's own pads out)
           double out = pitch / 2.0;
           for (Pad pad : List.of(end.p(), end.n())) {
             for (Coordinate c : pad.shape.getCoordinates()) {
               out = Math.max(out, Math.abs((c.x - m[0]) * ux + (c.y - m[1]) * uy));
             }
           }
-          return Math.abs(cx * ux + cy * uy) > out;
+          // (the copper and the clearance where it crosses: a neck's in its core, the pair's elsewhere,
+          // the band from the area's edge to the core too, where the sides are not yet in)
+          Neck nk = neckAt(f, new double[] {cx + m[0], cy + m[1]}, layers.get(i), true);
+          double wide = nk == null ? 2.0 * f.half() + f.width() : 2.0 * nk.half() + nk.width();
+          double gap = nk == null ? f.clearance() : nk.gap();
+          return Math.abs(cx * ux + cy * uy) - wide / 2.0 >= out + gap - 1e-6;
         }
         return Math.abs(cx * ux + cy * uy) >= 1.5 * pitch; // (half the pitch to the outer pad, then a pitch)
       }

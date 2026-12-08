@@ -90,9 +90,21 @@ says how it was laid ("routed as a pair, 1 via pairs, from a port at one end,
 tuned") or why not ("its copper comes 0.1510 mm from pad C40-1 where the rules
 ask 0.2000").
 
-!w A pair that cannot be laid as a pair is left open, both its nets, and its
-!w line says why ("too short to be laid as a pair", "P and N would cross at an
-!w end", "no place near them to meet"): it is not routed as two loose nets.
+Where a rule area's custom rules give the pair another gap (KiCad's neck-down at the pins:
+`diff_pair_gap` and `track_width` inside a named area), the pair is laid at the full gap
+there unless `-Dwe.pairs.neck=true` ([the switch](../switches/routing/index.md#we-pairs-neck),
+being tried): then it is routed and drawn narrower inside the area, as the rules allow.
+
+!w A pair that cannot be laid as a pair is reported, its line saying why ("P and N
+!w would cross at an end", "no place near them to meet", "its copper comes 0.1510 mm
+!w from pad C40-1"). What happens to its two nets depends on the pair: one whose pads
+!w all lie within 5 mm of each other ([`pairs.short`](../switches/routing/index.md#we-pairs-short))
+!w is routed as two loose nets with a warning; a longer one is left open, both its nets,
+!w unless `-Dwe.pairs.loose=true` ([the switch](../switches/routing/index.md#we-pairs-loose))
+!w routes it as two loose nets too. With `-Dwe.pairs.again=true`
+!w ([the switch](../switches/routing/index.md#we-pairs-again), being tried) the pairs that
+!w stay open in the routing are routed once more as loose nets, and the routing with the
+!w fewest open connections is kept.
 !w With `-Dwe.pairs.swap=true` P and N may change places at a connector where an
 !w end would otherwise face away from the other; the routing cannot change the
 !w netlist, so the line says where to swap them, and until then KiCad finds the
@@ -100,7 +112,44 @@ ask 0.2000").
 
 ## Using it with KiCad
 
-### The steps
+### The plugin
+
+The plugin routes the board open in KiCad's PCB editor and brings the traces back into it: a button on
+the toolbar and **Tools → External Plugins → RubberRouter**. It needs Java 25 or later; the router comes
+with it.
+
+!w The first version (2026-12-08). Its steps were tried outside the editor: on a small board the whole way
+!w (the export, the routing, the import, KiCad's check: no error), on a large one the export; in the editor
+!w it has not been used yet. Save the board before you try it.
+
+**Installing.** Build the package with `python3 kicad-plugin/package.py` (after `./gradlew fatJar`), and in
+KiCad's **Plugin and Content Manager** choose **Install from File…** and the zip in
+`build/kicad-plugin/`. To work on the plugin itself, link its folder into KiCad's plugin folder instead
+(on Linux `ln -s "$PWD/kicad-plugin/rubberrouter" ~/.local/share/kicad/10.0/scripting/plugins/rubberrouter`),
+put the router's jar in its `jar` folder or name it in the dialog, and use **Tools → External Plugins →
+Refresh Plugins**.
+
+**Routing.** The dialog asks for Java (empty: `JAVA_HOME`'s, else the one on the path), the router's jar
+(empty: the one that came with the plugin), the memory the router may take, the threads, further options
+for the router (`--heat 8`, `-Dwe.pairs=true`: what starts with `-D` or `-X` goes to Java, the rest to the
+router; `rr --help` lists them), and whether to fill the zones afterwards. It remembers them
+(`rubberrouter.json` in KiCad's settings folder). **Route** then:
+
+1. writes the board as it is in the editor, unsaved changes included, to a folder of its own, with the
+   project file (the net classes) and the custom rules as last saved beside it;
+2. exports it as a Specctra DSN in a separate Python, without the rule areas that only name a place for the
+   custom rules (the export would make every rule area one traces may not enter; the router reads those
+   areas from the board file for the rules that name them);
+3. runs the router, showing its report as it goes (**Stop** ends it, and nothing changes on the board);
+4. offers **Import the traces** when it is done, with the router's verdict: every connection routed, some
+   open, or (**Import anyway**) a result that breaks a rule. The import replaces every track and via that
+   is not locked; locked ones stay, and the router routes round them.
+
+The folder (in the system's temporary folder, `rubberrouter-…`) keeps the board copy, the DSN, the session
+and the log (`rubberrouter.log`) for when something is to be looked into. Run KiCad's design rules check
+after the import.
+
+### The steps by hand
 
 1. In the PCB editor: **File → Export → Specctra DSN…** Save the `.dsn` next to
    the `.kicad_pcb` and `.kicad_pro`, with the same name, so the router can

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://go.kicad.org/pcm/schemas/v1",
+  "name": "RubberRouter",
+  "description": "A topological autorouter: routes the board in the PCB editor and brings the traces back.",
+  "description_full": "RubberRouter routes a KiCad board with a topological autorouter: it plans every connection on a map of the board, negotiates between them, and only then draws the traces, keeping the net classes, the custom design rules (rule areas, neck-downs, differential pair gaps) and the clearances. The plugin writes the board as it is in the editor, runs the router, shows its report and imports the traces. It needs Java 25 or later.",
+  "identifier": "to.etc.rubberrouter",
+  "type": "plugin",
+  "author": {
+    "name": "Frits Jalvingh",
+    "contact": {
+      "web": "https://etc.to/software/rubberrouter/"
+    }
+  },
+  "license": "GPL-3.0",
+  "resources": {
+    "homepage": "https://etc.to/software/rubberrouter/"
+  },
+  "tags": ["routing", "autorouter"],
+  "versions": [
+    {
+      "version": "1.0.0",
+      "status": "development",
+      "kicad_version": "10.0"
+    }
+  ]
+}

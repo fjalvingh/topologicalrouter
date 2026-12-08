@@ -21,8 +21,8 @@ corners and teardrops. That is where its name comes from.
 
 ![The router's steps, from the board to the session file.](routing-explained/pipeline.svg)
 
-It began as a port of the Python WeaveEngine and has been developed on its own since November 2026. The aim
-is a KiCad plugin, so that a board can be routed from inside KiCad.
+It began as a port of the Python WeaveEngine and has been developed on its own since November 2026. A KiCad
+plugin routes a board from inside KiCad's PCB editor ([using it](using/index.md#the-plugin); a first version).
 
 ## The documentation
 

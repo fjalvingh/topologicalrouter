@@ -13,3 +13,6 @@ __pycache__/
 
 # CPArti: its repository states no licence, so the copy stays local (CLAUDE.md)
 /boards-large/cparti.*
+
+# the router jar put into the KiCad plugin for a linked install (kicad-plugin/package.py packs its own)
+/kicad-plugin/rubberrouter/jar/

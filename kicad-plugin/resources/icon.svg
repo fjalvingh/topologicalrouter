@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- two pads joined by a trace pulled taut round a third, as a rubber band -->
+  <rect x="4" y="40" width="14" height="14" rx="2" fill="#c8a000"/>
+  <rect x="46" y="10" width="14" height="14" rx="2" fill="#c8a000"/>
+  <circle cx="30" cy="26" r="7" fill="#c8a000"/>
+  <path d="M11 47 L19 39 Q24 34 30 36 Q38 38 42 30 L53 17" fill="none" stroke="#c0392b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
