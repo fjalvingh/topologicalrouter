@@ -151,7 +151,85 @@ public final class PairNets {
       double viaDrill,
       double clearance,
       Set<Integer> leadNets,
-      int real) {}
+      int real,
+      List<Neck> necks) {
+    Fat(Pair pair, int net, End a, End b, double half, double width, double viaHalf, double viaD, double viaDrill, double clearance, Set<Integer> leadNets, int real) {
+      this(pair, net, a, b, half, width, viaHalf, viaD, viaDrill, clearance, leadNets, real, List.of());
+    }
+  }
+
+  /**
+   * The pair's neck-down ({@code -Dwe.pairs.neck=true}, off): inside a rule area whose rules let
+   * the pair's traces be narrower or closer together than elsewhere (the mainboard's {@code NECK_*}:
+   * 0.1 mm traces 0.1 mm apart, where they are 0.205 and 0.203 elsewhere), the pair is narrower
+   * there. The wide net is routed at the narrow width in the area less a band ({@link Neck#core});
+   * in the band the two sides go from the one pitch to the other at 45 degrees, inside the area, so
+   * the area's rules hold for them. Without it a pair keeps its full width in such an area.
+   */
+  public static final boolean NECK = Boolean.getBoolean("we.pairs.neck");
+
+  /**
+   * Where a pair narrows ({@link #NECK}).
+   *
+   * @param area the rule area, where the sides are drawn {@code width} wide and {@code gap} apart
+   *     (the margin in it)
+   * @param core the area less a band as deep as the sides move in and a trace's width: where the
+   *     wide trace is routed narrow, with the sides {@code half} from its middle
+   * @param layers the area's layers (null: all)
+   */
+  public record Neck(String name, Geometry area, Geometry core, Set<Integer> layers, double half, double width, double gap) {
+    boolean on(int layer) {
+      return layer < 0 || layers == null || layers.contains(layer);
+    }
+  }
+
+  /**
+   * A pair's necks ({@link #NECK}): in each rule area where a rule sets the pair another gap ({@link
+   * Pair#areaGap}), the width and the clearance the rules give its two nets' traces there; where the
+   * pair is narrower so, the area's core as an area of the local rules of its own, in which the wide
+   * net {@code net} narrows ({@code Locals.fixedNecks}). The caller prepares the local rules again.
+   */
+  static List<Neck> necks(Rules rules, Pair pair, int net, double half, double width) {
+    to.etc.rr.board.Locals l = rules.locals;
+    if (l == null || pair.areaGap().isEmpty()) {
+      return List.of();
+    }
+    List<Neck> out = new ArrayList<>();
+    Map<Integer, Double> narrow = new LinkedHashMap<>();
+    int count = l.areas.size(); // (not the cores added here)
+    for (var e : pair.areaGap().entrySet()) {
+      for (int bit = 0; bit < count; bit++) {
+        to.etc.rr.board.Locals.Area a = l.areas.get(bit);
+        if (!a.name.equals(e.getKey())) {
+          continue;
+        }
+        int layer = a.layers == null || a.layers.isEmpty() ? 0 : a.layers.iterator().next();
+        long m = 1L << bit;
+        double w = Math.min(width, Math.max(rules.drawnIn(pair.p(), layer, m), rules.drawnIn(pair.n(), layer, m)));
+        double g = Math.max(rules.pair(Rules.track(pair.p(), layer, m), Rules.track(pair.n(), layer, m)), e.getValue() + rules.margin);
+        double h = (w + g) / 2.0;
+        if (2.0 * h + w >= 2.0 * half + width - 1e-6) {
+          continue;
+        }
+        Geometry core = Geo.buffer(a.shape, -((half - h) + width));
+        if (core.isEmpty()) {
+          continue;
+        }
+        int at;
+        try {
+          at = l.area("pair neck-down in " + a.name, core, a.layers);
+        } catch (IllegalStateException full) {
+          continue; // (more than 64 areas: the pair keeps its width there)
+        }
+        narrow.put(at, 2.0 * h + w);
+        out.add(new Neck(a.name, a.shape, core, a.layers, h, w, g));
+      }
+    }
+    if (!narrow.isEmpty()) {
+      l.fixedNecks.put(net, narrow);
+    }
+    return out;
+  }
 
   /** A pair that is not routed as a pair, and why. */
   /**
@@ -277,6 +355,8 @@ public final class PairNets {
     List<Pair> deferred = new ArrayList<>();
     Map<Integer, Integer> rings = BONE_FIRST ? rings(board) : Map.of();
     int[] below = new int[board.layers.size()]; // (per layer: the ports of deep ends put on it)
+    List<Nominal> nominal = FACE_APART > 0.0 ? nominals(board, rules) : List.of();
+    boolean neckedAny = false;
     for (int pass = 0; pass < 2; pass++) {
     boolean portsNow = PORTS && pass == 1;
     if (portsNow) {
@@ -302,12 +382,9 @@ public final class PairNets {
       if (ps.size() < 2 || ns.size() < 2) {
         why = "P has " + ps.size() + " pads and N " + ns.size();
       } else if (ps.size() == 2 && ns.size() == 2) {
-        // each pad of P with the nearer pad of N, the other with the other
-        boolean straight =
-            ps.get(0).shape.distance(ns.get(0).shape) + ps.get(1).shape.distance(ns.get(1).shape)
-                <= ps.get(0).shape.distance(ns.get(1).shape) + ps.get(1).shape.distance(ns.get(0).shape);
-        two[0] = new Pad[] {ps.get(0), straight ? ns.get(0) : ns.get(1)};
-        two[1] = new Pad[] {ps.get(1), straight ? ns.get(1) : ns.get(0)};
+        Pad[][] t = twoEnds(ps, ns);
+        two[0] = t[0];
+        two[1] = t[1];
         for (int i = 0; i < 2; i++) {
           clusterP.get(i).add(two[i][0]);
           clusterN.get(i).add(two[i][1]);
@@ -315,30 +392,9 @@ public final class PairNets {
       } else if (!PORTS) {
         why = "P has " + ps.size() + " pads and N " + ns.size() + "; only nets of two pads each are routed as a pair";
       } else {
-        // More pads (ESD diodes, terminations, two pins of a part on one net): the two ends are the
-        // two couples of a P pad and its nearest N pad farthest apart; every other pad belongs to
-        // the end it is nearer, and reaches the pair there by a trace of its own (a port).
-        List<Pad[]> couples = new ArrayList<>();
-        for (Pad p : ps) {
-          Pad best = null;
-          for (Pad n : ns) {
-            if (best == null || p.shape.distance(n.shape) < p.shape.distance(best.shape) - 1e-12) {
-              best = n;
-            }
-          }
-          couples.add(new Pad[] {p, best});
-        }
-        double far = -1.0;
-        for (int x = 0; x < couples.size(); x++) {
-          for (int y = x + 1; y < couples.size(); y++) {
-            double d = dist(middle(couples.get(x)[0], couples.get(x)[1]), middle(couples.get(y)[0], couples.get(y)[1]));
-            if (d > far + 1e-12 && couples.get(x)[1] != couples.get(y)[1]) {
-              far = d;
-              two[0] = couples.get(x);
-              two[1] = couples.get(y);
-            }
-          }
-        }
+        Pad[][] t = twoEnds(ps, ns);
+        two[0] = t[0];
+        two[1] = t[1];
         if (two[0] == null) {
           why = "P has " + ps.size() + " pads and N " + ns.size() + ", but no two ends";
         } else {
@@ -410,6 +466,21 @@ public final class PairNets {
         double d1 = Math.hypot(ma[0] + va[0] * r - mb[0] + vb[0] * r, ma[1] + va[1] * r - mb[1] + vb[1] * r);
         double d2 = Math.hypot(ma[0] - va[0] * r - mb[0] - vb[0] * r, ma[1] - va[1] * r - mb[1] - vb[1] * r);
         int[] order = d2 < d1 - 1e-9 ? new int[] {-1, 1} : new int[] {1, -1};
+        if (FACE_APART > 0.0) {
+          // (the way that turns no end towards another pair's end first: FACE_APART)
+          double across = 2.0 * width + gap;
+          int[] faces = new int[2];
+          for (int k = 0; k < 2; k++) {
+            int s = order[k];
+            faces[k] = facingOthers(pair.name(), across, ma, new double[] {s * va[0], s * va[1]}, mb, new double[] {-s * vb[0], -s * vb[1]}, nominal, FACE_APART);
+          }
+          if (faces[1] < faces[0]) {
+            order = new int[] {order[1], order[0]};
+          }
+          if (Boolean.getBoolean("we.pairs.debug") && (faces[0] > 0 || faces[1] > 0)) {
+            System.out.println("pair " + pair.name() + " ends facing another pair's: " + faces[0] + " one way, " + faces[1] + " the other; first sigma " + order[0]);
+          }
+        }
         String first = null;
         // (where no choice serves in the pass with ports, once more without fan-ins: an end that is
         // not straight then starts at a port; ulx3s FPDI_CLK, fanned in 2 mm from its other end)
@@ -635,7 +706,9 @@ public final class PairNets {
         rules.netClass.put(net, cls);
       }
       inLocals(rules, pair.p(), net);
-      fats.add(new Fat(pair, net, made[0], made[1], half, width, viaHalf, viaD, drill, between, leadNets, (ps.size() - 1) + (ns.size() - 1)));
+      List<Neck> necks = NECK ? necks(rules, pair, net, half, width) : List.of();
+      neckedAny |= !necks.isEmpty();
+      fats.add(new Fat(pair, net, made[0], made[1], half, width, viaHalf, viaD, drill, between, leadNets, (ps.size() - 1) + (ns.size() - 1), necks));
       if (Boolean.getBoolean("we.pairs.debug")) {
         for (End e : made) {
           System.out.println("pair " + pair.name() + " end " + e.p().name + "/" + e.n().name + (e.port() ? " port" : e.fanned() ? " fanned" : " direct") + " mid " + java.util.Arrays.toString(e.mid()) + " facing " + java.util.Arrays.toString(e.facing()) + " anchor " + java.util.Arrays.toString(e.anchor())
@@ -646,6 +719,9 @@ public final class PairNets {
         reserve(work, fats.get(fats.size() - 1));
       }
     }
+    }
+    if (neckedAny) {
+      rules.locals.prepare(rules.locals.reach); // (the necks' cores: Locals.area)
     }
     if (fats.isEmpty() && left.stream().allMatch(Left::loose)) {
       return new Joined(board, fats, left, loose);
@@ -753,6 +829,123 @@ public final class PairNets {
     double[] a = p.centre();
     double[] c = n.centre();
     return new double[] {(a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0};
+  }
+
+  /**
+   * The two ends of a pair of nets with two pads each or more ({@code ps}, {@code ns}): each a pad
+   * of P with a pad of N. Of two pads each, each pad of P with the nearer pad of N, the other with
+   * the other. Of more (ESD diodes, terminations, two pins of a part on one net): the two couples
+   * of a P pad and its nearest N pad farthest apart; every other pad belongs to the end it is
+   * nearer, and reaches the pair there by a trace of its own (a port). {@code {null, null}} where
+   * there are no two such couples.
+   */
+  static Pad[][] twoEnds(List<Pad> ps, List<Pad> ns) {
+    Pad[][] two = new Pad[2][];
+    if (ps.size() == 2 && ns.size() == 2) {
+      boolean straight =
+          ps.get(0).shape.distance(ns.get(0).shape) + ps.get(1).shape.distance(ns.get(1).shape)
+              <= ps.get(0).shape.distance(ns.get(1).shape) + ps.get(1).shape.distance(ns.get(0).shape);
+      two[0] = new Pad[] {ps.get(0), straight ? ns.get(0) : ns.get(1)};
+      two[1] = new Pad[] {ps.get(1), straight ? ns.get(1) : ns.get(0)};
+      return two;
+    }
+    List<Pad[]> couples = new ArrayList<>();
+    for (Pad p : ps) {
+      Pad best = null;
+      for (Pad n : ns) {
+        if (best == null || p.shape.distance(n.shape) < p.shape.distance(best.shape) - 1e-12) {
+          best = n;
+        }
+      }
+      couples.add(new Pad[] {p, best});
+    }
+    double far = -1.0;
+    for (int x = 0; x < couples.size(); x++) {
+      for (int y = x + 1; y < couples.size(); y++) {
+        double d = dist(middle(couples.get(x)[0], couples.get(x)[1]), middle(couples.get(y)[0], couples.get(y)[1]));
+        if (d > far + 1e-12 && couples.get(x)[1] != couples.get(y)[1]) {
+          far = d;
+          two[0] = couples.get(x);
+          two[1] = couples.get(y);
+        }
+      }
+    }
+    return two;
+  }
+
+  /**
+   * T8, being tried ({@code -Dwe.pairs.faceApart=K}, 0: off): of the two ways a pair's ends may
+   * face, the one that turns no end towards another pair's end goes first. Each pair chooses its
+   * ends' facing by itself, and two ends of different pairs can face each other into a space that
+   * has room for one: J1603 on the mainboard, a connector of two columns of pins 3.08 mm apart with
+   * a channel between, where ETH_TRD3 (pins 3 and 5) and ETH_TRD1 (pins 4 and 6, straight across)
+   * both faced into the channel, ETH_TRD1's end in the mouth of the only way ETH_TRD3 has (open in 6
+   * of 8 whole runs and every run of the pairs alone; the designers lead ETH_TRD1 out the other
+   * way). An end faces another where the other's middle lies ahead of it, at most K times the
+   * wider of the two pairs' width across (both traces and the gap) ahead and at most that width to
+   * either side, and the other's two pads stand across the same line (its normal within 22.5
+   * degrees of the facing, so that it may face back, whichever way its own pair takes). Neighbours
+   * in a row of pins are not such ends: the magjack's pairs stand 1.01 mm to the side of each other
+   * in their two rows, where the width across is 0.613. Judged on the line through the pads alone,
+   * before any end is made, so the order of the pairs does not matter. Where both ways face another
+   * end, or neither, the order is as without it.
+   */
+  static final double FACE_APART = Double.parseDouble(System.getProperty("we.pairs.faceApart", "0"));
+
+  /** An end before it is made: its middle, its normal ({@link #normal}), its pair's name and width across. */
+  record Nominal(double[] mid, double[] normal, String pair, double across) {}
+
+  /** The ends of every pair of two ends ({@link #twoEnds}), for {@link #FACE_APART}. */
+  static List<Nominal> nominals(Board board, Rules rules) {
+    List<Nominal> out = new ArrayList<>();
+    for (Pair pair : board.pairs) {
+      List<Pad> ps = padsOf(board, pair.p());
+      List<Pad> ns = padsOf(board, pair.n());
+      if (ps.size() < 2 || ns.size() < 2 || (!(ps.size() == 2 && ns.size() == 2) && !PORTS)) {
+        continue;
+      }
+      Pad[][] two = twoEnds(ps, ns);
+      if (two[0] == null) {
+        continue;
+      }
+      double width = Math.max(rules.drawn(pair.p()), rules.drawn(pair.n()));
+      if (!Double.isNaN(pair.width())) {
+        width = Math.max(width, pair.width());
+      }
+      double between = rules.between(pair.p(), pair.n());
+      double gap = Double.isNaN(pair.gap()) ? between : Math.max(between, pair.gap() + rules.margin);
+      for (Pad[] e : two) {
+        out.add(new Nominal(middle(e[0], e[1]), normal(e[0], e[1]), pair.name(), 2.0 * width + gap));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * How many of a pair's two ends (middles {@code ma}, {@code mb}; facing {@code fa}, {@code fb}) face
+   * an end of another pair ({@link #FACE_APART}, here {@code k}). {@code across}: the pair's width across.
+   */
+  static int facingOthers(String pair, double across, double[] ma, double[] fa, double[] mb, double[] fb, List<Nominal> all, double k) {
+    double cos = Math.cos(Math.PI / 8.0);
+    int n = 0;
+    for (int i = 0; i < 2; i++) {
+      double[] m = i == 0 ? ma : mb;
+      double[] f = i == 0 ? fa : fb;
+      for (Nominal o : all) {
+        if (o.pair().equals(pair)) {
+          continue;
+        }
+        double w = Math.max(across, o.across());
+        double ahead = (o.mid()[0] - m[0]) * f[0] + (o.mid()[1] - m[1]) * f[1];
+        double aside = Math.abs(-(o.mid()[0] - m[0]) * f[1] + (o.mid()[1] - m[1]) * f[0]);
+        if (ahead > 1e-9 && ahead <= k * w && aside <= w
+            && Math.abs(o.normal()[0] * f[0] + o.normal()[1] * f[1]) >= cos) {
+          n++;
+          break;
+        }
+      }
+    }
+    return n;
   }
 
   /**
@@ -1383,7 +1576,7 @@ public final class PairNets {
   }
 
   /** The pads of a net that are its own (no via, no stub of a dog-bone). */
-  private static List<Pad> padsOf(Board board, int net) {
+  static List<Pad> padsOf(Board board, int net) {
     List<Pad> out = new ArrayList<>();
     for (Pad p : board.pads) {
       if (p.netId == net && !p.isVia && p.boneOf < 0) {
@@ -1720,8 +1913,8 @@ public final class PairNets {
           if (tail) {
             centre.add(last.mid());
           }
-          List<double[]> pLine = offset(centre, side * f.half());
-          List<double[]> nLine = offset(centre, -side * f.half());
+          List<double[]> pLine = sideOf(f, centre, side, chain.layers().get(k));
+          List<double[]> nLine = sideOf(f, centre, -side, chain.layers().get(k));
           if (head) {
             pLine = launched(pLine, first, first.p());
             nLine = launched(nLine, first, first.n());
@@ -1780,10 +1973,10 @@ public final class PairNets {
           int layer = chain.layers().get(k);
           End h = k == 0 ? first : null;
           End t = k == pLines.size() - 1 ? last : null;
-          for (Drawn d : drawn(f, pLines.get(k), h, t, true)) {
+          for (Drawn d : drawn(f, pLines.get(k), h, t, true, layer)) {
             ours.line(d.line(), f.pair().p(), layer, d.width());
           }
-          for (Drawn d : drawn(f, nLines.get(k), h, t, false)) {
+          for (Drawn d : drawn(f, nLines.get(k), h, t, false, layer)) {
             ours.line(d.line(), f.pair().n(), layer, d.width());
           }
         }
@@ -1867,20 +2060,21 @@ public final class PairNets {
             }
           }
         }
-        int wp = nextWire++;
-        lines.put(wp, pLines.get(k));
-        wireNet.put(wp, f.pair().p());
-        wireLayer.put(wp, layer);
-        widths.put(wp, f.width());
-        int wn = nextWire++;
-        lines.put(wn, nLines.get(k));
-        wireNet.put(wn, f.pair().n());
-        wireLayer.put(wn, layer);
-        widths.put(wn, f.width());
-        sw.get(0).add(wp);
-        sw.get(1).add(wn);
-        sw.get(2).add(wp);
-        sw.get(3).add(wn);
+        // each side a wire, or one for each stretch of one width where it necks down (runs); the
+        // stretches at the pair's width are the ones the skew may lengthen
+        for (int s2 = 0; s2 < 2; s2++) {
+          for (Run run : runs(f, (s2 == 0 ? pLines : nLines).get(k), layer)) {
+            int w = nextWire++;
+            lines.put(w, run.pts());
+            wireNet.put(w, s2 == 0 ? f.pair().p() : f.pair().n());
+            wireLayer.put(w, layer);
+            widths.put(w, run.width());
+            if (run.width() >= f.width() - 1e-12) {
+              sw.get(s2).add(w);
+            }
+            sw.get(2 + s2).add(w);
+          }
+        }
       }
     }
     // the skew: the shorter net of a pair of two pads a net lengthened by a meander (step 5)
@@ -2207,13 +2401,20 @@ public final class PairNets {
     LineString p = Geo.line(pLine);
     LineString n = Geo.line(nLine);
     // (each side as it is drawn: its leads at their width, the rest at the pair's)
+    // (inside a neck's area at its gap: Neck)
     double apart = Double.POSITIVE_INFINITY;
-    for (Drawn a : drawn(f, pLine, head, tail, true)) {
-      for (Drawn b : drawn(f, nLine, head, tail, false)) {
-        apart = Math.min(apart, a.line().distance(b.line()) - (a.width() + b.width()) / 2.0);
+    double short_ = 0.0;
+    for (Drawn a : drawn(f, pLine, head, tail, true, layer)) {
+      for (Drawn b : drawn(f, nLine, head, tail, false, layer)) {
+        double d = a.line().distance(b.line()) - (a.width() + b.width()) / 2.0;
+        double asked = Math.min(a.gap(), b.gap());
+        if (d - asked < short_) {
+          short_ = d - asked;
+          apart = d;
+        }
       }
     }
-    if (apart < f.clearance() - 1e-6) {
+    if (short_ < -1e-6) {
       return "its two sides come " + to.etc.rr.util.Num.fixed(Math.max(0.0, apart), 4) + " mm apart"
           + (Boolean.getBoolean("we.pairs.debug") ? " ends " + (head == null ? "-" : java.util.Arrays.toString(head.mid()) + "/" + java.util.Arrays.toString(head.facing()) + "/" + java.util.Arrays.toString(head.anchor()) + " fanned " + head.fanned()) + " ; " + (tail == null ? "-" : java.util.Arrays.toString(tail.mid()) + "/" + java.util.Arrays.toString(tail.facing()) + "/" + java.util.Arrays.toString(tail.anchor()) + " fanned " + tail.fanned()) + " at " + java.util.Arrays.toString(org.locationtech.jts.operation.distance.DistanceOp.nearestPoints(p, n)) + " line " + Geo.line(line) + " P " + p + " N " + n : "");
     }
@@ -2224,7 +2425,18 @@ public final class PairNets {
       }
     }
     List<Geometry> room = new ArrayList<>();
-    room.add(Geo.buffer(Geo.line(line), (2.0 * f.half() + f.width()) / 2.0 + 5e-4));
+    List<Geometry> cores = neckShapes(f, layer, true);
+    if (cores.isEmpty()) {
+      room.add(Geo.buffer(Geo.line(line), (2.0 * f.half() + f.width()) / 2.0 + 5e-4));
+    } else {
+      // (narrow where it was routed narrow: in a neck's core)
+      List<double[]> c = cutAt(line, cores);
+      for (int s = 0; s + 1 < c.size(); s++) {
+        double[] a = c.get(s);
+        double[] b = c.get(s + 1);
+        room.add(Geo.buffer(Geo.line(a, b), wideAt(f, new double[] {(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0}, layer) / 2.0 + 5e-4));
+      }
+    }
     for (End e : java.util.Arrays.asList(head, tail)) {
       if (e != null) {
         room.add(e.p().shape.union(e.n().shape).union(e.area()).convexHull().buffer(5e-4));
@@ -2242,8 +2454,21 @@ public final class PairNets {
     for (LineString side : List.of(p, n)) {
       // (1 um slack each way: the buffers' polygons and rounding leave slivers and strips 0.3 um
       // thin where the side lies exactly at the edge; a side off the route leaves far more)
-      Geometry out = Geo.buffer(side, f.width() / 2.0 - 5e-4).difference(kept);
-      if (out.getArea() > 1e-4 && clear != null && clear.ok(Geo.buffer(side, f.width() / 2.0).difference(kept), side == p ? f.pair().p() : f.pair().n(), layer)) {
+      Geometry copper = Geo.buffer(side, f.width() / 2.0 - 5e-4);
+      Geometry whole = null;
+      if (!cores.isEmpty()) {
+        // (each stretch at its width: narrow in a neck)
+        List<Geometry> in = new ArrayList<>();
+        List<Geometry> at = new ArrayList<>();
+        for (Drawn d : drawn(f, side == p ? pLine : nLine, head, tail, side == p, layer)) {
+          in.add(Geo.buffer(d.line(), d.width() / 2.0 - 5e-4));
+          at.add(Geo.buffer(d.line(), d.width() / 2.0));
+        }
+        copper = Geo.union(in);
+        whole = Geo.union(at);
+      }
+      Geometry out = copper.difference(kept);
+      if (out.getArea() > 1e-4 && clear != null && clear.ok((whole != null ? whole : Geo.buffer(side, f.width() / 2.0)).difference(kept), side == p ? f.pair().p() : f.pair().n(), layer)) {
         continue; // (outside the room, but clear of everything)
       }
       if (out.getArea() > 1e-4) {
@@ -2254,34 +2479,39 @@ public final class PairNets {
     return null;
   }
 
-  /** A stretch of a side and the width it is drawn at. */
-  record Drawn(LineString line, double width) {}
+  /** A stretch of a side, the width it is drawn at, and the clearance it keeps from the other side. */
+  record Drawn(LineString line, double width, double gap) {}
 
   /**
    * A side of a piece as {@code split} draws it: where it starts at {@code head} or stops at {@code
    * tail} with a lead narrower than the pair, that lead (the side's first or last points, as many as
-   * the lead has) at the lead's width, the rest at the pair's.
+   * the lead has) at the lead's width, the rest at the pair's, in a neck's area at the neck's
+   * ({@link #runs}; {@code layer} -1: every neck).
    */
-  static List<Drawn> drawn(Fat f, List<double[]> side, End head, End tail, boolean isP) {
+  static List<Drawn> drawn(Fat f, List<double[]> side, End head, End tail, boolean isP, int layer) {
     int from = 0;
     int to = side.size();
     List<Drawn> out = new ArrayList<>();
     if (head != null && head.leadWidth() < f.width() - 1e-9) {
       int m = Math.min((isP ? head.pLead() : head.nLead()).size(), side.size());
       if (m >= 2) {
-        out.add(new Drawn(Geo.line(side.subList(0, m)), head.leadWidth()));
+        List<double[]> lead = side.subList(0, m);
+        out.add(new Drawn(Geo.line(lead), head.leadWidth(), leadGap(f, lead, layer)));
         from = m - 1;
       }
     }
     if (tail != null && tail.leadWidth() < f.width() - 1e-9) {
       int m = Math.min((isP ? tail.pLead() : tail.nLead()).size(), side.size() - from);
       if (m >= 2) {
-        out.add(new Drawn(Geo.line(side.subList(side.size() - m, side.size())), tail.leadWidth()));
+        List<double[]> lead = side.subList(side.size() - m, side.size());
+        out.add(new Drawn(Geo.line(lead), tail.leadWidth(), leadGap(f, lead, layer)));
         to = side.size() - m + 1;
       }
     }
     if (to - from >= 2) {
-      out.add(new Drawn(Geo.line(side.subList(from, to)), f.width()));
+      for (Run r : runs(f, side.subList(from, to), layer)) {
+        out.add(new Drawn(Geo.line(r.pts()), r.width(), r.gap()));
+      }
     }
     return out;
   }
@@ -2323,6 +2553,181 @@ public final class PairNets {
     // (the line never gets past the launch: straight from the pad to its end)
     out.add(line.get(line.size() - 1));
     return out;
+  }
+
+  /** The necks' cores ({@code core}) or areas on a layer. */
+  private static List<Geometry> neckShapes(Fat f, int layer, boolean core) {
+    List<Geometry> out = new ArrayList<>();
+    for (Neck k : f.necks()) {
+      if (k.on(layer)) {
+        out.add(core ? k.core() : k.area());
+      }
+    }
+    return out;
+  }
+
+  /** The narrowest neck whose core ({@code core}) or area holds {@code q} on the layer, or null. */
+  static Neck neckAt(Fat f, double[] q, int layer, boolean core) {
+    Neck best = null;
+    for (Neck k : f.necks()) {
+      if (k.on(layer) && (core ? k.core() : k.area()).contains(Geo.point(q[0], q[1])) && (best == null || 2.0 * k.half() + k.width() < 2.0 * best.half() + best.width())) {
+        best = k;
+      }
+    }
+    return best;
+  }
+
+  /** The line with a point where it crosses the edge of any of the shapes. */
+  static List<double[]> cutAt(List<double[]> line, List<Geometry> shapes) {
+    if (shapes.isEmpty() || line.size() < 2) {
+      return line;
+    }
+    List<double[]> out = new ArrayList<>();
+    out.add(line.get(0));
+    for (int s = 0; s + 1 < line.size(); s++) {
+      double[] p = line.get(s);
+      double[] q = line.get(s + 1);
+      double len = dist(p, q);
+      TreeMap<Double, double[]> cuts = new TreeMap<>();
+      if (len > 1e-9) {
+        LineString seg = Geo.line(p, q);
+        for (Geometry g : shapes) {
+          for (Coordinate c : seg.intersection(g.getBoundary()).getCoordinates()) {
+            double t = ((c.x - p[0]) * (q[0] - p[0]) + (c.y - p[1]) * (q[1] - p[1])) / (len * len);
+            if (t * len > 1e-6 && (1.0 - t) * len > 1e-6) {
+              cuts.put(t, new double[] {c.x, c.y});
+            }
+          }
+        }
+      }
+      out.addAll(cuts.values());
+      out.add(q);
+    }
+    return out;
+  }
+
+  /** The line less its last {@code d} mm, cut at that length from its end. */
+  static List<double[]> cutEnd(List<double[]> line, double d) {
+    List<double[]> out = new ArrayList<>(line);
+    while (out.size() >= 2 && d > 1e-12) {
+      double[] b = out.get(out.size() - 1);
+      double[] a = out.get(out.size() - 2);
+      double l = dist(a, b);
+      if (l > d + 1e-12) {
+        double t = (l - d) / l;
+        out.set(out.size() - 1, new double[] {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t});
+        return out;
+      }
+      out.remove(out.size() - 1);
+      d -= l;
+    }
+    return out;
+  }
+
+  private static double length(List<double[]> line) {
+    double l = 0.0;
+    for (int i = 0; i + 1 < line.size(); i++) {
+      l += dist(line.get(i), line.get(i + 1));
+    }
+    return l;
+  }
+
+  /**
+   * A side of the pair along the centre line of its wide trace on {@code layer}, {@code sign} its
+   * side (1: the left): the pair's half-pitch from the middle, and inside a neck's core the neck's
+   * ({@link #NECK}). Where the middle enters a core the side leaves the wider pitch as far before
+   * as it moves in, straight to the narrower at the core's edge (45 degrees, in the band of the area
+   * round the core, where the area's rules hold and the wide trace is routed at its full width);
+   * where it leaves one, the same way out. Without necks, {@link #offset}.
+   */
+  static List<double[]> sideOf(Fat f, List<double[]> centre, double sign, int layer) {
+    List<Geometry> cores = neckShapes(f, layer, true);
+    if (cores.isEmpty()) {
+      return offset(centre, sign * f.half());
+    }
+    List<double[]> c = cutAt(centre, cores);
+    List<List<double[]>> runs = new ArrayList<>();
+    List<Double> halves = new ArrayList<>();
+    for (int s = 0; s + 1 < c.size(); s++) {
+      double[] a = c.get(s);
+      double[] b = c.get(s + 1);
+      Neck k = neckAt(f, new double[] {(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0}, layer, true);
+      double h = k == null ? f.half() : k.half();
+      if (halves.isEmpty() || Math.abs(halves.get(halves.size() - 1) - h) > 1e-12) {
+        runs.add(new ArrayList<>(List.of(a)));
+        halves.add(h);
+      }
+      runs.get(runs.size() - 1).add(b);
+    }
+    if (runs.size() <= 1) {
+      return offset(centre, sign * (halves.isEmpty() ? f.half() : halves.get(0)));
+    }
+    List<double[]> out = offset(runs.get(0), sign * halves.get(0));
+    for (int k = 1; k < runs.size(); k++) {
+      List<double[]> s = offset(runs.get(k), sign * halves.get(k));
+      double d = Math.abs(halves.get(k - 1) - halves.get(k));
+      if (halves.get(k - 1) > halves.get(k)) {
+        out = cutEnd(out, Math.min(d, length(out) / 2.0));
+      } else {
+        s = reversed(cutEnd(reversed(s), Math.min(d, length(s) / 2.0)));
+      }
+      for (double[] q : s) {
+        add(out, q);
+      }
+    }
+    return out;
+  }
+
+  /** The width the wide trace was routed at on {@code layer} at {@code q} (narrow in a neck's core). */
+  static double wideAt(Fat f, double[] q, int layer) {
+    Neck k = neckAt(f, q, layer, true);
+    return k == null ? 2.0 * f.half() + f.width() : 2.0 * k.half() + k.width();
+  }
+
+  /** A stretch of a side, its width, and the clearance it keeps from the pair's other side. */
+  record Run(List<double[]> pts, double width, double gap) {}
+
+  /**
+   * A side's line on {@code layer} in stretches of one width: inside a neck's area at the neck's
+   * width and gap, elsewhere at the pair's ({@link #NECK}). Without necks, the line whole.
+   */
+  static List<Run> runs(Fat f, List<double[]> line, int layer) {
+    List<Geometry> areas = neckShapes(f, layer, false);
+    if (areas.isEmpty() || line.size() < 2) {
+      return List.of(new Run(line, f.width(), f.clearance()));
+    }
+    List<double[]> c = cutAt(line, areas);
+    List<Run> out = new ArrayList<>();
+    List<double[]> pts = null;
+    Neck was = null;
+    for (int s = 0; s + 1 < c.size(); s++) {
+      double[] a = c.get(s);
+      double[] b = c.get(s + 1);
+      Neck k = neckAt(f, new double[] {(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0}, layer, false);
+      if (pts == null || k != was) {
+        if (pts != null) {
+          out.add(new Run(pts, was == null ? f.width() : was.width(), was == null ? f.clearance() : was.gap()));
+        }
+        pts = new ArrayList<>(List.of(a));
+        was = k;
+      }
+      pts.add(b);
+    }
+    out.add(new Run(pts, was == null ? f.width() : was.width(), was == null ? f.clearance() : was.gap()));
+    return out;
+  }
+
+  /** The clearance a lead keeps from the other side: a neck's gap if it lies all inside the neck's area. */
+  private static double leadGap(Fat f, List<double[]> lead, int layer) {
+    Neck k = null;
+    for (double[] q : lead) {
+      Neck at = neckAt(f, q, layer, false);
+      if (at == null) {
+        return f.clearance();
+      }
+      k = k == null || at.gap() > k.gap() ? at : k;
+    }
+    return k == null ? f.clearance() : k.gap();
   }
 
   /**

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 270" width="640" height="270" font-family="sans-serif" font-size="12">
+  <!-- to scale, 200 px a mm: the mainboard's DiffPair-100 (0.205 mm traces at a pitch of 0.409) entering NECK_M1_ETH (0.1 mm traces 0.1 mm apart) -->
+  <rect x="0" y="0" width="640" height="270" fill="#ffffff"/>
+  <rect x="220" y="10" width="400" height="200" fill="#fff4cc"/>
+  <rect x="282" y="10" width="338" height="200" fill="#ffe08a"/>
+  <line x1="220" y1="10" x2="220" y2="210" stroke="#b08800" stroke-dasharray="4 3"/>
+  <line x1="282" y1="10" x2="282" y2="210" stroke="#b08800" stroke-dasharray="4 3"/>
+  <text x="212" y="24" text-anchor="end" fill="#6b5300">the rule area's edge</text>
+  <text x="290" y="24" fill="#6b5300">its core's edge</text>
+  <!-- the wide trace as routed: 0.614 mm, 0.301 in the core -->
+  <polyline points="20,48.6 282,48.6 282,79.9 620,79.9" fill="none" stroke="#555555" stroke-dasharray="6 4"/>
+  <polyline points="20,171.4 282,171.4 282,140.1 620,140.1" fill="none" stroke="#555555" stroke-dasharray="6 4"/>
+  <!-- the two sides -->
+  <line x1="20" y1="69.1" x2="220" y2="69.1" stroke="#c0392b" stroke-width="41"/>
+  <polyline points="220,69.1 261.2,69.1 282,89.9 620,89.9" fill="none" stroke="#c0392b" stroke-width="20" stroke-linejoin="round"/>
+  <line x1="20" y1="150.9" x2="220" y2="150.9" stroke="#2c5aa0" stroke-width="41"/>
+  <polyline points="220,150.9 261.2,150.9 282,130.1 620,130.1" fill="none" stroke="#2c5aa0" stroke-width="20" stroke-linejoin="round"/>
+  <text x="20" y="232">0.205 mm traces, 0.204 mm apart</text>
+  <text x="300" y="232">0.1 mm traces, 0.101 mm apart</text>
+  <text x="20" y="252" fill="#555555">dashed: the wide trace as the router routed it, 0.614 mm, 0.301 mm in the core</text>
+  <text x="228" y="200" fill="#6b5300">band</text>
+</svg>

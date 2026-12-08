@@ -67,10 +67,11 @@ Glasgow's ADC pairs with no end need `we.pairs.loose` too. `we.pairs.again.passe
 2026-12-08 (the night's runs used 1). **`again` needs more heap**: the mainboard at heat 8 took 22.6 GB under
 `-Xmx20g`.
 
-**Running (2026-12-08 evening; the user: at most 16 to 18 GB for all runs):** the corner's control
-(`scratch-2026-12-06/u8/ctl.sh`: the three without `loose` on `cg5`/`cg6`'s jar; `cg1`/`cg3`, against which
-`loose` looked dear, were of an older jar), then Glasgow whole with the four switches at the plain default
-(`night8/`). Results go to `notes/11-pairs.md`, the conclusion to `state.md`.
+**Running (2026-12-08 evening; the user: at most 16 to 18 GB for all runs):** Glasgow whole with the four switches
+at the plain default (`night8/run.sh`, `glasgow-n8-p4`), then `night8/face.sh`: the nine pairs alone with and
+without `we.pairs.faceApart=8` (uncommitted, the user asked for it: the J1603 change), seeds 0 to 2; then `night8/after.sh` (the J1604 subset, the tests) and `night8/neck.sh` (`we.pairs.neck`, uncommitted, the user asked for it: the pairs narrowed inside the NECK_* areas). The corner's
+control is done: `pairs.loose` changes nothing in the corner. Results go to `notes/11-pairs.md`, the conclusion to
+`state.md`.
 
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
 comments do not refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history stays,

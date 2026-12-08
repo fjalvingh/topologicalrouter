@@ -1193,7 +1193,10 @@ for up to two more pairs.
 changes at once. In the corner `loose` has nothing to act on: its pairs all have ends there, and the ADC pairs it
 answers have no pad in `corner.nets` (P 0, N 0). So the extra open connections at Z10's ball P2 and the longer
 time are more likely the jar's, not `loose`'s. The control (`u8/ctl.sh`: `cg7` seed 0, `cg8` seed 1, the three
-without `loose` on the same jar) is running; if each SES equals `cg5`'s and `cg6`'s, `loose` changes nothing there.
+without `loose` on the same jar, 18:11): **`cg7` = `cg5` and `cg8` = `cg6` byte for byte** (184/189, 5 laid; 184/188,
+3 laid; 1804 and 2128 s). `loose` changes nothing in the corner; the extra open connection at Z10's ball P2 and the
+longer time against `cg1`/`cg3` are the newer jar's (the via at 46 pitches and what came with it), not `loose`'s.
+`cg8` names its open lead: `/FPGA/RAM + LVDS/Z10_N (to a): U8-P2' -> U8-P2`.
 
 **The open lead "null".** `cg6` reported `unrouted: null: U8-P2' -> U8-P2`. The lead from a pair's port to its
 pad is a net the pairs phase makes (`PairNets`, "Z10_N (to a)"): it is named in the routed board's net names, not
@@ -1205,3 +1208,128 @@ number. Both now fall back to the routed board's name (`Cli`; `RouteSome` in `u8
 
 **The review's state check (its T3)**: four whole mainboard runs had `-Dwe.check.local=true` (`mb-n6-a0`,
 `mb-n7-d0`, `-d1`, `mb-n7-pa0b`); it would have thrown on an inconsistency and did not. Done.
+
+## 2026-12-08, 17:50 to 18:10: why pairs are lost on whole boards, by cause (logs only, no run)
+
+Every open connection of a pair's nets (its wide net, its leads, its two nets when loose) in the logs of the whole
+mainboard runs with pairs (`mainboard-pairs0` to `-6`, `mb-n6-p0`, `mb-n7-pa0b`), Glasgow (`glasgow-p0`), the
+corner at U8 (`u8/cd5`, `cg*`) and the mainboard's pairs alone (`round/*.log`), sorted by the report's cause
+(scratch `paircause.py`, in the scratchpad). In an `again` run only the kept routing is reported: why a pair stayed
+open in the first routing is not in the log.
+
+**The mainboard** (eight whole runs; net numbers as the pairs phase gives them):
+
+| Pair | Lost in | Cause, as reported |
+|---|---|---|
+| ETH_TRD3 at J1603-3/5 | 6 of 8 (pairs2 to 6, `mb-n6-p0`), and every subset run (`sv0` to `sv2`, `st0`, `su0`, `t0`) | no room in the gap at the north end of J1603's channel, between pin 1 and ETH_TRD1's end (J1603-4/6); a trace of ETH_TRD1 in the way |
+| MPU_PCIE_CLK, MPU_PCIE_RX, PCIE_MPU_TX near J1604 | 6 cases in 5 runs (pairs0, 2, 3, 4, 6, `mb-n7-pa0b`) | "it has room by the count of the gaps, but its trace broke a rule there": spacing to another pair's trace, drawn 0.651 to 0.799 mm where 0.715 or 0.815 is asked (two wide nets of 0.613 mm with 0.1 mm in a neck-down area or 0.2 outside: the asked figure is right; the drawing is short of it) |
+| the leads at U1-A8', U1-B4' | pairs0 to 4 | no way at all from the ball to its port; gone since `keepExits` and `boneFirst` (pairs5 on) |
+| ETH_TRD0, MPU_PCIE_RX | 2 cases (`mb-n6-p0`, pairs6) | "there is room for it now: the room came after it was last tried" |
+| ETH_TRD0_N, loose | `mb-n7-pa0b` | the via it needs does not fit (plane vias of J1603-7, -8) |
+
+**J1603, the one place that loses the same pair every time.** J1603 is a 100-pin connector in two columns 3.08 mm
+apart (pads 0.7 by 0.2 at a 0.4 mm pitch), with a channel 2.4 mm wide between them. ETH_TRD3 is on pins 3 and 5 of
+the west column, ETH_TRD1 on pins 4 and 6 of the east column, straight across. In every run (`mb-n7-pa0b`'s end
+lines) ETH_TRD3's end faces east, into the channel (fan-in at x 109.17), and **ETH_TRD1's faces west, into the same
+channel** (x 110.75), 1.6 mm apart, face to face; ETH_TRD2 and ETH_TRD0 face outward. The designers (the omnibone
+source, read only) lead ETH_TRD3 east into the channel and north up it (y 83.5 to 81.0) out past pin 1, and
+**ETH_TRD1 east, outward** (to x 114.45), then round the connector's top end. Ours puts ETH_TRD1's end in the
+mouth of the only way ETH_TRD3 has. Each pair chooses its two ends' facing alone (`PairNets.join`: the sign that
+keeps P on the left, the one whose ends face each other more first, the other where an end's way out is blocked);
+another pair's end facing into the same space is not seen unless its copper is already in the exit.
+
+**The drawing between two pairs (J1604).** The three PCIe pairs leave J1604 side by side, each pair's two pins
+0.4 mm apart and the pairs 1.2 mm apart centre to centre (a GND pin between). The search finds room by its gaps,
+and the drawing puts two wide traces closer than their spacing, after which the repair leaves one open. This is
+T9's kind of fault (a drawn wire not told what its neighbour bends round), worse with wide traces. On the
+mainboard without pairs the drawing's broken rules are 2 to 8 of 16 or 17 open as well (`mb-n7-d0`, `-d1`, `mb-n6-l0`,
+`-l1`). The place where it happens is not in the log (the JSON's `why` has no position): it needs a run to find.
+
+**Glasgow** (`glasgow-p0`, pairs alone, 33 open pair connections; the corner `cd5`, 23): the wide nets with no
+room in gaps (16; 10) and the leads with no way at all (14; 12). The leads are what the morning of 2026-12-07
+found (an end inside the array brought out on the top layer: `pairs.boneFirst`). The wide nets that stay open are
+those from ports crowded at the array's corner (`cb6`: a wide trace needs 0.85 mm of front, the ports stand
+together facing the same way). Its pairs with no end are the ADC's (`pairs.loose`, above). A hypothesis of this
+evening was wrong and is not followed: that the leads are drawn at the pair's 0.2 mm; Glasgow has one net class
+(trace 0.09 mm, a pair 0.2 mm with 0.25 gap), and the leads are 0.09. (The "nearest gap" a lead's report names,
+between C14-1 and a via of /USB/CC1, is 30 mm from U8: the nearest of the narrow gaps round a reach that covers
+the whole free layer, as on 2026-12-07.)
+
+**The neck-down at the pins is not built for pairs.** The mainboard's rule areas `NECK_M1_ETH`, `NECK_M1_PCIE`,
+`NECK_U1`, `NECK_JACK` let a DiffPair-100 trace be 0.1 mm with a 0.1 mm gap (`.kicad_dru`, "Diff-pair neck-down at
+the pins"); the plan's step 3 put it with the fan-in. The wide net keeps its 0.613 mm there (it is asked 0.715 from
+the next pair, two full widths and the area's 0.1). Not the cause of a loss by itself, but room the pairs do not use
+exactly where they are lost (J1603 is in `NECK_M1_ETH`, J1604 in `NECK_M1_PCIE`).
+
+**What to fix first.** The ends' facing at J1603: one place, lost in 6 of 8 whole runs and in every subset run,
+reproduced in 2.5 minutes (`round/sub.sh`, `mb18.nets`, 4 GB), and general (two pairs' ends facing each other into
+one channel, or into one space too small for both). The change: when a pair's end would face another pair's end
+already made, within a few millimetres and into the same space, try the pair's other sign first. Then the drawing
+between wide traces (J1604), which needs a reproduction first.
+
+## 2026-12-08, 18:15 to 18:25: `we.pairs.faceApart=K`, no end facing another pair's end (the user: "do the J1603 change")
+
+The change for J1603 (above). ETH_TRD1 is made before ETH_TRD3 (`mb-n7-pa0b`'s end lines), and ETH_TRD3's other
+way already fails at J1601 ("J1601-1 lies in the way out of J1601-8 and J1601-9"): ETH_TRD3 alone cannot give way,
+so the test cannot depend on the ends made so far. **The switch** (off; `PairNets.FACE_APART`, `nominals`,
+`facingOthers`; the two ends of a pair now found by `twoEnds`, the code that was inline): before any end is made,
+every pair's two ends by their pads alone (middle, normal, width across). Of a pair's two ways, the one that turns
+no end towards another pair's end goes first; where both do, or neither, the order is as before. An end faces
+another where the other's middle lies ahead, at most K times the wider width across ahead and at most that width
+to the side, its normal within 22.5 degrees of the facing.
+
+A first test (45 degrees each way, no limit to the side) turned the wrong pair: the magjack's ends, two rows 2.54 mm
+apart and 1.01 mm to the side of each other, counted both ways, and on the mainboard ETH_TRD0 was turned, not
+ETH_TRD1. With the limit to the side (scratch `FaceLook`, the pads alone, no routing; in the scratchpad), K 8:
+
+| Board | Turned |
+|---|---|
+| The mainboard | ETH_TRD1 (to east at J1603, the designers' way); ETH_TRD0 (to the way it took anyway: its first fails at J1601) |
+| Glasgow | 7 of the 16 at U8 (Z13, Z15, Z11, Z9, Z7, Z5, Z3, Z1: ends facing each other across rows of the ball array) |
+| ulx3s | USB_FPGA_PULL_D, USB_FTDI_D |
+
+Unit test `PairFaceTest` (4 cases, passing). The switch's paragraph in `docs/switches/routing/`. **Queued**
+(`night8/face.sh`, after Glasgow): the nine pairs alone, seeds 0 to 2, with K 8 (`round/fk0` to `fk2`) and without
+(`fc0` to `fc2`), on one jar (`night8/rr-face.jar`). Then (`night8/after.sh`) **a reproduction of J1604 asked**:
+the pairs alone do not show it (their only broken rules are ETH_TRD3's at J1603: `round/g0`, `pa0`, `o0`, `pg0`),
+so `night8/j1604.nets` takes the nine pairs, the 16 nets with a pad along the PCIe pairs' path (x 137 to 150, y 83
+to 126) and the nets whose copper crossed it in `mb-n7-pa0b` or `mainboard-pairs4`: 51 nets; pairs alone
+(`j1604/jp0` to `jp2`) and with the three (`j30` to `j32`); then the test suite.
+
+## 2026-12-08, 18:30 to 18:45: `we.pairs.neck`, the pairs narrowed inside the rule areas (the user: "build the neck-down")
+
+The mainboard's custom rule "Diff-pair neck-down at the pins" lets DiffPair-100 be 0.1 mm wide with a 0.1 mm gap
+and 0.1 mm clearance inside `NECK_M1_ETH`, `NECK_M1_PCIE`, `NECK_U1`, `NECK_JACK` (track_width min 0.2 elsewhere).
+The pair already carried its gap there (`Pair.areaGap`, read by `Kicad.pairs`); the wide net kept 0.614 mm
+(`Rules.fixedWidth`: no local rule narrows it). The areas are not only at the pins: `NECK_M1_ETH` 6.8 by 4.8 mm,
+`NECK_M1_PCIE` 4.8 by 6.0, `NECK_U1` 7.5 by 10.3, `NECK_JACK` 21.8 by 9.7.
+
+**The switch** (off; `PairNets.NECK`, `Neck`, `necks`, `sideOf`, `runs`; `Locals.fixedNecks`):
+
+- In the join, for each area of `areaGap` the width (`drawnIn`, the rule's opt) and the clearance (`Rules.pair`,
+  or the area's gap and the margin, the larger) of P and N there: 0.1 and 0.101, half-pitch 0.1005, the wide net
+  0.301. The area shrunk by the band (the side's move in, 0.104, and a trace's width: 0.309) is a local area of its
+  own, the **core**, in which the wide net narrows (`Locals.fixedNecks`, honoured by `Locals.width` and the
+  signature; no other local rule touches a fixed net). Why a band: outside the area the rules ask 0.2 between P and
+  N and 0.2 of width, so the move from one pitch to the other must lie inside the area, where the wide trace was
+  routed full: the sides cannot narrow at the area's edge without leaving the room the routing kept.
+- In the split, a side's line is cut where the centre crosses a core's edge; each stretch is offset at its pitch,
+  and the side leaves the wider pitch as far before the edge as it moves in (45 degrees). Each side is drawn in
+  stretches cut at the area's edge, narrow inside (`runs`; one wire a stretch, only the full-width ones offered to
+  the skew's meanders). `laidBadly` takes the room as routed (narrow in a core), each stretch at its width for the
+  room, and the two sides apart by the neck's gap where either is inside the area. A lead keeps the neck's gap only
+  if all of it lies inside the area.
+- Not changed: the ends (launch, fan-in, ports) are made at the full pitch; an end in a core has its sides move in
+  from past the pads to the narrow pitch. The vias keep their spacing.
+
+Without the switch nothing changes: no necks, `sideOf` is `offset`, one stretch a side, the same wire numbers.
+Unit test `PairNeckTest` (5: the move at 45 degrees in and out, the stretches cut at the area's edge, without
+necks the offset itself, the wide net narrowing only in its areas), passing with `PairFaceTest`. The join alone on
+the mainboard (scratch `NeckLook`, in the scratchpad, 32 s, 1.1 GB): each of the nine pairs has the four necks, the
+wide net 0.301 at a core's centre and 0.614 outside. Docs: `docs/switches/routing/` (the paragraph and a picture to
+scale, `sw-pairs-neck.svg`).
+
+**Queued** (`night8/neck.sh`, after `after.sh`, jar `night8/rr-neck.jar`): `nkoff0` (the switch off, the pairs
+alone, seed 0; its SES against `fc0`'s), `nk0` to `nk2` (the pairs alone with it, against `fc0` to `fc2`), `jn0`
+to `jn2` (the J1604 subset with it, against `jp0` to `jp2`), and KiCad's check of `nk0` and `jn0` (the widths and
+gaps inside the areas as KiCad measures them).

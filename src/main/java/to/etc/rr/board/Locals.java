@@ -145,6 +145,13 @@ public final class Locals {
    */
   public final Map<Integer, End> ends = new LinkedHashMap<>();
 
+  /**
+   * A net of fixed width (a pair joined into one, {@link Rules#fixedWidth}) -> area -> the width it
+   * narrows to inside that area: the pair's neck-down ({@code plan.PairNets}, {@code
+   * -Dwe.pairs.neck}). No other local rule changes such a net's width.
+   */
+  public final Map<Integer, Map<Integer, Double>> fixedNecks = new LinkedHashMap<>();
+
   /** Each part's courtyard, front and back (either may be null), for the rules and the necks. */
   public final Map<String, Geometry[]> courtyards = new LinkedHashMap<>();
 
@@ -181,6 +188,7 @@ public final class Locals {
     c.rules.addAll(rules);
     c.necks.putAll(necks);
     c.ends.putAll(ends);
+    c.fixedNecks.putAll(fixedNecks); // (each net's map is not changed once put)
     c.courtyards.putAll(courtyards);
     c.netClass.putAll(netClass);
     c.netNames = netNames;
@@ -195,7 +203,7 @@ public final class Locals {
 
   /** Whether anything here changes a clearance or width anywhere. */
   public boolean active() {
-    if (!necks.isEmpty() || !ends.isEmpty()) {
+    if (!necks.isEmpty() || !ends.isEmpty() || !fixedNecks.isEmpty()) {
       return true;
     }
     for (Rule r : rules) {
@@ -527,6 +535,9 @@ public final class Locals {
     StringBuilder s = new StringBuilder(classOf(net)).append('|').append(r.clearance(net)).append('|');
     if (r.fixedWidth.contains(net)) {
       s.append("w|");
+      for (var e : fixedNecks.getOrDefault(net, Map.of()).entrySet()) {
+        s.append('n').append(e.getKey()).append('=').append(e.getValue()).append('|');
+      }
     }
     for (String p : names) {
       s.append(to.etc.rr.io.Dru.matches(p, nameOf(net)) ? '1' : '0');
@@ -624,6 +635,11 @@ public final class Locals {
   public double width(Rules r, int net, int layer, long mask) {
     double w = r.width(net);
     if (r.fixedWidth.contains(net)) {
+      for (var e : fixedNecks.getOrDefault(net, Map.of()).entrySet()) {
+        if ((mask & (1L << e.getKey())) != 0) {
+          w = Math.min(w, e.getValue());
+        }
+      }
       return w;
     }
     for (var e : necks.entrySet()) {
