@@ -216,6 +216,14 @@ public final class PairNets {
    */
   public static final boolean AGAIN = Boolean.getBoolean("we.pairs.again");
 
+  /**
+   * With {@link #AGAIN}: at most this many further routings ({@code -Dwe.pairs.again.passes=N};
+   * 2). Each is a whole routing of the board, and each keeps the best result so far in memory: 1
+   * halves the time a board needs beyond its first routing, at the price of the pairs a third
+   * routing would have taken.
+   */
+  public static final int AGAIN_PASSES = Integer.getInteger("we.pairs.again.passes", 2);
+
   /** Why a pair of the second routing is two loose nets. */
   static final String STAYED_OPEN = "as a pair it stayed open in a first routing";
 

@@ -1256,7 +1256,9 @@ public final class Cli {
       Connection conn = result.connections.get(wire);
       out.println(
           "  unrouted: net "
-              + names.getOrDefault(conn.netId, String.valueOf(conn.netId))
+              // (a pair's lead is a net of the routed board only: "NAME (to a)")
+              + names.getOrDefault(
+                  conn.netId, result.board.netNames.getOrDefault(conn.netId, String.valueOf(conn.netId)))
               + ": "
               + end(pads, conn.src)
               + " -> "

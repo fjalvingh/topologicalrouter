@@ -1185,3 +1185,23 @@ fault of the report).
 Laid as pairs: `cg5` five (Z12, Z14, Z13, Z4 tuned; Z6 not tuned, skew 20.53), `cg6` three (Z15 tuned; Z10 skew
 1.96; Z6 not tuned), against three each in `cg1` and `cg3`: with `loose` the corner trades a connection or two
 for up to two more pairs.
+
+## 2026-12-08, 17:30: the corner's `loose` reading was confounded; lead nets named; `again.passes` in the tree
+
+**The corner's comparison.** `cg5`/`cg6` (the three and `pairs.loose`, `night7/rr-195b257.jar`) were set against
+`cg1`/`cg3` (the three), but those ran on `rr-again.jar`, before the via at 46 pitches became the default: two
+changes at once. In the corner `loose` has nothing to act on: its pairs all have ends there, and the ADC pairs it
+answers have no pad in `corner.nets` (P 0, N 0). So the extra open connections at Z10's ball P2 and the longer
+time are more likely the jar's, not `loose`'s. The control (`u8/ctl.sh`: `cg7` seed 0, `cg8` seed 1, the three
+without `loose` on the same jar) is running; if each SES equals `cg5`'s and `cg6`'s, `loose` changes nothing there.
+
+**The open lead "null".** `cg6` reported `unrouted: null: U8-P2' -> U8-P2`. The lead from a pair's port to its
+pad is a net the pairs phase makes (`PairNets`, "Z10_N (to a)"): it is named in the routed board's net names, not
+in the design's. `RouteSome` printed the design's name (null); the router's own report (`Cli`) printed the net's
+number. Both now fall back to the routed board's name (`Cli`; `RouteSome` in `u8/cls2`, run by `u8/sub3.sh`).
+
+**`we.pairs.again.passes=N`** (2, the number of further routings), the night's scratch patch, is now in the tree
+(`PairNets.AGAIN_PASSES`), with its row and paragraph in `docs/switches/routing/`. Unchanged at its default.
+
+**The review's state check (its T3)**: four whole mainboard runs had `-Dwe.check.local=true` (`mb-n6-a0`,
+`mb-n7-d0`, `-d1`, `mb-n7-pa0b`); it would have thrown on an inconsistency and did not. Done.

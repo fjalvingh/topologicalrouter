@@ -34,6 +34,7 @@ that a later change can be measured against them again.
 | `we.pairs.locals` | on | default | With `pairs`: the nets made for the routing of a pair (its wide net, the leads to its ports) are to the custom rules of the class and name of the net they stand for (mainboard: a pair's leads keep the pairs' 0.2 mm in the U1 escape area, where every other net may come to 0.15). |
 | `we.pairs.noTurnBack` | on | default | With `pairs`: a pair's route may not turn by more than 90 degrees at a via (the sharpest turn its two vias are spaced for), judged by the trace pulled taut through the route's gates; the search plans again without that via. |
 | `we.pairs.again` | off | candidate | With `pairs`: where pairs routed as one wide net stay open, the board is routed again with those pairs as two loose nets each, and the routing with the fewest connections open is kept. |
+| <a id="we-pairs-again-passes"></a>`we.pairs.again.passes` | 2 | knob | With `pairs.again`: at most N further routings ([see below](#we-pairs-again)). |
 | `we.pairs.boneFirst` | off | candidate | With `pairs`: an end of a pair whose balls lie in a ball array, one of them three rings deep or more, starts at a port on a layer below, and both balls get a dog-bone; the lead-ins run from the dog-bones' vias to the port. |
 | `we.pairs.viaAhead` | off | candidate | With `pairs`: COS (-1 to 1) keeps the search from offering a pair's wide net a via point at which the straight way in from its pad and the straight way on to the goal turn sharper than that cosine, so that fewer plans are made only to be refused by `pairs.noTurnBack`. |
 | `we.pairs.wrap` | on | default | With `pairs`: where a pair turns at a via, the side on the outside of the turn, which passes the other net's via, is bent round that via at the clearance. |
@@ -290,6 +291,12 @@ pairs, against 34; three pairs laid as pairs and thirteen as loose nets; the tim
 
 !w The result does not get worse than the first routing, but the time can double or triple: every further
 !w routing is a whole one. Not yet judged over perturbed runs or on a whole board.
+
+`pairs.again.passes=N` (2) sets how many further routings there may be. Each is a whole routing, and the best
+result so far is kept in memory beside it: the whole mainboard with `pairs.again` at `--heat 8` ran out of an 8 GB
+heap in its third routing; under `-Xmx20g` it took 22.6 GB of memory. With 1 a board takes about
+twice the time of one routing, not three times; what it gives up are the pairs that open only in the second routing
+(the mainboard, seed 0: MPU_PCIE_CLK, open as a pair in the routing that was kept).
 
 <a id="we-pairs-bonefirst"></a>**`pairs.boneFirst` (off): a pair leaves a ball array as a ball does.** A ball three rings deep in
 an array leaves through a dog-bone: a via in the gap beside it, put there before the routing, and a trace from

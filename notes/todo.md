@@ -31,9 +31,11 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   coupled stage not merged (`pairs2.patch`, stale: to be ported). Plan, test boards and questions:
   `11-pairs.md`. Done since: steps 1 to 5 (laid as one wide net, vias in pairs, fan-in, ports, the skew by
   round meanders), the last copper check (`pairs.check`, as KiCad measures: copper in areas, circles).
-  Mainboard's pairs alone 36/39, 8 of 9 (2026-12-06). Next: Glasgow's U8 escape with pairs (the LVDS corner, 38
-  open at U8 against 2; a run with pairs 46 min against 6: the time first); PCIE_MPU_TX and ETH_TRD3 on the
-  whole mainboard.
+  Mainboard's pairs alone 36/39, 8 of 9 (2026-12-06). 2026-12-07: `pairs.again` (`.passes`), `boneFirst`,
+  `viaAhead`: the corner at U8 back to 3 open, the mainboard's pairs alone all nine. **On whole boards the pairs
+  lose to the other nets** (2026-12-08: the mainboard 5 of 9 laid and KiCad 19 against 15; Glasgow none laid, 45
+  against 24; `state.md`). Next: Glasgow with `pairs.loose` as well (its ADC pairs have no end); then why a pair
+  loses its way on a whole board that it finds alone (a pair routed before others, `pairs.first`, laid fewer).
 - **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
   640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
   `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends

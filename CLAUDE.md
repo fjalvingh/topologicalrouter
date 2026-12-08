@@ -56,38 +56,27 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-08, morning)
+## Now (2026-12-08, evening)
 
-**The night of 2026-12-07 to 08** (`build/eval-2026-11-17/night7/`; `notes/11-pairs.md` and
-`notes/12-review-fixes.md`, the last entries; uncommitted: commit only when asked). The pairs' three trial switches
-(`we.pairs.viaAhead=-0.5`, `boneFirst`, `again`; committed 0c378ba) on the whole boards: **the mainboard**
-(`mb-n7-pa0b`, seed 0, heat 8) 1223 / 1243, KiCad 19 open, 5 of 9 pairs laid, against pairs alone (`mb-n6-p0`) 1220,
-21, 7 laid, and no pairs 1225, 15; **Glasgow** (`glasgow-n7-pa`) 1287 / 1334, KiCad 45 open, no pair laid, against
-24 without pairs and 118 with pairs alone: not a gain yet. Its ADC pairs with no end stay unrouted unless
-`we.pairs.loose` is on too (`adc-l`: 192 / 193 as without pairs): **the next Glasgow run takes the four** (6 hours,
-18 GB). **`again` needs more heap** (it keeps the best result; the mainboard ran out of 8 GB: `night7/mb8.sh` gives
-20 GB at heat 8). Both whole runs had one further routing, not two (`night7/again-passes.patch`, a scratch patch,
-not in the tree). **`we.viaPitches=46` is the default** (195b257); the bench control is now `build/perturb/N-def`
-(with pairs: `N-pairs`, `N-pairs3`). The bench's times old against new are made (`fix1/quiet1`, every SES
-identical, the large boards faster), though beside a mainboard run. The five `we.x.*` corrections stay switches.
+**Read `notes/state.md` first**: the baselines at today's defaults (the mainboard `mb-n7-d0`/`-d1`: 1224 / 1225 of
+1243, KiCad 18 / 16 open; Glasgow `glasgow-n5-v`: 1313 / 1334, KiCad 19; the perturbed bench `build/perturb/N-def`)
+and the pairs phase (T8) in one table. **`we.viaPitches=46` is the default** (195b257). **Pairs on whole boards
+are not a gain yet**: the pairs' three trial switches (`we.pairs.viaAhead=-0.5`, `boneFirst`, `again`, 0c378ba)
+bring the count most of the way back, but the mainboard lays 5 of 9 pairs (7 with pairs alone) and Glasgow none;
+Glasgow's ADC pairs with no end need `we.pairs.loose` too. `we.pairs.again.passes=N` (2) is in the tree since
+2026-12-08 (the night's runs used 1). **`again` needs more heap**: the mainboard at heat 8 took 22.6 GB under
+`-Xmx20g`.
+
+**Running (2026-12-08 evening; the user: at most 16 to 18 GB for all runs):** the corner's control
+(`scratch-2026-12-06/u8/ctl.sh`: the three without `loose` on `cg5`/`cg6`'s jar; `cg1`/`cg3`, against which
+`loose` looked dear, were of an older jar), then Glasgow whole with the four switches at the plain default
+(`night8/`). Results go to `notes/11-pairs.md`, the conclusion to `state.md`.
+
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
-comments no longer refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history
-stays, "all documentation must stand by itself"): keep it so in whatever is written.
-
-**The review's fixes (2026-12-06 evening, 8e0a897; `notes/12-review-fixes.md`):** speed and corrections with
-the bench byte-identical (the control is now `build/perturb/R-def`); **blinkSP1 is routed inside its own
-outline and is no longer a board the defaults complete** (2 of 9 runs; there 46 pitches from the first round
-does best, so `late` has lost its reason: `notes/state.md`); six corrections behind `we.x.*` switches, judged
-on the bench that evening, waiting for the user and a mainboard night; `we.placeLog` (uncommitted with the
-last journal entries). Owed: the bench's times old against new on a quiet machine (`fix1/bench.sh`,
-`base.jar` against the current jar, one board at a time); a mainboard subset with the state check (T3).
-
-**The pairs phase (T8)** after the day of 2026-12-06 (`notes/11-pairs.md`, the last five entries): round
-meanders (`pairs.tune.round`); ETH_TRD1 laid again (`pairs.startTurn`; `PairCheck` by copper and by circles);
-the mainboard's pairs alone 36/39, 8 of 9, KiCad no error. Glasgow's escape at U8 with pairs is the corner test
-`scratch-2026-12-06/u8/sub2.sh JAR NAME "PROPS" SEED corner.nets` (25 min, 5 GB; above). The scratch tools of these days:
-`build/eval-2026-11-17/scratch-2026-12-06/` (`notes/boards.md`). The repository is to become public (the user,
-2026-12-03), so nothing secret goes into it.
+comments do not refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history stays,
+"all documentation must stand by itself"); nor to other programs or toolkits (2026-12-07). The scratch tools of
+these days: `build/eval-2026-11-17/scratch-2026-12-06/` and `night7/` (`notes/boards.md`). The repository is to
+become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Working rules
 

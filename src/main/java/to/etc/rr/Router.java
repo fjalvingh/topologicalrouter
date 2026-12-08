@@ -288,10 +288,11 @@ public final class Router {
       return best;
     }
     // The pairs that stayed open as one wide net, as two loose nets each in a routing of its own
-    // (PairNets.AGAIN): at most twice more, while a routing leaves fewer open than the best before.
+    // (PairNets.AGAIN): at most AGAIN_PASSES (2) times more, while a routing leaves fewer open than
+    // the best before.
     Set<String> apart = new java.util.TreeSet<>();
     RoutingResult last = best;
-    for (int pass = 0; pass < 2 && !apart.containsAll(last.lostPairs); pass++) {
+    for (int pass = 0; pass < PairNets.AGAIN_PASSES && !apart.containsAll(last.lostPairs); pass++) {
       apart.addAll(last.lostPairs);
       if (Boolean.getBoolean("we.pairs.debug")) {
         System.out.println("pairs routed again as loose nets: " + String.join(", ", apart));

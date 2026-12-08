@@ -14,6 +14,12 @@ first commit that reads the switch (`git log -S`); this Java version began on 20
 
 A new switch gets its line here, under its day, as well as its row and explanation on its group's page.
 
+## 2026-12-08
+
+| Switch | Default | Status | What it does |
+|---|---|---|---|
+| [`we.pairs.again.passes`](../routing/index.md#we-pairs-again) | 2 | knob | With `pairs.again`: at most N further routings (1 halves the time beyond the first routing). |
+
 ## 2026-12-07
 
 | Switch | Default | Status | What it does |

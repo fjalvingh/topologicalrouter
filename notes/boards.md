@@ -55,7 +55,13 @@ since a board or two flips on any small change. References that fail KiCad's DRC
   (`mb18.nets`, plane vias, 4 GB, about 2.5 min), `cls/` the `RouteSome` it runs; the jars of 4f62b3e's
   successors used to find ETH_TRD1's loss (`rr-<commit>.jar`); `pic/` the meander pictures.
   `scratch-2026-12-06/u8/`: `sub.sh NAME "PROPS" [SEED] [NETS]`, Glasgow's nets at U8 (`u8.nets`, 191 nets, 87
-  to 115 min) or its LVDS corner (`corner.nets`, 50 nets, 6 min without pairs, 46 with).
+  to 115 min) or its LVDS corner (`corner.nets`, 50 nets, 6 min without pairs, 46 with). `sub2.sh JAR NAME
+  "PROPS" [SEED] [NETS]` takes the jar (runs `round/cls`); `sub3.sh`, the same arguments, runs `u8/cls2`, a
+  `RouteSome` compiled against `night7/rr-195b257.jar` that names a pair's lead nets (2026-12-08; source
+  `tools/src/to/etc/rr/bench/RouteSome.java`). `adc.nets`: the 37 nets named /ADC/ (2 to 5 min).
+- `night7/` (2026-12-07 to 08): `mb8x.sh JAR NAME "PROPS" [ARGS]` (the whole mainboard at `--heat 8` under
+  `-Xmx${X:-20g}`, then KiCad's check), `rr-195b257.jar` (the default of 46 pitches), `rr-passes.jar` (the same with
+  `pairs.again.passes`, in the tree since 2026-12-08).
 - Perturbed sets: `night2/pt.sh NAME "PROPS"` (`W=JAR`, `JOBS=N`); one board with each switch: `sw/sw.sh JAR OUT BOARD`.
 - A few nets on a real board: `RouteSome out.ses nets.txt board.dsn [options]` (nets files `t1/union.nets`,
   `t1/j1603.nets`, `level.nets`, `rep/*.nets`, `step4/ring12-plus2.nets`).
