@@ -62,6 +62,9 @@ since a board or two flips on any small change. References that fail KiCad's DRC
 - `night7/` (2026-12-07 to 08): `mb8x.sh JAR NAME "PROPS" [ARGS]` (the whole mainboard at `--heat 8` under
   `-Xmx${X:-20g}`, then KiCad's check), `rr-195b257.jar` (the default of 46 pitches), `rr-passes.jar` (the same with
   `pairs.again.passes`, in the tree since 2026-12-08).
+- `night8/` (2026-12-08): `glasgow.sh JAR NAME SEED XMX "PROPS"` (Glasgow whole at heat 8, then KiCad), `face.sh`,
+  `after.sh`, `neck.sh` (the night's queue, each waiting on the one before by pid), `smoke/` (the neck's smoke run),
+  `read.py` (the night's results in one report, each set against its control).
 - Perturbed sets: `night2/pt.sh NAME "PROPS"` (`W=JAR`, `JOBS=N`); one board with each switch: `sw/sw.sh JAR OUT BOARD`.
 - A few nets on a real board: `RouteSome out.ses nets.txt board.dsn [options]` (nets files `t1/union.nets`,
   `t1/j1603.nets`, `level.nets`, `rep/*.nets`, `step4/ring12-plus2.nets`).

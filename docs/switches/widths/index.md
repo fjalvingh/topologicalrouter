@@ -18,7 +18,7 @@ controls (`--no-ends`, `--no-narrowing`, `--narrow-nets`; see [using the router]
 | <a id="we-neckshut"></a>`we.neckShut` | on | default | Where a part's pads cannot be reached at the default width, the nets that end inside its courtyard are narrowed there: halfway to the board's least width if that reaches them, else to it (PCBWorld 0024). `Router.neckShut`. |
 | <a id="we-ringapart"></a>`we.ringApart` | off | out | With `neckShut`: the pads of one net on such a part are each joined from outside it, not to each other (0024's ring of four ground bars). The pairs change, the routes still run bar to bar. Not solved. |
 | <a id="we-viawideend"></a>`we.viaWideEnd` | on | default | A via keeps other nets' traces as far off as the trace of its net that ends on it needs, where that trace is wider than the via (PCBWorld 0099: a 2.06 mm trace on a 0.889 mm via). `topo.Sites.keepOff`. |
-| `we.wideNarrow` | 0 | candidate | K > 0: a trace wider than the board's base trace pays K times the highest price of an over-full gate for each gate that a base trace fits and it does not. K = 1 is the candidate (PCBWorld 0044; the perturbed bench routes the same). `topo.Search`. |
+| `we.wideNarrow` | 0 | knob | K > 0: a trace wider than the board's base trace pays K times the highest price of an over-full gate for each gate that a base trace fits and it does not. K = 1 is the candidate (PCBWorld 0044; the perturbed bench routes the same). `topo.Search`. |
 
 ## The ends of a wide trace
 

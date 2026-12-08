@@ -44,7 +44,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 | [`we.placeLog`](../tools/index.md#we-placelog) | off | tool | Counts what becomes of every plan given to be placed (placed at which plan, refused and why, given up), printed at the end. |
 | [`we.pairs.startTurn`](../routing/index.md#we-pairs-startturn) | -0.5 | knob | With `pairs`: a route that leaves its end forward and swings back behind the pads beyond the outer pad goes round the end: not taken for P and N crossing. |
 | [`we.pairs.tune.round`](../routing/index.md#we-pairs-tune-round) | on | default | With `pairs.tune`: a meander's corners are quarter circles (its tops and turns half circles), not square. |
-| [`we.viaPitches.late`](../routing/index.md#we-viapitches-late) | 0 | candidate | K > 0, with `viaPitches`: the dear via for the first routes and the first K rounds of the negotiation (or all of it, when it ends sooner), the cheap one for everything after. |
+| [`we.viaPitches.late`](../routing/index.md#we-viapitches-late) | 0 | out | Taken out on 2026-12-08. K > 0, with `viaPitches`: the dear via for the first routes and the first K rounds of the negotiation (or all of it, when it ends sooner), the cheap one for everything after. |
 
 ## 2026-12-05
 
@@ -96,7 +96,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 | [`we.planes.joinNear`](../planes/index.md#we-planes-joinnear) | 3, 6, on | knob | With `planes.join`: besides the spanning tree's joins, each pad has a waiting join to this many nearest pads of its net. |
 | [`we.planes.joinRescue`](../planes/index.md#we-planes-joinrescue) | 3, 6, on | knob | With `planes.join`: a join for which no way had room is given one by `Ripup.rescue` (what of the router's own is in its way goes out, the join goes in, they are put back where they fit), kept only if the board then draws clean and nothing is open that was not. |
 | [`we.planes.joinRounds`](../planes/index.md#we-planes-joinrounds) | 3, 6, on | knob | With `planes.join`: rounds of counting and placing, at most. |
-| [`we.replan.more`](../routing/index.md#we-replan-more) | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. |
+| [`we.replan.more`](../routing/index.md#we-replan-more) | 0 | knob | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. |
 | [`we.replan.worth`](../routing/index.md#we-replan-worth) | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. |
 
 ## 2026-12-02
@@ -122,7 +122,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 | [`we.t9.guardOnward`](../drawing/index.md#we-t9-guardonward) | on | default | A wire is kept off the point where another net's wire leaves its pad only where its own way goes by that point. |
 | [`we.t9.repOld`](../drawing/index.md#we-t9-repold) | `all`, `as`, `all`, `route` | out | `skip`: the repair's negotiation leaves alone what was open before the drawing. |
 | [`we.viaWideEnd`](../widths/index.md#we-viawideend) | on | default | A via keeps other nets' traces as far off as the trace of its net that ends on it needs, where that trace is wider than the via (PCBWorld 0099: a 2.06 mm trace on a 0.889 mm via). |
-| [`we.wideNarrow`](../widths/index.md#we-widenarrow) | 0 | candidate | K > 0: a trace wider than the board's base trace pays K times the highest price of an over-full gate for each gate that a base trace fits and it does not. |
+| [`we.wideNarrow`](../widths/index.md#we-widenarrow) | 0 | knob | K > 0: a trace wider than the board's base trace pays K times the highest price of an over-full gate for each gate that a base trace fits and it does not. |
 
 ## 2026-11-29
 

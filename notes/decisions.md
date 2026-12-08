@@ -113,3 +113,8 @@ the day has the reasons and the measurements.
   user asked for the whole mainboard with pairs tonight beside it, "it should use the newest set of settings").
   Day runs: "do estimate the run, do not start (or ask for permission) if you estimate it running longer than
   30mns, but do NOT abort a run after 30 minutes if they take longer - that would be a waste of time".
+- **2026-12-08 (evening):** `viaPitches.late` out ("Take it out"); `replan.more` stays a knob, off, no runs planned
+  ("Keep as a knob, off"). `wideNarrow`: the user asked what "0044 flips" means (a PCBWorld board open or routed
+  by changes that should not matter, such as the margin; with `wideNarrow=1` routed at every margin; routed at
+  today's defaults without it); then "Keep as a knob, off". No more features while the queued trials wait to be judged
+  ("We should not add so much work that we need days of postponed testing").

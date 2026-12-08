@@ -71,9 +71,8 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.pairs.faceApart=K` | with pairs: of a pair's two ways, the one that turns no end towards another pair's end straight across goes first (J1603: ETH_TRD1 faced into the channel ETH_TRD3 needs) | which pairs it turns, from the pads (`11-pairs.md`) | the pairs alone, K 8, seeds 0 to 2 (queued after Glasgow); then the whole mainboard |
 | `-Dwe.pairs.neck` | with pairs: inside a rule area whose rules give the pair a narrower width or gap (the mainboard's `NECK_*`), the wide net is routed narrow (0.301 against 0.614) in the area less a band, the sides move in at 45 degrees in the band and are drawn narrow inside the area | the join alone: all nine pairs narrow in the four areas (`11-pairs.md`) | `night8/neck.sh` (queued): the pairs alone and the J1604 subset, seeds 0 to 2, KiCad |
 | `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged |
-| `-Dwe.viaPitches.late=K` | with `viaPitches`: the dear via until round K | the mainboard undecided against plain 46, Glasgow and blinkSP1 worse: it has lost its reason | nothing; to be taken out or left as a knob |
-| `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches | ALU 36 vias for 10 % less copper, omnibone-bareboard -8 vias for +31 %, km11g-big worse; the mainboard not worse | the user: whether the trade is wanted |
-| `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard no gain | the user's decision |
+| `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches | ALU 36 vias for 10 % less copper, omnibone-bareboard -8 vias for +31 %, km11g-big worse; the mainboard not worse | a knob, off (the user, 2026-12-08): no runs planned |
+| `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard no gain | a knob, off (the user, 2026-12-08): no runs planned |
 | `we.x.hist`, `x.hold`, `x.paths`, `x.restore`, `x.catchUp`, `x.viaApart` | the review's corrections (`12-review-fixes.md`) | the bench: `x.hist` gains on blinkSP1 and km11g-big, the others byte-identical; the mainboard, two seeds: 4 fewer routed, 4 to 6 more open by KiCad | they stay switches (the user, 2026-12-07); Glasgow not run |
 
 With `planes.join` the count of open connections has the plane groups in it and older controls' have not: compare
@@ -81,8 +80,7 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- `replan.more` (a trade of vias for copper) and `wideNarrow`: no hurry.
-- Whether `viaPitches.late` goes out (it no longer gains anywhere).
+- Nothing.
 
 ## Owed, not urgent
 

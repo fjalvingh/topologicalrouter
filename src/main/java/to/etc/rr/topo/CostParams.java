@@ -56,34 +56,6 @@ public final class CostParams {
   /** Per via: more than an over-full gate ever costs, see {@link #presCap}. */
   public double viaCost = 170.0;
 
-  /**
-   * With {@code -Dwe.viaPitches.late=K}: the price {@link #viaCost} takes from round K of the main
-   * negotiation on (0: none, or taken already: {@link #late}). Before it a via keeps the dear price.
-   */
-  public double viaLate = 0.0;
-
-  private boolean lateDone;
-
-  /**
-   * {@code -Dwe.viaPitches.late}: the cheap via from here on. Called at round K of a negotiation,
-   * after the main negotiation where that ended before round K, and by a context that takes up a
-   * routing made after the change ({@code Router.adopt}: the parent of the raced variants, a run
-   * that goes on from a routing), so that everything after the first K rounds, in whatever
-   * context, searches at one price.
-   */
-  public void late() {
-    if (viaLate > 0.0) {
-      viaCost = viaLate;
-      viaLate = 0.0;
-      lateDone = true;
-    }
-  }
-
-  /** Whether {@link #late} has changed the price. */
-  public boolean lateDone() {
-    return lateDone;
-  }
-
   /** Vias one connection may take. */
   public int maxVias = 4;
 
@@ -128,8 +100,6 @@ public final class CostParams {
     c.hWeight = hWeight;
     c.batch = batch;
     c.viaCost = viaCost;
-    c.viaLate = viaLate;
-    c.lateDone = lateDone;
     c.maxVias = maxVias;
     c.viaTries = viaTries;
     c.unviaSweeps = unviaSweeps;
@@ -155,15 +125,6 @@ public final class CostParams {
    */
   public static final double VIA_PITCHES = Double.parseDouble(System.getProperty("we.viaPitches", "46"));
 
-  /**
-   * With {@link #VIA_PITCHES}: {@code -Dwe.viaPitches.late=K} keeps the dear via (170 pitches) for
-   * the first routes and the first K rounds of the main negotiation, and the cheap one after
-   * ({@link #late}: also where the negotiation ends before round K, and after the race). On
-   * blinkSP1 the cheap via from the start left 2.3 connections open a variant after the negotiation
-   * against 1.1: layers changed before anything had been sorted out.
-   */
-  public static final int VIA_LATE_ROUND = Integer.getInteger("we.viaPitches.late", 0);
-
   public static CostParams forMap(PlanarMap pmap) {
     return forMap(pmap, Map.of());
   }
@@ -183,8 +144,7 @@ public final class CostParams {
     // rip-up sorts that layer out, and changes layer only if its route there is still over-full in
     // several places at the highest price; with a cheap via it would change layer in the first
     // round, before anything has been sorted out.
-    params.viaCost = VIA_PITCHES > 0.0 && VIA_LATE_ROUND <= 0 ? VIA_PITCHES * pitch : 1.7 * params.presCap();
-    params.viaLate = VIA_PITCHES > 0.0 && VIA_LATE_ROUND > 0 ? VIA_PITCHES * pitch : 0.0;
+    params.viaCost = VIA_PITCHES > 0.0 ? VIA_PITCHES * pitch : 1.7 * params.presCap();
     for (var e : overrides.entrySet()) {
       params.set(e.getKey(), e.getValue());
     }

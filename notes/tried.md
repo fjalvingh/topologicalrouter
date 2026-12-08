@@ -108,3 +108,12 @@ was open before the drawing** (`repOld=skip`, 2026-12-01): PocketBeagle 122 agai
   nothing more or less routed. Still for the user to decide (T21).
 - **The layer rule for planes** (`-Dwe.planes.dear=K`, off): on ulx3s a third less trace on In1.Cu, but the end no
   better and slower; the traces cut GND on In2.Cu instead. The night of 2026-12-03 has it once more.
+
+## The price of a via (2026-12-05 to 08)
+
+- **`-Dwe.viaPitches.late=K`** (the dear via of 170 pitches for the first K rounds of the main negotiation, then the
+  default of 46; taken out 2026-12-08, the user: "Take it out"). Made for blinkSP1, which lost with the cheap via
+  from the start (K 8: 12 of 36 variants complete, 1.17 open a variant, against 14 of 40 and 1.10 with the dear via).
+  Under the default of 46: the mainboard undecided against plain 46 (`mb-n6-l0`, `-l1` against `mb-n7-d0`, `-d1`),
+  Glasgow and blinkSP1 worse. The code (`CostParams.late`, `viaLate`, `VIA_LATE_ROUND`, `Router.Kept.viaLate`, the
+  calls in `Router` and `Ripup`) is in git before the commit that takes it out.

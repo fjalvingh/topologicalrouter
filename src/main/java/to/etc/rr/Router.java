@@ -255,8 +255,6 @@ public final class Router {
     /** The joins of plane nets that are connections in it ({@code Context.joined}). */
     public List<Integer> joined = List.of();
 
-    /** Whether it was made after the via took its late price ({@code CostParams.late}). */
-    public boolean viaLate;
   }
 
   public static RoutingResult routeBoard(Board board) {
@@ -2215,7 +2213,6 @@ public final class Router {
     k.wireNet = Collections.unmodifiableMap(new LinkedHashMap<>(wireNet));
     k.maps = maps;
     k.joined = List.copyOf(ctx.joined);
-    k.viaLate = ctx.params.lateDone();
     return k;
   }
 
@@ -2239,9 +2236,6 @@ public final class Router {
       state.hist = kept.hists.get(i).clone();
     }
     ctx.params.presFac = kept.pres;
-    if (kept.viaLate) {
-      ctx.params.late(); // (what follows searches at the price the routing ended with)
-    }
     ctx.rounds = kept.rounds;
     ctx.broke = new LinkedHashMap<>(kept.broke);
     for (var e : kept.flags.entrySet()) {
@@ -2677,7 +2671,6 @@ public final class Router {
     if (opts.ripup) {
       Ripup.negotiate(ctx, resumed ? ctx.rounds + ctx.params.maxRounds : null);
     }
-    ctx.params.late(); // (-Dwe.viaPitches.late: the cheap via after the main negotiation, however short it was)
     stage(ctx, "negotiated", null);
     if ("try".equals(System.getProperty("we.t9.settleLegal", "rip"))) {
       // experiment: before the settle rips, an over-full gate first loses a wire that fits elsewhere

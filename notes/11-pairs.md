@@ -1333,3 +1333,23 @@ scale, `sw-pairs-neck.svg`).
 alone, seed 0; its SES against `fc0`'s), `nk0` to `nk2` (the pairs alone with it, against `fc0` to `fc2`), `jn0`
 to `jn2` (the J1604 subset with it, against `jp0` to `jp2`), and KiCad's check of `nk0` and `jn0` (the widths and
 gaps inside the areas as KiCad measures them).
+
+**18:45 to 19:05, a smoke run before the night** (the user: "do 1 and 2"). The four Ethernet pairs and
+PCIE_MPU_TX (`night8/smoke/s.nets`, 10 nets; J1603 in `NECK_M1_ETH`, the magjack J1601 in `NECK_JACK`, J1604 and
+U1), `-Xmx2g`, one worker, portfolio 2, seed 0, beside Glasgow (2.5 to 2.8 GB, 2 min):
+
+| Run | Routed | Laid | Not laid |
+|---|---|---|---|
+| `off` (no neck) | 30/31 | 5 | |
+| `on` (neck) | 26/31 | 3 | ETH_TRD2 "P and N would cross at an end"; ETH_TRD0 open in the routing ("the room came after it was last tried") |
+| `on2` (neck, `round` mended) | 28/31 | 4 | ETH_TRD0, as in `on` |
+
+ETH_TRD2's route leaves the magjack's end (pitch 2.03 mm) north, swings east and comes back south past P's pad,
+crossing the pads' line 2.03 mm from the end's middle, 1.0 mm beyond P's centre: narrow there (in `NECK_JACK`'s
+core), it fits where the full width never did. The split's test of a route going round its own end (`round`, of
+`pairs.startTurn`) asks the crossing to be 1.5 pitches out (3.05 mm), so it took the pair for crossed. **Mended
+under the switch only** (`nkoff0` must stay byte-identical with `fc0`): with `neck` the crossing need only lie
+beyond the two pads (their copper along the pads' line). KiCad on `on2` (`smoke/k-on2`): **no error**; 22 stretches
+drawn at 0.1 mm, 10 at 0.205; one dangling track of PCIE_MPU_TX_P at U1 (146, 138), 1.5 mm, which `off` has as well
+(not the neck's). ETH_TRD0's loss is the routing's, one seed on two variants: the night's runs judge it.
+`night8/rr-neck.jar` was rebuilt with the mend before `neck.sh` started. The night's report: `night8/read.py`.

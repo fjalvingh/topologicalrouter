@@ -3126,6 +3126,17 @@ public final class PairNets {
         double k = da / (da - db);
         double cx = a[0] + (b[0] - a[0]) * k - m[0];
         double cy = a[1] + (b[1] - a[1]) * k - m[1];
+        if (NECK) {
+          // (beyond the pads, however near: a route narrowed in a neck goes round its end closer
+          // than a pitch beyond the outer pad; the magjack J1601, 2.03 mm pitch, 1.0 mm beyond)
+          double out = pitch / 2.0;
+          for (Pad pad : List.of(end.p(), end.n())) {
+            for (Coordinate c : pad.shape.getCoordinates()) {
+              out = Math.max(out, Math.abs((c.x - m[0]) * ux + (c.y - m[1]) * uy));
+            }
+          }
+          return Math.abs(cx * ux + cy * uy) > out;
+        }
         return Math.abs(cx * ux + cy * uy) >= 1.5 * pitch; // (half the pitch to the outer pad, then a pitch)
       }
       gone += dist(a, b);

@@ -45,10 +45,10 @@ that a later change can be measured against them again.
 | <a id="we-pairs-first"></a>`we.pairs.first` | off | candidate | With `pairs`: a pair's connection is placed and routed again before those of single nets; one run of the whole mainboard laid fewer pairs with it (4 of 9, 7 without). |
 | `we.pairs.trimVia` | on | default | With `pairs`: where a piece of the pair starts or ends at a via, its line is taken straight from the via's centre to its first point outside the via before the two traces are offset from it. |
 | <a id="we-pairs-debug"></a>`we.pairs.debug` | off | tool | With `pairs`: where a pair's two traces could not be laid, where and how much of a trace left the room of the wide one. |
-| `we.replan.more` | 0 | candidate | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
+| `we.replan.more` | 0 | knob | N > 0: a connection the settle plans again may take N more vias than it has, each only where it saves `replan.worth` pitches of trace; one without a via that is over 1.25 times its straight line is planned again too. See below. |
 | <a id="we-replan-worth"></a>`we.replan.worth` | 30 | knob | With `replan.more`: what each added via must save, in pitches of trace. At 0 a board with no need of vias gets dozens, each for a millimetre or two (ALU 2 -> 55 vias for 8 % less copper). |
 | `we.viaPitches` | 46 | default | A via costs N median pad pitches of trace in every search; 0: 170 pitches, the price before 2026-12-07. See below. |
-| <a id="we-viapitches-late"></a>`we.viaPitches.late` | 0 | candidate | K > 0, with `viaPitches`: the dear via (170 pitches) for the first routes and the first K rounds of the negotiation (or all of it, when it ends sooner), the cheap one for everything after. See below. |
+| <a id="we-viapitches-late"></a>`we.viaPitches.late` | 0 | out | Taken out on 2026-12-08: it no longer gained anywhere. It was: K > 0, with `viaPitches`: the dear via (170 pitches) for the first routes and the first K rounds of the negotiation (or all of it, when it ends sooner), the cheap one for everything after. See below. |
 | `we.layerDir` | 0 | out | K > 0: each routed layer gets a direction (across or up and down, alternating, or as `we.layerDir.layers` names them), and a millimetre a search moves across it costs K more. See below. |
 | <a id="we-layerdir-layers"></a>`we.layerDir.layers` | (alternate) | knob | With `layerDir`: `F.Cu:h,B.Cu:v`; h across, v up and down, - none. |
 | <a id="we-t9-settlelegal"></a>`we.t9.settleLegal` | `rip` | out | `try`: before the settle rips an over-full gate's wires, each is tried elsewhere with room on every gate. Finds little to do (PocketBeagle 201 against 188). The repair does it instead ([`t9.repLegal`](../drawing/index.md)). |
@@ -60,7 +60,7 @@ that a later change can be measured against them again.
 | <a id="we-t1-blockers"></a>`we.t1.blockers` | 0 | out | When what blocks an open connection is ripped: 0 always, 1 not in the repair's negotiations, 2 only when no gate is over-full. Worse. |
 | <a id="we-t1-squeeze"></a>`we.t1.squeeze` | 0 | out | N > 0: a via that squeezes a wire alone on a gate under one trace wide for N rounds has its connection ripped. The bench a little better, the mainboard over three seeds 321 per variant against 317, a quarter slower. |
 | <a id="we-t1-viaroom"></a>`we.t1.viaRoom` | 0 | out | N > 0: a via keeps room for N wires from each corner of its triangle. A subset better (29 -> 13), the perturbed bench worse (km11g-big 225 -> 284). `topo.Kernel`. |
-| `we.wideNarrow` | 0 | candidate | A price in the search for a wide trace in a narrow gate: see [widths](../widths/index.md). |
+| `we.wideNarrow` | 0 | knob | A price in the search for a wide trace in a narrow gate: see [widths](../widths/index.md). |
 | `we.planes.dear` | 1 | candidate | A price in the search for a trace on a plane's only layer: see [planes](../planes/index.md). |
 
 The evidence for the `t1` switches: `notes/07-night-2026-11-22.md`, from "The night of 2026-11-23 to 24"; all
@@ -157,8 +157,9 @@ then makes it cheap. A negotiation that ends before round K makes it cheap at it
 the negotiation searches with the cheap via, whichever round the variant got to, and the steps that follow the
 race on the result it kept do so too. (Until 2026-12-06 a variant that ended before round K kept the dear via
 to its end, and the steps after the race always had it; the figures below were measured so.) On blinkSP1 at 46 pitches, K = 8 gives 12 of 36 variants complete and 1.17 open a variant
-at the end (the dear via: 14 of 40 and 1.10), every run complete; K = 4: 10 of 60 and 1.53. Whether the large
-boards keep their gain with it is still to be measured.
+at the end (the dear via: 14 of 40 and 1.10), every run complete; K = 4: 10 of 60 and 1.53. Under the default of 46 it
+lost its reason: the mainboard was undecided against the plain 46, Glasgow and blinkSP1 came out worse, and it
+was **taken out on 2026-12-08** (the user).
 
 ## <a id="we-pairs"></a>Differential pairs as pairs: `pairs`
 
@@ -362,7 +363,9 @@ plus a trace's width) and routes the wide net at the narrow width inside what is
 drawn, each side keeps its pitch up to the band, moves in at 45 degrees in the band and runs at the narrow pitch
 in the core; it is drawn narrow from the area's edge on, so the area's rules hold wherever the side is narrow or
 close to the other. The way out of the core is the same, the other way round. The meanders that tune the skew go
-only on the stretches at the full width.
+only on the stretches at the full width. A route narrowed so can go round its own end closer than a full one
+(the magjack J1601, 1 mm beyond a pad at a 2 mm pitch); with the switch such a route counts as going round the end
+when it crosses the line of the two pads beyond them, not a pitch beyond the outer pad as otherwise.
 
 ![A pair entering a neck-down area, to scale: the sides narrow at the area's edge, move in at 45 degrees in the band, and keep the narrow pitch in the core](sw-pairs-neck.svg)
 

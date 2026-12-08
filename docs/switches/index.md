@@ -154,10 +154,10 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.planes.joinNear` | 3, 6, on | knob | [planes](planes/index.md#we-planes-joinnear) |
 | `we.planes.joinRounds` | 3, 6, on | knob | [planes](planes/index.md#we-planes-joinrounds) |
 | `we.planes.joinRescue` | 3, 6, on | knob | [planes](planes/index.md#we-planes-joinrescue) |
-| `we.replan.more` | 0 | candidate | [routing](routing/index.md#we-replan-more) |
+| `we.replan.more` | 0 | knob | [routing](routing/index.md#we-replan-more) |
 | `we.replan.worth` | 30 | knob | [routing](routing/index.md#we-replan-worth) |
 | `we.viaPitches` | 46 | default | [routing](routing/index.md#we-viapitches) |
-| `we.viaPitches.late` | 0 | candidate | [routing](routing/index.md#we-viapitches-late) |
+| `we.viaPitches.late` | 0 | out | [routing](routing/index.md#we-viapitches-late) |
 | `we.layerDir` | 0 | out | [routing](routing/index.md#we-layerdir) |
 | `we.layerDir.layers` | (alternate) | knob | [routing](routing/index.md#we-layerdir-layers) |
 | `we.ringApart` | off | out | [widths](widths/index.md#we-ringapart) |
@@ -212,7 +212,7 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.t9.replay` | off | tool | [drawing](drawing/index.md#the-replay) |
 | `we.t9.settleLegal` | `rip` | out | [routing](routing/index.md#we-t9-settlelegal) |
 | `we.viaWideEnd` | on | default | [widths](widths/index.md#we-viawideend) |
-| `we.wideNarrow` | 0 | candidate | [widths](widths/index.md#we-widenarrow) |
+| `we.wideNarrow` | 0 | knob | [widths](widths/index.md#we-widenarrow) |
 | `we.x.catchUp` | off | candidate | [routing](routing/index.md#we-x-catchup) |
 | `we.x.hist` | off | candidate | [routing](routing/index.md#we-x-hist) |
 | `we.x.hold` | off | candidate | [routing](routing/index.md#we-x-hold) |

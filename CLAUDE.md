@@ -69,7 +69,7 @@ Glasgow's ADC pairs with no end need `we.pairs.loose` too. `we.pairs.again.passe
 
 **Running (2026-12-08 evening; the user: at most 16 to 18 GB for all runs):** Glasgow whole with the four switches
 at the plain default (`night8/run.sh`, `glasgow-n8-p4`), then `night8/face.sh`: the nine pairs alone with and
-without `we.pairs.faceApart=8` (uncommitted, the user asked for it: the J1603 change), seeds 0 to 2; then `night8/after.sh` (the J1604 subset, the tests) and `night8/neck.sh` (`we.pairs.neck`, uncommitted, the user asked for it: the pairs narrowed inside the NECK_* areas). The corner's
+without `we.pairs.faceApart=8` (uncommitted, the user asked for it: the J1603 change), seeds 0 to 2; then `night8/after.sh` (the J1604 subset, the tests) and `night8/neck.sh` (`we.pairs.neck`, uncommitted, the user asked for it: the pairs narrowed inside the NECK_* areas). Then `night8/bench.sh`: the bench check of taking `viaPitches.late` out (2026-12-08, the user). The night's report: `python3 -I build/eval-2026-11-17/night8/read.py`. The corner's
 control is done: `pairs.loose` changes nothing in the corner. Results go to `notes/11-pairs.md`, the conclusion to
 `state.md`.
 

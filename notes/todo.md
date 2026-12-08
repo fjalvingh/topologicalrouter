@@ -63,9 +63,9 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   0.001). Find which variant is kept and why, and whether `padArcs` or the margin does it.
 - **T20. Unexplained: ulx3s takes 30 to 45 min once its ball gaps are open** (8 to 22 min variants). Where the time
   goes (`-Dwe.stageTimes=true`, `-Dwe.negLog`). `--fast` leaves out the repair's negotiation rounds.
-- **T21. Boards that flip on any small change**: 0034 (`bridge.merged`, done), 0044 (`wideNarrow`, off; K = 1 the
-  candidate), 0086 (routes 10 to 12 of 13 by any sub-micrometre change, cause not found). `wideNarrow` is the
-  user's to decide.
+- **T21. Boards that flip on any small change**: 0034 (`bridge.merged`, done), 0044 (`wideNarrow`, a knob, off; K = 1 the
+  candidate), 0086 (routes 10 to 12 of 13 by any sub-micrometre change, cause not found). `wideNarrow` stays a
+  knob, off (the user, 2026-12-08).
 - **T23. A via or trace in a plane pad's spokes starves its thermal relief** (KiCad's `starved_thermal`): Glasgow
   90 against the designers' 18, CPArti 49 against 4, ulx3s 40 to 48. Keep traces off a plane pad's spokes, or
   count them as KiCad does (`tools/starved.py`). Part of T24 where the pours share the routed layers.
