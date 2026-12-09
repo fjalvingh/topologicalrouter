@@ -360,8 +360,8 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--trace-width MM`, `--clearance MM`, `--via DIAMETER DRILL` | override the DSN's rules (`--clearance` sets one clearance for every net, its class's or not) |
 | `--ignore-keepouts` | drop the DSN's keepout areas |
 | `--margin MM` | extra clearance routed with, so nothing sits on a limit (default 0.001) |
-| `--workers N` | threads (default: all cores; 1 = no parallelism) |
-| `--portfolio N` | routing variants raced per pass, the best kept (default: one per worker, at most 8; 1 = off) |
+| `--workers N` | threads (default: all cores; 1 = no parallelism). The routing is the same with any number: fewer workers take longer |
+| `--portfolio N` | routing variants raced per pass, the best kept (default 8, whatever the machine; 1 = off). The workers decide how many run at once, not how many are raced: with one worker the eight are routed one after the other |
 | `--heat N` | variants raced at once (default 4). Each works on one thread and holds a routing of the whole board, so a larger heat is faster on a machine with cores to spare and takes that much more memory (a large board: about 2 GB of heap per variant). A board the first heat connects completely ends there, so on such a board a larger heat lets more variants compete and the result can differ |
 | `--fast` | quicker and less thorough: what costs most time for what it gains is left out (at most 2 variants raced unless `--portfolio` says otherwise; the repair rips a wire of an over-full gap without first trying it elsewhere, and does not negotiate again after a rule was broken), and more connections may stay open. Without it the router does all it can |
 | `--quiet`, `--seed N` | no progress bar; the seed of the router's random draws (the restarts of its first choice of plans; each raced variant takes the seed plus its number). The same seed gives the same result |
@@ -376,6 +376,13 @@ is turned on by `=true` only. All of them, grouped by the step they change and
 with drawings, are in [the router's switches](../switches/index.md).
 
 Options may be abbreviated to a unique prefix and written `--opt=value`.
+
+!w A raced variant that fails inside the router is left out of the race: the others go on and the
+!w best of them is kept. The output then has a line starting `WARNING: variant 3 of 8 failed and
+!w is left out:` with what it failed on, and the error stream has the whole of it at the moment
+!w it happens. The routing is as good as the other variants made it, and the same on every run,
+!w but such a line is a fault of the router: please report it with the board. When every variant
+!w fails, or the memory runs out, the run ends with the error.
 
 ## Settings
 

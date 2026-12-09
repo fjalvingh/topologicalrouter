@@ -1012,6 +1012,7 @@ public final class Router {
     }
     stats.improved = better;
     stats.race = raced.race();
+    stats.dropped = raced.dropped();
     List<Integer> open = new ArrayList<>(ctx.unrouted);
     Collections.sort(open);
     RoutingResult result =
@@ -2247,8 +2248,15 @@ public final class Router {
     }
   }
 
-  /** What a raced variant hands back: which it is, how good its routing is, and the routing. */
-  record Outcome(Raced raced, Kept kept) {
+  /**
+   * What a raced variant hands back: which it is, how good its routing is, and the routing; or, of
+   * a variant that failed, which it is and what it failed with.
+   */
+  record Outcome(Raced raced, Kept kept, int variant, RuntimeException failed) {
+    Outcome(Raced raced, Kept kept) {
+      this(raced, kept, raced.variant(), null);
+    }
+
     Key key() {
       return raced.key();
     }
@@ -2262,8 +2270,11 @@ public final class Router {
    */
   public record Raced(int variant, Key key, double seconds, List<String> stages) {}
 
-  /** What {@link #routePortfolio} gives: the routing kept, and every variant raced for it. */
-  record Portfolio(Realized realized, List<Raced> race) {}
+  /**
+   * What {@link #routePortfolio} gives: the routing kept, every variant raced for it, and a line
+   * for each variant that failed and was left out.
+   */
+  record Portfolio(Realized realized, List<Raced> race, List<String> dropped) {}
 
   /** Vias the routing's wires go through: via pads that end a routed connection. */
   static int viasUsed(Context ctx, Map<Integer, List<double[]>> lines) {
@@ -2296,7 +2307,17 @@ public final class Router {
    * happened to have. Waiting for the whole heat costs the time of its slowest variant (RAM
    * Selector Tree a third more, the other boards a second or less); a cut-off by time would save
    * most of that but make the routing depend on the machine. The choice does not depend on which
-   * finishes first. With {@link Options#raceAll} every heat is raced.
+   * finishes first. With {@link Options#raceAll} every heat is raced. How many are raced does not
+   * depend on the machine either: {@link Options#portfolio}, or all of {@link #VARIANTS} ({@link
+   * Options#FAST_VARIANTS} when fast); a heat is the same variants whatever the workers, of which
+   * as many run at once as there are workers.
+   *
+   * <p>A variant that fails with an exception is left out, with a line in {@link
+   * Portfolio#dropped}, and the others go on: the same input fails the same way every time, so the
+   * routing kept is still the same on every run, and a fault in one variant does not cost the
+   * hours of the others. Only when every variant raced has failed does the run fail, with the
+   * failure of the first of them. An {@link Error} (memory that ran out) is not such a failure: it
+   * ends the run at once.
    *
    * <p>Each variant works on a copy of the context ({@link Context#copy}); the sinks of progress
    * and events are shared, so only the plain variant reports progress, and live events come from
@@ -2306,14 +2327,13 @@ public final class Router {
       Context ctx, int drcRounds, boolean dropViolators, boolean resumed) {
     int count = ctx.options.portfolio;
     if (count <= 0) {
-      int workers = ctx.workers == null ? Parallel.cpuCount() : ctx.workers;
-      count = Math.max(1, Math.min(VARIANTS.length, workers));
-      if (ctx.options.fast) {
-        count = Math.min(count, Options.FAST_VARIANTS);
-      }
+      // The same on every machine: which variants are raced decides the routing kept, so it must
+      // not follow the cores. The workers decide only how many of a heat run at once (below).
+      count = ctx.options.fast ? Math.min(VARIANTS.length, Options.FAST_VARIANTS) : VARIANTS.length;
     }
+    int workers = Math.max(1, ctx.workers == null ? Parallel.cpuCount() : ctx.workers);
     if (count == 1 || Parallel.inside()) {
-      return new Portfolio(routeOnce(ctx, drcRounds, dropViolators, resumed), List.of());
+      return new Portfolio(routeOnce(ctx, drcRounds, dropViolators, resumed), List.of(), List.of());
     }
     boolean all = ctx.options.raceAll;
     Context given = ctx;
@@ -2327,6 +2347,8 @@ public final class Router {
     Outcome best = null;
     boolean complete = false;
     List<Raced> race = new ArrayList<>();
+    List<String> dropped = new ArrayList<>();
+    RuntimeException failed = null;
     for (int start = 0; start < count; start += size) {
       List<Integer> heat = new ArrayList<>();
       for (int i = start; i < Math.min(count, start + size); i++) {
@@ -2342,12 +2364,13 @@ public final class Router {
       Parallel.StopFlag stop = Parallel.stopFlag(cancel);
       List<Outcome> found =
           new ArrayList<>(
-              // (every variant of the heat is wanted: one that fails ends the race at once)
+              // (every variant of the heat is wanted; one that fails hands its failure back, and
+              // an Error ends the race at once)
               Parallel.run(
                   (g, index) -> variantTask(g, drcRounds, dropViolators, stop, resumed, index),
                   given,
                   heat,
-                  heat.size(),
+                  Math.min(heat.size(), workers), // (with one worker: one after the other)
                   1,
                   null,
                   stop));
@@ -2355,7 +2378,16 @@ public final class Router {
         throw new Parallel.Stopped();
       }
       for (Outcome o : found) {
-        if (o != null) {
+        if (o != null && o.failed() != null) {
+          failed = failed == null ? o.failed() : failed; // (the first by its number)
+          dropped.add(
+              String.format(
+                  Locale.ROOT,
+                  "variant %d of %d failed and is left out: %s",
+                  o.variant() + 1,
+                  count,
+                  failure(o.failed())));
+        } else if (o != null) {
           race.add(o.raced());
           complete |= o.key().complete();
           if (best == null || o.key().compareTo(best.key()) < 0) {
@@ -2368,13 +2400,22 @@ public final class Router {
         break;
       }
     }
+    if (best == null) {
+      throw failed; // (every variant raced has failed)
+    }
     Kept kept = best.kept();
     adopt(ctx, kept);
     ctx.report(
         String.format(Locale.ROOT, "variant %d of %d kept", best.raced().variant() + 1, count),
         1.0,
         1.0);
-    return new Portfolio(new Realized(kept.lines, kept.violations, kept.wireNet), race);
+    return new Portfolio(new Realized(kept.lines, kept.violations, kept.wireNet), race, dropped);
+  }
+
+  /** A failure in one line: what it is, and where in the router it was thrown. */
+  static String failure(RuntimeException e) {
+    StackTraceElement[] at = e.getStackTrace();
+    return e + (at.length == 0 ? "" : " (" + at[0] + ")");
   }
 
   private static Outcome variantTask(
@@ -2399,15 +2440,23 @@ public final class Router {
       // the console bar follows the plain variant; live events come from all of them
       ctx.progress = null;
     }
-    Realized r;
     try {
-      r = routeOnce(ctx, drcRounds, dropViolators, resumed);
+      Realized r = routeOnce(ctx, drcRounds, dropViolators, resumed);
+      Kept kept = keep(ctx, r.polylines(), r.violations(), r.wireNet(), null);
+      Raced raced =
+          new Raced(index, kept.key, (System.nanoTime() - t0) / 1e9, List.copyOf(ctx.stages));
+      return new Outcome(raced, kept);
     } catch (Parallel.Stopped e) {
-      return null; // an earlier variant already connected everything
+      return null; // the run was stopped
+    } catch (RuntimeException e) {
+      // Left out of the race (routePortfolio). Said here too, with all of it, at the time it
+      // happens: the heat's other variants may be at work for hours yet.
+      synchronized (System.err) {
+        System.err.println("variant " + (index + 1) + " failed and is left out of the race:");
+        e.printStackTrace();
+      }
+      return new Outcome(null, null, index, e);
     }
-    Kept kept = keep(ctx, r.polylines(), r.violations(), r.wireNet(), null);
-    Raced raced = new Raced(index, kept.key, (System.nanoTime() - t0) / 1e9, List.copyOf(ctx.stages));
-    return new Outcome(raced, kept);
   }
 
   /** Notes in {@link Context#stages} what stands now (it changes nothing). */

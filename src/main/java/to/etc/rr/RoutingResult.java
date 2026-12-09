@@ -161,6 +161,12 @@ public final class RoutingResult implements Ses.Routed {
 
     /** The variants raced for the routing, in their order ({@link Router.Raced}); empty if none. */
     public List<Router.Raced> race = List.of();
+
+    /**
+     * A line for each variant of the race that failed with an exception and was left out (which,
+     * and what it failed with); empty when none did.
+     */
+    public List<String> dropped = List.of();
   }
 
   public RoutingResult(

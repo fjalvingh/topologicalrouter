@@ -1250,6 +1250,144 @@ class RouterTest {
     assertTrue(route(board, portfolio(1), 1).stats.race.isEmpty());
   }
 
+  /**
+   * A variant of the race that fails is left out, with a line that says which and why; the routing
+   * kept is the best of the others, each routed as in a race where none fails.
+   */
+  @Test
+  void aVariantThatFailsIsLeftOutOfTheRace() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    RoutingResult whole = route(board, portfolio(3), 3);
+    RoutingResult raced =
+        Router.routeBoard(
+            board,
+            Router.args()
+                .options(portfolio(3))
+                .workers(3)
+                .events(
+                    e -> {
+                      if (Integer.valueOf(1).equals(e.get("variant"))) {
+                        throw new IllegalStateException("the second dies");
+                      }
+                    }));
+    assertEquals(1, raced.stats.dropped.size());
+    assertTrue(
+        raced
+            .stats
+            .dropped
+            .get(0)
+            .startsWith(
+                "variant 2 of 3 failed and is left out: java.lang.IllegalStateException: the second"
+                    + " dies ("),
+        raced.stats.dropped.get(0));
+    assertEquals(2, raced.stats.race.size());
+    assertEquals(0, raced.stats.race.get(0).variant());
+    assertEquals(2, raced.stats.race.get(1).variant());
+    assertEquals(whole.stats.race.get(0).key(), raced.stats.race.get(0).key());
+    assertEquals(whole.stats.race.get(2).key(), raced.stats.race.get(1).key());
+    Router.Key first = raced.stats.race.get(0).key();
+    Router.Key third = raced.stats.race.get(1).key();
+    assertEquals(third.compareTo(first) < 0 ? third : first, raced.kept.key);
+    assertClean(board, raced);
+    assertTrue(whole.stats.dropped.isEmpty());
+  }
+
+  /** When every variant raced has failed the run fails, with the failure of the first of them. */
+  @Test
+  void aRaceWhoseEveryVariantFailsFails() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    boolean[] racing = {false};
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                Router.routeBoard(
+                    board,
+                    Router.args()
+                        .options(portfolio(3))
+                        .workers(3)
+                        .events(
+                            ev -> {
+                              synchronized (racing) {
+                                racing[0] |= String.valueOf(ev.get("phase")).startsWith("racing");
+                                if (racing[0] && Parallel.inside()) {
+                                  throw new IllegalStateException(
+                                      "variant " + ev.get("variant") + " dies");
+                                }
+                              }
+                            })));
+    assertEquals("variant 0 dies", e.getMessage());
+  }
+
+  /** The command line says so in a WARNING line, and the session is written all the same. */
+  @Test
+  void theCommandLineWarnsOfAVariantLeftOut(@TempDir Path tmp) throws Exception {
+    java.io.ByteArrayOutputStream said = new java.io.ByteArrayOutputStream();
+    java.io.PrintStream out = new java.io.PrintStream(said, true, "UTF-8");
+    to.etc.rr.cli.Cli.Outcome o =
+        to.etc.rr.cli.Cli.route(
+            to.etc.rr.cli.Cli.parse(
+                List.of(
+                    "boards/omnibone-bareboard.dsn",
+                    "-o",
+                    tmp.resolve("bare.ses").toString(),
+                    "--workers",
+                    "2",
+                    "--portfolio",
+                    "2",
+                    "--quiet")),
+            out,
+            out,
+            a ->
+                a.events(
+                    e -> {
+                      if (Integer.valueOf(1).equals(e.get("variant"))) {
+                        throw new IllegalStateException("the second dies");
+                      }
+                    }));
+    String text = said.toString("UTF-8");
+    assertTrue(
+        text.contains(
+            "WARNING: variant 2 of 2 failed and is left out: java.lang.IllegalStateException: the"
+                + " second dies ("),
+        text);
+    assertEquals(1, o.result().stats.race.size());
+    assertTrue(Files.size(tmp.resolve("bare.ses")) > 0);
+  }
+
+  /**
+   * With the number of variants left to the router, as many are raced with one worker as with
+   * eight, and the same routing is kept: the workers decide how many run at once, no more.
+   */
+  @Test
+  void theRaceIsTheSameWithAnyNumberOfWorkers() {
+    Board board = Generators.randomGrid(8, 8, 14, 4, false);
+    List<List<String>> lines = new ArrayList<>();
+    List<List<Router.Key>> keys = new ArrayList<>();
+    for (int workers : new int[] {8, 1, 2, 3}) {
+      Options all = new Options();
+      all.raceAll = true; // (every variant, so that the count is seen whatever the board)
+      RoutingResult raced = route(board, all, workers);
+      assertEquals(8, raced.stats.race.size(), workers + " workers");
+      List<Router.Key> k = new ArrayList<>();
+      for (Router.Raced r : raced.stats.race) {
+        k.add(r.key());
+      }
+      keys.add(k);
+      lines.add(polylineKeys(raced));
+      // and as it comes: the first heat, ended when one of it has connected everything
+      lines.add(polylineKeys(route(board, new Options(), workers)));
+    }
+    for (int i = 1; i < keys.size(); i++) {
+      assertEquals(keys.get(0), keys.get(i));
+      assertEquals(lines.get(0), lines.get(2 * i));
+      assertEquals(lines.get(1), lines.get(2 * i + 1));
+    }
+    Options fast = new Options();
+    fast.fast = true;
+    assertEquals(Options.FAST_VARIANTS, route(board, fast, 1).stats.race.size());
+  }
+
   /** The size of a heat changes how many are raced at once, not which routing is kept. */
   @Test
   void theSizeOfAHeatDoesNotChangeWhatIsKept() {

@@ -120,3 +120,10 @@ the day has the reasons and the measurements.
   ("We should not add so much work that we need days of postponed testing").
 - **2026-12-09 (morning):** `pairs.faceApart` out ("Yes, take it out"): the same SES on every test. Runs past an
   agreed window may be started "as long as they do not take more than 16-18gb memory".
+- **2026-12-09 (14:00):** the day's correctness work committed ("Commit work"). The whole mainboard with the
+  day's jar: "Mainboard runs for the night". A variant of the race that fails: "Drop and continue" (left out with a
+  `WARNING:` line, the others go on). T10 (the router's own vias give way): "Yes". R3 and the neck's test without
+  `NECK_U1` were not understood as asked ("I do not understand", "Explain"): explained again, open.
+- **2026-12-09 (14:25):** after both were explained once more: "Neck: yes to the night of runs. R3: yes, do it."
+  The neck's test without `NECK_U1`: five whole mainboard seeds tonight. R3: the race takes 8 variants on every
+  machine, the workers deciding only how many run at once.

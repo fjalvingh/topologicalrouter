@@ -45,8 +45,13 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   of the repair making a loop (km11g-big wire 11083 at U3-5). 2026-12-09: an open connection whose
   trace broke a rule says where (the log's note, the JSON's `why[].at`): next, minute-sized subsets round those
   places on the baselines (20 of 58 causes over four runs).
-- **T10. The router's own vias give way** (plane vias, dog-bones): prove first that a via with a stub can be carried
-  as routed vias are (`topo.Sites`).
+- **T10. The router's own vias give way** (plane vias, dog-bones): started 2026-12-09 (`notes/14-own-vias.md`).
+  Counted from the stored runs it opens by itself about 3 of 131 open connections on the mainboard and one net on
+  Glasgow; a plane via is among the things in the way of 28 %. **The proof is done:** a via with a stub is carried
+  as a routed via is (a way out is one already; `ContextTest.aViaWithAStubIsCarriedAsARoutedViaIs`: lifted, moved,
+  taken up from a snapshot, ripped). To build: plane vias as stub connections from the start (every routing
+  changes: a switch), a connection "to its plane" the stages know, the rescue moving one. Before building: the
+  most it could gain, by `--fanout-last` on the whole mainboard (`day9/night9b.sh`, to be agreed).
 - **T11. Bus nets** with 10 to 30 traces across their only way (SB*, DBG*); the mainboard's long ways round
   (MEM-START-L, 597 mm for 183) are a matter of order: the question for the user on 2026-12-05 (`state.md`).
 - **T12. Later: a trace takes the long way round a pad beside its line** (the search costs gate middles).

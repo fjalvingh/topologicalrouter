@@ -139,6 +139,7 @@ public final class DumpRoute {
       race.add(m);
     }
     stats.put("race", race);
+    stats.put("dropped", s.dropped);
     Map<String, Object> dump = new LinkedHashMap<>();
     dump.put("argv", args);
     dump.put("costs", costs);

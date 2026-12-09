@@ -746,6 +746,202 @@ class ContextTest {
   }
 
   /**
+   * A via with a stub for {@code of}'s net at {@code pad}: one piece from the pad that ends in a
+   * new via, at the cheapest place the pad reaches through gaps with room where a via may stand
+   * and goes in. A connection of its own, as a way out is ({@code Escape}); null if no place takes
+   * it.
+   */
+  private static Connection stub(Context ctx, Connection of, int pad, int other) {
+    double[] goal = ctx.padCentre(other);
+    double[][] taken = Paths.taken(ctx, List.of());
+    for (Layer layer : ctx.layers) {
+      if (!layer.pmap.padEdges.containsKey(pad)) {
+        continue;
+      }
+      Search.Found f =
+          Search.search(
+              layer.pmap,
+              layer.state,
+              pad,
+              other,
+              Search.options()
+                  .params(ctx.params)
+                  .weight(of.weight)
+                  .net(of.netId)
+                  .reach(true)
+                  .target(goal)
+                  .through(false)
+                  .hardCap(true));
+      var seen = f.reach();
+      Paths.Points pts =
+          seen == null
+              ? null
+              : Paths.viaPoints(
+                  ctx, of.netId, layer.index, seen, goal, Double.POSITIVE_INFINITY, taken, 0.0, 1.0);
+      if (pts == null) {
+        continue;
+      }
+      List<Integer> order = new ArrayList<>();
+      for (int k = 0; k < pts.size(); k++) {
+        order.add(k);
+      }
+      order.sort(
+          (i, j) ->
+              pts.cost()[i] != pts.cost()[j]
+                  ? Double.compare(pts.cost()[i], pts.cost()[j])
+                  : Integer.compare(i, j));
+      for (int k : order) {
+        Route r = seen.routeTo(pts.tri()[k]);
+        if (r == null) {
+          continue;
+        }
+        r.layer = layer.index;
+        Plan part = Plan.onOneLayer(r);
+        List<Plan.Joint> joints = new ArrayList<>(part.joints);
+        joints.add(Plan.Joint.via(pts.x()[k], pts.y()[k]));
+        int id = ctx.nextWire;
+        Connection made = new Connection(id, of.netId, pad, other);
+        made.weight = of.weight;
+        ctx.nextWire = id + 1; // (its piece takes the next)
+        if (ctx.commit(made, new Plan(part.routes, joints, r.cost, null))) {
+          ctx.conns.put(id, made);
+          return made;
+        }
+        ctx.nextWire = id;
+      }
+    }
+    return null;
+  }
+
+  private static List<int[]> sizes(Context ctx) {
+    List<int[]> out = new ArrayList<>();
+    for (Layer l : ctx.layers) {
+      out.add(new int[] {l.pmap.numEdges, l.pmap.numTriangles});
+    }
+    return out;
+  }
+
+  /**
+   * A via with a stub, a pad joined to a via that ends there (as a plane via is, or a way out), is
+   * carried as a routed via is (T10's first question). Its plan is one piece that ends in a new
+   * via. On a routed board it goes in beside the traces; lifted and put back, everything is as it
+   * was; it is drawn, from the pad to the via; the via moves with the stub on it; another copy of
+   * the maps takes it up from a snapshot, as the race's winner is taken up; and ripped, its trace
+   * and its via are gone and all else is still routed.
+   */
+  @Test
+  void aViaWithAStubIsCarriedAsARoutedViaIs() {
+    Context given = routed(PlanBoards.crossingBoard(6));
+    Context ctx = given.copy();
+    Connection of = null;
+    for (Connection c : ctx.conns.values()) {
+      if (c.parent == null && c.routed() && (of == null || c.wireId < of.wireId)) {
+        of = c;
+      }
+    }
+    assertNotNull(of);
+    Set<Integer> routed = new TreeSet<>();
+    for (Connection c : ctx.conns.values()) {
+      if (c.parent == null && c.routed()) {
+        routed.add(c.wireId);
+      }
+    }
+    Connection stub = stub(ctx, of, of.src, of.dst);
+    assertNotNull(stub, "a place for the via");
+    assertEquals(1, stub.pieces.length);
+    assertEquals(1, stub.sites.length);
+    int via = stub.sites[0];
+    int wire = stub.pieces[0];
+    Connection piece = ctx.conns.get(wire);
+    assertTrue(piece.src == of.src && piece.dst == via && piece.parent == stub.wireId);
+    int on = 0;
+    for (Layer l : ctx.layers) {
+      Site site = l.pmap.sites.get(via);
+      assertTrue(site != null && site.active() && site.net == of.netId);
+      on += l.state.wirePath.containsKey(wire) ? 1 : 0; // (on the others the via has no trace)
+      assertTrue(l.state.invariantErrors().isEmpty());
+    }
+    assertEquals(1, on);
+
+    // lifted and put back
+    List<Object> with = everything(ctx, sizes(ctx));
+    Context.Lifted saved = ctx.lift(stub);
+    assertFalse(stub.routed());
+    ctx.putBack(stub, saved);
+    assertSameAs(with, everything(ctx, sizes(ctx)), "put back");
+
+    // drawn: from the pad to the via, and nothing breaks a rule
+    to.etc.rr.realize.Relax.Realized drawn = Router.realize(ctx);
+    assertTrue(drawn.violations().isEmpty(), () -> String.valueOf(drawn.violations()));
+    List<double[]> line = drawn.polylines().get(wire);
+    double[] at = ctx.padCentre(via).clone();
+    double[] from = ctx.padCentre(of.src);
+    // (the via stands clear of the pad: there is a trace between them)
+    assertTrue(Geo.hypot(at[0] - from[0], at[1] - from[1]) > 0.8, "the stub has a length");
+    double[] a = line.get(0);
+    double[] b = line.get(line.size() - 1);
+    assertEquals(0.0, Math.min(Geo.hypot(a[0] - at[0], a[1] - at[1]), Geo.hypot(b[0] - at[0], b[1] - at[1])), 1e-6);
+    assertTrue(Math.min(Geo.hypot(a[0] - from[0], a[1] - from[1]), Geo.hypot(b[0] - from[0], b[1] - from[1])) < 0.8);
+
+    // the via moves with its stub on it
+    boolean moved = false;
+    for (double[] d : new double[][] {{1, 0}, {0, 1}, {-1, 0}, {0, -1}}) {
+      moved = moved || ctx.moveVia(via, new double[] {at[0] + 0.05 * d[0], at[1] + 0.05 * d[1]});
+    }
+    assertTrue(moved, "the via moves");
+    double[] now = ctx.padCentre(via).clone();
+    assertEquals(0.05, Geo.hypot(now[0] - at[0], now[1] - at[1]), 1e-9);
+    for (Layer l : ctx.layers) {
+      assertTrue(l.state.invariantErrors().isEmpty());
+    }
+    to.etc.rr.realize.Relax.Realized again = Router.realize(ctx);
+    assertTrue(again.violations().isEmpty(), () -> String.valueOf(again.violations()));
+    List<double[]> line2 = again.polylines().get(wire);
+    double[] a2 = line2.get(0);
+    double[] b2 = line2.get(line2.size() - 1);
+    assertEquals(0.0, Math.min(Geo.hypot(a2[0] - now[0], a2[1] - now[1]), Geo.hypot(b2[0] - now[0], b2[1] - now[1])), 1e-6);
+
+    // another copy of the maps takes it up from a snapshot
+    Context.Snapshot snap = ctx.snapshot();
+    List<List<Sites.LogEntry>> logs = new ArrayList<>();
+    for (Layer l : ctx.layers) {
+      logs.add(List.copyOf(Sites.log(l.pmap)));
+    }
+    given.conns.put(stub.wireId, new Connection(stub.wireId, stub.netId, stub.src, stub.dst));
+    given.restore(snap, logs);
+    assertSameAs(everything(ctx, sizes(ctx)), everything(given, sizes(ctx)), "taken up");
+    Connection theirs = given.conns.get(stub.wireId);
+    assertTrue(Arrays.equals(stub.pieces, theirs.pieces) && Arrays.equals(stub.sites, theirs.sites));
+    assertTrue(given.conns.get(wire).dst == via && given.conns.get(wire).parent == stub.wireId);
+    for (Layer l : given.layers) {
+      Site site = l.pmap.sites.get(via);
+      assertTrue(site != null && site.active() && site.net == of.netId);
+      assertEquals(0.0, Geo.hypot(site.centre[0] - now[0], site.centre[1] - now[1]), 1e-12);
+      assertTrue(l.state.invariantErrors().isEmpty());
+    }
+
+    // ripped: the trace and the via are gone, all else is still routed
+    for (Context c : List.of(ctx, given)) {
+      c.rip(wire);
+      assertFalse(c.conns.containsKey(wire));
+      assertFalse(c.conns.get(stub.wireId).routed());
+      Set<Integer> still = new TreeSet<>();
+      for (Connection k : c.conns.values()) {
+        if (k.parent == null && k.routed()) {
+          still.add(k.wireId);
+        }
+      }
+      assertEquals(routed, still);
+      for (Layer l : c.layers) {
+        assertFalse(l.pmap.sites.containsKey(via));
+        assertFalse(l.state.wirePath.containsKey(wire));
+        assertTrue(l.state.invariantErrors().isEmpty());
+      }
+      assertTrue(Router.realize(c).violations().isEmpty());
+    }
+  }
+
+  /**
    * {@code Router.penalise} narrows a gate where the wire takes room: one it takes none on (a wire
    * between two pads of its own net, load 0) is passed over even if it is the nearest, since
    * narrowing it moves nothing.

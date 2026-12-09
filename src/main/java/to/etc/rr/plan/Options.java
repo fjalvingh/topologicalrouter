@@ -157,7 +157,7 @@ public final class Options {
    */
   public boolean fast = false;
 
-  /** The most variants an automatic {@link #portfolio} races when {@link #fast}. */
+  /** The variants an automatic {@link #portfolio} races when {@link #fast}. */
   public static final int FAST_VARIANTS = 2;
 
   /**
@@ -180,7 +180,10 @@ public final class Options {
     return fast ? "0" : "5";
   }
 
-  /** Routing variants raced per pass; 0 = one per worker (at most 8, {@link #FAST_VARIANTS} when fast), 1 = off. */
+  /**
+   * Routing variants raced per pass; 0 = 8 ({@link #FAST_VARIANTS} when fast) whatever the machine,
+   * 1 = off. The workers decide how many run at once, not how many are raced.
+   */
   public int portfolio = 0;
 
   /**

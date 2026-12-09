@@ -440,8 +440,10 @@ The rules, kept by every use:
 
 - **A worker never decides the order of anything.** Batch results are merged
   in submission order; a heat's variants all run to their end and the best
-  is chosen by `Key`, ties by variant order, whatever finishes first. The same input and settings give the same result with 1 or
-  8 workers (`plan.PlanTest` checks it for the planning phases).
+  is chosen by `Key`, ties by variant order, whatever finishes first. How many variants are raced is a setting (8
+  by default), not the machine's cores: the workers decide how many of a heat run at once. The same input and
+  settings give the same result with 1 or 8 workers (`plan.PlanTest` checks it for the planning phases,
+  `RouterTest.theRaceIsTheSameWithAnyNumberOfWorkers` for the race).
 - **A worker routes on its own copy.** `Context.copy` copies every layer's
   map, state and barrier, the connections, the unrouted set and the
   parameters; the board, options, `Legal` and the cache of `Ripup.alone` are

@@ -91,13 +91,19 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **R3** (the review): the race takes as many variants as the machine has workers, so a result depends on the
-  machine. Fix the variants at 8 whatever the workers? It changes results on a machine with other than 8.
-- **A variant of the race that fails** (from R2, 2026-12-09): now the run ends at once with its error. Drop the
-  variant with a warning and go on with the others instead?
-- **The neck's next test**: the neck in every area but `NECK_U1` (a scratch property), five whole mainboard seeds
-  at heat 8, a night (the neck's loss is of plain nets at U1: above).
-- **T10** (the router's own vias give way; named 67 times in the way over four baseline runs): start it?
+- **T10** (started 2026-12-09, `14-own-vias.md`): the proof is done (a via with a stub is carried as a routed via
+  is). Counted from the stored runs a plane via that moves opens by itself about 3 of 131 open connections on the
+  mainboard. Two questions: two more mainboard runs tonight with `--fanout-last` (`day9/night9b.sh`, about 1:40
+  each) to measure the most it could gain? And build it (plane vias as stub connections, a switch, every routing
+  changes) before or after that measure?
+- **Tonight** (the user, 2026-12-09: "Mainboard runs for the night", "Neck: yes to the night of runs"):
+  `build/eval-2026-11-17/day9/night9.sh`, two runs at a time when 40 GB are free (about 6 hours; one at a time
+  about 12): the baseline at the defaults, seeds 0 and 1 (`mb-n9-d0` / `-d1`, `day9/rr-h.jar`; the SES compared
+  with `mb-n7-d0` / `-d1`); the neck in every area but `NECK_U1`, seeds 0 to 4 (`mb-n9-x0` to `-x4`,
+  `day9/rr-neckx.jar`: `rr-h.jar` with the scratch property `-Dwe.x.neckNot`, `day9/neckx/`), against `mb-n8-p0`
+  to `-p4` (no neck) and `k0`, `f1`, `k2`, `f3`, `k4` (the neck everywhere); and `mb-n9-k0`, the neck everywhere
+  on seed 0 with the day's jar, which should give `mb-n8-k0`'s SES. **Not started: it waits for the user's word
+  that the night has begun.**
 
 ## Owed, not urgent
 

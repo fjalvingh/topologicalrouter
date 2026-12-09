@@ -853,14 +853,6 @@ public final class PairNets {
     return two;
   }
 
-  /**
-   * The way out of an end ({@code f} the side it faces): each trace leaves its pad straight out to
-   * past the front of both pads by half a trace and the clearance ({@code past}), then turns in or
-   * out to the pair's pitch ({@code settled}), and on to where the wide trace takes over ({@code
-   * anchor}, half the pair's pitch further on, the end's middle moved forward that far). {@code area}: the ground this takes, as wide as the pads
-   * or the pair, whichever is the wider, from the middle to the anchor; it is part of the end's pad,
-   * so the routing keeps everything else clear of it.
-   */
   /** Whether every pad of the pair lies within {@link #SHORT} of the other pads of its net. */
   static boolean isShort(List<Pad> ps, List<Pad> ns) {
     if (SHORT <= 0.0) {
@@ -886,6 +878,14 @@ public final class PairNets {
     return q;
   }
 
+  /**
+   * The way out of an end ({@code f} the side it faces): each trace leaves its pad straight out to
+   * past the front of both pads by half a trace and the clearance ({@code past}), then turns in or
+   * out to the pair's pitch ({@code settled}), and on to where the wide trace takes over ({@code
+   * anchor}, half the pair's pitch further on, the end's middle moved forward that far). {@code area}: the ground this takes, as wide as the pads
+   * or the pair, whichever is the wider, from the middle to the anchor; it is part of the end's pad,
+   * so the routing keeps everything else clear of it.
+   */
   static End launch(Pad p, Pad n, double[] f, double half, double width, double clearance) {
     double[] mid = middle(p, n);
     double front = Double.NEGATIVE_INFINITY;

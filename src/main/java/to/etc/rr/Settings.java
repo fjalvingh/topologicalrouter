@@ -179,7 +179,7 @@ public final class Settings {
   static {
     Rules plain = new Rules();
     AUTOMATIC.put("workers", new Automatic("Use every core", 4));
-    AUTOMATIC.put("portfolio", new Automatic("One per worker, up to 8", 4));
+    AUTOMATIC.put("portfolio", new Automatic("8 variants (2 when fast)", 4));
     AUTOMATIC.put("trace_width", new Automatic("Use the value in the DSN", plain.traceWidth));
     AUTOMATIC.put("clearance", new Automatic("Use the value in the DSN", plain.clearance));
     AUTOMATIC.put("via_diameter", new Automatic("Use the value in the DSN", plain.viaDiameter));

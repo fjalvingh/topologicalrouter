@@ -535,3 +535,48 @@ None of the seven logs has a pair's plan refused for turning back (N3's note is 
 with the state check on.
 
 **The tests on the final tree** (12:16 to 12:25, `day9/tests3.out`): **317, no failure, no error.**
+
+## 2026-12-09, 14:00: the user's answers; a variant of the race that fails is left out
+
+The day's work is committed (2af6767). The user's answers to the six questions: "1: Commit work. 2: Mainboard runs
+for the night. 3: I do not understand. 4: Explain. 5: Drop and continue. 6: Yes" (1 the commit; 2 the whole
+mainboard baseline with the day's jar; 3 the neck in every area but `NECK_U1`; 4 R3; 5 a variant that fails; 6
+T10). 3 and 4 were explained again and wait for an answer.
+
+**A variant that fails is left out (5).** `Router.variantTask` takes a `RuntimeException` of its variant (not
+`Parallel.Stopped`): the whole of it goes to the error stream at once ("variant 3 failed and is left out of the
+race:" and the trace), and the variant hands back its number and the failure in place of a routing.
+`routePortfolio` leaves it out of the race and of `Stats.race`, and keeps a line for it in the new `Stats.dropped`
+("variant 3 of 8 failed and is left out: java.lang.IllegalStateException: text (Class.method(File.java:123))").
+The command line prints each as a `WARNING:` line after the line of the count; `DumpRoute` writes `stats.dropped`.
+When every variant raced has failed (through every heat) the run fails with the failure of the first by number.
+An `Error` (the memory ran out) is not taken: it ends the run at once, as R2 made it (`Parallel.run` with the
+flag), so the heap dump and the end come when it happens. Why this keeps the result the same on every run: an
+exception of the router's own code comes from the same input every time; memory running out does not, so it is
+not a reason to go on with fewer variants.
+
+Tests: `RouterTest.aVariantThatFailsIsLeftOutOfTheRace` (an event sink that throws for variant 1 of 3: the line,
+the two others with the keys they have in a race where none fails, the best of them kept, the check clean),
+`aRaceWhoseEveryVariantFailsFails`, `theCommandLineWarnsOfAVariantLeftOut` (omnibone-bareboard through
+`Cli.route`: the `WARNING:` line, the session written). A callout in `docs/using/` under the options. Not done:
+the window shows the line only in the error stream, not in its log.
+
+Also: `PairNets.launch`'s Javadoc stood above `isShort` (a compiler warning); moved to its method.
+
+## 2026-12-09, 14:30: R3, the race takes 8 variants on every machine (the user: "R3: yes, do it")
+
+With no `--portfolio` the race took `min(8, workers)` variants: 2 on two cores, 8 on eight, none with `--workers
+1`, so the routing kept depended on the machine. Now `Router.routePortfolio` takes all of `VARIANTS` (8;
+`Options.FAST_VARIANTS`, 2, with `--fast`) whatever the workers, and the workers decide how many of a heat run
+at once: `Parallel.run(..., Math.min(heat.size(), workers), ...)` (it passed `heat.size()`, so `--workers 1
+--portfolio 8` ran four threads with four copies of the context; with one worker the heat's variants now run one
+after the other on the caller's thread). A heat is the same variants as before (`Options.heat`), so which heats
+are raced before one has connected everything is the same with any workers. What changes: a machine with fewer
+than 8 workers, and `--workers N` below 8, route 8 variants where they routed N and take that much longer;
+`--portfolio N` and `--fast` are the way back. Nothing changes with `--portfolio 8` (the bench, every stored run)
+or on a machine with 8 or more workers.
+
+Test `RouterTest.theRaceIsTheSameWithAnyNumberOfWorkers` (8, 1, 2 and 3 workers: 8 variants with the same keys
+under `raceAll`, the same polylines with and without it; 2 variants with `fast` and one worker). The texts:
+`Options.portfolio`, the command line's help, the window's setting ("8 variants (2 when fast)"), `docs/using/`
+(the two rows), `docs/architecture/` (the rule of the workers).

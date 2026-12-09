@@ -51,6 +51,8 @@ word, commit baa0a7c has the file whole). The scratch results they name are in `
   finding, their bench checks and perturbed sets, blinkSP1 on its own outline, the pairs' join timed.
 - `13-kicad-plugin.md`: the KiCad plugin (`kicad-plugin/`, from 2026-12-08): how it routes, what was tried
   outside the editor and what not.
+- `14-own-vias.md`: T10 (from 2026-12-09): the router's own vias (plane vias, dog-bones) giving way; what it
+  can gain, counted, and the journal.
 - `10-days-2026-11-22-to-12-03.md`: `CLAUDE.md`'s "Start here" entries of those days, word for word (the
   summary of each day as it was written), the mainboard's results table to 2026-11-27, and the memory
   measurements of 2026-11-19.

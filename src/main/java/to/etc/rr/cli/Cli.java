@@ -310,9 +310,10 @@ public final class Cli {
           + "  --ignore-keepouts     drop the keepout areas of the DSN\n"
           + "  --margin MM           extra clearance to route with, so nothing sits exactly on a\n"
           + "                        limit (default 0.001)\n"
-          + "  --workers N           threads to use (default: all cores; 1 = no parallelism)\n"
-          + "  --portfolio N         routing variants raced per pass, best kept (default: one\n"
-          + "                        per worker, at most 8; 1 = off)\n"
+          + "  --workers N           threads to use (default: all cores; 1 = no parallelism).\n"
+          + "                        The routing is the same with any number\n"
+          + "  --portfolio N         routing variants raced per pass, best kept (default 8;\n"
+          + "                        1 = off). The workers decide how many run at once\n"
           + "  --heat N              variants raced at once (default 4); each holds a routing\n"
           + "                        of the whole board, so more at once take more memory\n"
           + "  --fast                quicker and less thorough: what costs most time for what it\n"
@@ -1263,6 +1264,9 @@ public final class Cli {
             + fixed(stats.timeTotal, 1)
             + "s -> "
             + output);
+    for (String line : stats.dropped) {
+      out.println("WARNING: " + line); // (a variant of the race that failed: a fault to report)
+    }
     Map<Integer, String> names = design.netNames();
     Map<Integer, Pad> pads = pads(result.board);
     Map<Integer, Diagnosis.Open> whyOf = new LinkedHashMap<>();

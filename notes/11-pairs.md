@@ -1575,3 +1575,35 @@ The lead is joined after the routing by a straight 0.3 mm piece (`joinNear`, 202
 connection out of the open list; its reason stayed in the routing's `why` list, which the split handed on
 unchanged. `PairNets.split` now drops the reason of a connection the routing left open and the split has made.
 `routed` was right already (the count uses the open list); the report and the JSON's `why` had one too many.
+
+### 2026-12-09, 14:30: the neck in every area but `NECK_U1`, prepared for the night (the user: "Neck: yes to the night of runs")
+
+The question from the reading by cause above: is the neck's loss of plain nets at U1 made by the pairs running
+narrow inside `NECK_U1`? The test: the neck in `NECK_M1_ETH`, `NECK_M1_PCIE` and `NECK_JACK` as it is, the pair
+at its full width in `NECK_U1`, on the five seeds of last night.
+
+**The scratch jar** (`day9/rr-neckx.jar`, not in the tree): `day9/rr-h.jar` (the tree of 14:25: 2af6767, a
+variant that fails left out, R3) with `PairNets` compiled from `day9/neckx/src` (the difference:
+`day9/neckx/neckx.patch`): `PairNets.necks` passes over an area named in `-Dwe.x.neckNot=NAME[,NAME]`. `necks` is
+the one place a pair's necks are made; the switch's other effect (a route narrowed in a neck may go round its end
+closer, `PairNets` near line 3072) is not changed by the property.
+
+**Tonight** (`day9/night9.sh`, after the baseline's two runs): `mb-n9-x0` to `-x4`, `-Dwe.pairs=true
+-Dwe.pairs.debug=true -Dwe.pairs.neck=true -Dwe.x.neckNot=NECK_U1`, seeds 0 to 4, heat 8 under 16 GB, as last
+night's; and `mb-n9-k0`, the same jar and seed 0 without the property, which should give `mb-n8-k0`'s SES byte for
+byte (then last night's controls `mb-n8-p0` to `-p4` and `k0`, `f1`, `k2`, `f3`, `k4` stand for the day's jar). To
+read: routed and KiCad's open against both controls, the plain connections open with an end at U1 (15 without
+the neck, 33 with), and whether ETH_TRD3 is laid at J1603.
+
+**The scratch jar checked on the subsets** (14:31 to 14:40, `day9/neckx/runs`, seed 0, 4 GB, two at a time):
+
+| Run | Property | Result | Against |
+|---|---|---|---|
+| `nk0same` (the nine pairs, the neck) | none | 38 / 39, 9 pairs | the SES of `neck4/nk0`, byte for byte |
+| `nk0none` | all four areas named | 38 / 39, 9 pairs | the SES of `neck4/nkoff0` (no neck), byte for byte |
+| `nk0u1` | `NECK_U1` | 38 / 39, 9 pairs | differs from `nk0` |
+| `jn0u1` (the J1604 subset, the neck) | `NECK_U1` | 117 / 118, 9 pairs | differs from `neck4/jn0` |
+
+So the jar is the day's jar where the property is not given (and neither R3 nor the variant left out moves a
+pairs subset), an area named has no neck, and with every area named the routing is the one without the switch.
+On both subsets the count is the same with and without `NECK_U1`'s neck.

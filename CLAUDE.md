@@ -70,15 +70,20 @@ bring the count most of the way back, but the mainboard lays 5 of 9 pairs (7 wit
 **`we.pairs.neck`** (`notes/11-pairs.md`; the report `python3 -I build/eval-2026-11-17/night8/read.py`) lays
 ETH_TRD3 at J1603 on every subset and whole run, but over five whole mainboard seeds (`mb-n8-p0`…`-p4` against
 `k0`, `f1`, `k2`, `f3`, `k4`) routes 2 fewer and leaves 2.2 more open by KiCad. **The loss is of plain nets at U1,
-not of the pairs** (2026-12-09, by cause): the next test is the neck in every area but `NECK_U1`, a night, the
-user's to decide.
+not of the pairs** (2026-12-09, by cause): the next test is the neck in every area but `NECK_U1`, agreed for the
+night of 2026-12-09 (`mb-n9-x0` to `-x4`, a scratch jar; `notes/11-pairs.md`).
 
 **2026-12-09, the day: the review's correctness findings** (`notes/12-review-fixes.md`, uncommitted until the
 user asks): T30 (latent), R4, I5, R2, I3 (the independent check measures vias against pads, keepouts and the edge,
 counts copper off the board, gives the place of a broken gap, and takes a trace's areas from its copper as KiCad
 does), N3, X5, I2, I4, G5, and T9's first step (an open connection whose trace broke a rule says where). Every
-stored session measures OK with the stronger check. Open questions for the user are in `state.md`. No runs are
-going.
+stored session measures OK with the stronger check. Committed as 2af6767. **Afternoon (uncommitted):** a variant
+of the race that fails is left out with a `WARNING:` line (the user: "Drop and continue"); R3: the race takes 8
+variants on every machine, the workers decide only how many run at once ("R3: yes, do it"); T10 started
+(`notes/14-own-vias.md`): the proof is done, its gain counted small. **Tonight's runs are prepared, not started**
+(`build/eval-2026-11-17/day9/night9.sh`: the baseline with `day9/rr-h.jar`, then the neck without `NECK_U1`;
+`night9b.sh`, T10's ceiling by `--fanout-last`, not agreed): they wait for the user's word that the night has
+begun. Open questions for the user are in `state.md`. No runs are going.
 
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
 comments do not refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history stays,
@@ -112,7 +117,7 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (317 on 2026-12-09, all passing; about 8 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (322 on 2026-12-09, all passing; about 6 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example
