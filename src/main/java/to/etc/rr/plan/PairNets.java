@@ -352,7 +352,6 @@ public final class PairNets {
     List<Pair> deferred = new ArrayList<>();
     Map<Integer, Integer> rings = BONE_FIRST ? rings(board) : Map.of();
     int[] below = new int[board.layers.size()]; // (per layer: the ports of deep ends put on it)
-    List<Nominal> nominal = FACE_APART > 0.0 ? nominals(board, rules) : List.of();
     boolean neckedAny = false;
     for (int pass = 0; pass < 2; pass++) {
     boolean portsNow = PORTS && pass == 1;
@@ -463,21 +462,6 @@ public final class PairNets {
         double d1 = Math.hypot(ma[0] + va[0] * r - mb[0] + vb[0] * r, ma[1] + va[1] * r - mb[1] + vb[1] * r);
         double d2 = Math.hypot(ma[0] - va[0] * r - mb[0] - vb[0] * r, ma[1] - va[1] * r - mb[1] - vb[1] * r);
         int[] order = d2 < d1 - 1e-9 ? new int[] {-1, 1} : new int[] {1, -1};
-        if (FACE_APART > 0.0) {
-          // (the way that turns no end towards another pair's end first: FACE_APART)
-          double across = 2.0 * width + gap;
-          int[] faces = new int[2];
-          for (int k = 0; k < 2; k++) {
-            int s = order[k];
-            faces[k] = facingOthers(pair.name(), across, ma, new double[] {s * va[0], s * va[1]}, mb, new double[] {-s * vb[0], -s * vb[1]}, nominal, FACE_APART);
-          }
-          if (faces[1] < faces[0]) {
-            order = new int[] {order[1], order[0]};
-          }
-          if (Boolean.getBoolean("we.pairs.debug") && (faces[0] > 0 || faces[1] > 0)) {
-            System.out.println("pair " + pair.name() + " ends facing another pair's: " + faces[0] + " one way, " + faces[1] + " the other; first sigma " + order[0]);
-          }
-        }
         String first = null;
         // (where no choice serves in the pass with ports, once more without fan-ins: an end that is
         // not straight then starts at a port; ulx3s FPDI_CLK, fanned in 2 mm from its other end)
@@ -868,81 +852,6 @@ public final class PairNets {
       }
     }
     return two;
-  }
-
-  /**
-   * T8, being tried ({@code -Dwe.pairs.faceApart=K}, 0: off): of the two ways a pair's ends may
-   * face, the one that turns no end towards another pair's end goes first. Each pair chooses its
-   * ends' facing by itself, and two ends of different pairs can face each other into a space that
-   * has room for one: J1603 on the mainboard, a connector of two columns of pins 3.08 mm apart with
-   * a channel between, where ETH_TRD3 (pins 3 and 5) and ETH_TRD1 (pins 4 and 6, straight across)
-   * both faced into the channel, ETH_TRD1's end in the mouth of the only way ETH_TRD3 has (open in 6
-   * of 8 whole runs and every run of the pairs alone; the designers lead ETH_TRD1 out the other
-   * way). An end faces another where the other's middle lies ahead of it, at most K times the
-   * wider of the two pairs' width across (both traces and the gap) ahead and at most that width to
-   * either side, and the other's two pads stand across the same line (its normal within 22.5
-   * degrees of the facing, so that it may face back, whichever way its own pair takes). Neighbours
-   * in a row of pins are not such ends: the magjack's pairs stand 1.01 mm to the side of each other
-   * in their two rows, where the width across is 0.613. Judged on the line through the pads alone,
-   * before any end is made, so the order of the pairs does not matter. Where both ways face another
-   * end, or neither, the order is as without it.
-   */
-  static final double FACE_APART = Double.parseDouble(System.getProperty("we.pairs.faceApart", "0"));
-
-  /** An end before it is made: its middle, its normal ({@link #normal}), its pair's name and width across. */
-  record Nominal(double[] mid, double[] normal, String pair, double across) {}
-
-  /** The ends of every pair of two ends ({@link #twoEnds}), for {@link #FACE_APART}. */
-  static List<Nominal> nominals(Board board, Rules rules) {
-    List<Nominal> out = new ArrayList<>();
-    for (Pair pair : board.pairs) {
-      List<Pad> ps = padsOf(board, pair.p());
-      List<Pad> ns = padsOf(board, pair.n());
-      if (ps.size() < 2 || ns.size() < 2 || (!(ps.size() == 2 && ns.size() == 2) && !PORTS)) {
-        continue;
-      }
-      Pad[][] two = twoEnds(ps, ns);
-      if (two[0] == null) {
-        continue;
-      }
-      double width = Math.max(rules.drawn(pair.p()), rules.drawn(pair.n()));
-      if (!Double.isNaN(pair.width())) {
-        width = Math.max(width, pair.width());
-      }
-      double between = rules.between(pair.p(), pair.n());
-      double gap = Double.isNaN(pair.gap()) ? between : Math.max(between, pair.gap() + rules.margin);
-      for (Pad[] e : two) {
-        out.add(new Nominal(middle(e[0], e[1]), normal(e[0], e[1]), pair.name(), 2.0 * width + gap));
-      }
-    }
-    return out;
-  }
-
-  /**
-   * How many of a pair's two ends (middles {@code ma}, {@code mb}; facing {@code fa}, {@code fb}) face
-   * an end of another pair ({@link #FACE_APART}, here {@code k}). {@code across}: the pair's width across.
-   */
-  static int facingOthers(String pair, double across, double[] ma, double[] fa, double[] mb, double[] fb, List<Nominal> all, double k) {
-    double cos = Math.cos(Math.PI / 8.0);
-    int n = 0;
-    for (int i = 0; i < 2; i++) {
-      double[] m = i == 0 ? ma : mb;
-      double[] f = i == 0 ? fa : fb;
-      for (Nominal o : all) {
-        if (o.pair().equals(pair)) {
-          continue;
-        }
-        double w = Math.max(across, o.across());
-        double ahead = (o.mid()[0] - m[0]) * f[0] + (o.mid()[1] - m[1]) * f[1];
-        double aside = Math.abs(-(o.mid()[0] - m[0]) * f[1] + (o.mid()[1] - m[1]) * f[0]);
-        if (ahead > 1e-9 && ahead <= k * w && aside <= w
-            && Math.abs(o.normal()[0] * f[0] + o.normal()[1] * f[1]) >= cos) {
-          n++;
-          break;
-        }
-      }
-    }
-    return n;
   }
 
   /**
@@ -1696,7 +1605,9 @@ public final class PairNets {
         }
       }
     }
+    Map<Integer, Fat> wides = new HashMap<>(); // (the check draws these in their necks as routed)
     for (Fat f : j.fats()) {
+      wides.put(f.net(), f);
       for (var e : r.wireNet.entrySet()) {
         if (e.getValue() == f.net()) {
           widths.put(e.getKey(), 2.0 * f.half() + f.width()); // (a wide trace not yet split, at its width)
@@ -1987,7 +1898,7 @@ public final class PairNets {
           }
         }
         String broke =
-            PairCheck.breaks(rr, ours, Set.of(f.pair().p(), f.pair().n()), j.given().pads, vias, nl, lines, wireNet, wireLayer, widths, caps, widthNet, j.given().netNames);
+            PairCheck.breaks(rr, ours, Set.of(f.pair().p(), f.pair().n()), j.given().pads, vias, nl, lines, wireNet, wireLayer, widths, caps, widthNet, j.given().netNames, wides);
         if (broke != null) {
           lost.add(f.pair().p());
           lost.add(f.pair().n());
@@ -2553,7 +2464,7 @@ public final class PairNets {
   }
 
   /** The necks' cores ({@code core}) or areas on a layer. */
-  private static List<Geometry> neckShapes(Fat f, int layer, boolean core) {
+  static List<Geometry> neckShapes(Fat f, int layer, boolean core) {
     List<Geometry> out = new ArrayList<>();
     for (Neck k : f.necks()) {
       if (k.on(layer)) {

@@ -60,6 +60,13 @@ class SettingsDialog(wx.Dialog):
         grid.Add((0, 0))
         self.fill = wx.CheckBox(self, label="Fill the zones after the traces are in")
         self.fill.SetValue(bool(s["fill_zones"]))
+        self.window = wx.CheckBox(self, label="Watch the routing in the router's window")
+        self.window.SetValue(bool(s["window"]))
+        self.window.SetToolTip(
+            "Opens the router's own window on the board: press Route there, then Export SES... under the name it\n"
+            "offers (board.ses), and close the window. Threads and further router options are then the window's\n"
+            "own settings; -D and -X options still go to Java."
+        )
 
         note = wx.StaticText(
             self,
@@ -69,6 +76,7 @@ class SettingsDialog(wx.Dialog):
         box = wx.BoxSizer(wx.VERTICAL)
         box.Add(grid, 1, wx.EXPAND | wx.ALL, 10)
         box.Add(self.fill, 0, wx.LEFT | wx.RIGHT, 10)
+        box.Add(self.window, 0, wx.LEFT | wx.RIGHT | wx.TOP, 10)
         box.Add(note, 0, wx.ALL, 10)
         buttons = self.CreateStdDialogButtonSizer(wx.OK | wx.CANCEL)
         self.FindWindowById(wx.ID_OK).SetLabel("Route")
@@ -84,6 +92,7 @@ class SettingsDialog(wx.Dialog):
             workers=self.workers.GetValue(),
             options=self.options.GetValue().strip(),
             fill_zones=self.fill.GetValue(),
+            window=self.window.GetValue(),
         )
         return s
 
@@ -92,9 +101,9 @@ class RunDialog(wx.Dialog):
     """Runs the steps (title, command) one after the other in `work`, showing what they print, and ends
     with the router's verdict; its result is ID_OK where the traces are to be imported."""
 
-    def __init__(self, parent, steps, work, ses):
+    def __init__(self, parent, steps, work, ses, window=False):
         super().__init__(parent, title="RubberRouter: routing", size=(900, 560), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
-        self.steps, self.work, self.ses = steps, work, ses
+        self.steps, self.work, self.ses, self.window = steps, work, ses, window
         self.proc = None
         self.stopped = False
         self.pending = []
@@ -103,7 +112,12 @@ class RunDialog(wx.Dialog):
 
         self.out = wx.TextCtrl(self, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP)
         self.out.SetFont(wx.Font(9, wx.FONTFAMILY_TELETYPE, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
-        self.status = wx.StaticText(self, label="Routing ...")
+        self.status = wx.StaticText(
+            self,
+            label="In the router's window: Route, then Export SES... as board.ses (the name it offers), then close it."
+            if window
+            else "Routing ...",
+        )
         self.stop = wx.Button(self, label="Stop")
         self.take = wx.Button(self, wx.ID_OK, label="Import the traces")
         self.take.Disable()
@@ -171,6 +185,12 @@ class RunDialog(wx.Dialog):
             self.status.SetLabel("Stopped. Nothing was changed on the board.")
         elif title != "Routing" or rc is None:
             self.status.SetLabel("%s failed (exit status %s); nothing was changed. Log: %s" % (title, rc, os.path.join(self.work, "rubberrouter.log")))
+        elif self.window:
+            if os.path.isfile(self.ses):
+                self.status.SetLabel("The router's window is closed; its session was exported.")
+                self.take.Enable()
+            else:
+                self.status.SetLabel("The router's window was closed without exporting the session to %s; nothing was changed." % self.ses)
         else:
             self.status.SetLabel("Router: %s (exit status %d)." % (core.STATUS.get(rc, "it ended with an error"), rc))
             if rc in (0, 1, 3) and os.path.isfile(self.ses):
@@ -239,11 +259,12 @@ class RubberRouterPlugin(pcbnew.ActionPlugin):
             wx.MessageBox("The board could not be written to " + work, "RubberRouter", wx.ICON_ERROR, parent)
             return
         core.stage_project(name, work)
-        steps = [
-            ("Export", core.prepare_command(python, pcb, dsn)),
-            ("Routing", core.router_command(java, jar, s["memory_gb"], s["workers"], s["options"], dsn, ses)),
-        ]
-        with RunDialog(parent, steps, work, ses) as run:
+        if s["window"]:
+            route = core.window_command(java, jar, s["memory_gb"], s["options"], dsn)
+        else:
+            route = core.router_command(java, jar, s["memory_gb"], s["workers"], s["options"], dsn, ses)
+        steps = [("Export", core.prepare_command(python, pcb, dsn)), ("Routing", route)]
+        with RunDialog(parent, steps, work, ses, s["window"]) as run:
             take = run.ShowModal() == wx.ID_OK
         if not take:
             return

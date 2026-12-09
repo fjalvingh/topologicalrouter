@@ -145,6 +145,12 @@ router; `rr --help` lists them), and whether to fill the zones afterwards. It re
    open, or (**Import anyway**) a result that breaks a rule. The import replaces every track and via that
    is not locked; locked ones stay, and the router routes round them.
 
+**Watching it.** With **Watch the routing in the router's window** ticked, step 3 opens the router's own
+window on the board instead (see [Running](#running)): press **Route** there and watch it, **Stop** or let
+it finish, then **Export SES…** under the name it offers (`board.ses`, in the plugin's folder) and close the
+window. The plugin then offers the import. The threads and the router's options are then the window's own
+settings; what starts with `-D` or `-X` still goes to Java.
+
 The folder (in the system's temporary folder, `rubberrouter-…`) keeps the board copy, the DSN, the session
 and the log (`rubberrouter.log`) for when something is to be looked into. Run KiCad's design rules check
 after the import.

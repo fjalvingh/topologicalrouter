@@ -99,7 +99,8 @@ final class PairCheck {
   /**
    * What of {@code ours} comes nearer other copper than the rules allow there, or null. {@code
    * mine}: the nets whose copper ours may touch (the pair's two). The other copper: the pads of
-   * the board, the vias, and every trace, each drawn as the session will draw it.
+   * the board, the vias, and every trace, each drawn as the session will draw it. {@code wides}:
+   * the wide nets of the pairs not yet split, by net, each drawn as it was routed.
    */
   static String breaks(
       Rules rules,
@@ -114,7 +115,8 @@ final class PairCheck {
       Map<Integer, Double> widths,
       Map<Integer, Double> caps,
       Map<Integer, Integer> widthNet,
-      Map<Integer, String> names) {
+      Map<Integer, String> names,
+      Map<Integer, PairNets.Fat> wides) {
     if (ours.items.isEmpty()) {
       return null;
     }
@@ -156,7 +158,19 @@ final class PairCheck {
         run.add(b);
         int at = other.items.size();
         Double own = widths.get(w);
-        if (own != null) {
+        PairNets.Fat wide = wides.get(net);
+        if (wide != null && !wide.necks().isEmpty()) {
+          // another pair's wide trace, not yet split: narrow where it was routed narrow, in its necks'
+          // cores (mainboard, 2026-12-09: ETH_TRD2 left open at J1601, 0.155 mm short of the 0.614
+          // drawn there where the neck had 0.301)
+          List<double[]> cut = PairNets.cutAt(run, PairNets.neckShapes(wide, wireLayer.get(w), true));
+          for (int c = 0; c + 1 < cut.size(); c++) {
+            double[] p = cut.get(c);
+            double[] q = cut.get(c + 1);
+            double width = PairNets.wideAt(wide, new double[] {(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0}, wireLayer.get(w));
+            other.line(new ArrayList<>(List.of(p, q)), net, wireLayer.get(w), width);
+          }
+        } else if (own != null) {
           other.line(run, net, wireLayer.get(w), own);
         } else {
           other.lineAs(run, net, widthNet.getOrDefault(w, net), wireLayer.get(w), caps.getOrDefault(w, Double.POSITIVE_INFINITY));

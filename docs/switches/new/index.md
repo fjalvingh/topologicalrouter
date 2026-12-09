@@ -19,7 +19,7 @@ A new switch gets its line here, under its day, as well as its row and explanati
 | Switch | Default | Status | What it does |
 |---|---|---|---|
 | [`we.pairs.again.passes`](../routing/index.md#we-pairs-again) | 2 | knob | With `pairs.again`: at most N further routings (1 halves the time beyond the first routing). |
-| [`we.pairs.faceApart`](../routing/index.md#we-pairs-faceapart) | off | candidate | With `pairs`: K; of the two ways a pair's ends may face, the one that turns no end towards another pair's end straight across within K widths goes first. |
+| [`we.pairs.faceApart`](../routing/index.md#we-pairs-faceapart) | off | out | Taken out on 2026-12-09. With `pairs`: K; of the two ways a pair's ends may face, the one that turns no end towards another pair's end straight across within K widths goes first. |
 | [`we.pairs.neck`](../routing/index.md#we-pairs-neck) | off | candidate | With `pairs`: inside a rule area whose custom rules let the pair's traces be narrower or closer together, the pair is routed and drawn narrower there. |
 
 ## 2026-12-07

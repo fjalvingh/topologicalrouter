@@ -37,7 +37,7 @@ that a later change can be measured against them again.
 | <a id="we-pairs-again-passes"></a>`we.pairs.again.passes` | 2 | knob | With `pairs.again`: at most N further routings ([see below](#we-pairs-again)). |
 | `we.pairs.boneFirst` | off | candidate | With `pairs`: an end of a pair whose balls lie in a ball array, one of them three rings deep or more, starts at a port on a layer below, and both balls get a dog-bone; the lead-ins run from the dog-bones' vias to the port. |
 | `we.pairs.viaAhead` | off | candidate | With `pairs`: COS (-1 to 1) keeps the search from offering a pair's wide net a via point at which the straight way in from its pad and the straight way on to the goal turn sharper than that cosine, so that fewer plans are made only to be refused by `pairs.noTurnBack`. |
-| `we.pairs.faceApart` | off | candidate | With `pairs`: K (in widths across of the pair) keeps a pair's ends from facing another pair's end straight across within K widths, where the other way serves ([see below](#we-pairs-faceapart)). |
+| `we.pairs.faceApart` | off | out | Taken out on 2026-12-09: it changed no routing. It was: with `pairs`, K (in widths across of the pair) keeps a pair's ends from facing another pair's end straight across within K widths, where the other way serves ([see below](#we-pairs-faceapart)). |
 | `we.pairs.neck` | off | candidate | With `pairs`: inside a rule area whose custom rules let the pair's traces be narrower or closer together (the mainboard's `NECK_*`), the pair is routed and drawn narrower there ([see below](#we-pairs-neck)). |
 | `we.pairs.wrap` | on | default | With `pairs`: where a pair turns at a via, the side on the outside of the turn, which passes the other net's via, is bent round that via at the clearance. |
 | `we.pairs.joinNear` | on | default | With `pairs`: a port's lead left open whose two ends lie at most 1 mm apart is joined by a straight piece where that keeps the clearance (see below). |
@@ -331,7 +331,7 @@ result stayed where it was (158 of 194 routed against 159, 35 and 36 open agains
 !i One corner on one seed: it is not judged yet over perturbed runs, and the corner still loses more with pairs
 !i than without, for another reason.
 
-<a id="we-pairs-faceapart"></a>**`pairs.faceApart=K` (off): no end facing another pair's end.** A pair's two ends face
+<a id="we-pairs-faceapart"></a>**`pairs.faceApart=K` (taken out): no end facing another pair's end.** A pair's two ends face
 one side or the other of the line through their pads, both turned together, so that P stays on the left; of the
 two ways the router tries first the one whose ends face each other more, and the other where an end's way out is
 blocked. Each pair chooses by itself. On a connector of two columns of pins with a channel between them, two pairs
@@ -348,7 +348,10 @@ before any end is made, so the order in which the pairs are made does not change
 on the mainboard (and ETH_TRD0, to the way it took anyway), seven of the pairs at Glasgow's U8 (ends facing each
 other across rows of the ball array) and two of ulx3s's.
 
-!w Not yet judged: no routing has been run with it.
+On the mainboard's nine pairs alone and on a part of the board round J1604 (51 nets), three seeds each, the
+routing came out the same byte for byte with K 8 as without: the way it put first for ETH_TRD1 was the one the
+router took first anyway, and where ETH_TRD3 was lost at J1603 the cause was not the facing of the ends (`pairs.neck`
+lays it). It was **taken out on 2026-12-09** (the user).
 
 <a id="we-pairs-neck"></a>**`pairs.neck` (off): a pair narrows where the rules let it.** Custom rules may give a pair's
 traces another width and gap inside a rule area: the mainboard's `NECK_M1_ETH`, `NECK_M1_PCIE`, `NECK_U1` and

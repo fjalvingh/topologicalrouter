@@ -68,11 +68,12 @@ Glasgow's ADC pairs with no end need `we.pairs.loose` too. `we.pairs.again.passe
 2026-12-08 (the night's runs used 1). **`again` needs more heap**: the mainboard at heat 8 took 22.6 GB under
 `-Xmx20g`.
 
-**Running (2026-12-08 evening; the user: at most 16 to 18 GB for all runs):** Glasgow whole with the four switches
-at the plain default (`night8/run.sh`, `glasgow-n8-p4`), then `night8/face.sh`: the nine pairs alone with and
-without `we.pairs.faceApart=8` (uncommitted, the user asked for it: the J1603 change), seeds 0 to 2; then `night8/after.sh` (the J1604 subset, the tests) and `night8/neck.sh` (`we.pairs.neck`, uncommitted, the user asked for it: the pairs narrowed inside the NECK_* areas). Then `night8/bench.sh`: the bench check of taking `viaPitches.late` out (2026-12-08, the user). The night's report: `python3 -I build/eval-2026-11-17/night8/read.py`. The corner's
-control is done: `pairs.loose` changes nothing in the corner. Results go to `notes/11-pairs.md`, the conclusion to
-`state.md`.
+**The night of 2026-12-08 is done** (`notes/11-pairs.md`; the report `python3 -I build/eval-2026-11-17/night8/read.py`):
+Glasgow with the four switches not a gain (KiCad 30 open against 19); `faceApart` changed nothing and is out
+(2026-12-09, the user); **`we.pairs.neck`** lays ETH_TRD3 at J1603 on every subset and whole run, but over five
+whole mainboard seeds (`mb-n8-p0`…`-k4`, with the pair check mended `mb-n8-f1`, `-f3`) routes 2 fewer and leaves
+2.2 more open by KiCad: not a gain yet. The mend (a false refusal in the pair check under the neck) is uncommitted;
+the same fault in `PairTune.near` is T30. No runs are going.
 
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
 comments do not refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history stays,

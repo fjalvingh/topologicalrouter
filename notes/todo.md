@@ -1,7 +1,7 @@
 # To do
 
 The numbered list, agreed with the user; the only copy. A new item takes the next free number; a done or dropped
-item keeps its number, marked so, and no number is used twice. **Next free: T29.** Each item says what it is,
+item keeps its number, marked so, and no number is used twice. **Next free: T31.** Each item says what it is,
 where it stands and what is next; the journal has the evidence (the first full write-ups of T6, T7, T8 and T12 to
 T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
 
@@ -115,6 +115,28 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   action plugin that writes the board, exports the DSN in a Python of its own, runs the router and imports the
   session; tried outside the editor (a small board the whole way, KiCad no error). Next: the user tries it in
   the editor; then Windows and macOS (finding Python and Java), the manager's install, undo.
+- **T29. `--ses PATH` for the router's window** (the user, 2026-12-08; for T28's "watch the routing"). The window
+  opened as `rr --app board.dsn --ses PATH`, as the plugin will open it:
+  - its **Export SES** writes to PATH without asking for a name, and on closing with a routing not yet
+    exported it asks whether to bring the routing back (writes PATH) or not;
+  - **extra 1:** on opening, a question whether to start routing, with a 5-second countdown; unanswered, it
+    starts (No leaves the board open, not routed, to route by hand).
+  - **extra 2:** when the routing is done (finished, or stopped), a question whether to bring it back to KiCad
+    and close: Yes writes PATH and ends the window (the plugin then imports); No keeps the window open (to
+    Improve, look, or export later; closing still asks as above).
+  - The plugin passes `--ses` (`core.window_command`) and its status text drops the "Export SES... as board.ses".
+  - Also: the window's settings when run from the plugin (now `settings.json` beside the jar, lost on a
+    reinstall through the manager).
+  - Java change: the tests run after it (`./gradlew test`), and it is tried in the window by the user.
+  - Next: when the machine is free (after the night's runs).
+- **T30. Another pair's wide trace, narrow in its neck, in `PairTune.near`** (2026-12-09; `11-pairs.md`, the
+  mainboard neck runs). With `pairs.neck`, a pair's wide net not yet split is routed narrow in its necks' cores;
+  the pair check (`PairCheck.breaks`) now draws it so (mended, uncommitted: `mb-n8-k1`'s ETH_TRD2 refused at
+  J1601, 0.155 mm short of a 0.614 drawing where it was 0.301). `PairTune.near` (the meander's room, and `clear`
+  for copper laid outside the room the routing kept) still draws it at the full width: a false refusal there
+  too. Mend it the same way (`PairNets.wideAt` in each stretch cut at the cores) and run the neck's tests again.
+  The mended check's rerun `mb-n8-f3` lays ETH_TRD2 "not tuned: no room beside the shorter trace for its
+  meander" (a KiCad skew error): perhaps this.
 
 ## Done or dropped
 

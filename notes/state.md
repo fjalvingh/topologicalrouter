@@ -21,7 +21,7 @@ side, ports, the skew tuned by round meanders, a last check of each pair's coppe
 |---|---|---|---|
 | The mainboard's nine pairs alone (`round/mb18.nets`, plane vias) | | 36 / 39, 8 of 9 laid, KiCad no error | all nine laid |
 | The whole mainboard, seed 0 | `mb-n6-l0` 1225 / 1243, 193 a variant, KiCad 15 | `mb-n6-p0` 1220, 255, KiCad 21, 7 of 9 laid | `mb-n7-pa0b` 1223, 196, KiCad 19, 5 of 9 laid |
-| Glasgow whole | `glasgow-n6-l` 1308 / 1334, KiCad 24 | `glasgow-p0` 1216, KiCad 118, 2 of 29 laid | `glasgow-n7-pa` 1287, KiCad 45, none laid |
+| Glasgow whole | `glasgow-n6-l` 1308 / 1334, KiCad 24 | `glasgow-p0` 1216, KiCad 118, 2 of 29 laid | `glasgow-n7-pa` 1287, KiCad 45, none laid; with `loose`, the plain via (`glasgow-n8-p4`) 1302 / 1338, KiCad 30, 1 of 29 laid |
 | Glasgow's LVDS corner at U8 (`u8/corner.nets`, 50 nets) | 3 open | 34 open | 3 open, 3 of 16 laid (older jar) |
 | Glasgow's ADC nets (`u8/adc.nets`) | 192 / 193 | | 182 / 195; with `pairs.loose` 192 / 193 |
 
@@ -30,9 +30,18 @@ boards the pairs lose to the other nets**: the three bring the board's count mos
 pairs, and on Glasgow none. Two causes are known: a pair is 0.65 mm wide where Glasgow's trace is 0.09 mm, so in
 the LVDS corner most pairs have no way as one net; and pairs with no end (Glasgow's ADC) are left out unless
 `pairs.loose` is on. **The causes, run by run** (`11-pairs.md`, 2026-12-08): on the mainboard ETH_TRD3 at J1603 (6 of 8
-whole runs, every subset run: ETH_TRD1's end faces into the channel it needs; `pairs.faceApart`), and the drawing
-of two wide traces side by side at J1604 (6 cases). **Running (2026-12-08 evening):** Glasgow whole with the four
-at the plain default (`glasgow-n8-p4`), then the pairs alone with and without `faceApart`, the J1604 subset, the tests, then `pairs.neck` on the pairs alone and the J1604 subset (`night8/neck.sh`).
+whole runs, every subset run; not the facing of the ends: `faceApart` changed nothing and is out), and the drawing
+of two wide traces side by side at J1604 (6 cases). **Glasgow with the four** (`glasgow-n8-p4`, 2026-12-08): KiCad 30 open
+against 19 without pairs, 1 pair laid: not a gain. **`pairs.neck`** (2026-12-08 night): the J1604 subset 117/118 with all 9 laid
+against 115/118 and 8 (ETH_TRD3 at J1603 laid narrowed), every seed, KiCad no error; off unchanged byte for byte.
+**The whole mainboard with it** (pairs alone, `mb-n8-p0`…`-p4` against `mb-n8-k0`…`-k4`, 2026-12-09): ETH_TRD3 laid in
+5 of 5 (0 of 5 without), 37 pairs laid of 45 against 35, KiCad no clearance error; **but** routed 1218.4 against
+1221.2, KiCad 23.8 open against 20.8: the loss moves to the PCIe pairs. Not a gain yet. In two seeds ETH_TRD2 was
+refused by a false clearance error of the pair check (another pair's wide net drawn at its full width in its
+neck), mended (uncommitted): seeds 1 and 3 again (`mb-n8-f1`, `-f3`) lay ETH_TRD2, +2 routed and -2 KiCad open
+each. **Five seeds with the mend:** 1219.2 routed, KiCad 23.0, 39 pairs laid, against 1221.2, 20.8, 35 without the
+neck: the gap is 2 connections and 2.2 open a seed, the loss in the PCIe pairs. The same fault remains in `PairTune.near` (T30). `faceApart`
+(no effect on any test, the SES the same) was taken out on 2026-12-09 (the user; `tried.md`).
 
 ## The baselines, at today's defaults
 
@@ -68,8 +77,7 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.pairs.boneFirst` | with pairs: an end deep in a ball array starts at a port on a layer below, its balls get dog-bones | the corner with `again`, two seeds: 3 pairs laid against 1 to 2, never more open | as `again` |
 | `-Dwe.pairs.viaAhead=COS` | with pairs: no via point behind the pad (a turn sharper than COS) | the corner: time down 36 to 44 %, the result as before | as `again` |
 | `-Dwe.pairs.loose` (knob) | with pairs: a pair that cannot be routed as one is routed as two nets | Glasgow's ADC: 192 / 193 as without pairs (182 without it) | the whole Glasgow (running) |
-| `-Dwe.pairs.faceApart=K` | with pairs: of a pair's two ways, the one that turns no end towards another pair's end straight across goes first (J1603: ETH_TRD1 faced into the channel ETH_TRD3 needs) | which pairs it turns, from the pads (`11-pairs.md`) | the pairs alone, K 8, seeds 0 to 2 (queued after Glasgow); then the whole mainboard |
-| `-Dwe.pairs.neck` | with pairs: inside a rule area whose rules give the pair a narrower width or gap (the mainboard's `NECK_*`), the wide net is routed narrow (0.301 against 0.614) in the area less a band, the sides move in at 45 degrees in the band and are drawn narrow inside the area | the join alone: all nine pairs narrow in the four areas (`11-pairs.md`) | `night8/neck.sh` (queued): the pairs alone and the J1604 subset, seeds 0 to 2, KiCad |
+| `-Dwe.pairs.neck` | with pairs: inside a rule area whose rules give the pair a narrower width or gap (the mainboard's `NECK_*`), the wide net is routed narrow (0.301 against 0.614) in the area less a band, the sides move in at 45 degrees in the band and are drawn narrow inside the area | the J1604 subset: all 9 laid against 8, +2 routed a seed; the whole mainboard, five seeds: ETH_TRD3 laid in all, but 2 fewer routed and 2.2 more open by KiCad with the check mended (above) | T30; why the PCIe pairs are lost with it |
 | `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches | ALU 36 vias for 10 % less copper, omnibone-bareboard -8 vias for +31 %, km11g-big worse; the mainboard not worse | a knob, off (the user, 2026-12-08): no runs planned |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard no gain | a knob, off (the user, 2026-12-08): no runs planned |

@@ -9,7 +9,9 @@ How a board is routed (`plugin.py` calls these in this order):
    project file and the custom rules beside the board file are copied there as `board.kicad_pro` and
    `board.kicad_dru` (`stage_project`). The router reads all three beside the DSN.
 2. A Python of its own (`find_python`) runs `prepare.py` on that copy: the Specctra DSN.
-3. Java runs the router on the DSN (`router_command`): the session file `board.ses`.
+3. Java runs the router on the DSN (`router_command`): the session file `board.ses`. Or, to watch the
+   routing, the router's own window is opened on it (`window_command`), where the user routes and
+   exports the session as `board.ses` in the work folder (the name it offers).
 4. The plugin imports the session into the board in the editor.
 """
 import json
@@ -33,6 +35,7 @@ DEFAULTS = {
     "workers": 4,  # threads
     "options": "",  # more for the router: -D... and -X... go to Java, the rest to the router
     "fill_zones": True,  # fill the zones after the traces are in
+    "window": False,  # route in the router's own window, to watch it
 }
 
 
@@ -164,6 +167,13 @@ def split_options(text):
 def router_command(java, jar, memory_gb, workers, options, dsn, ses):
     jvm, prog = split_options(options)
     return [java, "-Xmx%dg" % int(memory_gb), *jvm, "-jar", jar, dsn, "-o", ses, "--workers", str(int(workers)), *prog]
+
+
+def window_command(java, jar, memory_gb, options, dsn):
+    """The router's window opened on the DSN; the program options are the window's own settings, so
+    only those for Java are passed."""
+    jvm, _ = split_options(options)
+    return [java, "-Xmx%dg" % int(memory_gb), *jvm, "-jar", jar, "--app", dsn]
 
 
 # The router's exit status (`rr`, "Running" in its documentation).

@@ -116,4 +116,15 @@ was open before the drawing** (`repOld=skip`, 2026-12-01): PocketBeagle 122 agai
   from the start (K 8: 12 of 36 variants complete, 1.17 open a variant, against 14 of 40 and 1.10 with the dear via).
   Under the default of 46: the mainboard undecided against plain 46 (`mb-n6-l0`, `-l1` against `mb-n7-d0`, `-d1`),
   Glasgow and blinkSP1 worse. The code (`CostParams.late`, `viaLate`, `VIA_LATE_ROUND`, `Router.Kept.viaLate`, the
-  calls in `Router` and `Ripup`) is in git before the commit that takes it out.
+  calls in `Router` and `Ripup`) is in git before the commit that takes it out (5deaa20). The bench check of the
+  removal (`night8/bench.sh`, 2026-12-08): the nine bench boards' SES the same byte for byte.
+
+## Differential pairs (2026-12-08 to 09)
+
+- **`-Dwe.pairs.faceApart=K`** (of a pair's two ways, the one that turns no end towards another pair's end straight
+  across goes first; made for J1603, where ETH_TRD1's end faced into the channel ETH_TRD3 needs; taken out
+  2026-12-09, the user: "Yes, take it out"). With K 8, on the nine pairs alone (`face.sh`, `fc`/`fk`) and the J1604
+  subset (`face2.sh`, `jp`/`jf`), seeds 0 to 2: the SES the same byte for byte; the way it put first was the one the
+  router took first anyway. ETH_TRD3 at J1603 is laid by `pairs.neck` instead. The code (`FACE_APART`, `Nominal`,
+  `nominals`, `facingOthers`, the reordering in `PairNets.join`) and `PairFaceTest`: in git at 1eb2bb9 to 8002e55,
+  and `night8/face-apart.patch` (applied, it puts them back). The removal leaves the code as before 1eb2bb9 there.

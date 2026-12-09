@@ -1377,3 +1377,158 @@ Also left as found: the taper's cut at a core's entry is capped by the line so f
 can differ within an ulp of the threshold (`nkoff0` against `fc0` tests that). Compiled, not yet tested
 (Glasgow takes 16.8 GB): the tests run in `after.sh` before the neck runs, or at the end of `now.sh`. `night8/rr-neck.jar`
 rebuilt at 19:21 (the jar of 18:48 kept as `rr-neck-1848.jar`).
+
+### 2026-12-08, 18:12 to 22:22: Glasgow whole with the four at the plain default (`glasgow-n8-p4`)
+
+`night8/run.sh`: `rr-685d00e.jar`, `-Dwe.pairs=true -Dwe.pairs.viaAhead=-0.5 -Dwe.pairs.boneFirst=true
+-Dwe.pairs.again=true -Dwe.pairs.again.passes=1 -Dwe.pairs.loose=true`, the via at the plain default (46, no
+`late`), `--heat 8`, `-Xmx15g`, seed 0. 4:09:32, 17.1 GB resident (`time.txt`). Against the default without pairs
+(`glasgow-n5-v`) and the three with `late=8` (`glasgow-n7-pa`); report `night8/read.py` (its count of laid pairs
+mended at 22:30: it looked for a `pair ` prefix the report lines do not have, and names hold spaces):
+
+| Run | Routed | Open a variant | Pairs laid | KiCad open | KiCad errors | Wall |
+|---|---|---|---|---|---|---|
+| `glasgow-n5-v` (no pairs) | **1313 / 1334** | 247 | | **19 in 18 nets** | hole_clearance 1, starved_thermal 95 | 132 min |
+| `glasgow-n7-pa` (the three, `late=8`) | 1287 / 1334 | 342 | 0 | 45 in 33 nets | hole_clearance 1, starved_thermal 89 | 352 min |
+| `glasgow-n8-p4` (the four, plain via) | 1302 / 1338 | 358 | 1 (Z12, from a port) | 30 in 26 nets | hole_clearance 1, starved_thermal 93 | 250 min |
+
+`pairs.loose` takes the ADC pairs with no end (A1, A4, the four `raw`) as loose nets, as asked, and the count
+comes up from 45 to 30 KiCad open; 27 of 29 pairs end as loose nets (the sixteen LVDS but Z12, A2, A3, /USB, the
+four Vin: "as a pair it stayed open in a first routing"). Still 11 open behind the routing without pairs, and one
+pair laid. **Pairs on Glasgow is still not a gain**: what stands in the way is the corner's pairs, a wide net of
+0.65 mm where Glasgow's traces are 0.09 mm (above).
+
+### 2026-12-08, 22:22 to 22:27: `faceApart` on the nine pairs alone (`face.sh`)
+
+`rr-face.jar`, `round/mb18.nets`, `--workers 2 --portfolio 8`, seeds 0 to 2, without (`fc`) and with
+`-Dwe.pairs.faceApart=8` (`fk`): every run **38/39, all 9 pairs laid**, 2 min, 4.8 GB; **the SES the same with
+and without** on every seed. With the switch ETH_TRD1 reports "ends facing another pair's: 1 one way, 0 the other;
+first sigma -1", the facing the default order takes as well, so nothing changes. The subset no longer loses
+ETH_TRD3 at J1603 (the older jar's `sv0` to `sv2` laid 8 of 9): this test cannot judge `faceApart`; only whole
+runs of the mainboard can, where ETH_TRD3 was lost in 6 of 8.
+
+### 2026-12-08, 22:27 to 23:04: the J1604 subset, and the tests (`after.sh`)
+
+`night8/j1604.nets` (51 nets: the nine pairs and the nets along the PCIe pairs' path), `rr-face.jar`, plane vias,
+4 GB, seeds 0 to 2, pairs alone (`jp`) and with the three (`j3`): `jp` **115/118**, 8 of 9 laid, 5 min; `j3`
+**117/118**, 8 of 9 laid, 9 min, on every seed. The pair not laid is **ETH_TRD3 at J1603** every time: `jp` "routed
+as a pair, open" ("no room in 3 gaps ... between pad J1603-1 and pad J1603-4/J1603-6; 1 trace in the way"), `j3`
+routed again as two loose nets. **No pair broke a rule at J1604** (the six "spacing ... (pair)" cases of the whole
+runs): the subset does not show the drawing's fault there. It does show the J1603 loss the nine pairs alone no
+longer show, so `faceApart` is tried on it (`night8/face2.sh`, after the bench check: `jf0` to `jf2`). Read.py
+mended: a pair routed as two loose nets was shown as "laid".
+
+**The tests** (the tree with the three mends of 19:10): **307, no failure, no error**.
+
+### 2026-12-08, 23:04 to 23:19: `pairs.neck` (`neck.sh`, `rr-neck.jar` of 19:21, the three mends in)
+
+The neck's switch `-Dwe.pairs.neck=true`, plane vias, 4 GB, seeds 0 to 2:
+
+| Test | Without | With the neck |
+|---|---|---|
+| Off: `nkoff0` (rr-neck.jar, no switch) against `fc0` (rr-face.jar) | | **the same SES** |
+| The nine pairs alone (`fc` / `nk`) | 38/39, 9 of 9 laid, every seed | 38/39, 9 of 9 laid, every seed (the SES differs: drawn narrow in the areas); KiCad on `nk0` **no error** |
+| The J1604 subset, pairs alone (`jp` / `jn`) | 115/118, 8 of 9 (ETH_TRD3 open at J1603), every seed | **117/118, 9 of 9 laid**, every seed; KiCad on `jn0` **no error**, coupled 92 % of the length (median 96 %, 7 of 9 at 80 % or more) |
+
+**The neck lays ETH_TRD3 at J1603** where without it the pair finds no room between J1603-1 and ETH_TRD1's end:
+narrowed inside `NECK_M1_ETH` (0.1 mm traces, 0.1 gap) it fits; coupled 98 %, skew 0.112 mm (not tuned, inside
+Ethernet's 0.15). The routing adds 2 connections a seed (+6 over three), as the three switches do (`j3`), but
+as a pair, not as two loose nets. The off case is unchanged byte for byte. **Next:** whole mainboard runs with
+the neck (several seeds), where ETH_TRD3 was lost in 6 of 8, to judge it as a default candidate.
+
+### 2026-12-08, 23:19 to 23:37: the bench check of taking `viaPitches.late` out (`bench.sh`)
+
+`bench-cb/before.jar` (with the code, off) against `bench-cb/nolate.jar` (5deaa20, without it), the nine boards of
+`boards/`, `--workers 4 --portfolio 8`: **every SES the same byte for byte**. The removal changes nothing at the default.
+
+### 2026-12-08, 23:37 to 23:46: `faceApart` on the J1604 subset (`face2.sh`)
+
+`rr-face.jar`, pairs alone with `-Dwe.pairs.faceApart=8` (`jf0` to `jf2`) against `jp0` to `jp2`: **the same SES
+on every seed**, 115/118, ETH_TRD3 "routed as a pair, open" at J1603 as without. The switch counts ETH_TRD1's ends
+facing another pair's (1 one way, 0 the other) and takes sigma -1 first, ETH_TRD3's (0, 1) sigma 1: the order the
+default takes too, so nothing changes. Where ETH_TRD3 is lost, its cause is not the facing `faceApart` decides;
+the neck lays it (`jn0` to `jn2`). **`faceApart` gains nothing on any test: a candidate for taking out** (the
+user's decision; it stays off).
+
+### 2026-12-08, 23:46, to 2026-12-09, 04:40: the whole mainboard, pairs alone, without and with the neck (`mbneck.sh`)
+
+`rr-neck.jar` (19:21), `-Dwe.pairs=true -Dwe.pairs.debug=true`, `--heat 8`, `-Xmx16g`, `-Dwe.check.local=true`,
+seeds 0 to 2, two at a time (1:27 to 1:40 a run, 18.0 to 18.2 GB resident); without (`mb-n8-p S`) and with
+`-Dwe.pairs.neck=true` (`mb-n8-k S`). KiCad by `tools/kicad_check.sh`:
+
+| Run | Routed | KiCad open | KiCad errors | Pairs laid | Pairs not laid |
+|---|---|---|---|---|---|
+| `mb-n8-p0` | 1220 / 1243 | 22 in 22 nets | skew 1 | 7 | ETH_TRD3, ETH_TRD0 |
+| `mb-n8-p1` | 1221 / 1243 | 21 in 19 nets | skew 1 | 7 | ETH_TRD3, ETH_TRD0 |
+| `mb-n8-p2` | 1221 / 1244 | 21 in 18 nets | 0 | 6 | MPU_PCIE_RX, ETH_TRD2, ETH_TRD3 |
+| `mb-n8-k0` | 1219 / 1243 | 23 in 22 nets | skew 1 | 8 | PCIE_REFCLK (1 pad not reached) |
+| `mb-n8-k1` | 1217 / 1243 | 26 in 23 nets | 0 | 7 | PCIE_MPU_TX (open), ETH_TRD2 (refused by the pair check) |
+| `mb-n8-k2` | 1219 / 1243 | 23 in 22 nets | skew 1 | 8 | PCIE_REFCLK (1 pad not reached) |
+
+(For comparison, without pairs: `mb-n7-d0`, `-d1` 1224 / 1225, KiCad 18 / 16 open.) **With the neck the four ETH
+pairs are laid** (ETH_TRD3 in all three, lost in all three without; ETH_TRD0 in all three, lost in two), 23 pairs
+laid over three seeds against 20, and no clearance error from KiCad. **But the board counts are worse**: routed
+1218.3 against 1220.7 on average, KiCad 24.0 open against 21.3. `mb-n8-k0` and `mb-n8-k2` have **the same SES**,
+byte for byte, from different seeds (their logs differ in the order of the debug lines): two seeds that end in
+the same routing, so the neck has two distinct results here, not three. `mb-n8-p2` counts 1244 connections (a
+lead of a pair counted once more). The skew error is a pair not tuned (no room for its meander).
+
+**`mb-n8-k1`'s ETH_TRD2, a false refusal.** "routed as a pair, but its copper comes 0.0000 mm from a trace of ?
+where the rules ask 0.1000: left open". The debug line: ETH_TRD2's P, 0.1 wide on B.Cu at (45.6, -71.3) to
+(46.2, -74.0) (J1601, between pads 3 and 4, inside the jack's neck), against net 983, **short by 0.155 mm**. Net
+983 has no name: it is the wide net of another ETH pair not yet split (the pairs are split one by one). The last
+check (`PairCheck.breaks`) drew it at the pair's full width, 0.614 (`widths`, "a wide trace not yet split, at
+its width"), where the neck routed it at 0.301: (0.614 - 0.301) / 2 = 0.157, the shortfall. **Mended (uncommitted,
+2026-12-09):** the check draws a wide net not yet split as it was routed, `PairNets.wideAt` in each stretch cut at
+its necks' cores (the narrow width in a core, the full width elsewhere); with the neck off a pair has no necks and
+the drawing is the same as before. A test (`PairCheckTest.anotherPairsWideTraceCountsNarrowInItsNeck`). **Not
+mended yet:** `PairTune.near` draws such a wide net at the same full width, for the room of a meander and in
+`PairTune.clear` (copper of a pair laid outside the room its routing kept); it too can only refuse, the same way.
+
+### 2026-12-09, 04:45 to 05:11: the mend of the pair check, tests and the neck's subsets (`neck2.sh`)
+
+**The tests** (the tree with the mend): **308, no failure, no error**. `rr-neck2.jar` (04:52), `neck.sh`'s runs
+again (`night8/neck2/`, 4 GB, beside two mainboard runs): **`nkoff0` the same SES as `fc0`** (the switch off);
+**`nk0` to `nk2` and `jn0` to `jn2` the same SES as before the mend**, 38/39 and 117/118, 9 of 9 laid. The subsets
+had no false refusal for the mend to lift; only a whole run can show it (`mb-n8-k1`'s ETH_TRD2).
+
+### 2026-12-09, 04:41 to 08:04: the same, seeds 3 and 4 (`mbneck2.sh`)
+
+The same jar and settings, seeds 3 and 4 (1:28 to 1:40 a run, 18.0 to 18.2 GB):
+
+| Run | Routed | KiCad open | KiCad errors | Pairs laid | Pairs not laid |
+|---|---|---|---|---|---|
+| `mb-n8-p3` | 1224 / 1245 | 18 in 17 nets | 0 | 8 | ETH_TRD3 |
+| `mb-n8-p4` | 1220 / 1244 | 22 in 18 nets | 0 | 7 | MPU_PCIE_RX, ETH_TRD3 |
+| `mb-n8-k3` | 1219 / 1243 | 23 in 21 nets | 0 | 6 | MPU_PCIE_RX, PCIE_REFCLK, ETH_TRD2 (the false refusal again) |
+| `mb-n8-k4` | 1218 / 1243 | 24 in 22 nets | 0 | 8 | PCIE_MPU_TX (ETH_TRD3 laid, not tuned: 0.056 mm apart) |
+
+**Over the five seeds:** without the neck routed 1221.2 on average, KiCad 20.8 open, 35 pairs laid of 45; with
+it 1218.4, **23.8**, 37. ETH_TRD3 is laid in all five with the neck and in none without. The neck moves the
+loss from the ETH pairs at J1603 to the PCIe pairs (with it PCIE_MPU_TX, PCIE_REFCLK or MPU_PCIE_RX lost in every
+seed) and costs about three connections of the board. ETH_TRD2's false refusal (above) struck in two of five
+(`k1`, `k3`); `mbfix.sh` routes those two seeds again on `rr-neck2.jar` (`mb-n8-f1`, `-f3`, one at a time, the
+user: past 09:00 at most 16 to 18 GB). No two SES of these ten are the same but `k0` and `k2`.
+
+### 2026-12-09, 08:30: `faceApart` taken out
+
+The user: "Yes, take it out" (no effect on any test). The code (`FACE_APART`, `Nominal`, `nominals`,
+`facingOthers`, the reordering of the two ways in `join`) and `PairFaceTest` removed; the removal leaves that part
+of `PairNets` as it was before 1eb2bb9; the tests: 304, no failure. Its row and explanation in `docs/switches/routing/` say "taken out", with
+what it did; `tried.md` has it, and `night8/face-apart.patch` puts it back.
+
+### 2026-12-09, 07:56 to 10:41: seeds 1 and 3 with the neck on the mended jar (`mbfix.sh`)
+
+`rr-neck2.jar` (the pair check mended), otherwise as `mb-n8-k1`, `-k3` (1:21 and 1:22, 18.1 GB):
+
+| Run | Routed | KiCad open | KiCad errors | Pairs laid | Pairs not laid |
+|---|---|---|---|---|---|
+| `mb-n8-f1` (against `k1`) | 1219 (1217) | 24 in 21 nets (26) | 0 | 8 (7) | PCIE_MPU_TX |
+| `mb-n8-f3` (against `k3`) | 1221 (1219) | 21 in 19 nets (23) | skew 1 | 7 (6) | MPU_PCIE_RX, PCIE_REFCLK |
+
+**The mend does what it should and nothing else:** ETH_TRD2 laid in both, +2 routed and -2 KiCad open each, the
+other pairs as before; no "pair check" refusal left in either log, no clearance error by KiCad. In `f3` ETH_TRD2 is
+laid "not tuned: no room beside the shorter trace for its meander" (KiCad's skew error): possibly the same fault
+in `PairTune.near` (T30). **Five seeds with the neck, mended** (`k0`, `f1`, `k2`, `f3`, `k4`): routed 1219.2,
+KiCad 23.0 open, 39 pairs laid of 45; without the neck 1221.2, 20.8, 35. The neck lays four more pairs over
+five seeds and costs 2 connections and 2.2 KiCad open a seed: still not a gain for the board.

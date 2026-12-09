@@ -118,3 +118,5 @@ the day has the reasons and the measurements.
   by changes that should not matter, such as the margin; with `wideNarrow=1` routed at every margin; routed at
   today's defaults without it); then "Keep as a knob, off". No more features while the queued trials wait to be judged
   ("We should not add so much work that we need days of postponed testing").
+- **2026-12-09 (morning):** `pairs.faceApart` out ("Yes, take it out"): the same SES on every test. Runs past an
+  agreed window may be started "as long as they do not take more than 16-18gb memory".
