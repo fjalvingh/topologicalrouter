@@ -1532,3 +1532,46 @@ laid "not tuned: no room beside the shorter trace for its meander" (KiCad's skew
 in `PairTune.near` (T30). **Five seeds with the neck, mended** (`k0`, `f1`, `k2`, `f3`, `k4`): routed 1219.2,
 KiCad 23.0 open, 39 pairs laid of 45; without the neck 1221.2, 20.8, 35. The neck lays four more pairs over
 five seeds and costs 2 connections and 2.2 KiCad open a seed: still not a gain for the board.
+
+### 2026-12-09, 11:50: where the neck's loss lies, by cause (the ten runs' JSON, no run)
+
+The `why` lists of `mb-n8-p0` to `-p4` (no neck) and `k0`, `f1`, `k2`, `f3`, `k4` (neck, mended), every open
+connection by cause, a pair's (the wide net, a lead) apart from a plain net's. (`k0` and `k2` are the same SES, so
+the neck's five are four results, one counted twice. The lead "PCIE_FPGA_TX_P (to b), no way at all" is left out:
+it is in every run's list and is not open, see below.)
+
+| | No neck (5 runs) | Neck (5 runs) |
+|---|---|---|
+| Pairs' connections open | 10: ETH_TRD3 5 (no room at J1603, ETH_TRD1's trace in the way), ETH_TRD0 2 and ETH_TRD2 1 ("the room came after it was last tried"), MPU_PCIE_RX 2 (its trace broke a rule) | 6: PCIE_MPU_TX 2 (its via does not fit), PCIE_REFCLK 3 (a lead with no room on B.Cu twice, its trace broke a rule against its own lead once), MPU_PCIE_RX 1 (no room at J1604) |
+| Plain connections open, a run | 17, 16, 15, 17, 18: **83** | 21, 20, 21, 16, 21: **99** |
+| ... by cause | no room in a gap 42, across traces 12, broke a rule 17, via does not fit 8, there is room now 2, walled 2 | no room in a gap **55**, across traces 13, broke a rule 11, via does not fit **18**, walled 2 |
+| ... with an end at U1 | 6, 2, 3, 1, 3: **15** | 7, 8, 7, 5, 6: **33** |
+| ... with a pair's copper among what is in the way | 1 | 4 |
+| Balls with no way out, at the end (`stuck`) | 0, 2, 1, 1, 2: 6 | 5, 2, 5, 1, 2: 15 |
+| Plane vias named in the way | 24 | 55 |
+| First gap without room round U1 (x 120 to 180, y -160 to -120) | 9 | 24 |
+
+**The neck's loss is at the FPGA and nowhere else.** The pairs themselves do better with it (6 open against 10, no
+Ethernet pair open in any run). The plain nets lose 16 connections over five runs, and those with an end at U1
+alone lose 18: away from U1 nothing is lost. The ways out laid before the routing are the same with and without
+(92 of 93, 218 of 227 dog-bones in `p0` and `k0`), so the loss comes in the routing: more connections at U1 with
+no room in a gap or no room for their via, and only 4 of the 99 name a pair's copper in the way. The nets open in
+three runs or more with the neck: /mpu/MPU_3V3 (8, as without: 7), SB15 4, FPGA-INT-RQST-L, LED8 and LED12 3 each,
+all at U1's balls (RN801, RN1101).
+
+**What is not known:** how the neck does it. Not tested, by reading only: in `NECK_U1`'s core (7.5 by 10.3 mm,
+over the balls of the PCIe pairs) the wide net is 0.301 mm where it was 0.614, so it passes gaps of the ball field
+it could not pass before, and the routing of the plain nets round it changes from the first round on. That only 4
+opens name a pair says the pairs are not what stands in the way at the end.
+
+**The next test, when wanted** (a scratch property, no feature: the neck in every area but `NECK_U1`): it needs
+whole mainboard runs to show (the loss is of the whole board's routing at U1; the pairs' subsets do not have it),
+so five seeds of 1:25 at 18 GB, a night's work. If the loss goes and ETH_TRD3 stays laid, the neck is a gain
+where the areas are at connectors, and U1's area is the open question.
+
+**Found on the way, mended:** every whole run with pairs lists "PCIE_FPGA_TX_P (to b): U1-B4' -> U1-B4>: no way
+at all" among the open connections, while the pair is "routed as a pair, tuned" and KiCad has the net connected.
+The lead is joined after the routing by a straight 0.3 mm piece (`joinNear`, 2026-12-04), which takes the
+connection out of the open list; its reason stayed in the routing's `why` list, which the split handed on
+unchanged. `PairNets.split` now drops the reason of a connection the routing left open and the split has made.
+`routed` was right already (the count uses the open list); the report and the JSON's `why` had one too many.

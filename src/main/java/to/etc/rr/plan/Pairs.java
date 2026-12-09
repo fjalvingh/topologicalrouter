@@ -128,7 +128,7 @@ public final class Pairs {
     // (in wire order: a sum is the same every run)
     List<Integer> wires = List.copyOf(new TreeSet<>(lines.keySet()));
     for (Pair pair : board.pairs) {
-      out.add(reportOf(board, pair, lost, wires, lines, wireNet, wireLayer, vias, Double.NaN));
+      out.add(reportOf(board, board.pads, pair, lost, wires, lines, wireNet, wireLayer, vias, Double.NaN));
     }
     return out;
   }
@@ -139,6 +139,7 @@ public final class Pairs {
    */
   static Report reportOf(
       Board board,
+      List<Pad> pads,
       Pair pair,
       Set<Integer> lost,
       List<Integer> wires,
@@ -154,8 +155,8 @@ public final class Pairs {
     double[] np = beside(pair.n(), pair.p(), gap, half, wires, lines, wireNet, wireLayer);
     return new Report(
         pair,
-        half(board, pair.p(), lost, wires, lines, wireNet, wireLayer, vias),
-        half(board, pair.n(), lost, wires, lines, wireNet, wireLayer, vias),
+        half(pads, pair.p(), lost, wires, lines, wireNet, wireLayer, vias),
+        half(pads, pair.n(), lost, wires, lines, wireNet, wireLayer, vias),
         pn[0] + np[0],
         pn[1] + np[1]);
   }
@@ -228,7 +229,7 @@ public final class Pairs {
   }
 
   private static Half half(
-      Board board,
+      List<Pad> pads,
       int net,
       Set<Integer> lost,
       List<Integer> wires,
@@ -254,7 +255,7 @@ public final class Pairs {
       count += v.netId == net ? 1 : 0;
     }
     // (as KiCad measures it for the skew: CadLength)
-    double length = CadLength.of(own, lines, wireLayer, PairNets.ownCopper(net, board.pads, vias));
+    double length = CadLength.of(own, lines, wireLayer, PairNets.ownCopper(net, pads, vias));
     return new Half(net, !lost.contains(net), length, List.copyOf(layers), count);
   }
 }

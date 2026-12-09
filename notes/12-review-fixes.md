@@ -379,3 +379,159 @@ within the noise of a loaded machine. blinkSP1 is not in it (its outline changed
 Routed and KiCad's open are those of `mb-n5-v0` and `-v1` (46 from the start, the night of 2026-12-05: 1224 / 1225,
 18 / 16), as they should be. **These two are the mainboard's baselines at the default.** KiCad's skew errors (8, 9)
 are the pairs routed as single nets, as in every run without pairs.
+
+## 2026-12-09, day: the review's correctness findings not yet handled, and T30
+
+The user: "Focus on the things that improve correctness/bugs, and after that promising the largest gain", then "I
+accept your plan". Under the day's limit (16 to 18 GB for all runs). Every change has a unit test unless said.
+Scratch: `build/eval-2026-11-17/day9/` (the jars `rr-a` to `rr-d`, `recheck.sh`, the tools `Recheck` and `Probe`).
+
+### T30: another pair's wide trace in `PairTune.near` and `clear` (latent)
+
+`PairTune.near` and `clear` take the wide nets not yet split (`wides`) and draw each narrow in its necks' cores
+(`PairNets.cutAt`, `wideAt`), as `PairCheck.breaks` does since d4a894c. **The fault was latent**: each pair's wide
+wires leave `lines` at its turn in the split loop, so none is left when `lengthen` runs (it passes no wides); only
+`clear` (vias set apart, copper laid outside the room) could have refused falsely, and no log of the night says
+so. So it is **not** why `mb-n8-f3`'s ETH_TRD2 is "not tuned: no room beside the shorter trace for its meander":
+the same message stands without the neck (`mb-n8-p0` PCIE_REFCLK, `-p1` MPU_PCIE_RX). No whole run is owed for
+it. Test `PairTuneTest.anotherPairsWideTraceCountsNarrowInItsNeck`.
+
+### R4, I5, R2: the window's routing, unreadable KiCad files, a failure in the race
+
+- **R4.** A job of the window (`Session`) gave the router ready-made cost parameters, scaled by the pitch of the
+  board before the router's own preparation; the command line gives the overrides by name, and the router scales
+  them on the board as routed. Now `Session.routerArgs` does as the command line (`overrides`, `options`, `seed`,
+  `drcRounds`, `workers`); `Settings.costParams` is gone. Test `SessionTest.theJobsCostSettingsGoToTheRouterByName`.
+- **I5.** A `.kicad_pcb`, `.kicad_pro` or `.kicad_dru` beside the DSN that cannot be read was skipped in silence:
+  the board was routed without its custom rules or pad clearances. Now each is named in a `WARNING:` line with
+  what the board is routed without (`Design.kicadProblems`; the command line and the window's log). `--kicad-pro
+  FILE` with no such file is a wrong command line (status 2); one that cannot be read is an error (status 1) that
+  names `--edge-clearance`. Tests `IoTest.aKicadFileThatCannotBeReadIsSaid`, `aProjectFileNamedThatIsNotThereIsAnError`;
+  a callout in `docs/using/`.
+- **R2.** A variant of the race that threw was seen only when every variant before it in order had ended (up to
+  the whole race's time, hours on the mainboard). `Parallel.run` with a stop flag takes results as they end: a
+  failure sets the flag, the others stop at their next look, the failure is thrown. Without a flag (every other
+  caller) nothing changes: which exception a caller sees must not depend on timing. Test
+  `ParallelTest.aFailureEndsARunWithAStopFlagAtOnce`. **Open, the user's:** should a variant that fails be dropped
+  with a warning, the race going on with the others? Now the run ends.
+
+### I3: what the independent check did not measure
+
+`io.Check` measured vias against via keepouts, other vias and holes only. Added: every via against pads and fixed
+copper of other nets (with local rules: per layer, the pad's own clearance, the via's), plain keepouts, the board
+edge; traces and vias off the board are counted (`outside`); the width is judged per segment. The line with the
+measures names what broke ("; a via 0.0500 from a pad or copper of another net (rule 0.2)", "; N traces or vias
+off the board") and **gives the place of a gap that breaks a rule** (" [trace-trace: A and B on F.Cu at (x, y)]").
+The JSON's `measured` has `via_to_pad`, `via_to_edge`, `via_to_keepout`, `outside`. Test
+`RouterTest.theCheckMeasuresViasAgainstPadsKeepoutsAndTheEdge`.
+
+**Every stored session measured again** (`day9/recheck.sh`, three at a time, 4 GB each; `rr-a.jar`, then the final
+check `rr-c.jar`: `recheck-a.out`, `recheck-c.out`): the two mainboard baselines, Glasgow, ulx3s (`t27-tie`),
+CPArti, the 81 of `build/perturb/N-def`, the 109 of PCBWorld `n5-v46`: **195 sessions, 195 OK**, none with copper
+off the board. The smallest via to pad: Glasgow 0.1017, ulx3s 0.1283 (rule 0.127), CPArti 0.1300, the mainboard
+0.1594 (via to edge 0.4000). No false alarm, and nothing the old check had let through. (ulx3s `n5-v46` measures
+VIOLATIONS today, trace-pad -0.0434, only because `tieDeclared` became the default after that run and the board is
+read differently; OK with `-Dwe.tieDeclared=false`.)
+
+**A fault of the check found by it: an area's rule goes by the trace's copper, not its centre line.** The logs
+of `mb-n8-f1` (neck) and `mb-n7-pa0b` already ended `-> VIOLATIONS` (trace-trace 0.0528 and 0.0762, rule 0.15)
+while KiCad had no clearance error; nobody had read that line. With the place: `/mpu/ETH_TRD1_N` and
+`Net-(J1601-MXCT2)` on F.Cu at (47.622, -68.871) in `f1`, `SB1` and `/mpu/ETH_TRD2_N` on B.Cu at (43.345,
+-68.541) in `pa0b`: both at the top edge of `NECK_JACK` (y = -68.88). In `f1` a 0.205 mm trace of the pair leaves
+the area, its centre line just outside, its copper inside, 0.1028 from the other trace, where the area asks 0.1
+and the class 0.2. KiCad's `intersectsArea` holds for a track when its copper touches the area; `Check.measureLocal`
+took the areas at the centre line. Now it takes them from the segment's copper (`rules.maskOf(buffer(seg, width /
+2), layer)`). With it `mb-n8-f1`, `mb-n7-pa0b`, `mb-n8-k0`, `mb-n8-p0` measure OK, and nothing else changes: the
+195 sessions give the same figures as before, digit for digit. Test `LocalRulesTest.theCheckTakesATracesAreasFromItsCopper`
+(the mainboard's rules: a trace 0.01 outside the area is held to 0.1, 0.12 outside to 0.2).
+**Not looked at:** the router's own drawing check may take areas by the centre line too. Where an area asks
+**more** than elsewhere, a trace with copper in it and its centre line outside would break KiCad's rule; the
+mainboard's areas ask less or the same, so it has not shown.
+
+### T3's rest and N3 (the diagnosis)
+
+- **T3.** `Context.commitPlan` catches `IllegalArgumentException` beside `Refused`: which of those are refusals
+  in all but name is not known, so the catch is not narrowed; under `-Dwe.check.local=true` they are now counted by
+  message and printed at the end ("local state check: commit took N kinds of argument error for a refused plan").
+  The next mainboard run with the check on gives the list.
+- **N3.** A pair's plan refused because it would turn back at a via was diagnosed "there is room for it now".
+  The refusal now leaves a note (`Context.TURNS_BACK`), and the diagnosis says "its via does not fit (a pair
+  routed as one would turn back at it)". No unit test; to be seen on the next pairs run.
+
+### X5: the pairs' copper
+
+- **`viaHalf` was not a number for a wide gap**: the root's argument is negative when half the pitch is above
+  the reach times the root of 2, and the pair's via got no size. `PairNets.viaTurn` gives 0 there. Test
+  `PairTuneTest.theViasSpacingForATurnIsANumberForAWideGapToo`. No board of ours has such a pair.
+- **A meander's bump was not held off the other stretches of its own wire** (the wire was skipped whole): the
+  shorter trace is the one inside the turns, where outward points into the turn. Now the stretches before and
+  after count, at a trace's clearance (grown to the sides only: the subsets, below). Test `PairTuneTest.aBumpKeepsOffTheOtherStretchesOfItsOwnWire`: without the
+  mend its bump lies 0.027 mm from the way back (centre to centre), with it 0.4 or more.
+- **Vias set apart where a pair turns were not tested against the areas that forbid vias.** Now a pair whose via
+  comes into one is left open with that reason ("its vias, set apart where it turns, come into an area that
+  forbids vias"). No unit test.
+- **The report measured the lengths with the pads of the board as routed**, on which a joined pair's own pads are
+  gone, so a trace's piece inside its pad counted; the tuning and KiCad do not count it. Now with the given
+  board's pads. No unit test (the mainboard's reports will show whether a figure moves).
+- **A lead joined straight stayed in the list of reasons** (`why`), see `11-pairs.md` of today.
+
+### I2, I4, G5
+
+- **I2.** A DSN's `string_quote` other than the double quote (blinkSP1: `'`) was not honoured: the names kept
+  their quotes (the session wrote `(net "'IR-A1'"`), and a quoted name with a space fell apart. `Dsn.parseSexpr`
+  now reads with the declared character from where the file declares it; `Design.quote`; the session quotes its
+  names with it and says so (`(parser (string_quote ') (host_cad weaveengine))`; for the double quote the session
+  is as before, byte for byte). Test `IoTest.theFilesOwnQuoteCharacterIsHonoured`. **blinkSP1's session changes**
+  in its names (not in its routing: below).
+- **I4.** `hasNetclass('Power')` failed for a net of several classes (written as one name, "Power,Default"), and
+  `!hasNetclass` held where it should not. `Dru.hasClass` holds for the whole name or any part. No board of ours
+  has both such a class and custom rules (five bench DSNs have the classes, none a `.kicad_dru`). `NetClass ==`
+  is left comparing the whole name. Test in `LocalRulesTest.theRulesFileIsReadWithItsUnitsAndConditions`. The
+  finding's other parts (an area not found under `!`, more than 64 areas) are not done.
+- **G5.** On a board of one layer every pad counted as a through pad, so a pour round other nets' pads was kept
+  as a plane and its net not routed. `Pours.through` is false on a one-layer board. Test
+  `PoursTest.onABoardOfOneLayerAPourRoundOtherNetsPadsIsAFlood`. No board of ours has one layer.
+
+### T9, a first step: where a trace broke a rule
+
+An open connection whose trace broke a rule now says where: "its trace broke a rule there: spacing (0.6388 mm
+where 0.715 is asked) on F.Cu at (x, y), with a trace of ..." (`Diagnosis.Open.layer`, `x`, `y`; the JSON's
+`why[].at`). Over four baseline runs "broke a rule" is 20 of the 58 causes of open connections; the places are
+what a minute-sized subset round each is cut from. Test in `ContextTest.aConnectionTakenOffForARuleSaysWhichRule`.
+
+### The tests and the bench check
+
+**The tests:** 313 before X5, I2, I4, G5 (11:42 to 11:50), **317 with them, no failure, no error** (11:50 to
+11:58, `day9/tests2.out`); T9's step after that: `ContextTest` 21, passing.
+
+**The bench check** (`bench-cb/run1.sh day9 nolate`, 11:58 to 12:10, one board at a time, `day9/rr-e.jar` against
+last night's `nolate`, 5deaa20): **eight of nine SES the same byte for byte**; blinkSP1's differs in its quotes
+only (I2: `(net 'IR-A1'` where it was `(net "'IR-A1'"`, `(net 'BLUE'` for `(net "BLUE"`, the `string_quote` in
+its parser line): with every quote taken out of both the two are the same text, so its routing is unchanged, and
+it measures OK. **A stored blinkSP1 session from before today measures VIOLATIONS against the board as read
+now** (its net names carry the quotes, so a net's trace and its own pad count as two nets:
+`N-def/blinkSP1__base.ses` "trace-pad -0.0750 ['IR-A1' and IR-A1 on Top at (-1.450, 15.000)]"): the nine
+blinkSP1 sessions of `build/perturb/N-def` are good for their counts, not for measuring again.
+
+### The pairs' subsets with the day's jar (`day9/neck3.sh`, `neck4.sh`; as `night8/neck2.sh`)
+
+The nine pairs alone (`mb18.nets`; `nkoff0` without the neck, `nk0` to `nk2` with it) and the J1604 subset (`jn0`
+to `jn2`), two at a time, `-Xmx4g`, each SES against last night's (`night8/neck2`).
+
+**First with `rr-e.jar` (11:59 to 12:15): every one of the seven differed**, the counts and every pair's report
+line the same (38/39 and 117/118 routed, 9 routed as a pair). In each SES one trace of 2 to 8 pairs had moved: the
+meander on the shorter trace, the same number of points, shifted along its stretch by 0.10 to 0.25 mm (ETH_TRD0_N
+in `nkoff0` 1.70). **My mend of the meander against its own wire did it**: the stretch before, grown with a round
+end, reached along the meander's own stretch for a trace and its clearance past the bend, and a bump's first
+corner starts a radius before its place, inside that: every meander at the margin was refused and tried further
+on. Nothing wrong came of it, but it moved copper for no reason and took room a short stretch may not have. Now
+the own stretches are grown to the sides only, with flat ends (`PairTune.ownStretch`): a bump that turns toward
+the stretch before is still refused (the test's hairpin), one that goes on straight past the bend is not.
+
+**Then with `rr-f.jar` (12:16 to 12:30): all seven SES the same as last night's, byte for byte** (125 to 127 s
+and 279 to 302 s a run, 4.9 to 5.2 GB). So on the pairs' subsets, with and without the neck, the day's changes
+move no copper; the bench check above holds for this jar too in all but the meander, which acts only with pairs.
+None of the seven logs has a pair's plan refused for turning back (N3's note is still to be seen), and none ran
+with the state check on.
+
+**The tests on the final tree** (12:16 to 12:25, `day9/tests3.out`): **317, no failure, no error.**

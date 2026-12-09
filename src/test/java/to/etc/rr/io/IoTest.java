@@ -1342,6 +1342,43 @@ class IoTest {
     assertTrue(Check.measure(Dsn.readDsn(dsn), ses).trackToEdge >= 0.5);
   }
 
+  /**
+   * A KiCad file beside the DSN that is there and cannot be read is named, with what the board is
+   * routed without; it is not passed over as if it were not there.
+   */
+  @Test
+  void aKicadFileThatCannotBeReadIsSaid() throws Exception {
+    String dsn = tmp.resolve("odd.dsn").toString();
+    Dsn.writeDsn(to.etc.rr.TestBoards.demoBoard(), dsn);
+    assertEquals(List.of(), Dsn.readDsn(dsn).kicadProblems); // (no KiCad file: nothing to say)
+    Files.writeString(tmp.resolve("odd.kicad_pcb"), "(footprint \"not a board\")", StandardCharsets.UTF_8);
+    List<String> said = Dsn.readDsn(dsn).kicadProblems;
+    assertEquals(1, said.size(), "" + said);
+    assertTrue(said.get(0).startsWith("odd.kicad_pcb is not a KiCad board file: the board is routed on the DSN alone"), said.get(0));
+    Files.writeString(tmp.resolve("odd.kicad_pcb"), "(kicad_pcb (layers (0 \"F.Cu\" signal)))", StandardCharsets.UTF_8);
+    Files.writeString(tmp.resolve("odd.kicad_pro"), "{ this is not json", StandardCharsets.UTF_8);
+    said = Dsn.readDsn(dsn).kicadProblems;
+    assertEquals(1, said.size(), "" + said);
+    assertTrue(said.get(0).startsWith("odd.kicad_pro could not be read ("), said.get(0));
+    // the settings' notes carry it as a warning, and the command line refuses the project
+    List<String> notes = new to.etc.rr.Settings().applyRules(Dsn.readDsn(dsn), dsn).notes();
+    assertTrue(notes.stream().anyMatch(n -> n.startsWith("WARNING: odd.kicad_pro could not be read (")), "" + notes);
+    Ran ran = cli(dsn, "--quiet", "--workers", "1");
+    assertEquals(1, ran.status(), ran.out() + ran.err());
+    assertTrue(ran.err().contains("odd.kicad_pro could not be read as a KiCad project"), ran.err());
+    assertTrue(ran.out().contains("WARNING: odd.kicad_pro could not be read ("), ran.out());
+  }
+
+  /** A project file named on the command line that is not there is an error, not passed over. */
+  @Test
+  void aProjectFileNamedThatIsNotThereIsAnError() throws Exception {
+    String dsn = tmp.resolve("named.dsn").toString();
+    Dsn.writeDsn(to.etc.rr.TestBoards.demoBoard(), dsn);
+    Ran ran = cli(dsn, "--quiet", "--workers", "1", "--kicad-pro", tmp.resolve("nmaed.kicad_pro").toString());
+    assertEquals(2, ran.status(), ran.out() + ran.err());
+    assertTrue(ran.err().contains("--kicad-pro: there is no file"), ran.err());
+  }
+
   /** The part of {@link #missingRulesTakeDefaults} on Settings: a setting made is not reported. */
   @Test
   void aRuleSetInTheSettingsIsNotReportedAsDefaulted() throws Exception {
@@ -1470,5 +1507,53 @@ class IoTest {
     assertEquals(
         List.of("edge", "edge"),
         board.pads.stream().map(p -> to.etc.rr.cli.Cli.whyBuried(board, p)).toList());
+  }
+
+  /**
+   * A DSN that quotes its strings with another character than the double quote ({@code
+   * (string_quote ')}, blinkSP1): its names are read without the quotes, a quoted name with a space
+   * in it is one name, and the session quotes its names the same way and says so, so that it reads
+   * back with the same names.
+   */
+  @Test
+  void theFilesOwnQuoteCharacterIsHonoured() throws Exception {
+    List<Object> root = Dsn.parseSexpr("(pcb \"a b\" (parser (string_quote ') (host_cad 'PCB Layout')) (net 'CLK A' 'U1'-1) (net \"x\"))");
+    assertEquals("a b", root.get(1)); // (before the file says it: the standard's)
+    assertEquals(List.of("host_cad", "PCB Layout"), ((List<?>) ((List<?>) root.get(2)).get(1)));
+    assertEquals(List.of("net", "CLK A", "U1-1"), root.get(3));
+    assertEquals(List.of("net", "\"x\""), root.get(4));
+    assertEquals('\'', Dsn.quoteOf("(pcb x (parser (string_quote ')))"));
+    assertEquals('"', Dsn.quoteOf("(pcb x (parser (string_quote \")))"));
+    assertEquals('"', Dsn.quoteOf("(pcb x)"));
+
+    Design blink = Dsn.readDsn("boards/blinkSP1.dsn");
+    assertEquals('\'', blink.quote);
+    for (String name : blink.netNames().values()) {
+      assertFalse(name.contains("'"), name);
+    }
+    assertTrue(blink.netNames().containsValue("IR-A1"), blink.netNames().values().toString());
+
+    // a small board in single quotes, a net's name with a space in it: written and read back
+    Design design = load("q.dsn", KICAD_STYLE.replace("\"Net-(R1-Pad2)\"", "\"CLK A\"").replace("KiCad's Pcbnew", "PCB Layout").replace('"', '\''));
+    assertEquals('\'', design.quote);
+    assertTrue(design.netIds.containsKey("CLK A"), design.netIds.keySet().toString());
+    Map<String, Pad> pads = byName(design.board);
+    int net = design.netIds.get("CLK A");
+    Routing routing =
+        new Routing(
+            design.board,
+            Map.of(0, List.of(pads.get("R1-2").centre(), pads.get("R2-1").centre())),
+            Map.of(0, net),
+            Map.of(0, 0),
+            List.of(),
+            Map.of());
+    Path ses = tmp.resolve("q.ses");
+    Ses.writeSes(design, routing, ses.toString());
+    String text = Files.readString(ses, StandardCharsets.UTF_8);
+    assertTrue(text.contains("(parser (string_quote ') (host_cad weaveengine))"), text);
+    assertTrue(text.contains("(net 'CLK A'"), text);
+    Check.Session back = Check.readSession(ses.toString());
+    assertEquals(1, back.wires().size());
+    assertEquals("CLK A", back.wires().get(0).net());
   }
 }

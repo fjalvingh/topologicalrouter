@@ -821,13 +821,20 @@ class ContextTest {
     ctx.broke.put(
         w,
         new to.etc.rr.realize.Drc.Violation(
-            "clearance", new int[] {other, w}, 0.15, 0.2, new double[] {0, 0}, 0));
+            "clearance", new int[] {other, w}, 0.15, 0.2, new double[] {3.5, -2.25}, 0));
     for (Context c : List.of(ctx, ctx.copy())) {
       List<Diagnosis.Open> why = Diagnosis.connections(c);
       assertEquals(open.size() + 1, why.size());
       Diagnosis.Open broke = why.stream().filter(o -> o.wire() == w).findFirst().orElseThrow();
       assertEquals(Diagnosis.Cause.RULE, broke.cause());
       assertEquals("clearance (0.15 mm where 0.2 is asked)", broke.note());
+      assertEquals(0, broke.layer()); // (and where)
+      assertEquals(3.5, broke.x(), 0.0);
+      assertEquals(-2.25, broke.y(), 0.0);
+      assertTrue(
+          to.etc.rr.cli.Cli.whyNote(broke, c.board).contains("clearance (0.15 mm where 0.2 is asked) on F.Cu at (3.500, -2.250), with a trace of"),
+          to.etc.rr.cli.Cli.whyNote(broke, c.board));
+      assertEquals(-1, fits.layer());
       assertEquals(
           List.of(new Diagnosis.Blocker(Diagnosis.Kind.WIRE, other, ctx.conns.get(other).netId, "")),
           broke.blockers());

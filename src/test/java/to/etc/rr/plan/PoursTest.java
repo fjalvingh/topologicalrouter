@@ -113,6 +113,26 @@ class PoursTest {
     assertEquals(Pours.THROUGH, Pours.foreign(b, b.pours.get(0)));
   }
 
+  /**
+   * On a board of one layer a pour round other nets' pads is a flood, through-hole pads or not: the
+   * traces have no other layer, and its net is routed.
+   */
+  @Test
+  void onABoardOfOneLayerAPourRoundOtherNetsPadsIsAFlood() {
+    Board b = Board.rectangle(40, 20, new Rules(0.2, 0.15), List.of("F.Cu"));
+    b.netNames = Map.of(FLOOD, "FLOOD", OTHER, "OTHER");
+    b.pads.add(Pad.rect(0, 5, 5, 1, 1, FLOOD, 0, "F1", null));
+    b.pads.add(Pad.rect(1, 30, 5, 1, 1, FLOOD, 0, "F2", Set.of(0)));
+    b.pads.add(Pad.rect(2, 15, 5, 1, 1, OTHER, 0, "O1", null));
+    b.pads.add(Pad.rect(3, 20, 5, 1, 1, OTHER, 0, "O2", Set.of(0)));
+    b.pours = new ArrayList<>(List.of(new Pour(FLOOD, 0, Geo.box(1, 1, 39, 19))));
+    b.planeNets = new LinkedHashSet<>(Set.of(FLOOD));
+    assertEquals(Pours.SURFACE, Pours.foreign(b, b.pours.get(0)));
+    Pours.Sorted s = Pours.sort(b);
+    assertTrue(s.board().pours.isEmpty(), s.said());
+    assertFalse(s.board().planeNets.contains(FLOOD), s.said());
+  }
+
   @Test
   void aBoardWithPlanesOnlyIsLeftAsItIs() {
     Board b = board();

@@ -326,6 +326,11 @@ public final class Kicad {
     }
   }
 
+  /** An exception's message, or its kind where it has none. */
+  public static String said(Exception e) {
+    return e.getMessage() != null && !e.getMessage().isBlank() ? e.getMessage() : e.getClass().getSimpleName();
+  }
+
   /** Board-level minimums from a .kicad_pro file that a DSN does not carry (0: not set). */
   public static Map<String, Double> projectRules(String path) throws IOException {
     JsonObject rules = projectRulesNode(path);
@@ -390,17 +395,32 @@ public final class Kicad {
 
   /** The board and project beside {@code dsnPath} (same name), or null if there is no board. */
   public static KicadBoard readKicad(String dsnPath) {
+    return readKicad(dsnPath, new ArrayList<>());
+  }
+
+  /**
+   * {@link #readKicad(String)}; a file that is there and cannot be read is named in {@code problems}
+   * with what the board is then routed without (a file left out without a word looks the same as a
+   * file that is not there, and the board would be routed on other rules than its own).
+   */
+  public static KicadBoard readKicad(String dsnPath, List<String> problems) {
     String stem = stem(dsnPath);
+    String base = Path.of(stem).getFileName().toString();
     if (!Files.exists(Path.of(stem + ".kicad_pcb"))) {
       return null;
     }
+    String without =
+        ": the board is routed on the DSN alone, without the board file's pad shapes, pad clearances, holes,"
+            + " zones and rule areas, and without the project's and the custom rules";
     List<Object> root;
     try {
       root = Dsn.parseSexpr(Dsn.readText(Path.of(stem + ".kicad_pcb")));
     } catch (IOException | IllegalArgumentException | IndexOutOfBoundsException e) {
+      problems.add(base + ".kicad_pcb could not be read (" + said(e) + ")" + without);
       return null;
     }
     if (root.isEmpty() || !"kicad_pcb".equals(root.get(0))) {
+      problems.add(base + ".kicad_pcb is not a KiCad board file" + without);
       return null;
     }
     KicadBoard out = new KicadBoard();
@@ -410,19 +430,21 @@ public final class Kicad {
         out.maskBridgeIgnored = SEVERITY && ignored(stem + ".kicad_pro", "solder_mask_bridge");
       } catch (IOException
           | RuntimeException e) { // (unreadable, or not what a project file holds)
-        // left without
+        problems.add(
+            base + ".kicad_pro could not be read (" + said(e) + "): the project's hole clearance and its other"
+                + " board rules are not kept");
       }
       try {
         out.pairClasses = projectPairs(stem + ".kicad_pro");
       } catch (IOException | RuntimeException e) {
-        // left without
+        // (said above where the file cannot be read at all; a project without net classes has none)
       }
     }
     if (Files.exists(Path.of(stem + ".kicad_dru"))) {
       try {
         out.dru = Dsn.readText(Path.of(stem + ".kicad_dru"));
       } catch (IOException e) {
-        // left without
+        problems.add(base + ".kicad_dru could not be read (" + said(e) + "): the board's custom rules are not kept");
       }
     }
     for (List<Object> layer : children(child(root, "layers"), null)) {
@@ -2102,7 +2124,7 @@ public final class Kicad {
         int side = call.side() == 'A' ? a : 1 - a;
         String what = Dru.FUNCTIONS.get(call.function().toLowerCase(java.util.Locale.ROOT));
         return switch (what) {
-          case "class" -> Dru.matches(call.argument(), classes[side]) ? 1 : 0;
+          case "class" -> Dru.hasClass(call.argument(), classes[side]) ? 1 : 0;
           case "area", "enclosed" -> in.contains(call.argument()) ? 1 : 0;
           default -> 2; // a courtyard: where the pair runs is not known
         };
@@ -2181,7 +2203,7 @@ public final class Kicad {
         if (what.equals("class")) {
           return (lx, a, b) -> {
             Locals.Side s = first ? a : b;
-            return s.kind() < 0 ? 0 : Dru.matches(arg, lx.classOf(s.net())) ? 1 : 0;
+            return s.kind() < 0 ? 0 : Dru.hasClass(arg, lx.classOf(s.net())) ? 1 : 0;
           };
         }
         long mask = 0;

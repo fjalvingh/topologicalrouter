@@ -26,8 +26,6 @@ import to.etc.rr.board.Rules;
 import to.etc.rr.io.Check;
 import to.etc.rr.io.Design;
 import to.etc.rr.plan.Options;
-import to.etc.rr.topo.CostParams;
-import to.etc.rr.topo.PlanarMap;
 import to.etc.rr.util.Num;
 
 /**
@@ -561,6 +559,9 @@ public final class Settings {
     if (!design.kicad.isEmpty()) {
       notes.add(design.kicad);
     }
+    for (String problem : design.kicadProblems) {
+      notes.add("WARNING: " + problem);
+    }
     if (edgeClearance > 0) {
       rules.edgeClearance = edgeClearance;
     } else if (found.get("edge_clearance").value() != null) {
@@ -642,12 +643,14 @@ public final class Settings {
     }
     String project = kicadProject(dsnPath);
     double edge = 0.0;
+    boolean unread = false;
     if (project != null) {
       try {
         Double e = Check.kicadProjectRules(project).get("edge_clearance");
         edge = e == null ? 0.0 : e;
       } catch (IOException | RuntimeException e) {
         edge = 0.0;
+        unread = true;
       }
     }
     if (edge > 0) {
@@ -656,7 +659,7 @@ public final class Settings {
       String stem = basename(rsplitDot(dsnPath != null ? dsnPath : "board.dsn"));
       String where =
           project != null
-              ? basename(project) + " sets none"
+              ? basename(project) + (unread ? " could not be read" : " sets none")
               : "there is no " + stem + ".kicad_pro beside the DSN";
       out.put(
           "edge_clearance",
@@ -757,9 +760,5 @@ public final class Settings {
       folder = folder.getParent();
     }
     return folder;
-  }
-
-  public static CostParams costParams(Settings settings, PlanarMap pmap) {
-    return CostParams.forMap(pmap, settings.costOverrides());
   }
 }

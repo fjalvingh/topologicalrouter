@@ -152,9 +152,13 @@ public final class Pours {
     return found;
   }
 
-  /** Whether a pad is on every layer (a through-hole pad, a via). */
+  /**
+   * Whether a pad is on every layer of a board of several (a through-hole pad, a via). On a board
+   * of one layer no pad is: a pour round other nets' pads there is a flood on the only layer the
+   * traces have, not a plane under them.
+   */
   static boolean through(Board board, Pad p) {
-    return p.layers == null || p.layers.size() >= board.layers.size();
+    return board.layers.size() > 1 && (p.layers == null || p.layers.size() >= board.layers.size());
   }
 
   /** How many pads of its net on its layer alone (surface pads) the outline of {@code pour} holds. */

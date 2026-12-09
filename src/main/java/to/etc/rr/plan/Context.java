@@ -1141,6 +1141,38 @@ public final class Context {
     weld(layer, conn, path);
   }
 
+  /**
+   * With {@code -Dwe.check.local=true}: what {@link #commit} took for a refused plan that was not
+   * thrown as one (an {@code IllegalArgumentException} from the map or the sites), by its message
+   * with the numbers left out, and how often. Some are refusals in all but name (no room for a via
+   * site at a point); one that says the map or a wire is not what the code believes is a fault
+   * that passes for a refusal. Written to standard error when the program ends: a count to read,
+   * not a part of the routing.
+   */
+  private static final Map<String, java.util.concurrent.atomic.LongAdder> TOOK = new java.util.concurrent.ConcurrentHashMap<>();
+
+  static {
+    if (PlanarMap.TRACK) {
+      Runtime.getRuntime().addShutdownHook(new Thread(() -> System.err.print(tookReport())));
+    }
+  }
+
+  private static void took(RuntimeException ex) {
+    String key = String.valueOf(ex.getMessage()).replaceAll("-?[0-9]+(\\.[0-9]+)?", "#");
+    TOOK.computeIfAbsent(key, k -> new java.util.concurrent.atomic.LongAdder()).increment();
+  }
+
+  /** The count of {@link #TOOK} as lines, the most frequent first (empty: none). */
+  static String tookReport() {
+    List<Map.Entry<String, java.util.concurrent.atomic.LongAdder>> all = new ArrayList<>(TOOK.entrySet());
+    all.sort((a, b) -> a.getValue().sum() != b.getValue().sum() ? Long.compare(b.getValue().sum(), a.getValue().sum()) : a.getKey().compareTo(b.getKey()));
+    StringBuilder out = new StringBuilder("local state check: commit took " + all.size() + " kinds of argument error for a refused plan\n");
+    for (var e : all) {
+      out.append("  ").append(e.getValue().sum()).append(" x ").append(e.getKey()).append('\n');
+    }
+    return out.toString();
+  }
+
   /** A plan does not fit after all: thrown, and caught, while it is committed. */
   private static final class Refused extends RuntimeException {
     /** For a diagnosis: where the via was that did not fit, and what it did not fit beside. */
@@ -1188,6 +1220,11 @@ public final class Context {
    */
   public boolean commit(Connection conn, Plan how, Predicate<List<Connection>> within) {
     if (NO_TURN_BACK && !board.prized.isEmpty() && board.prized.contains(conn.netId) && turnsBack(how)) {
+      if (refusals != null) {
+        // (said to a diagnosis: with nothing noted it would take the connection for one that has
+        // room now, where every plan of it was refused here)
+        refusals.add(new Refusal(TURNS_BACK, null, -1, -1, new int[0]));
+      }
       return false; // (a pair routed as one cannot turn back at a via: Paths.place plans again without it)
     }
     checkTouched("before commit of " + conn.wireId);
@@ -1203,6 +1240,9 @@ public final class Context {
    * alone unchanged.
    */
   static final boolean NO_TURN_BACK = !"false".equals(System.getProperty("we.pairs.noTurnBack"));
+
+  /** The reason a diagnosis is given for a plan refused by {@link #NO_TURN_BACK}. */
+  static final String TURNS_BACK = "a pair routed as one would turn back at it";
 
   /**
    * Turns sharper than this (its cosine) at a new via are turning back: a quarter, the sharpest the
@@ -1585,6 +1625,9 @@ public final class Context {
         throw new Refused("not what was asked for");
       }
     } catch (Refused | IllegalArgumentException ex) {
+      if (PlanarMap.TRACK && !(ex instanceof Refused)) {
+        took(ex);
+      }
       if (refusals != null) {
         refusals.add(
             ex instanceof Refused r && r.said != null

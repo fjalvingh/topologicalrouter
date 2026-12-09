@@ -38,9 +38,12 @@ against 115/118 and 8 (ETH_TRD3 at J1603 laid narrowed), every seed, KiCad no er
 5 of 5 (0 of 5 without), 37 pairs laid of 45 against 35, KiCad no clearance error; **but** routed 1218.4 against
 1221.2, KiCad 23.8 open against 20.8: the loss moves to the PCIe pairs. Not a gain yet. In two seeds ETH_TRD2 was
 refused by a false clearance error of the pair check (another pair's wide net drawn at its full width in its
-neck), mended (uncommitted): seeds 1 and 3 again (`mb-n8-f1`, `-f3`) lay ETH_TRD2, +2 routed and -2 KiCad open
+neck), mended (d4a894c): seeds 1 and 3 again (`mb-n8-f1`, `-f3`) lay ETH_TRD2, +2 routed and -2 KiCad open
 each. **Five seeds with the mend:** 1219.2 routed, KiCad 23.0, 39 pairs laid, against 1221.2, 20.8, 35 without the
-neck: the gap is 2 connections and 2.2 open a seed, the loss in the PCIe pairs. The same fault remains in `PairTune.near` (T30). `faceApart`
+neck: the gap is 2 connections and 2.2 open a seed. **The loss is of plain nets at U1, not of the pairs**
+(2026-12-09, by cause over the ten runs: pairs' connections open 6 against 10; plain connections with an end at
+U1 33 against 15, elsewhere none lost; the ways out laid before the routing the same). `PairTune.near` draws
+another pair's wide net narrow in its neck too (T30, done; it was latent). `faceApart`
 (no effect on any test, the SES the same) was taken out on 2026-12-09 (the user; `tried.md`).
 
 ## The baselines, at today's defaults
@@ -76,7 +79,7 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.pairs.again` (`.passes=N`, 2) | with pairs: pairs left open are routed as two loose nets in a further routing; the routing with the fewest open is kept. **Needs more heap** (it keeps the best result: the mainboard at heat 8 ran out of 8 GB, took 22.6 GB under `-Xmx20g`) | above; the perturbed ulx3s (`N-pairs3` against `N-pairs`) more routed in 4 of 9, fewer in none, 2.3 times the time | Glasgow with `pairs.loose` too (running); further mainboard seeds |
 | `-Dwe.pairs.boneFirst` | with pairs: an end deep in a ball array starts at a port on a layer below, its balls get dog-bones | the corner with `again`, two seeds: 3 pairs laid against 1 to 2, never more open | as `again` |
 | `-Dwe.pairs.viaAhead=COS` | with pairs: no via point behind the pad (a turn sharper than COS) | the corner: time down 36 to 44 %, the result as before | as `again` |
-| `-Dwe.pairs.loose` (knob) | with pairs: a pair that cannot be routed as one is routed as two nets | Glasgow's ADC: 192 / 193 as without pairs (182 without it) | the whole Glasgow (running) |
+| `-Dwe.pairs.loose` (knob) | with pairs: a pair that cannot be routed as one is routed as two nets | Glasgow's ADC: 192 / 193 as without pairs (182 without it) | the whole Glasgow with the four switches: not a gain (KiCad 30 open against 19, 2026-12-08 night) |
 | `-Dwe.pairs.neck` | with pairs: inside a rule area whose rules give the pair a narrower width or gap (the mainboard's `NECK_*`), the wide net is routed narrow (0.301 against 0.614) in the area less a band, the sides move in at 45 degrees in the band and are drawn narrow inside the area | the J1604 subset: all 9 laid against 8, +2 routed a seed; the whole mainboard, five seeds: ETH_TRD3 laid in all, but 2 fewer routed and 2.2 more open by KiCad with the check mended (above) | T30; why the PCIe pairs are lost with it |
 | `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches | ALU 36 vias for 10 % less copper, omnibone-bareboard -8 vias for +31 %, km11g-big worse; the mainboard not worse | a knob, off (the user, 2026-12-08): no runs planned |
@@ -88,9 +91,23 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- Nothing.
+- **R3** (the review): the race takes as many variants as the machine has workers, so a result depends on the
+  machine. Fix the variants at 8 whatever the workers? It changes results on a machine with other than 8.
+- **A variant of the race that fails** (from R2, 2026-12-09): now the run ends at once with its error. Drop the
+  variant with a warning and go on with the others instead?
+- **The neck's next test**: the neck in every area but `NECK_U1` (a scratch property), five whole mainboard seeds
+  at heat 8, a night (the neck's loss is of plain nets at U1: above).
+- **T10** (the router's own vias give way; named 67 times in the way over four baseline runs): start it?
 
 ## Owed, not urgent
+
+- From 2026-12-09 (`12-review-fixes.md`), to be read off the next whole runs, no run of their own: the list of
+  argument errors `commit` takes for a refused plan (printed at the end under `-Dwe.check.local=true`); with pairs,
+  the note "a pair routed as one would turn back at it" where the diagnosis said "there is room for it now", and
+  whether a pair's reported lengths move (now measured with the given board's pads).
+- The router's own drawing check and an area's edge: the independent check now takes a trace's areas from its
+  copper, as KiCad does (2026-12-09); whether the drawing check takes them by the centre line is not looked at (it
+  matters only where an area asks more than elsewhere).
 
 - The bench's times old against new on a quiet machine (`fix1/quiet1.sh`; the run of 2026-12-08 had a mainboard
   beside it: large boards 11 to 31 % faster, every SES identical).

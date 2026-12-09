@@ -1228,8 +1228,11 @@ public final class MainWindow {
                 : ", trace-keepout " + fixed(m.trackToKeepout, 4) + " (not inside)")
             + " mm; "
             + m.crossings
-            + " crossings -> "
-            + (m.ok() ? "OK" : "VIOLATIONS"));
+            + " crossings"
+            + Check.viasSaid(m)
+            + " -> "
+            + (m.ok() ? "OK" : "VIOLATIONS")
+            + Check.whereSaid(m));
     return m.ok();
   }
 

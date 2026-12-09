@@ -674,8 +674,7 @@ public final class PairNets {
       // normals, at most 45 degrees off each), the stub from a side to its via clear of the other via:
       // e^2 + 2 cos45 h e + h^2 >= R^2, R = via radius + half the trace + the clearance.
       double reachR = viaD / 2.0 + width / 2.0 + between;
-      double c45 = Math.sqrt(0.5);
-      double turn = (-2.0 * c45 * half + Math.sqrt(4.0 * c45 * c45 * half * half - 4.0 * (half * half - reachR * reachR))) / 2.0;
+      double turn = viaTurn(half, reachR);
       double viaHalf =
           Math.max(Math.max(half, turn), Math.max((viaD + between) / 2.0, (drill + rules.holeToHole) / 2.0)) + 1e-4;
       rules.netWidth.put(net, 2.0 * half + width);
@@ -1745,7 +1744,7 @@ public final class PairNets {
       }
       // copper of the pair laid outside the room its routing kept must keep the clearance from all
       // other copper as it stands
-      Clear clear = (g, net, layer) -> PairTune.clear(j.given(), g, net, layer, lines, wireNet, wireLayer, widths, drops, vias);
+      Clear clear = (g, net, layer) -> PairTune.clear(j.given(), g, net, layer, lines, wireNet, wireLayer, widths, wides, drops, vias);
       List<double[]> pVia = null;
       List<double[]> nVia = null;
       List<Pad> made = null;
@@ -1788,6 +1787,12 @@ public final class PairNets {
             for (int l = 0; l < j.given().layers.size() && bad == null; l++) {
               if (v.on(l) && !clear.ok(v.shape, v.netId, l)) {
                 bad = "its vias, set apart where it turns, come too near other copper";
+              }
+            }
+            // (the wide via stood clear of the areas that forbid vias; set apart, each reaches further)
+            for (Geometry k : j.given().viaKeepouts) {
+              if (bad == null && k.distance(Geo.point(v.centre()[0], v.centre()[1])) < v.radius - 1e-3) {
+                bad = "its vias, set apart where it turns, come into an area that forbids vias";
               }
             }
           }
@@ -2048,7 +2053,16 @@ public final class PairNets {
     out.wireCap = caps;
     out.wireWidth = widths;
     out.widthNet = widthNet;
-    out.why = r.why;
+    // (a connection the routing left open and the split has made, a lead joined straight, is not
+    // open any more: its reason goes; mainboard, every whole run with pairs: "PCIE_FPGA_TX_P (to
+    // b), walled in" reported open beside a pair laid in full)
+    List<Diagnosis.Open> why = new ArrayList<>();
+    for (Diagnosis.Open o : r.why) {
+      if (!r.unrouted.contains(o.wire()) || open.contains(o.wire())) {
+        why.add(o);
+      }
+    }
+    out.why = List.copyOf(why);
     out.viaBlame = r.viaBlame;
     out.escapes = r.escapes;
     out.stuck = r.stuck;
@@ -2059,7 +2073,11 @@ public final class PairNets {
     List<Integer> wires = new ArrayList<>(new TreeSet<>(lines.keySet()));
     for (Pair pair : withPairs.pairs) {
       Double drawn = laidWidth.get(pair.p());
-      Pairs.Report rep = Pairs.reportOf(withPairs, pair, lost, wires, lines, wireNet, wireLayer, vias, drawn == null ? Double.NaN : drawn);
+      // (the lengths with the pads of the board as given: on the board as routed a pair's own pads
+      // are gone where it was joined, and what a trace does inside its pad would count, which
+      // neither the tuning nor KiCad counts)
+      Pairs.Report rep =
+          Pairs.reportOf(withPairs, j.given().pads, pair, lost, wires, lines, wireNet, wireLayer, vias, drawn == null ? Double.NaN : drawn);
       reports.add(rep.withHow(laid.getOrDefault(pair.p(), "")));
     }
     out.pairs = List.copyOf(reports);
@@ -2092,6 +2110,19 @@ public final class PairNets {
       }
       line.remove(next);
     }
+  }
+
+  /**
+   * The least half-distance e of a pair's two vias at which a side's stub to its via stays clear of
+   * the other via where the pair turns by a quarter: the larger root of e^2 + 2 cos45 h e + h^2 =
+   * R^2 ({@code half} h: half the distance of the two traces; {@code reach} R: via radius, half a
+   * trace and the clearance). 0 where the traces stand so far apart that it holds at any distance
+   * (h above R times the root of 2: the equation has no root, and its square root is not a number).
+   */
+  static double viaTurn(double half, double reach) {
+    double c45 = Math.sqrt(0.5);
+    double disc = 4.0 * c45 * c45 * half * half - 4.0 * (half * half - reach * reach);
+    return disc < 0.0 ? 0.0 : (-2.0 * c45 * half + Math.sqrt(disc)) / 2.0;
   }
 
   /**

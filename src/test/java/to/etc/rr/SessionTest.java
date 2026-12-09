@@ -3,6 +3,7 @@ package to.etc.rr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -99,6 +100,23 @@ class SessionTest {
     assertFalse(options.vias);
     assertEquals(
         Map.of("K", 3, "K_reroute", 2, "max_rounds", 100, "h_weight", 1.5), s.costOverrides());
+  }
+
+  /**
+   * The job gives the router its cost settings by name and no finished parameters: the router then
+   * scales them by the pad pitch of the board as routed, as it does for the command line.
+   */
+  @Test
+  void theJobsCostSettingsGoToTheRouterByName() {
+    Settings s = new Settings();
+    s.candidates = 3;
+    s.seed = 5;
+    Router.Args a = Session.routerArgs(s);
+    assertNull(a.params);
+    assertEquals(s.costOverrides(), a.overrides);
+    assertEquals(5, a.seed);
+    assertEquals(s.drcRounds, a.drcRounds);
+    assertNull(a.workers); // (0 in the settings: the machine's)
   }
 
   @Test

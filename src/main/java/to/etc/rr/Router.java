@@ -2342,14 +2342,15 @@ public final class Router {
       Parallel.StopFlag stop = Parallel.stopFlag(cancel);
       List<Outcome> found =
           new ArrayList<>(
-              Parallel.firstAccepted(
+              // (every variant of the heat is wanted: one that fails ends the race at once)
+              Parallel.run(
                   (g, index) -> variantTask(g, drcRounds, dropViolators, stop, resumed, index),
                   given,
                   heat,
-                  outcome -> false,
                   heat.size(),
-                  stop,
-                  null));
+                  1,
+                  null,
+                  stop));
       if (cancel != null && cancel.isSet()) {
         throw new Parallel.Stopped();
       }

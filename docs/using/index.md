@@ -34,7 +34,10 @@ java -jar build/libs/rr-1.0.0-all.jar board.dsn
 
 `rr --help` lists every option, `rr --version` prints the
 version. After routing, the command line measures the written SES against the
-rules and says whether it is clean, and names pads no trace can reach, each
+rules and says whether it is clean: every trace and via against the copper of
+other nets, the keepouts and the board edge, the widths, and whether anything
+lies off the board. For a gap that breaks a rule the line gives the two nets,
+the layer and the place. It names pads no trace can reach, each
 with the reason. For every connection it leaves open, and every pad of a plane
 net it cannot join to its plane, it says why: no room in a gap on its way (and
 between what the gap lies, and whether the gap is taken, too narrow for the
@@ -190,6 +193,11 @@ holds the last one brought back.
 3. **Export SES…** (the command line writes it at once).
 4. Back in KiCad: **File → Import → Specctra Session…**, refill the zones
    (**B**) and run the design rules check.
+
+!w A KiCad file beside the DSN that is there and cannot be read is named in a line starting
+!w `WARNING:`, with what the board is then routed without. Such a routing is on other rules than
+!w the board's own: mend the file and route again. A project file (`.kicad_pro`) that cannot be
+!w read stops the command line (status 1), as does a `--kicad-pro FILE` that is not there (status 2).
 
 ### Planes and pours
 

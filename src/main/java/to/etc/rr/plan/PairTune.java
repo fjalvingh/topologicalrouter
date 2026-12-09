@@ -133,7 +133,20 @@ public final class PairTune {
           if (v == null) {
             continue;
           }
-          List<Geometry> near = near(given, net, layer, a, b, h + width + clearance + 1.0, lines, wireNet, wireLayer, widths, drops, vias, rules, w, true);
+          List<Geometry> near =
+              // (no wide trace is left when the skew is tuned: every pair is split or taken out by then)
+              near(given, net, layer, a, b, h + width + clearance + 1.0, lines, wireNet, wireLayer, widths, Map.of(), drops, vias, rules, w, true);
+          // the wire's own other stretches, as far from a bump as its legs are from each other: the
+          // shorter trace is the one inside the turns, where outward points into the turn, and a
+          // bump that reached the stretch before or after would short the length it adds. (Their
+          // ends flat: a round end at this stretch's own end would reach along the stretch itself,
+          // past the margin, and move every meander for nothing.)
+          if (i >= 1) {
+            near.add(ownStretch(l.subList(0, i + 1), width / 2.0 + clearance));
+          }
+          if (i + 2 < l.size()) {
+            near.add(ownStretch(l.subList(i + 1, l.size()), width / 2.0 + clearance));
+          }
           for (double t = margin; t + span <= len - margin + 1e-9; t += STEP) {
             List<double[]> bumps = bumps(a, u, v, t, n, s, h, r);
             LineString path = Geo.line(bumps);
@@ -150,6 +163,17 @@ public final class PairTune {
       }
     }
     return 0.0;
+  }
+
+  /** {@code points} grown by {@code d} to the sides and not past its two ends. */
+  private static Geometry ownStretch(List<double[]> points, double d) {
+    return Geo.buffer(
+        Geo.line(points),
+        d,
+        Geo.QUAD_SEGS,
+        org.locationtech.jts.operation.buffer.BufferParameters.CAP_FLAT,
+        org.locationtech.jts.operation.buffer.BufferParameters.JOIN_ROUND,
+        5.0);
   }
 
   /** Whether {@code path} (a meander's bumps) touches copper of its own net on {@code layer}. */
@@ -247,6 +271,7 @@ public final class PairTune {
    * The copper near a stretch that a bump must keep its clearance from, each grown by that
    * clearance and its own half-width: the traces of other nets on the layer (and the net's own
    * other wires, so a bump does not run into them), the teardrops, pads and vias of other nets.
+   * {@code wides}: the wide nets of the pairs not yet split, by net, each drawn as it was routed.
    */
   private static List<Geometry> near(
       Board given,
@@ -259,6 +284,7 @@ public final class PairTune {
       Map<Integer, Integer> wireNet,
       Map<Integer, Integer> wireLayer,
       Map<Integer, Double> widths,
+      Map<Integer, PairNets.Fat> wides,
       Map<Integer, List<List<double[]>>> drops,
       List<Pad> vias,
       Rules rules,
@@ -280,8 +306,22 @@ public final class PairTune {
       if (on == net && !ownBlocks) {
         continue;
       }
-      double wd = widths.containsKey(w) ? widths.get(w) : rules.width(on);
-      out.add(Geo.buffer(l, wd / 2.0 + (on == net ? 0.0 : rules.between(net, on))));
+      PairNets.Fat wide = wides.get(on);
+      if (wide != null && !wide.necks().isEmpty()) {
+        // another pair's wide trace, not yet split: narrow where it was routed narrow, in its necks'
+        // cores (as PairCheck.breaks draws it; at its full width there it would refuse copper that
+        // is clear of it)
+        List<double[]> cut = PairNets.cutAt(e.getValue(), PairNets.neckShapes(wide, layer, true));
+        for (int c = 0; c + 1 < cut.size(); c++) {
+          double[] p = cut.get(c);
+          double[] q = cut.get(c + 1);
+          double wd = PairNets.wideAt(wide, new double[] {(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0}, layer);
+          out.add(Geo.buffer(Geo.line(p, q), wd / 2.0 + rules.between(net, on)));
+        }
+      } else {
+        double wd = widths.containsKey(w) ? widths.get(w) : rules.width(on);
+        out.add(Geo.buffer(l, wd / 2.0 + (on == net ? 0.0 : rules.between(net, on))));
+      }
       for (List<double[]> d : drops.getOrDefault(w, List.of())) {
         if (on != net && d.size() >= 4) {
           out.add(Geo.buffer(Geo.polygon(d), rules.between(net, on)));
@@ -310,6 +350,7 @@ public final class PairTune {
    * Whether copper of {@code net} on {@code layer} keeps its clearance from all other copper of the
    * routing as it stands (traces, teardrops, the given board's pads, vias, keepouts, the edge); the
    * net's own copper may touch it. For copper of a pair laid outside the room its routing kept.
+   * {@code wides}: the wide nets of the pairs not yet split, by net.
    */
   public static boolean clear(
       Board given,
@@ -320,6 +361,7 @@ public final class PairTune {
       Map<Integer, Integer> wireNet,
       Map<Integer, Integer> wireLayer,
       Map<Integer, Double> widths,
+      Map<Integer, PairNets.Fat> wides,
       Map<Integer, List<List<double[]>>> drops,
       List<Pad> vias) {
     if (copper.isEmpty()) {
@@ -328,7 +370,7 @@ public final class PairTune {
     Envelope e = copper.getEnvelopeInternal();
     double[] a = {e.getMinX(), e.getMinY()};
     double[] b = {e.getMaxX(), e.getMaxY()};
-    List<Geometry> near = near(given, net, layer, a, b, 1.0, lines, wireNet, wireLayer, widths, drops, vias, given.rules, -1, false);
+    List<Geometry> near = near(given, net, layer, a, b, 1.0, lines, wireNet, wireLayer, widths, wides, drops, vias, given.rules, -1, false);
     // (0.5 um slack, as everywhere the pair's copper is checked)
     Geometry c = Geo.buffer(copper, -5e-4);
     if (c.isEmpty()) {

@@ -92,6 +92,52 @@ class ParallelTest {
     assertEquals("died", e.getMessage());
   }
 
+  /**
+   * With a stop flag, an item that fails ends the run at once: the item before it, still at work,
+   * sees the flag and returns, and the failure is passed on without waiting for it to finish.
+   */
+  @Test
+  @Timeout(30)
+  void aFailureEndsARunWithAStopFlagAtOnce() {
+    Parallel.StopFlag stop = Parallel.stopFlag();
+    AtomicInteger stopped = new AtomicInteger();
+    long t = System.nanoTime();
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                Parallel.run(
+                    (shared, item) -> {
+                      if (item == 1) {
+                        throw new IllegalStateException("died");
+                      }
+                      // item 0: at work for a minute unless stopped
+                      for (int i = 0; i < 12000; i++) {
+                        try {
+                          stop.check();
+                          Thread.sleep(5);
+                        } catch (Parallel.Stopped s) {
+                          stopped.incrementAndGet();
+                          throw s;
+                        } catch (InterruptedException ie) {
+                          Thread.currentThread().interrupt();
+                          return -1;
+                        }
+                      }
+                      return item;
+                    },
+                    null,
+                    range(2),
+                    2,
+                    1,
+                    null,
+                    stop));
+    assertEquals("died", e.getMessage());
+    assertTrue(stop.isSet());
+    assertEquals(1, stopped.get()); // (it returned by the flag, inside the time given)
+    assertTrue((System.nanoTime() - t) / 1e9 < 20.0);
+  }
+
   /** In order, up to and including the first accepted; whichever finishes first. */
   @Test
   void aRaceStopsAtTheFirstAcceptedInOrder() {

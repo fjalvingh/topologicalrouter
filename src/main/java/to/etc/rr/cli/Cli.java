@@ -581,6 +581,9 @@ public final class Cli {
     }
     try {
       return run(args, out, err);
+    } catch (Usage u) { // (an argument found wrong only when its file was looked for)
+      err.print(u.getMessage());
+      return u.status;
     } catch (IOException | IllegalArgumentException e) {
       err.println(PROG + ": error: " + e.getMessage());
       return 1;
@@ -643,6 +646,9 @@ public final class Cli {
     if (!design.kicad.isEmpty()) {
       out.println(design.kicad);
     }
+    for (String problem : design.kicadProblems) {
+      out.println("WARNING: " + problem);
+    }
     out.println(
         "rules: trace "
             + Num.g(rules.traceWidth)
@@ -663,10 +669,20 @@ public final class Cli {
         args.kicadPro != null && !args.kicadPro.isEmpty()
             ? args.kicadPro
             : rsplitDot(args.dsn) + ".kicad_pro";
+    if (args.kicadPro != null && !args.kicadPro.isEmpty() && !Files.exists(Path.of(pro))) {
+      throw error("--kicad-pro: there is no file " + pro);
+    }
     if (args.edgeClearance != null) {
       rules.edgeClearance = args.edgeClearance;
     } else if (Files.exists(Path.of(pro))) {
-      Map<String, Double> project = Check.kicadProjectRules(pro);
+      Map<String, Double> project;
+      try {
+        project = Check.kicadProjectRules(pro);
+      } catch (RuntimeException e) { // (not what a project file holds)
+        throw new IOException(
+            Path.of(pro).getFileName() + " could not be read as a KiCad project (" + Kicad.said(e) + "); give the edge"
+                + " clearance with --edge-clearance to route without it");
+      }
       rules.edgeClearance =
           Kicad.SEVERITY && Kicad.ignored(pro, "copper_edge_clearance")
               ? Kicad.IGNORED_EDGE // (the project ignores it: copper only stays on the board)
@@ -818,6 +834,9 @@ public final class Cli {
           }
           return "it has room by the count of the gaps, but its trace broke a rule there: "
               + o.note()
+              + (o.layer() >= 0 && o.layer() < board.layers.size()
+                  ? " on " + board.layers.get(o.layer()) + " at (" + Num.fixed(o.x(), 3) + ", " + Num.fixed(o.y(), 3) + ")"
+                  : "")
               + (with.isEmpty() ? "" : ", with " + String.join(", ", with));
         }
       case CHANNEL:
@@ -1367,8 +1386,10 @@ public final class Cli {
                     + " apart (rule "
                     + Num.g(m.requiredHoles)
                     + ")")
+            + Check.viasSaid(m)
             + " -> "
-            + (m.ok() ? "OK" : "VIOLATIONS"));
+            + (m.ok() ? "OK" : "VIOLATIONS")
+            + Check.whereSaid(m));
     if (args.svg != null) {
       Svg.exportResult(result, Path.of(args.svg));
     }

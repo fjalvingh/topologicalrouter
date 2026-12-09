@@ -196,6 +196,13 @@ public final class DumpRoute {
       if (!w.note().isEmpty()) {
         m.put("note", w.note());
       }
+      if (w.layer() >= 0 && w.layer() < result.board.layers.size()) { // (where its trace broke a rule)
+        Map<String, Object> at = new LinkedHashMap<>();
+        at.put("layer", result.board.layers.get(w.layer()));
+        at.put("x", w.x());
+        at.put("y", w.y());
+        m.put("at", at);
+      }
       List<Object> blockers = new ArrayList<>();
       for (Diagnosis.Blocker b : w.blockers()) {
         blockers.add(blocker(b, result));
@@ -309,6 +316,16 @@ public final class DumpRoute {
     if (Double.isFinite(o.measured().holeToHole)) {
       m.put("hole_to_hole", o.measured().holeToHole);
     }
+    if (Double.isFinite(o.measured().viaToPad)) {
+      m.put("via_to_pad", o.measured().viaToPad);
+    }
+    if (Double.isFinite(o.measured().viaToEdge)) {
+      m.put("via_to_edge", o.measured().viaToEdge);
+    }
+    if (Double.isFinite(o.measured().viaToKeepout)) {
+      m.put("via_to_keepout", o.measured().viaToKeepout);
+    }
+    m.put("outside", o.measured().outside);
     m.put("crossings", o.measured().crossings);
     dump.put("measured", m);
     dump.put("printed", text.toString(StandardCharsets.UTF_8));

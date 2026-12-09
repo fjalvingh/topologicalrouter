@@ -601,6 +601,69 @@ class RouterTest {
     assertFalse(bad.ok());
   }
 
+  /**
+   * The check of a written session measures its vias too, and not against other vias only: one
+   * too near a pad of another net, in a keepout that forbids vias as well as traces, too near the
+   * edge, or off the board fails it. The wall board's own routing passes; the same session held
+   * against a board with such a pad, keepout or edge where a via stands does not.
+   */
+  @Test
+  void theCheckMeasuresViasAgainstPadsKeepoutsAndTheEdge(@TempDir Path tmp) throws Exception {
+    Board board = twoLayerWallBoard();
+    RoutingResult result = route(board);
+    assertTrue(result.unrouted.isEmpty() && !result.vias.isEmpty());
+    String ses = tmp.resolve("wall.ses").toString();
+    Ses.writeSes(design("wall", board), result, ses);
+    Check.Measured m = Check.measure(design("wall", board), ses);
+    assertTrue(m.ok());
+    assertTrue(m.viaToPad >= 0.2 - 1.1e-3 && m.viaToEdge >= 0.2 - 1.1e-3 && m.outside == 0, m.viaToPad + " " + m.viaToEdge);
+    Pad via = result.vias.get(0);
+    for (Pad v : result.vias) {
+      if (v.centre()[0] > via.centre()[0]) {
+        via = v; // (the one furthest right: the edge is set beside it below)
+      }
+    }
+    double x = via.centre()[0];
+    double y = via.centre()[1];
+    double r = via.radius;
+
+    // a pad of another net on the back, its edge 0.05 from the via's copper
+    Board pad = twoLayerWallBoard();
+    pad.pads.add(Pad.circle(20, x + r + 0.05 + 0.3, y, 0.3, 7, "", Set.of(1), false));
+    Check.Measured near = Check.measure(design("wall", pad), ses);
+    assertEquals(0.05, near.viaToPad, 2e-3);
+    assertFalse(near.ok());
+    assertTrue(Check.viasSaid(near).contains("from a pad or copper of another net (rule 0.2)"), Check.viasSaid(near));
+    // (a pad of the via's own net there is no matter)
+    Board own = twoLayerWallBoard();
+    own.pads.add(Pad.circle(20, x + r + 0.05 + 0.3, y, 0.3, via.netId, "", Set.of(1), false));
+    assertTrue(Check.measure(design("wall", own), ses).ok());
+
+    // a keepout on the back over the via: no copper in it; one that forbids traces only lets a via stand
+    Board keep = twoLayerWallBoard();
+    keep.addKeepout(pts(new double[] {x - 0.1, y - 0.1}, new double[] {x + 0.1, y - 0.1}, new double[] {x + 0.1, y + 0.1}, new double[] {x - 0.1, y + 0.1}), Set.of(1));
+    Check.Measured in = Check.measure(design("wall", keep), ses);
+    assertEquals(-r, in.viaToKeepout, 1e-4);
+    assertFalse(in.ok());
+    keep.obstacles.get(keep.obstacles.size() - 1).tracesOnly = true;
+    assertEquals(m.viaToKeepout, Check.measure(design("wall", keep), ses).viaToKeepout, 1e-9); // (as without it)
+
+    // the board's edge 0.1 from the via's copper, and then a board the via is not on at all
+    Board edge = twoLayerWallBoard();
+    Board narrow = Board.rectangle(x + r + 0.1, 20, edge.rules, edge.layers);
+    narrow.pads.addAll(edge.pads);
+    Check.Measured cut = Check.measure(design("wall", narrow), ses);
+    assertEquals(0.1, cut.viaToEdge, 1e-4); // (the session rounds to 0.1 um)
+    assertTrue(cut.outside > 0); // (the traces that go on to the pads beyond)
+    assertFalse(cut.ok());
+    Board off = Board.rectangle(x - r - 0.5, 20, edge.rules, edge.layers);
+    off.pads.addAll(edge.pads);
+    Check.Measured gone = Check.measure(design("wall", off), ses);
+    assertTrue(gone.outside > 0); // (its distance to the edge's lines alone would pass)
+    assertTrue(Check.viasSaid(gone).contains("off the board"), Check.viasSaid(gone));
+    assertFalse(gone.ok());
+  }
+
   /** A through-hole pad is on a power plane's layer too, but no trace reaches it there. */
   @Test
   void throughHolePadsAreNotJoinedOnAPowerLayer() {

@@ -61,6 +61,50 @@ class LocalRulesTest {
     assertTrue(Dru.matches("PCIE_*", "pcie_rx_p"));
     assertTrue(Dru.matches("/mpu/ETH_TRD?_N", "/mpu/ETH_TRD3_N"));
     assertFalse(Dru.matches("PCIE_*", "/PCIE_RX"));
+    // a net of several classes has each of them (its class is written as one name, joined by commas)
+    assertTrue(Dru.hasClass("Power", "Power,Default"));
+    assertTrue(Dru.hasClass("default", "Power,Default"));
+    assertTrue(Dru.hasClass("Power,Default", "Power,Default"));
+    assertTrue(Dru.hasClass("Pow*", "Signal,Power"));
+    assertFalse(Dru.hasClass("Power", "PowerHigh,Default"));
+    assertFalse(Dru.matches("Power", "Power,Default"));
+  }
+
+  /**
+   * The check of a session holds a trace to an area's rule where its copper is in the area, as
+   * KiCad does, not only where its centre line is. On the mainboard a pair's trace 0.205 wide runs
+   * along the top edge of NECK_JACK (y = -68.88), 0.105 from a trace of another net above it: with
+   * its centre line 0.01 outside the area its copper is 0.09 inside, and the area's 0.1 holds; 0.12
+   * outside its copper is clear of the area and its class's 0.2 holds.
+   */
+  @Test
+  void theCheckTakesATracesAreasFromItsCopper() throws Exception {
+    Design design = Dsn.readDsn("boards-large/omnibone-mainboard.dsn");
+    for (double out : new double[] {0.01, 0.12}) {
+      double y = -68.88 + out;
+      Path ses = tmp.resolve("edge" + out + ".ses");
+      Files.writeString(
+          ses,
+          String.format(
+              java.util.Locale.ROOT,
+              """
+              (session edge
+                (routes
+                  (resolution um 10)
+                  (network_out
+                    (net /mpu/ETH_TRD1_N
+                      (wire (path F.Cu 2050 400000 %1$d 410000 %1$d)))
+                    (net "Net-(J1601-MXCT2)"
+                      (wire (path F.Cu 2000 400000 %2$d 410000 %2$d))))))
+              """,
+              Math.round(y * 10000),
+              Math.round((y + 0.105 + 0.2025) * 10000)),
+          StandardCharsets.UTF_8);
+      Check.Measured m = Check.measure(design, ses.toString());
+      // (given as against the default class's 0.15: the gap less what is asked beyond it)
+      assertEquals(out < 0.1 ? 0.105 + 0.05 : 0.105 - 0.05, m.trackToTrack, 1e-6, "centre line " + out + " outside");
+      assertEquals("/mpu/ETH_TRD1_N and Net-(J1601-MXCT2) on F.Cu at (40.000, " + to.etc.rr.util.Num.fixed(y, 3) + ")", m.where.get("trace-trace"));
+    }
   }
 
   /** The omnibone mainboard's own rules: clearances relaxed in the FPGA's courtyard and escape area. */

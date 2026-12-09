@@ -34,13 +34,17 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   Mainboard's pairs alone 36/39, 8 of 9 (2026-12-06). 2026-12-07: `pairs.again` (`.passes`), `boneFirst`,
   `viaAhead`: the corner at U8 back to 3 open, the mainboard's pairs alone all nine. **On whole boards the pairs
   lose to the other nets** (2026-12-08: the mainboard 5 of 9 laid and KiCad 19 against 15; Glasgow none laid, 45
-  against 24; `state.md`). Next: Glasgow with `pairs.loose` as well (its ADC pairs have no end); then why a pair
-  loses its way on a whole board that it finds alone (a pair routed before others, `pairs.first`, laid fewer).
+  against 24; `state.md`). Glasgow with `pairs.loose` as well: not a gain (2026-12-08 night, KiCad 30 open against 19). **`pairs.neck`**
+  lays ETH_TRD3 on every seed and four more pairs over five, but costs 2 connections a seed, **all of them plain
+  nets at U1** (2026-12-09, `11-pairs.md`: with an end at U1 33 open against 15 over five runs; elsewhere none
+  lost). Next, when wanted: the neck in every area but `NECK_U1` (a scratch property), five whole seeds, a night.
 - **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
   640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
   `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends
   round), a route winding round its own end via, J1603's top in NECK_M1_ETH (no small test for it yet), a specimen
-  of the repair making a loop (km11g-big wire 11083 at U3-5).
+  of the repair making a loop (km11g-big wire 11083 at U3-5). 2026-12-09: an open connection whose
+  trace broke a rule says where (the log's note, the JSON's `why[].at`): next, minute-sized subsets round those
+  places on the baselines (20 of 58 causes over four runs).
 - **T10. The router's own vias give way** (plane vias, dog-bones): prove first that a via with a stub can be carried
   as routed vias are (`topo.Sites`).
 - **T11. Bus nets** with 10 to 30 traces across their only way (SB*, DBG*); the mainboard's long ways round
@@ -115,17 +119,13 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   action plugin that writes the board, exports the DSN in a Python of its own, runs the router and imports the
   session; tried outside the editor (a small board the whole way, KiCad no error). Next: the user tries it in
   the editor; then Windows and macOS (finding Python and Java), the manager's install, undo.
-- **T30. Another pair's wide trace, narrow in its neck, in `PairTune.near`** (2026-12-09; `11-pairs.md`, the
-  mainboard neck runs). With `pairs.neck`, a pair's wide net not yet split is routed narrow in its necks' cores;
-  the pair check (`PairCheck.breaks`) now draws it so (mended, uncommitted: `mb-n8-k1`'s ETH_TRD2 refused at
-  J1601, 0.155 mm short of a 0.614 drawing where it was 0.301). `PairTune.near` (the meander's room, and `clear`
-  for copper laid outside the room the routing kept) still draws it at the full width: a false refusal there
-  too. Mend it the same way (`PairNets.wideAt` in each stretch cut at the cores) and run the neck's tests again.
-  The mended check's rerun `mb-n8-f3` lays ETH_TRD2 "not tuned: no room beside the shorter trace for its
-  meander" (a KiCad skew error): perhaps this.
 
 ## Done or dropped
 
+- **T30. Another pair's wide trace, narrow in its neck, in `PairTune.near`** (done 2026-12-09: `near` and
+  `clear` draw a wide net not yet split narrow in its necks' cores; `12-review-fixes.md`). The fault was latent
+  (no wide wire is left when the skew is tuned) and is not why `mb-n8-f3`'s ETH_TRD2 is "not tuned": that message
+  stands without the neck too.
 - **T29. `--ses PATH` for the router's window** (done 2026-12-09: `MainWindow.sesPath`, the plugin passes it;
   `13-kicad-plugin.md`). Still open from it: the window's settings when run from the plugin (`settings.json`
   beside the jar, lost on a reinstall through the manager).

@@ -131,6 +131,9 @@ public final class Diagnosis {
    * {@code far}: for a plane pad, mm to the nearest copper of its plane (NaN: not measured). {@code
    * free}: for a plane pad, the places for its via that only things of the router's own stand in
    * the way of (those come first among the blockers): it would have a place if they gave way.
+   * {@code layer}, {@code x}, {@code y}: for a connection whose trace broke a rule ({@link
+   * Cause#RULE}), where it broke it ({@code layer} the board's, as a {@link Tight}'s; -1: not
+   * known, or another cause).
    */
   public record Open(
       int wire,
@@ -142,7 +145,15 @@ public final class Diagnosis {
       List<Blocker> blockers,
       double far,
       int free,
-      String note) {
+      String note,
+      int layer,
+      double x,
+      double y) {
+    public Open(
+        int wire, int net, int src, int dst, Cause cause, List<Tight> tight, List<Blocker> blockers, double far, int free, String note) {
+      this(wire, net, src, dst, cause, tight, blockers, far, free, note, -1, Double.NaN, Double.NaN);
+    }
+
     public boolean planePad() {
       return wire < 0;
     }
@@ -197,7 +208,10 @@ public final class Diagnosis {
         }
       }
       String rule = v.kind + " (" + Num.g(Math.round(v.distance * 1e4) / 1e4) + " mm where " + Num.g(v.required) + " is asked)";
-      return new Open(c.wireId, c.netId, c.src, c.dst, Cause.RULE, List.of(), with, Double.NaN, 0, rule);
+      boolean placed = v.at != null && v.layer >= 0 && v.layer < ctx.layers.size();
+      return new Open(
+          c.wireId, c.netId, c.src, c.dst, Cause.RULE, List.of(), with, Double.NaN, 0, rule,
+          placed ? ctx.layers.get(v.layer).index : -1, placed ? v.at[0] : Double.NaN, placed ? v.at[1] : Double.NaN);
     }
     Plan hard = Paths.find(ctx, c, Paths.how().hardCap(true));
     if (hard != null) {

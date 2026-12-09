@@ -77,6 +77,31 @@ public final class Check {
     /** What the rules ask of it. */
     public double requiredHoles = 0.0;
 
+    /**
+     * Smallest copper gap, a via to a pad or fixed copper of another net, less what the two ask
+     * beyond the rule (the via's hole clearance among it).
+     */
+    public double viaToPad = Double.POSITIVE_INFINITY;
+
+    /** Smallest gap, a via's copper to the board edge. */
+    public double viaToEdge = Double.POSITIVE_INFINITY;
+
+    /** Smallest gap, a via's copper to a keepout that forbids vias as well as traces. */
+    public double viaToKeepout = Double.POSITIVE_INFINITY;
+
+    /**
+     * Traces and vias that are not on the board: a trace's line not inside the outline (in a
+     * cutout, or beyond the edge: its distance to the edge's lines alone would pass), a via's
+     * centre likewise.
+     */
+    public int outside = 0;
+
+    /**
+     * Where each smallest gap was found, by the measure's name ("trace-trace", "trace-pad",
+     * "via-pad"): the nets and the place, for the line that says a session breaks a rule.
+     */
+    public Map<String, String> where = new LinkedHashMap<>();
+
     /** Includes the short wide traces that make up teardrops. */
     public int traces = 0;
 
@@ -97,8 +122,62 @@ public final class Check {
           && crossings == 0
           && viasInKeepout == 0
           && viaToVia >= requiredClearance - tol
-          && holeToHole >= requiredHoles - tol;
+          && holeToHole >= requiredHoles - tol
+          && viaToPad >= requiredClearance - tol
+          && viaToEdge >= requiredEdge - tol
+          && viaToKeepout >= -tol
+          && outside == 0;
     }
+  }
+
+  /**
+   * What {@code m} found wrong of the vias against pads, keepouts and the edge, and of copper off
+   * the board, for the line that gives the measures ("; a via ..."); empty where nothing is.
+   */
+  public static String viasSaid(Measured m) {
+    double tol = 1.1e-3;
+    StringBuilder out = new StringBuilder();
+    if (m.viaToPad < m.requiredClearance - tol) {
+      out.append("; a via ").append(Num.fixed(m.viaToPad, 4)).append(" from a pad or copper of another net (rule ")
+          .append(Num.g(m.requiredClearance)).append(")");
+    }
+    if (m.viaToEdge < m.requiredEdge - tol) {
+      out.append("; a via ").append(Num.fixed(m.viaToEdge, 4)).append(" from the edge (rule ").append(Num.g(m.requiredEdge)).append(")");
+    }
+    if (m.viaToKeepout < -tol) {
+      out.append("; a via ").append(Num.fixed(-m.viaToKeepout, 4)).append(" inside a keepout");
+    }
+    if (m.outside > 0) {
+      out.append("; ").append(m.outside).append(m.outside == 1 ? " trace or via" : " traces or vias").append(" off the board");
+    }
+    return out.toString();
+  }
+
+  /** "NET and NET on LAYER at (x, y)": the place of a gap between {@code a} and {@code b}, at a's nearest point. */
+  private static String place(String netA, String netB, String layer, Geometry a, Geometry b) {
+    org.locationtech.jts.geom.Coordinate c = org.locationtech.jts.operation.distance.DistanceOp.nearestPoints(a, b)[0];
+    return (netA == null ? "copper of no net" : netA) + " and " + (netB == null ? "copper of no net" : netB) + " on " + layer
+        + " at (" + Num.fixed(c.x, 3) + ", " + Num.fixed(c.y, 3) + ")";
+  }
+
+  /**
+   * Where the gaps of {@code m} that break the rule were found (" [trace-trace: A and B on F.Cu at
+   * (x, y)]"), for the line that gives the measures; empty for a clean session.
+   */
+  public static String whereSaid(Measured m) {
+    double tol = 1.1e-3;
+    StringBuilder out = new StringBuilder();
+    for (var e : m.where.entrySet()) {
+      double v = switch (e.getKey()) {
+        case "trace-trace" -> m.trackToTrack;
+        case "trace-pad" -> m.trackToPad;
+        default -> m.viaToPad;
+      };
+      if (v < m.requiredClearance - tol) {
+        out.append(" [").append(e.getKey()).append(": ").append(e.getValue()).append("]");
+      }
+    }
+    return out.toString();
   }
 
   /** A wire of a session, in mm. */
@@ -293,6 +372,50 @@ public final class Check {
         }
       }
     }
+    // Each via's copper against the edge and the keepouts that forbid vias, and (without local
+    // rules; with them: measureLocal) against the pads and fixed copper of other nets. Nothing on
+    // the board that is not on it.
+    org.locationtech.jts.geom.prep.PreparedGeometry onBoard =
+        org.locationtech.jts.geom.prep.PreparedGeometryFactory.prepare(board.outline);
+    int firstVia = pads.size() - drilled.size();
+    for (int i = 0; i < drilled.size(); i++) {
+      Via v = drilled.get(i);
+      double r = v.diameterOr(rules) / 2.0;
+      org.locationtech.jts.geom.Point c = Geo.point(v.x(), v.y());
+      out.viaToEdge = Math.min(out.viaToEdge, c.distance(outline) - r);
+      if (!onBoard.covers(c)) {
+        out.outside++;
+      }
+      for (Obstacle o : keepouts) {
+        if (!o.tracesOnly) {
+          out.viaToKeepout = Math.min(out.viaToKeepout, c.distance(o.shape) - r);
+        }
+      }
+      if (rules.local()) {
+        continue;
+      }
+      for (int j : tree.dwithin(pads.get(firstVia + i).shape(), rules.widestClearance() + 1.0)) {
+        if (j >= firstVia || Objects.equals(padNet.get(j), v.net()) || pads.get(j).tied().contains(v.net())) {
+          continue; // (another via: above; its own net's copper)
+        }
+        // (a pad's own clearance stands in place of the classes'; the via's hole asks what it asks)
+        double mine = beyond.get(firstVia + i);
+        double asks =
+            Double.isNaN(given.get(j))
+                ? Math.max(beyond.get(j), mine)
+                : Math.max(given.get(j), rules.viaClearanceFor(v.diameterOr(rules), v.drillOr(rules)) - cl);
+        double gap = c.distance(pads.get(j).shape()) - r - asks;
+        if (gap < out.viaToPad) {
+          out.viaToPad = gap;
+          out.where.put("via-pad", place(v.net(), padNet.get(j), "every layer", c, pads.get(j).shape()));
+        }
+      }
+    }
+    for (Wire w : session.wires()) {
+      if (w.points().size() >= 2 && !onBoard.covers(Geo.line(w.points()))) {
+        out.outside++;
+      }
+    }
     if (rules.local()) {
       measureLocal(design, session, out, cl, outline, layerIndex, pads, padNet, keepouts, tree, given);
       return out;
@@ -324,11 +447,17 @@ public final class Check {
       for (int i : tree.dwithin(line, rules.widestClearance() + width / 2.0 + 1.0)) {
         if (!Objects.equals(padNet.get(i), net) && pads.get(i).on(layer) && !pads.get(i).tied().contains(net)) {
           double asks = Double.isNaN(given.get(i)) ? Math.max(beyond.get(i), mine) : given.get(i);
-          out.trackToPad = Math.min(out.trackToPad, line.distance(pads.get(i).shape()) - width / 2.0 - asks);
+          double gap = line.distance(pads.get(i).shape()) - width / 2.0 - asks;
+          if (gap < out.trackToPad) {
+            out.trackToPad = gap;
+            out.where.put("trace-pad", place(net, padNet.get(i), w.layer(), line, pads.get(i).shape()));
+          }
         }
       }
     }
-    for (List<Item> items : byLayer.values()) {
+    for (var onLayer : byLayer.entrySet()) {
+      String layerName = onLayer.getKey();
+      List<Item> items = onLayer.getValue();
       List<LineString> lines = new ArrayList<>();
       for (Item it : items) {
         lines.add(it.line());
@@ -340,12 +469,14 @@ public final class Check {
             if (lines.get(i).crosses(lines.get(j))) {
               out.crossings++;
             }
-            out.trackToTrack =
-                Math.min(
-                    out.trackToTrack,
-                    lines.get(i).distance(lines.get(j))
-                        - (items.get(i).width() + items.get(j).width()) / 2.0
-                        - Math.max(items.get(i).beyond(), items.get(j).beyond()));
+            double gap =
+                lines.get(i).distance(lines.get(j))
+                    - (items.get(i).width() + items.get(j).width()) / 2.0
+                    - Math.max(items.get(i).beyond(), items.get(j).beyond());
+            if (gap < out.trackToTrack) {
+              out.trackToTrack = gap;
+              out.where.put("trace-trace", place(items.get(i).net(), items.get(j).net(), layerName, lines.get(i), lines.get(j)));
+            }
           }
         }
       }
@@ -417,6 +548,35 @@ public final class Check {
         out.viaToVia = Math.min(out.viaToVia, apart - (v.diameterOr(rules) + u.diameterOr(rules)) / 2.0 - (asks - cl));
       }
     }
+    // A via against the pads and fixed copper of other nets: on each layer the pad is on, what the
+    // rules ask of the two there, or the pad's own clearance from its file in its place; and what
+    // either asks of its own (the via's hole).
+    for (int i = 0; i < vias.size(); i++) {
+      Via v = vias.get(i);
+      double r = v.diameterOr(rules) / 2.0;
+      org.locationtech.jts.geom.Point c = Geo.point(v.x(), v.y());
+      for (int j : tree.dwithin(pads.get(first + i).shape(), rules.widestAny() + 1.0)) {
+        if (j >= first || Objects.equals(padNet.get(j), v.net()) || pads.get(j).tied().contains(v.net())) {
+          continue;
+        }
+        double gap = c.distance(pads.get(j).shape()) - r;
+        for (int layer = 0; layer < board.layers.size(); layer++) {
+          if (!pads.get(j).on(layer)) {
+            continue;
+          }
+          double asks = rules.pair(sideOf.apply(first + i, layer), sideOf.apply(j, layer)) - rules.margin;
+          asks = Math.max(asks, own.get(j));
+          if (!Double.isNaN(given.get(j))) {
+            asks = given.get(j) + cl;
+          }
+          asks = Math.max(asks, own.get(first + i));
+          if (gap - (asks - cl) < out.viaToPad) {
+            out.viaToPad = gap - (asks - cl);
+            out.where.put("via-pad", place(v.net(), padNet.get(j), board.layers.get(layer), c, pads.get(j).shape()));
+          }
+        }
+      }
+    }
     record Item(String net, double width, LineString line, Locals.Side side) {}
     Map<String, List<Item>> byLayer = new LinkedHashMap<>();
     for (Wire w : session.wires()) {
@@ -426,22 +586,28 @@ public final class Check {
       int layer = layerIndex.getOrDefault(w.layer(), 0);
       out.widths.computeIfAbsent(name, k -> new LinkedHashSet<>()).add(Num.round(width, 6));
       List<double[]> pts = w.points();
-      double want = Double.POSITIVE_INFINITY;
+      boolean narrow = false;
       for (int s = 0; s + 1 < pts.size(); s++) {
         LineString seg = Geo.line(pts.get(s), pts.get(s + 1));
         if (seg.getLength() == 0.0) {
           continue;
         }
-        long[] mask = rules.maskOf(seg, layer);
-        // narrowed to reach its pads, or by a local rule: down to the rules' least there
-        want =
+        // (the areas its copper touches, not its centre line alone: KiCad holds a track to an
+        // area's rule where any of its copper is in the area. Mainboard with pairs.neck,
+        // 2026-12-09: a pair's trace 0.205 wide leaving NECK_JACK, its centre line 0.01 outside
+        // and its copper 0.09 inside, 0.103 from another net where the area asks 0.1 and its
+        // class 0.2: no error to KiCad, a violation to the centre line)
+        long[] mask = rules.maskOf(Geo.buffer(seg, width / 2.0), layer);
+        // narrowed to reach its pads, or by a local rule: down to the rules' least there. Each
+        // segment against what holds where it lies (the least over the whole wire would let a
+        // wire from an area that allows a narrow trace keep that width in one that does not)
+        double want =
             Math.min(
-                want,
-                Math.min(
-                    rules.widthIn(id, layer, mask[0]),
-                    rules.minWidth != 0.0
-                        ? rules.leastIn(id, layer, mask[0])
-                        : Double.POSITIVE_INFINITY));
+                rules.widthIn(id, layer, mask[0]),
+                rules.minWidth != 0.0
+                    ? rules.leastIn(id, layer, mask[0])
+                    : Double.POSITIVE_INFINITY);
+        narrow |= width < want - 1e-6; // wider is fine: teardrops are written as short, wide traces
         Locals.Side side = Rules.side(id, Locals.TRACK, layer, mask);
         byLayer.computeIfAbsent(w.layer(), k -> new ArrayList<>()).add(new Item(name, width, seg, side));
         out.trackToEdge = Math.min(out.trackToEdge, seg.distance(outline) - width / 2.0);
@@ -457,16 +623,21 @@ public final class Check {
             if (!Double.isNaN(given.get(i))) {
               asks = given.get(i) + cl; // (the pad's own clearance from its file, in place of the classes')
             }
-            out.trackToPad =
-                Math.min(out.trackToPad, seg.distance(pads.get(i).shape()) - width / 2.0 - (asks - cl));
+            double gap = seg.distance(pads.get(i).shape()) - width / 2.0 - (asks - cl);
+            if (gap < out.trackToPad) {
+              out.trackToPad = gap;
+              out.where.put("trace-pad", place(name, padNet.get(i), w.layer(), seg, pads.get(i).shape()));
+            }
           }
         }
       }
-      if (width < want - 1e-6) { // wider is fine: teardrops are written as short, wide traces
+      if (narrow) {
         out.wrongWidth.add(name);
       }
     }
-    for (List<Item> items : byLayer.values()) {
+    for (var onLayer : byLayer.entrySet()) {
+      String layerName = onLayer.getKey();
+      List<Item> items = onLayer.getValue();
       List<LineString> lines = new ArrayList<>();
       for (Item it : items) {
         lines.add(it.line());
@@ -479,12 +650,12 @@ public final class Check {
               out.crossings++;
             }
             double pair = rules.pair(items.get(i).side(), items.get(j).side()) - rules.margin;
-            out.trackToTrack =
-                Math.min(
-                    out.trackToTrack,
-                    lines.get(i).distance(lines.get(j))
-                        - (items.get(i).width() + items.get(j).width()) / 2.0
-                        - (pair - cl));
+            double gap =
+                lines.get(i).distance(lines.get(j)) - (items.get(i).width() + items.get(j).width()) / 2.0 - (pair - cl);
+            if (gap < out.trackToTrack) {
+              out.trackToTrack = gap;
+              out.where.put("trace-trace", place(items.get(i).net(), items.get(j).net(), layerName, lines.get(i), lines.get(j)));
+            }
           }
         }
       }

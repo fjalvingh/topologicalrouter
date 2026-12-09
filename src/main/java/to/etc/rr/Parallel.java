@@ -3,6 +3,7 @@ package to.etc.rr;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -136,6 +137,26 @@ public final class Parallel {
    */
   public static <S, I, R> List<R> run(
       BiFunction<S, I, R> fn, S shared, List<I> items, Integer workers, int minItems, UnaryOperator<S> copier) {
+    return run(fn, shared, items, workers, minItems, copier, null);
+  }
+
+  /**
+   * {@link #run(BiFunction, Object, List, Integer, int, UnaryOperator)}, for work that looks at
+   * {@code stop} (null: as that method). Every result is wanted, so with a flag an item that fails
+   * ends the call at once, whichever items are still at work (taken in item order its failure would
+   * be seen only when the items before it have ended: for a raced variant, hours later). The flag
+   * is set then, and the workers get {@link #GRACE} seconds to see it and return before the failure
+   * is passed on. Where two items fail, the one that failed first in time is passed on: for callers
+   * to whom every failure is the end of the run. A call that succeeds is not changed by this.
+   */
+  public static <S, I, R> List<R> run(
+      BiFunction<S, I, R> fn,
+      S shared,
+      List<I> items,
+      Integer workers,
+      int minItems,
+      UnaryOperator<S> copier,
+      StopFlag stop) {
     items = List.copyOf(items);
     int w = Math.min(workers == null ? cpuCount() : workers, items.size());
     if (w <= 1 || items.size() < minItems || inside()) {
@@ -148,13 +169,38 @@ public final class Parallel {
     ThreadLocal<S> mine = copier == null ? null : ThreadLocal.withInitial(() -> copier.apply(shared));
     ExecutorService pool = pool(w);
     try {
+      ExecutorCompletionService<R> done = new ExecutorCompletionService<>(pool);
       List<Future<R>> futures = new ArrayList<>(items.size());
       for (I item : items) {
-        futures.add(pool.submit(() -> fn.apply(mine == null ? shared : mine.get(), item)));
+        futures.add(done.submit(() -> fn.apply(mine == null ? shared : mine.get(), item)));
+      }
+      // as they end, so that a failure is seen when it happens
+      for (int i = 0; stop != null && i < futures.size(); i++) {
+        Future<R> ended;
+        try {
+          ended = done.take();
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException("interrupted while waiting for a worker", e);
+        }
+        try {
+          get(ended);
+        } catch (Stopped e) {
+          throw e; // (the run was stopped: the others see the same flag)
+        } catch (RuntimeException | Error e) {
+          stop.set();
+          pool.shutdown();
+          try {
+            pool.awaitTermination((long) (GRACE * 1000), TimeUnit.MILLISECONDS);
+          } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+          }
+          throw e;
+        }
       }
       List<R> out = new ArrayList<>(items.size());
       for (Future<R> f : futures) {
-        out.add(get(f));
+        out.add(get(f)); // (in item order)
       }
       return out;
     } finally {

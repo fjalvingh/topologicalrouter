@@ -11,8 +11,6 @@ import java.util.function.Consumer;
 import to.etc.rr.board.Rules;
 import to.etc.rr.io.Design;
 import to.etc.rr.io.Dsn;
-import to.etc.rr.topo.CostParams;
-import to.etc.rr.topo.PlanarMap;
 import to.etc.rr.util.Num;
 
 /**
@@ -45,6 +43,21 @@ import to.etc.rr.util.Num;
  */
 public final class Session {
   private Session() {}
+
+  /**
+   * The router's arguments for these settings. The cost parameters go as overrides by name, never
+   * as a finished set: the router scales its parameters by the pad pitch of the board as it is
+   * routed (with the vias and stubs laid before the routing), as the command line's run does, and
+   * a set made here from the board as read would be scaled by another pitch.
+   */
+  static Router.Args routerArgs(Settings settings) {
+    return Router.args()
+        .overrides(settings.costOverrides())
+        .options(settings.options())
+        .seed(settings.seed)
+        .drcRounds(settings.drcRounds)
+        .workers(settings.workers != 0 ? settings.workers : null);
+  }
 
   /**
    * Body of the routing thread. {@code resume}: the {@code kept} of an earlier result to go on
@@ -89,19 +102,8 @@ public final class Session {
         events.accept(event("note", "text", text));
       }
       events.accept(event("board", "design", design));
-      CostParams params = Settings.costParams(settings, PlanarMap.build(design.board, 0));
       RoutingResult result =
-          Router.routeBoard(
-              design.board,
-              Router.args()
-                  .params(params)
-                  .options(settings.options())
-                  .seed(settings.seed)
-                  .drcRounds(settings.drcRounds)
-                  .workers(settings.workers != 0 ? settings.workers : null)
-                  .events(events::accept)
-                  .resume(resume)
-                  .stop(stop));
+          Router.routeBoard(design.board, routerArgs(settings).events(events::accept).resume(resume).stop(stop));
       RoutingResult summary = result.summary();
       events.accept(
           event(

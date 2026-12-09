@@ -310,6 +310,25 @@ public final class Dru {
     }
   }
 
+  /**
+   * Whether a net of class {@code named} has the class {@code pattern} ({@code hasNetclass}): a net
+   * of several classes carries them as one name joined by commas ("Power,Default"), and has each
+   * of them.
+   */
+  public static boolean hasClass(String pattern, String named) {
+    if (matches(pattern, named)) {
+      return true;
+    }
+    if (named.indexOf(',') >= 0) {
+      for (String part : named.split(",")) {
+        if (matches(pattern, part.strip())) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /** {@code value} matches {@code pattern} ({@code *} any run, {@code ?} one character), case ignored. */
   public static boolean matches(String pattern, String value) {
     String p = pattern.toLowerCase(Locale.ROOT);

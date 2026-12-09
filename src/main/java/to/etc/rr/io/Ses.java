@@ -240,8 +240,8 @@ public final class Ses {
     Board board = result.board();
 
     List<String> out = new ArrayList<>();
-    out.add("(session " + q(design.name));
-    out.add("  (base_design " + q(design.name) + ")");
+    out.add("(session " + q('"', design.name));
+    out.add("  (base_design " + q('"', design.name) + ")");
     out.add("  (placement");
     out.add("    (resolution " + design.unit + " " + design.resolution + ")");
     // No components are listed: the router never moves parts, and a session
@@ -250,12 +250,14 @@ public final class Ses {
     out.add("  (was_is)");
     out.add("  (routes");
     out.add("    (resolution " + design.unit + " " + design.resolution + ")");
-    out.add("    (parser (host_cad weaveengine))");
+    // (names are quoted with the design's quote character; one that is not the standard's is said)
+    char quote = design.quote;
+    out.add("    (parser " + (quote == '"' ? "" : "(string_quote " + quote + ") ") + "(host_cad weaveengine))");
 
     String viaName = !design.viaPadstack.isEmpty() ? design.viaPadstack : "via";
     out.add("    (library_out");
     if (!result.vias().isEmpty() || !design.viaPadstack.isEmpty()) {
-      out.add("      (padstack " + q(viaName));
+      out.add("      (padstack " + q(quote, viaName));
       List<List<Object>> shapes = design.viaShapes;
       if (shapes.isEmpty()) {
         shapes = new ArrayList<>();
@@ -266,7 +268,7 @@ public final class Ses {
       }
       for (List<Object> desc : shapes) {
         long size = Num.roundToLong(Num.parse(desc.get(2)) * design.resolution);
-        out.add("        (shape (circle " + layerName(Dsn.str(desc.get(1))) + " " + size + " 0 0))");
+        out.add("        (shape (circle " + layerName(quote, Dsn.str(desc.get(1))) + " " + size + " 0 0))");
       }
       out.add("        (attach off)");
       out.add("      )");
@@ -295,10 +297,10 @@ public final class Ses {
       classVias.put(name, d);
     }
     for (var e : classVias.entrySet()) {
-      out.add("      (padstack " + q(e.getKey()));
+      out.add("      (padstack " + q(quote, e.getKey()));
       for (String layer : board.layers) {
         long size = Num.roundToLong(e.getValue() / unitMm * design.resolution);
-        out.add("        (shape (circle " + layerName(layer) + " " + size + " 0 0))");
+        out.add("        (shape (circle " + layerName(quote, layer) + " " + size + " 0 0))");
       }
       out.add("        (attach off)");
       out.add("      )");
@@ -320,12 +322,12 @@ public final class Ses {
     nets.addAll(viasByNet.keySet());
     for (int net : nets) {
       String width = n(board.rules.drawn(net), factor);
-      out.add("      (net " + q(names.getOrDefault(net, "N" + net)));
+      out.add("      (net " + q(quote, names.getOrDefault(net, "N" + net)));
       List<Integer> wires = new ArrayList<>(byNet.getOrDefault(net, List.of()));
       wires.sort(null);
       for (int wire : wires) {
         int index = result.wireLayer().getOrDefault(wire, 0);
-        String layer = layerName(board.layers.get(index));
+        String layer = layerName(quote, board.layers.get(index));
         // A trace as one path, or where local rules hold, one path for each run of one width.
         List<double[]> line = result.polylines().get(wire);
         List<List<double[]>> runs = new ArrayList<>();
@@ -409,7 +411,7 @@ public final class Ses {
       for (Pad via : viasByNet.getOrDefault(net, List.of())) {
         double[] c = via.centre();
         out.add(
-            "        (via " + q(viaOf.getOrDefault(via, viaName)) + " " + n(c[0], factor) + " " + n(c[1], factor) + ")");
+            "        (via " + q(quote, viaOf.getOrDefault(via, viaName)) + " " + n(c[0], factor) + " " + n(c[1], factor) + ")");
       }
       out.add("      )");
     }
@@ -428,8 +430,8 @@ public final class Ses {
    * Always quoted, as KiCad and Freerouting write them: references and net names may contain '-',
    * which is the pin separator when bare.
    */
-  private static String q(String name) {
-    return "\"" + name.replace("\"", "") + "\"";
+  private static String q(char quote, String name) {
+    return quote + name.replace(String.valueOf(quote), "") + quote;
   }
 
   /**
@@ -438,12 +440,17 @@ public final class Ses {
    * open a list and the session cannot be read, by KiCad or by {@link Check}).
    */
   static String layerName(String name) {
+    return layerName('"', name);
+  }
+
+  /** {@link #layerName(String)} where the design's quote character is {@code quote}. */
+  static String layerName(char quote, String name) {
     for (int i = 0; i < name.length(); i++) {
       char ch = name.charAt(i);
-      if (ch == '(' || ch == ')' || ch == '"' || Character.isWhitespace(ch)) {
-        return q(name);
+      if (ch == '(' || ch == ')' || ch == quote || Character.isWhitespace(ch)) {
+        return q(quote, name);
       }
     }
-    return name.isEmpty() ? q(name) : name;
+    return name.isEmpty() ? q(quote, name) : name;
   }
 }

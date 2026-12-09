@@ -82,7 +82,16 @@ public final class Dsn {
 
   private static final Pattern STRING_QUOTE =
       Pattern.compile("\\(string_quote[\\s\\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a"
-          + "\\u2028\\u2029\\u202f\\u205f\\u3000]+\"\\)");
+          + "\\u2028\\u2029\\u202f\\u205f\\u3000]+(\\S)\\)");
+
+  /**
+   * The character {@code text} (a DSN, a session) says it quotes its strings with ({@code
+   * (string_quote ')}); the double quote where it says nothing.
+   */
+  public static char quoteOf(String text) {
+    java.util.regex.Matcher m = STRING_QUOTE.matcher(text);
+    return m.find() ? m.group(1).charAt(0) : '"';
+  }
 
   /**
    * Tiny s-expression reader. Returns nested lists of strings.
@@ -96,7 +105,17 @@ public final class Dsn {
    * caller treats as not a DSN (or not a KiCad board).
    */
   public static List<Object> parseSexpr(String text) {
-    text = STRING_QUOTE.matcher(text).replaceAll(""); // KiCad writes a bare quote here
+    // (the file's own quote character: one that is not the double quote was left on the names, and
+    // a quoted name with a space in it fell apart into two)
+    // It holds from where the file says it; before that the standard's double quote.
+    java.util.regex.Matcher said = STRING_QUOTE.matcher(text);
+    char declared = '"';
+    int from = Integer.MAX_VALUE;
+    if (said.find()) {
+      declared = said.group(1).charAt(0);
+      from = said.start();
+    }
+    text = STRING_QUOTE.matcher(text).replaceAll(""); // (a bare quote, which would open a string)
     List<List<Object>> stack = new ArrayList<>();
     stack.add(new ArrayList<>());
     int n = text.length();
@@ -119,11 +138,12 @@ public final class Dsn {
         continue;
       }
       int j = i;
+      char quote = i >= from ? declared : '"';
       value.setLength(0);
       while (j < n) {
         char d = text.charAt(j);
-        if (d == '"') {
-          int end = quoted(text, j);
+        if (d == quote) {
+          int end = quoted(text, j, quote);
           if (end < 0) {
             break;
           }
@@ -133,7 +153,7 @@ public final class Dsn {
           int k = j;
           while (k < n) {
             char e = text.charAt(k);
-            if (e == '(' || e == ')' || e == '"' || Character.isWhitespace(e)) {
+            if (e == '(' || e == ')' || e == quote || Character.isWhitespace(e)) {
               break;
             }
             k++;
@@ -167,12 +187,12 @@ public final class Dsn {
    * The end (one past the closing quote) of the quoted string {@code "(?:[^"\\]|\\.)*"} that
    * starts at {@code start}, or -1 if there is none ({@code .} does not match a newline).
    */
-  private static int quoted(String text, int start) {
+  private static int quoted(String text, int start, char quote) {
     int n = text.length();
     int k = start + 1;
     while (k < n) {
       char c = text.charAt(k);
-      if (c == '"') {
+      if (c == quote) {
         return k + 1;
       }
       if (c == '\\') {
@@ -502,7 +522,8 @@ public final class Dsn {
   }
 
   private static Design read(String path, List<String> layers, boolean held, boolean flat) throws IOException {
-    List<Object> root = parseSexpr(Dsn.readText(Path.of(path)));
+    String text = Dsn.readText(Path.of(path));
+    List<Object> root = parseSexpr(text);
     if (!str(root.get(0)).toLowerCase(java.util.Locale.ROOT).equals("pcb")) {
       throw new IllegalArgumentException("not a Specctra DSN file");
     }
@@ -706,7 +727,8 @@ public final class Dsn {
 
     // A KiCad board beside the DSN says more than its export does (io/Kicad); first, which rule
     // areas let traces through.
-    Kicad.KicadBoard kicad = Kicad.readKicad(path);
+    List<String> kicadProblems = new ArrayList<>();
+    Kicad.KicadBoard kicad = Kicad.readKicad(path, kicadProblems);
     List<double[]> openAreas = kicad != null ? kicad.openAreas : List.of();
     int ignored = 0;
     for (Shape k : keepouts) {
@@ -1089,6 +1111,8 @@ public final class Dsn {
       }
     }
 
+    design.kicadProblems.addAll(kicadProblems);
+    design.quote = quoteOf(text);
     if (kicad != null) {
       String taken = Kicad.apply(design, kicad);
       if (ignored > 0) {

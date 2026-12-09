@@ -57,23 +57,28 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-08, evening)
+## Now (2026-12-09, midday)
 
 **Read `notes/state.md` first**: the baselines at today's defaults (the mainboard `mb-n7-d0`/`-d1`: 1224 / 1225 of
 1243, KiCad 18 / 16 open; Glasgow `glasgow-n5-v`: 1313 / 1334, KiCad 19; the perturbed bench `build/perturb/N-def`)
 and the pairs phase (T8) in one table. **`we.viaPitches=46` is the default** (195b257). **Pairs on whole boards
 are not a gain yet**: the pairs' three trial switches (`we.pairs.viaAhead=-0.5`, `boneFirst`, `again`, 0c378ba)
-bring the count most of the way back, but the mainboard lays 5 of 9 pairs (7 with pairs alone) and Glasgow none;
-Glasgow's ADC pairs with no end need `we.pairs.loose` too. `we.pairs.again.passes=N` (2) is in the tree since
-2026-12-08 (the night's runs used 1). **`again` needs more heap**: the mainboard at heat 8 took 22.6 GB under
-`-Xmx20g`.
+bring the count most of the way back, but the mainboard lays 5 of 9 pairs (7 with pairs alone) and Glasgow none
+(with `we.pairs.loose` too: KiCad 30 open against 19). **`again` needs more heap**: the mainboard at heat 8 took
+22.6 GB under `-Xmx20g`.
 
-**The night of 2026-12-08 is done** (`notes/11-pairs.md`; the report `python3 -I build/eval-2026-11-17/night8/read.py`):
-Glasgow with the four switches not a gain (KiCad 30 open against 19); `faceApart` changed nothing and is out
-(2026-12-09, the user); **`we.pairs.neck`** lays ETH_TRD3 at J1603 on every subset and whole run, but over five
-whole mainboard seeds (`mb-n8-p0`…`-k4`, with the pair check mended `mb-n8-f1`, `-f3`) routes 2 fewer and leaves
-2.2 more open by KiCad: not a gain yet. The mend (a false refusal in the pair check under the neck) is uncommitted;
-the same fault in `PairTune.near` is T30. No runs are going.
+**`we.pairs.neck`** (`notes/11-pairs.md`; the report `python3 -I build/eval-2026-11-17/night8/read.py`) lays
+ETH_TRD3 at J1603 on every subset and whole run, but over five whole mainboard seeds (`mb-n8-p0`…`-p4` against
+`k0`, `f1`, `k2`, `f3`, `k4`) routes 2 fewer and leaves 2.2 more open by KiCad. **The loss is of plain nets at U1,
+not of the pairs** (2026-12-09, by cause): the next test is the neck in every area but `NECK_U1`, a night, the
+user's to decide.
+
+**2026-12-09, the day: the review's correctness findings** (`notes/12-review-fixes.md`, uncommitted until the
+user asks): T30 (latent), R4, I5, R2, I3 (the independent check measures vias against pads, keepouts and the edge,
+counts copper off the board, gives the place of a broken gap, and takes a trace's areas from its copper as KiCad
+does), N3, X5, I2, I4, G5, and T9's first step (an open connection whose trace broke a rule says where). Every
+stored session measures OK with the stronger check. Open questions for the user are in `state.md`. No runs are
+going.
 
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
 comments do not refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history stays,
@@ -107,7 +112,7 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (298 on 2026-12-06, all passing; about 7 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (317 on 2026-12-09, all passing; about 8 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example

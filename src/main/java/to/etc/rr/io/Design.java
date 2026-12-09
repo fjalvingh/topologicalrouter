@@ -13,6 +13,12 @@ import to.etc.rr.board.Board;
  */
 public final class Design {
   public String name;
+
+  /**
+   * The character the DSN quotes its strings with (its {@code string_quote}; the standard's is the
+   * double quote). The session quotes its names with the same.
+   */
+  public char quote = '"';
   public Board board;
   public String unit = "um";
   public int resolution = 10;
@@ -43,6 +49,12 @@ public final class Design {
 
   /** What was taken from the KiCad board and project beside the DSN. */
   public String kicad = "";
+
+  /**
+   * The KiCad files beside the DSN that are there and could not be read, each with what the board
+   * is routed without for it. A front end shows them as warnings.
+   */
+  public List<String> kicadProblems = new ArrayList<>();
 
   /** One {@code (place ...)} of the placement section, in file units. */
   public record Placement(
