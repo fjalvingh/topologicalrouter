@@ -27,6 +27,7 @@ application's self-test, chosen by its arguments (`to.etc.rr.Main`):
 rr board.dsn [-o board.ses] [--svg board.svg] [--kicad-pro board.kicad_pro]
 rr                                     # the application
 rr --app board.dsn                     # the application with a board open
+rr --app board.dsn --ses board.ses     # ... routing it, and bringing the routing back to board.ses
 rr --self-test board.dsn [--ses out.ses] [--screenshot out.png] [--gpu]
 java -jar build/libs/rr-1.0.0-all.jar board.dsn
 ```
@@ -146,14 +147,33 @@ router; `rr --help` lists them), and whether to fill the zones afterwards. It re
    is not locked; locked ones stay, and the router routes round them.
 
 **Watching it.** With **Watch the routing in the router's window** ticked, step 3 opens the router's own
-window on the board instead (see [Running](#running)): press **Route** there and watch it, **Stop** or let
-it finish, then **Export SES…** under the name it offers (`board.ses`, in the plugin's folder) and close the
-window. The plugin then offers the import. The threads and the router's options are then the window's own
-settings; what starts with `-D` or `-X` still goes to Java.
+window on the board instead (see [The window with a session file](#the-window-with-a-session-file)). It asks
+whether to route, and starts unless you answer **Not now** within 5 seconds. When the routing is done (or you
+**Stop** it), it asks whether to bring the routing back: **Bring back and close** closes the window and the
+plugin imports the traces at once; **Keep the window open** lets you **Improve** the routing or look at it
+first. Closing the window without bringing the routing back leaves the board as it was. The threads and the
+router's options are then the window's own settings; what starts with `-D` or `-X` still goes to Java.
 
 The folder (in the system's temporary folder, `rubberrouter-…`) keeps the board copy, the DSN, the session
 and the log (`rubberrouter.log`) for when something is to be looked into. Run KiCad's design rules check
 after the import.
+
+### The window with a session file
+
+`rr --app board.dsn --ses board.ses` opens the application on the board with a file to bring the routing back
+to, as the plugin does:
+
+- once the board is open, a question whether to route it, counting down 5 seconds; unanswered it routes
+  (**Not now** leaves the board open, to route with **Route** later);
+- when a routing finishes or is stopped, a question whether to bring it back: **Bring back and close**
+  writes `board.ses` and closes the window, **Keep the window open** keeps it (to **Improve**, to look, or
+  to bring it back later);
+- **Export SES** writes `board.ses` without asking for a name;
+- closing the window with a routing not yet brought back asks whether to bring it back first, close
+  without, or stay.
+
+The caller reads `board.ses` once the window has closed: it is there only if a routing was brought back, and
+holds the last one brought back.
 
 ### The steps by hand
 

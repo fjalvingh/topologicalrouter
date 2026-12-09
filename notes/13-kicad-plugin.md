@@ -49,3 +49,21 @@ the user's screen). The window keeps its settings in `settings.json` beside the 
 the plugin's `jar` folder: a reinstall through the manager loses them. Next: `--ses PATH` for the window (T29, the user,
 2026-12-08), so that it writes there itself, asks on closing, and on opening asks whether to start routing
 (started unanswered after 5 seconds), and when the routing is done asks whether to bring it back and close.
+
+## 2026-12-09, 11:00: `--ses` for the window (T29, done)
+
+`rr --app board.dsn --ses PATH` (`App.main`, `MainWindow.useSes`, `sesPath`): Export SES writes PATH without
+asking (the button reads "Export SES"); once the board is open the window asks "Route board.dsn now?" with a line
+counting down ("Route now in 5 s", `COUNTDOWN`) and routes when unanswered (`offerToRoute`; "Not now" leaves it
+unrouted); when a routing finishes or is stopped it asks "Bring this routing back to the board and close the
+window?" ("Bring back and close" / "Keep the window open", `offerToBringBack`); the close button with a routing not
+yet written to PATH asks "Bring back and close" / "Close without" / "Cancel" (`closeAsked`). The questions go
+through `MainWindow.asker`, which the tests answer for a person: `AppTest.withASessionFile...` (two tests: route,
+bring back, close, the file read back; "Not now", "Keep the window open", "Cancel", "Close without", no file).
+`--ses` without a board is a wrong command line (2). The plugin passes `--ses board.ses` (`core.window_command`)
+and imports at once when the window has closed and `board.ses` is there (the window asked already); its status
+and the tick's tip say what the window will ask. `docs/using/`: "The window with a session file".
+Tried in a real window on a virtual display (Xvfb, `RAM Selector Tree`): the question with its countdown, the
+routing starting unanswered after 5 s, and after it (3:26, 400 of 400) the question "Finished: 400 of 400
+connections routed. Bring this routing back to the board and close the window?". The buttons answered by the
+tests only (no click on the virtual display). Not yet tried inside KiCad.

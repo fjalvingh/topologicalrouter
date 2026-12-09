@@ -39,6 +39,7 @@ import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.JToolBar;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import to.etc.rr.Accel;
@@ -76,6 +77,34 @@ public final class MainWindow {
   public final String settingsPath;
   public Settings settings;
   public String dsnPath;
+
+  /**
+   * The session file the routing goes back to ({@code rr --app board.dsn --ses PATH}, as a CAD
+   * tool's plugin opens the window), or null. With it, Export SES writes there without asking for a
+   * name; once the board is open the window asks whether to start routing, and starts when the
+   * question is not answered in {@link #COUNTDOWN} seconds; when a routing finishes or is stopped it
+   * asks whether to bring the routing back and close; closed with a routing not brought back, it
+   * asks whether to bring it back first.
+   */
+  public String sesPath;
+
+  /** Whether the routing there is has been written to {@link #sesPath}. */
+  boolean brought;
+
+  /** Seconds the question whether to start routing waits for an answer ({@link #sesPath}). */
+  static final int COUNTDOWN = 5;
+
+  /** A question with buttons: the index of the one chosen, or -1 if the question was shut. */
+  interface Asker {
+    /**
+     * {@code seconds} > 0: unanswered that long, the answer is {@code unanswered} (the question
+     * shows the time left).
+     */
+    int ask(String title, String text, String[] options, int seconds, int unanswered);
+  }
+
+  /** How the window asks ({@link #sesPath}); the tests answer for a person. */
+  Asker asker = this::dialog;
 
   /** As read from the file (shown before routing). */
   public Design design;
@@ -650,7 +679,141 @@ public final class MainWindow {
       job.cancel();
       say("Routing stopped");
       idle();
+      if (sesPath != null && result != null && !brought) {
+        SwingUtilities.invokeLater(() -> offerToBringBack("Routing stopped"));
+      }
     }
+  }
+
+  // -- the session file to bring the routing back to ({@link #sesPath}) -------------------
+
+  /** Brings the routing back to {@code path} ({@link #sesPath}): Export SES writes there. */
+  public void useSes(String path) {
+    sesPath = path;
+    actSes.setText("Export SES");
+    actSes.setToolTip("Write the routing to " + path + ", for the board  (Ctrl+E)");
+  }
+
+  /** The board just opened: route it, unless the question whether to is answered no in time. */
+  public void offerToRoute() {
+    if (dsnPath == null || (job != null && job.running())) {
+      return;
+    }
+    int answer =
+        asker.ask(
+            "Route the board",
+            "Route " + Path.of(dsnPath).getFileName() + " now?",
+            new String[] {"Route now", "Not now"},
+            COUNTDOWN,
+            0);
+    if (answer == 0) {
+      route();
+    } else {
+      say("Not routed: press Route to start");
+    }
+  }
+
+  /**
+   * A routing finished or was stopped ({@code how}): bring it back and close the window, or keep it
+   * open (to better the routing, look at it, or bring it back later).
+   */
+  void offerToBringBack(String how) {
+    if (result == null || (job != null && job.running())) {
+      return;
+    }
+    RoutingResult.Stats stats = result.stats;
+    int open = stats.connections - stats.routed;
+    int answer =
+        asker.ask(
+            "Bring the routing back",
+            how
+                + ": "
+                + stats.routed
+                + " of "
+                + stats.connections
+                + " connections routed"
+                + (open == 0 ? "" : ", " + open + " open")
+                + ".\nBring this routing back to the board and close the window?",
+            new String[] {"Bring back and close", "Keep the window open"},
+            0,
+            -1);
+    if (answer == 0 && bringBack()) {
+      close();
+    }
+  }
+
+  /** Writes the routing to {@link #sesPath}; whether it was written. */
+  boolean bringBack() {
+    exportSes(sesPath);
+    return brought;
+  }
+
+  /**
+   * The window's close button: with a routing not yet brought back to {@link #sesPath}, asks
+   * whether to bring it back first, close without, or not close.
+   */
+  public void closeAsked() {
+    if (sesPath != null && result != null && !brought) {
+      int answer =
+          asker.ask(
+              "Close the window",
+              "This routing has not been brought back to the board.\nBring it back before closing?",
+              new String[] {"Bring back and close", "Close without", "Cancel"},
+              0,
+              -1);
+      if (answer == 0 ? !bringBack() : answer != 1) {
+        return;
+      }
+    }
+    close();
+  }
+
+  /**
+   * The question as a dialog; with {@code seconds}, a line under the text counts down to the answer
+   * it then gives.
+   */
+  private int dialog(String title, String text, String[] options, int seconds, int unanswered) {
+    javax.swing.JLabel count = new javax.swing.JLabel(" ");
+    Object message = seconds > 0 ? new Object[] {text, count} : text;
+    JOptionPane pane =
+        new JOptionPane(
+            message,
+            JOptionPane.QUESTION_MESSAGE,
+            JOptionPane.DEFAULT_OPTION,
+            null,
+            options,
+            options[0]);
+    javax.swing.JDialog d = pane.createDialog(frame != null ? frame : root, title);
+    int[] left = {seconds};
+    Timer tick = null;
+    if (seconds > 0) {
+      count.setText(options[unanswered] + " in " + left[0] + " s");
+      tick =
+          new Timer(
+              1000,
+              e -> {
+                left[0]--;
+                if (left[0] <= 0) {
+                  pane.setValue(options[unanswered]);
+                  d.dispose();
+                } else {
+                  count.setText(options[unanswered] + " in " + left[0] + " s");
+                }
+              });
+      tick.start();
+    }
+    d.setVisible(true);
+    if (tick != null) {
+      tick.stop();
+    }
+    d.dispose();
+    Object chosen = pane.getValue();
+    for (int i = 0; i < options.length; i++) {
+      if (options[i].equals(chosen)) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   /**
@@ -841,6 +1004,7 @@ public final class MainWindow {
 
   private void finished(Map<String, Object> event) {
     RoutingResult r = result = (RoutingResult) event.get("result");
+    brought = false;
     finishedRuns++;
     routedDesign = (Design) event.get("design");
     want = (double[]) event.get("want");
@@ -894,6 +1058,9 @@ public final class MainWindow {
     if (Boolean.FALSE.equals(stats.improved)) {
       panel.phaseLabel.setText(
           panel.phaseLabel.text() + "; no better found, the routing is as it was");
+    }
+    if (sesPath != null) {
+      SwingUtilities.invokeLater(() -> offerToBringBack(how));
     }
   }
 
@@ -1002,6 +1169,10 @@ public final class MainWindow {
     if (result == null) {
       return;
     }
+    if (sesPath != null) {
+      exportSes(sesPath);
+      return;
+    }
     String path =
         saveDialog(
             "Export the Specctra session",
@@ -1035,6 +1206,9 @@ public final class MainWindow {
             root, describe(error), "Export failed", JOptionPane.ERROR_MESSAGE);
       }
       return false;
+    }
+    if (sesPath != null && Path.of(path).toAbsolutePath().equals(Path.of(sesPath).toAbsolutePath())) {
+      brought = true;
     }
     say("Wrote " + path);
     say(
@@ -1166,7 +1340,7 @@ public final class MainWindow {
           new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-              close();
+              closeAsked();
             }
           });
       frame.pack();

@@ -305,6 +305,130 @@ class AppTest {
         });
   }
 
+  /** A question the window asked, and the answer given for a person. */
+  record Asked(String title, int seconds, int unanswered) {}
+
+  static void waitFor(java.util.function.BooleanSupplier done) throws InterruptedException {
+    long until = System.currentTimeMillis() + 120_000;
+    while (!Ui.onEdt(done::getAsBoolean) && System.currentTimeMillis() < until) {
+      Thread.sleep(20);
+    }
+  }
+
+  /**
+   * {@code --ses}: the window asks whether to route (and would route unanswered after the
+   * countdown), routes, asks whether to bring the routing back, writes the file and closes.
+   */
+  @Test
+  void withASessionFileTheWindowRoutesBringsBackAndCloses(@TempDir Path tmp) throws Exception {
+    String dsn = tmp.resolve("board.dsn").toString();
+    String ses = tmp.resolve("board.ses").toString();
+    Dsn.writeDsn(TestBoards.demoBoard(), dsn);
+    List<Asked> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+    boolean[] closed = {false};
+    MainWindow window =
+        Ui.onEdt(
+            () -> {
+              MainWindow w = new MainWindow(tmp.resolve("settings.json").toString());
+              w.interactive = false;
+              w.asker =
+                  (title, text, options, seconds, unanswered) -> {
+                    asked.add(new Asked(title, seconds, unanswered));
+                    return 0; // "Route now", then "Bring back and close"
+                  };
+              w.onClosed(() -> closed[0] = true);
+              w.useSes(ses);
+              w.show();
+              assertTrue(w.open(dsn));
+              return w;
+            });
+    try {
+      assertEquals("Export SES", Ui.onEdt(() -> window.actSes.text()));
+      Ui.onEdt(window::offerToRoute);
+      waitFor(() -> closed[0]);
+      assertTrue(closed[0], "the window closed after bringing the routing back");
+      assertEquals(new Asked("Route the board", MainWindow.COUNTDOWN, 0), asked.get(0));
+      assertEquals(new Asked("Bring the routing back", 0, -1), asked.get(1));
+      assertEquals(2, asked.size());
+      assertTrue(Check.readSession(ses).wires().size() >= 3);
+    } finally {
+      Ui.onEdt(window::close);
+    }
+  }
+
+  /**
+   * {@code --ses}: "Not now" leaves the board unrouted; "Keep the window open" keeps it open; closing
+   * then asks, and "Cancel" keeps it open, "Close without" closes without writing the file.
+   */
+  @Test
+  void withASessionFileTheWindowAsksBeforeClosingWithoutBringingBack(@TempDir Path tmp)
+      throws Exception {
+    String dsn = tmp.resolve("board.dsn").toString();
+    String ses = tmp.resolve("board.ses").toString();
+    Dsn.writeDsn(TestBoards.demoBoard(), dsn);
+    List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+    int[] answer = {1};
+    boolean[] closed = {false};
+    MainWindow window =
+        Ui.onEdt(
+            () -> {
+              MainWindow w = new MainWindow(tmp.resolve("settings.json").toString());
+              w.interactive = false;
+              w.asker =
+                  (title, text, options, seconds, unanswered) -> {
+                    asked.add(title);
+                    return answer[0];
+                  };
+              w.onClosed(() -> closed[0] = true);
+              w.useSes(ses);
+              w.show();
+              assertTrue(w.open(dsn));
+              return w;
+            });
+    try {
+      Ui.onEdt(window::offerToRoute); // "Not now"
+      assertTrue(Ui.onEdt(() -> window.job == null));
+      Ui.onEdt(window::closeAsked); // nothing routed: nothing to bring back, no question
+      assertTrue(closed[0], "with nothing routed the window closes without asking");
+      assertEquals(List.of("Route the board"), asked);
+    } finally {
+      Ui.onEdt(window::close);
+    }
+    closed[0] = false;
+    asked.clear();
+    MainWindow again =
+        Ui.onEdt(
+            () -> {
+              MainWindow w = new MainWindow(tmp.resolve("settings.json").toString());
+              w.interactive = false;
+              w.asker =
+                  (title, text, options, seconds, unanswered) -> {
+                    asked.add(title);
+                    return answer[0];
+                  };
+              w.onClosed(() -> closed[0] = true);
+              w.useSes(ses);
+              w.show();
+              assertTrue(w.open(dsn));
+              return w;
+            });
+    try {
+      Ui.onEdt(again::route);
+      waitFor(() -> asked.contains("Bring the routing back")); // "Keep the window open"
+      assertFalse(closed[0]);
+      answer[0] = 2; // "Cancel"
+      Ui.onEdt(again::closeAsked);
+      assertFalse(closed[0]);
+      answer[0] = 1; // "Close without"
+      Ui.onEdt(again::closeAsked);
+      assertTrue(closed[0]);
+      assertEquals(List.of("Bring the routing back", "Close the window", "Close the window"), asked);
+      assertFalse(Files.exists(Path.of(ses)));
+    } finally {
+      Ui.onEdt(again::close);
+    }
+  }
+
   /** The tool bar's texts and shortcuts (a button shows its text without the ellipsis). */
   @Test
   void toolBarAndShortcuts(@TempDir Path tmp) {

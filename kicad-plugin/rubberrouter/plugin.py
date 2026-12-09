@@ -63,9 +63,10 @@ class SettingsDialog(wx.Dialog):
         self.window = wx.CheckBox(self, label="Watch the routing in the router's window")
         self.window.SetValue(bool(s["window"]))
         self.window.SetToolTip(
-            "Opens the router's own window on the board: press Route there, then Export SES... under the name it\n"
-            "offers (board.ses), and close the window. Threads and further router options are then the window's\n"
-            "own settings; -D and -X options still go to Java."
+            "Opens the router's own window on the board. It starts routing unless you say no within 5 seconds;\n"
+            "when the routing is done it asks whether to bring it back: yes closes the window and the traces\n"
+            "are imported. Threads and further router options are then the window's own settings; -D and -X\n"
+            "options still go to Java."
         )
 
         note = wx.StaticText(
@@ -114,7 +115,7 @@ class RunDialog(wx.Dialog):
         self.out.SetFont(wx.Font(9, wx.FONTFAMILY_TELETYPE, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
         self.status = wx.StaticText(
             self,
-            label="In the router's window: Route, then Export SES... as board.ses (the name it offers), then close it."
+            label="Routing in the router's window; when it asks, bring the routing back (or close the window to leave the board as it is)."
             if window
             else "Routing ...",
         )
@@ -187,10 +188,11 @@ class RunDialog(wx.Dialog):
             self.status.SetLabel("%s failed (exit status %s); nothing was changed. Log: %s" % (title, rc, os.path.join(self.work, "rubberrouter.log")))
         elif self.window:
             if os.path.isfile(self.ses):
-                self.status.SetLabel("The router's window is closed; its session was exported.")
+                self.status.SetLabel("The router's window brought the routing back.")
                 self.take.Enable()
-            else:
-                self.status.SetLabel("The router's window was closed without exporting the session to %s; nothing was changed." % self.ses)
+                self.EndModal(wx.ID_OK)  # (the window asked already: import at once)
+                return
+            self.status.SetLabel("The router's window was closed without bringing the routing back; nothing was changed.")
         else:
             self.status.SetLabel("Router: %s (exit status %d)." % (core.STATUS.get(rc, "it ended with an error"), rc))
             if rc in (0, 1, 3) and os.path.isfile(self.ses):
@@ -260,7 +262,7 @@ class RubberRouterPlugin(pcbnew.ActionPlugin):
             return
         core.stage_project(name, work)
         if s["window"]:
-            route = core.window_command(java, jar, s["memory_gb"], s["options"], dsn)
+            route = core.window_command(java, jar, s["memory_gb"], s["options"], dsn, ses)
         else:
             route = core.router_command(java, jar, s["memory_gb"], s["workers"], s["options"], dsn, ses)
         steps = [("Export", core.prepare_command(python, pcb, dsn)), ("Routing", route)]
