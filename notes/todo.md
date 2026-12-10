@@ -1,7 +1,7 @@
 # To do
 
 The numbered list, agreed with the user; the only copy. A new item takes the next free number; a done or dropped
-item keeps its number, marked so, and no number is used twice. **Next free: T31.** Each item says what it is,
+item keeps its number, marked so, and no number is used twice. **Next free: T32.** Each item says what it is,
 where it stands and what is next; the journal has the evidence (the first full write-ups of T6, T7, T8 and T12 to
 T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
 
@@ -147,6 +147,12 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   `clear` draw a wide net not yet split narrow in its necks' cores; `12-review-fixes.md`). The fault was latent
   (no wide wire is left when the skew is tuned) and is not why `mb-n8-f3`'s ETH_TRD2 is "not tuned": that message
   stands without the neck too.
+- **T31. A night that evaluates itself** (2026-12-10, the user's idea to save tokens). The night's script, when a
+  pair of runs ends, writes the report (`nightreport.py`) and starts a fresh non-interactive session (`claude -p`
+  with a brief, `--allowedTools` limited to the scratch tools, the run script and the journal) that evaluates it,
+  writes the journal and may queue the next runs; it exits. Continuity in a night log; a lock so one session at
+  a time; the script enforces memory and the end time; no commits, no pushes; code changes only after a first
+  night has shown it behaves. About half a day; try it on a short run in the day first.
 - **T29. `--ses PATH` for the router's window** (done 2026-12-09: `MainWindow.sesPath`, the plugin passes it;
   `13-kicad-plugin.md`). Still open from it: the window's settings when run from the plugin (`settings.json`
   beside the jar, lost on a reinstall through the manager).

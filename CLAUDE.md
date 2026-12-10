@@ -12,7 +12,7 @@ name that package.** The KiCad plugin is in `kicad-plugin/` (a first version, no
 | File | What it holds |
 |---|---|
 | `notes/state.md` | **Read first.** Where each board stands (the baseline runs and their figures), the defaults, the candidate switches with what is owed to judge them, and what waits for the user |
-| `notes/todo.md` | The numbered to-do list (T1 to T26), the only copy |
+| `notes/todo.md` | The numbered to-do list (T1 to T31), the only copy |
 | `notes/decisions.md` | The user's decisions and principles, dated, quoted where the words were written down |
 | `notes/tried.md` | What was measured and taken out, with where its patch and evidence are |
 | `notes/boards.md` | Where the large boards came from, what was changed on the copies, the scratch tools that run and measure them |
@@ -57,102 +57,36 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-10, evening)
+## Now (2026-12-10, 23:30)
 
-**Where the work stands (2026-12-10 19:05).** Take this paragraph out when it is dealt with.
+Kept short on purpose (the user, 2026-12-10: the tokens): the detail is in `notes/state.md` (read it first),
+`notes/todo.md`, `notes/decisions.md` and the journal `notes/11-pairs.md`. Replace this list, do not append.
 
-- **Committed** (the commit after 962f0ce; the user: "Yes"): four mends found on Glasgow's pairs (`PairNets`
-  `Fat.viaClear`; `PairNets.wayOn`, the new switch `we.pairs.wayOn`; `PairTune.near`; `Legal.holesApart`, the
-  new switch `we.holesApart`, with `Context`), debug lines under `-Dwe.pairs.debug`, the tests, both switches'
-  documentation, a warning on `docs/using/` that the sizes come from the net class. 337 tests pass, the nine
-  bench boards are byte for byte the same, `tools/docs-check.sh` OK. The evidence: `notes/11-pairs.md`, the
-  entry of 18:25. `day10/rr-z.jar` is the jar of this tree. Not pushed: the user pushes.
-- **`mb-n10-h0` ended 19:04** (the mainboard with the designer's nine pairs locked, seed 0, 2:17 at heat 4):
-  1209 of 1226, **KiCad 16 open**, all in signal nets, against 18 at the defaults and 20.4 with the pairs phase
-  (`notes/11-pairs.md`, the entry of 19:05; in `notes/state.md`). One seed.
-- **`mb-n10-o0` ended 21:42** (the router's own pairs of seed 0 locked, heat 4, 2:33): 1202 of 1227, **KiCad 23
-  open** (22 signal, 1 plane), against `mb-n10-h0`'s 16 (`notes/11-pairs.md` 21:50, `notes/state.md`). One seed.
-- **Running since 21:47: `mb-n10-h1`** (the designer's pairs locked, seed 1, heat 4, `-Xmx8g`, `rr-t.jar`, about
-  2:20; the user agreed it before 0:00; end file `build/eval-2026-11-17/mb-n10-h1/fixed.end`, output
-  `day10/fixed-h1.out`, then `kiopen.py mb-n10-h1`); taken out of `night10.sh`.
-- **Committed as 5bcea82** (the evening, `notes/11-pairs.md` 19:05 and 19:15; not pushed): `plan/PairFit.java` (the warning before
-  routing for pairs wider than the balls they start among stand apart), `--pair WIDTH GAP` in `Cli`,
-  `plan/PairFitTest`, `docs/using/`, the notes. 341 tests pass; the nine bench boards and Glasgow's 29 pairs alone
-  route as before byte for byte; `day10/rr-c2.jar` is the jar of this tree. Two trials for Glasgow's Z6 were taken out (`notes/tried.md`).
-- **Committed (22:50): the trial `we.pairs.turn`** (off; `PairNets.turned`, `firstLegal`, `fanIn` with
-  `turn`; documented with two pictures on `docs/switches/routing/`): a lead turned round the other's pad at a
-  fanned-in end, the user's idea (21:20). Glasgow's pairs alone: Z6 and Z10 whole, Z11/Z9/Z8 then open
-  (`notes/11-pairs.md` 22:20). With it off: Glasgow's 29 pairs alone and the nine bench boards byte for
-  byte (`glown/goff`, `day10/bench14.sh`), 341 tests pass; a test of the turned lead added
-  (`PairFanInTest.aLeadTurnedRoundTheOtherPad`, passes: 342).
-- **The night is not started and starts only on the user's word** (the user, 21:30: they need the machine
-  until 0:00 and say when to start; "you can run until 9:00"): `build/eval-2026-11-17/day10/night10.sh HHMM`
-  with HHMM the last start of a pair of runs so that it ends by 9:00 (a pair at heat 8 about 1:15, Glasgow
-  longer: 0730 or earlier). Two runs at a time at heat 8 under `-Xmx16g` when 40 GB are free, else one after
-  the other (`date`, `free -g`, `pgrep java` first): `mb-n10-o1` + `glasgow-n10-hv`; `glasgow-n10-v` +
-  `mb-n10-o2`; `-h2` + `-o3`; `-h3` + `-o4`; `-h4`. Its end file is `day10/night10.end`.
-- **The goal of the coming period** (the user, 2026-12-10 23:00, `notes/decisions.md`): pairs routed properly
-  first (T8); when that is acceptable, a new negotiation in which a pair is changed only if it reconnects
-  properly (T8b in `notes/todo.md`).
-- **Next after the night's figures** (T8 in `notes/todo.md`): if the locked form holds, the two stages (pairs
-  first, the early stop with its message, then the rest). Open with the user: whether the corrected Glasgow
-  becomes the test board in `boards-large/`; the neck as a default.
+- **The goal** (the user, 2026-12-10): pairs laid acceptably first (T8), then a negotiation that moves a pair
+  only if it reconnects properly (T8b). "Acceptable": every pair whole and clean, or the run stops saying
+  which, where and why; coupling and skew as now; what the pairs cost the rest is measured by the other nets'
+  lines crossing a kept pair (`day10/tools` `cli.PairBlock`), to be checked against the night's open counts.
+- **Committed and not pushed:** 5bcea82 (`PairFit`, `--pair`), 661d8fe (the trial `we.pairs.turn`, off),
+  910f92a (notes). The user pushes and rebuilds the site.
+- **Running: `mb-n10-h1`** (the designer's pairs locked, seed 1, heat 4, 9.5 GB, from 21:47, about 0:10; end
+  file `build/eval-2026-11-17/mb-n10-h1/fixed.end`).
+- **The night starts on the user's word** ("you can run until 9:00"): `build/eval-2026-11-17/day10/night10.sh
+  HHMM`, HHMM the last start of a pair of runs (0730 or earlier); `date`, `free -g`, `pgrep java` first. Runs:
+  `mb-n10-o1` + `glasgow-n10-hv`; `glasgow-n10-v` + `mb-n10-o2`; `-h2` + `-o3`; `-h3` + `-o4`; `-h4`. End file
+  `day10/night10.end`. **Watch it cheaply:** one background waiter per pair of runs (on the runs' `fixed.end`
+  files), and at each wake-up one call: `python3 -I build/eval-2026-11-17/day10/nightreport.py RUN...` (routed,
+  KiCad open signal/plane, time, the crossing measure, the open nets that cross a kept pair). Evaluate and act
+  on it as before; write each result into `notes/11-pairs.md`.
+- **Next:** T8's pairs-first stage (the pairs routed alone and kept, the stop with its message, the too-short
+  rule), then Glasgow's remaining failures and where the pairs lie (ETH_TRD0 at J1603 first). T31: a night
+  that evaluates itself (a script starts `claude -p` when runs end), to build and try in the day.
+- **Open with the user:** whether the corrected Glasgow becomes the test board in `boards-large/`; the neck as
+  a default without `NECK_U1`.
 
-**Read `notes/state.md` first**: the baselines at today's defaults (the mainboard `mb-n7-d0`/`-d1`: 1224 / 1225 of
-1243, KiCad 18 / 16 open; Glasgow `glasgow-n5-v`: 1313 / 1334, KiCad 19; the perturbed bench `build/perturb/N-def`)
-and the pairs phase (T8) in one table. **`we.viaPitches=46` is the default** (195b257). **Pairs on whole boards
-are not a gain yet**: the pairs' three trial switches (`we.pairs.viaAhead=-0.5`, `boneFirst`, `again`, 0c378ba)
-bring the count most of the way back, but the mainboard lays 5 of 9 pairs (7 with pairs alone) and Glasgow none
-(with `we.pairs.loose` too: KiCad 30 open against 19). **`again` needs more heap**: the mainboard at heat 8 took
-22.6 GB under `-Xmx20g`.
-
-**The night of 2026-12-09 and the morning after are committed** (the commit after 34a6330; the user: "Do
-commit"): T10's trial (`plan/PlaneStubs.java`, `Router.planeStubs`, the switches' documentation),
-`Drc.crossingAt`, the notes. The night's scratch is `build/eval-2026-11-17/day9/` (the jars
-`rr-h` = 34a6330 to `rr-r`; `variants.py RUN...`, `kiopen.py RUN...`, `neckread.py`, `stubs/sub.sh`).
-
-**The night's baseline** (`mb-n9-d0` / `-d1`, the jar of 34a6330) is `mb-n7-d0` / `-d1` byte for byte
-(`notes/12-review-fixes.md`).
-
-**`we.pairs.neck` without the FPGA's area** (`mb-n9-x0` to `-x4`, `notes/11-pairs.md`; the report `python3 -I
-build/eval-2026-11-17/day9/neckread.py`): over five seeds the board counts of no neck (routed 1221.4 against
-1221.2, KiCad 20.4 open against 20.8), ETH_TRD3 laid on 5 of 5 against 0, 38 pairs laid against 35. The neck
-everywhere had 1219.2 and 23.0. To ask the user: whether the neck becomes a default with `NECK_U1` left out,
-and how that area is told from the others without naming it.
-
-**Pairs are judged against the pairs laid by hand** (the user, 2026-12-10, `notes/decisions.md`): a board with
-pairs needs them, so the bar for the pairs phase is the board with its pairs locked and the rest routed, not
-each net routed by itself. `build/eval-2026-11-17/day10/` has it: `pairs_fixed.py` makes `mbp/` (the test
-board with the designer's nine pairs locked), `fixed.sh RUN SEED HEAT XMX` runs it, `check_fixed.sh RUNDIR` is
-KiCad's check for it. **A locked trace now joins the pads it touches** (`Obstacle.wired`, `Context.wired`;
-before, the router routed such a net a second time). `mb-n10-h0` (seed 0, heat 4) started 2026-12-10 16:47,
-about 3:45; its end file is `mb-n10-h0/fixed.end`. The night of 2026-12-10 starts when the user says (about
-22:00): more seeds of it (`notes/11-pairs.md`).
-
-**Glasgow was tested with the wrong sizes** (found 2026-12-10, `notes/11-pairs.md`): its net class says a via
-of 0.45 / 0.3 and pairs 0.2 wide with a gap of 0.25; its designers laid 1500 of 1532 vias at 0.3 / 0.2 and the
-pairs 0.09 wide with a gap of 0.1. `boards-large/glasgow.*` is as it was; the copy with the designers' sizes
-is `day10/glv/` (`glpv/` with their 29 pairs locked), and every Glasgow figure before that day is of the wrong
-sizes. With them and four mends of that day (a pair's side and the other side's via, `pairs.wayOn`, the
-meanders, `holesApart`) Glasgow's 29 pairs alone: all 16 of the FPGA laid as pairs, measured clean.
-
-**The pairs' design** (the user, 2026-12-10, `notes/decisions.md`, T8 in `notes/todo.md`): pairs first on the
-nearly empty board; a pair that cannot be laid ends the run with a message saying which, where and why (a
-switch turns that off); a laid pair is never left open. The locked form is measured first: the night's set is
-`day10/night10.sh [HHMM]` (the mainboard with the router's own pairs locked and with the designer's, five
-seeds; Glasgow at the designers' sizes plain and with their pairs locked, with `day10/rr-z.jar`). It starts
-on the user's word.
-
-**T10 is parked** (the user, 2026-12-10: "Park T10, without any more runs"; `notes/state.md`,
-`notes/14-own-vias.md`): the ceiling stands on two seeds, the trial `-Dwe.planes.stubs=true` stays in the tree,
-off (the whole mainboard: KiCad 6 open in signal nets against 18, 56 in plane nets against none). Start no run
-for it.
-
-**A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
-comments do not refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history stays,
-"all documentation must stand by itself"); nor to other programs or toolkits (2026-12-07). The scratch tools of
-earlier days: `build/eval-2026-11-17/scratch-2026-12-06/` and `night7/` (`notes/boards.md`). The repository is to
-become public (the user, 2026-12-03), so nothing secret goes into it.
+**Standing:** T10 is parked (start no run for it). A waiter tests for a run by its pid or its end file, never by
+`pgrep -f` on a text. The documentation and the comments do not refer to the Python, nor to other programs or
+toolkits; the repository is to become public, so nothing secret goes into it. Scratch of earlier days:
+`notes/boards.md`.
 
 ## Working rules
 

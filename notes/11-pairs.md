@@ -2024,3 +2024,9 @@ with the designer's) and is 210 mm against 179. The open connections of the rout
 whether they do over seeds is for the night's runs to show. If they do, the measure can steer the pairs'
 placement (the variants of the pairs stage judged by it).
 
+The night's boards by the same measure (23:30; `day10/nightreport.py` keeps them in `day10/pairblock/`): the
+router's own pairs of seeds 1 to 4 (`own/mb1`…`mb4`) 67 lines crossing, 54 or 55 on a layer of both ends, as
+seed 0: the router lays the nine pairs nearly alike on every seed, so the gap to the designer's (50, 38) is of
+the router's placement, not of a seed. Glasgow with its designers' 29 pairs kept (`glpv`): 244 of 1130 lines
+cross, 21 on a layer of both ends (most of its pairs run on inner layers).
+
