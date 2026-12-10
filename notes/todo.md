@@ -38,6 +38,14 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   lays ETH_TRD3 on every seed and four more pairs over five, but costs 2 connections a seed, **all of them plain
   nets at U1** (2026-12-09, `11-pairs.md`: with an end at U1 33 open against 15 over five runs; elsewhere none
   lost). Next, when wanted: the neck in every area but `NECK_U1` (a scratch property), five whole seeds, a night.
+  **2026-12-10, the design (the user, `decisions.md`):** pairs first on the nearly empty board; a pair that
+  cannot be laid ends the run with a message that says which, where and why (a switch turns that off), the
+  pairs that worked going back to KiCad; a pair too short to be laid as one is routed as two nets and the run
+  still fails; a laid pair may be moved but never left open. The locked form is measured first (the night of
+  2026-12-10). To build after it: the two stages, the stop and its message (among it: a pair asked for wider
+  than the room between two balls, before any routing), the pair's width and gap from the command line.
+  Known and open: a lead-in of a fanned-in end laid in front of another end's way out (Glasgow's Z10 before
+  `pairs.wayOn`); a port's lead-in left open across its own other lead (Glasgow's Z6).
 - **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
   640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
   `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends

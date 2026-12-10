@@ -137,7 +137,8 @@ public final class PairNets {
   /**
    * A pair routed as one net: that net, its two ends, the half-pitch of the two sides (centre to
    * the middle), the width of each side, and the half-distance of its two vias where it changes
-   * layer, with their diameter and drill.
+   * layer, with their diameter and drill. {@code viaClear}: what a side keeps from the other side's
+   * via, the pair's clearance or, where the via's ring is narrow, what the hole clearance asks of it.
    */
   public record Fat(
       Pair pair,
@@ -152,9 +153,14 @@ public final class PairNets {
       double clearance,
       Set<Integer> leadNets,
       int real,
-      List<Neck> necks) {
+      List<Neck> necks,
+      double viaClear) {
     Fat(Pair pair, int net, End a, End b, double half, double width, double viaHalf, double viaD, double viaDrill, double clearance, Set<Integer> leadNets, int real) {
-      this(pair, net, a, b, half, width, viaHalf, viaD, viaDrill, clearance, leadNets, real, List.of());
+      this(pair, net, a, b, half, width, viaHalf, viaD, viaDrill, clearance, leadNets, real, List.of(), clearance);
+    }
+
+    Fat(Pair pair, int net, End a, End b, double half, double width, double viaHalf, double viaD, double viaDrill, double clearance, Set<Integer> leadNets, int real, List<Neck> necks) {
+      this(pair, net, a, b, half, width, viaHalf, viaD, viaDrill, clearance, leadNets, real, necks, clearance);
     }
   }
 
@@ -673,10 +679,15 @@ public final class PairNets {
       // pair turns at the via by up to a quarter (the axis of the two vias halfway between the sides'
       // normals, at most 45 degrees off each), the stub from a side to its via clear of the other via:
       // e^2 + 2 cos45 h e + h^2 >= R^2, R = via radius + half the trace + the clearance.
-      double reachR = viaD / 2.0 + width / 2.0 + between;
+      // (The clearance from a via: where its ring is narrower than the hole clearance less the
+      // clearance, what the hole asks. Glasgow's via of 0.3 / 0.2 under a hole clearance of 0.16: 0.11
+      // where the pair's is 0.1, and a side went round the other side's via 6 um too near.)
+      double viaAsk = Math.max(rules.viaClearance(pair.p()), rules.viaClearance(pair.n()));
+      double viaClear = viaAsk > 0.0 ? Math.max(between, viaAsk + rules.margin) : between;
+      double reachR = viaD / 2.0 + width / 2.0 + viaClear;
       double turn = viaTurn(half, reachR);
       double viaHalf =
-          Math.max(Math.max(half, turn), Math.max((viaD + between) / 2.0, (drill + rules.holeToHole) / 2.0)) + 1e-4;
+          Math.max(Math.max(half, turn), Math.max((viaD + viaClear) / 2.0, (drill + rules.holeToHole) / 2.0)) + 1e-4;
       rules.netWidth.put(net, 2.0 * half + width);
       rules.fixedWidth.add(net); // (two traces and their gap: no local rule narrows that)
       rules.netClearance.put(net, between);
@@ -688,7 +699,7 @@ public final class PairNets {
       inLocals(rules, pair.p(), net);
       List<Neck> necks = NECK ? necks(rules, pair, net, half, width) : List.of();
       neckedAny |= !necks.isEmpty();
-      fats.add(new Fat(pair, net, made[0], made[1], half, width, viaHalf, viaD, drill, between, leadNets, (ps.size() - 1) + (ns.size() - 1), necks));
+      fats.add(new Fat(pair, net, made[0], made[1], half, width, viaHalf, viaD, drill, between, leadNets, (ps.size() - 1) + (ns.size() - 1), necks, viaClear));
       if (Boolean.getBoolean("we.pairs.debug")) {
         for (End e : made) {
           System.out.println("pair " + pair.name() + " end " + e.p().name + "/" + e.n().name + (e.port() ? " port" : e.fanned() ? " fanned" : " direct") + " mid " + java.util.Arrays.toString(e.mid()) + " facing " + java.util.Arrays.toString(e.facing()) + " anchor " + java.util.Arrays.toString(e.anchor())
@@ -1281,7 +1292,8 @@ public final class PairNets {
     }
     Fanned best = null;
     double bestCost = Double.POSITIVE_INFINITY;
-    int[] no = new int[6]; // (why places were refused, for -Dwe.pairs.debug)
+    int[] no = new int[7]; // (why places were refused, for -Dwe.pairs.debug)
+    Geometry[] open = null; // (where the pair's trace gets away from: made when a place is first asked)
     for (int k = 0; k < 16; k++) {
       double ang = Math.PI * 2.0 * k / 16.0;
       double[] f = {Math.cos(ang), Math.sin(ang)};
@@ -1351,6 +1363,15 @@ public final class PairNets {
         double lp = pls.getLength();
         double ln = nls.getLength();
         double cost = lp + ln + Math.abs(lp - ln) + 2.0 * (1.0 - cosTo);
+        if (cost < bestCost - 1e-9 && WAY_ON) {
+          if (open == null) {
+            open = new Geometry[] {wayOn(board, pads, obstacles, p, n, layers, mid, half + width / 2.0, inside)};
+          }
+          if (open[0] != null && !open[0].covers(Geo.point(anchor0[0], anchor0[1]))) {
+            no[6]++;
+            continue;
+          }
+        }
         if (cost < bestCost - 1e-9) {
           bestCost = cost;
           double[] anchor = {spot[0] + f[0] * start, spot[1] + f[1] * start};
@@ -1360,7 +1381,7 @@ public final class PairNets {
       }
     }
     if (Boolean.getBoolean("we.pairs.debug")) {
-      System.out.println("fan-in " + p.name + "/" + n.name + ": " + (best == null ? "none" : "found") + "; refused: P lead " + no[0] + ", N lead " + no[1] + ", leads near " + no[2] + ", edge " + no[4] + ", place taken " + no[5] + ", no way on " + no[3]);
+      System.out.println("fan-in " + p.name + "/" + n.name + ": " + (best == null ? "none" : "found") + "; refused: P lead " + no[0] + ", N lead " + no[1] + ", leads near " + no[2] + ", edge " + no[4] + ", place taken " + no[5] + ", shut in " + no[6] + ", no way on " + no[3]);
     }
     return best;
   }
@@ -1395,6 +1416,60 @@ public final class PairNets {
 
   /** How far ahead of a fan-in place the way must be free, in the wide trace's width ({@code -Dwe.pairs.fanExit}). */
   static final double FAN_EXIT = Double.parseDouble(System.getProperty("we.pairs.fanExit", "1.0"));
+
+  /**
+   * A fan-in place must have a way on for the pair ({@code -Dwe.pairs.wayOn}, on with pairs): see
+   * {@link #wayOn}.
+   */
+  static final boolean WAY_ON = !"false".equals(System.getProperty("we.pairs.wayOn"));
+
+  /**
+   * Where the middle of a pair's trace, {@code lat} to each edge, can stand near the two pads {@code
+   * p} and {@code n} and get away from them: of the room all other copper on {@code layers} leaves it
+   * within {@link #FAN_REACH} and 3 mm of {@code mid}, the parts that reach that far. A place among
+   * the balls of an array whose gaps the pair does not pass has room for the pair to start and none
+   * to go on (Glasgow's Z10: its place between two columns of a ball grid of 0.8 mm, 0.48 mm between
+   * the pads where the pair with its clearance asks 0.483; the pair stayed open, "no room in 7
+   * gaps"). The way out of {@link #exitOf} sees one width ahead; this sees whether the room there is
+   * shut in. Null where no room reaches that far (a board smaller than that: nothing is refused).
+   */
+  static Geometry wayOn(Board board, List<Pad> pads, List<Obstacle> obstacles, Pad p, Pad n, Set<Integer> layers, double[] mid, double lat, Geometry inside) {
+    double keep = board.rules.between(p.netId, n.netId);
+    double far = FAN_REACH + 3.0;
+    Geometry disc = Geo.point(mid[0], mid[1]).buffer(far, 16);
+    Geometry rim = disc.getBoundary();
+    List<Geometry> shut = new ArrayList<>();
+    for (Pad q : pads) {
+      boolean on = false;
+      for (int l : layers) {
+        on |= q.on(l);
+      }
+      if (q != p && q != n && on) {
+        shut.add(q.shape.buffer(lat + Math.max(board.rules.apart(q.netId, q.clearance), keep), 16));
+      }
+    }
+    for (Obstacle o : obstacles) {
+      boolean on = false;
+      for (int l : layers) {
+        on |= o.on(l);
+      }
+      if (on) {
+        shut.add(o.shape.buffer(lat, 16));
+      }
+    }
+    Geometry room = inside == null ? disc : disc.intersection(inside.buffer(-lat));
+    if (!shut.isEmpty()) {
+      room = room.difference(Geo.union(shut));
+    }
+    List<Geometry> away = new ArrayList<>();
+    for (int i = 0; i < room.getNumGeometries(); i++) {
+      Geometry part = room.getGeometryN(i);
+      if (part instanceof Polygon && part.distance(rim) < 1e-6) {
+        away.add(part);
+      }
+    }
+    return away.isEmpty() ? null : Geo.union(away);
+  }
 
   /** A fanned-in end and the shape of its pad. */
   record Fanned(End end, Polygon shape) {}
@@ -1785,7 +1860,9 @@ public final class PairNets {
         if (spread > 1.0) {
           for (Pad v : made) {
             for (int l = 0; l < j.given().layers.size() && bad == null; l++) {
-              if (v.on(l) && !clear.ok(v.shape, v.netId, l)) {
+              // (the via with what it asks beyond the pair's clearance: the hole clearance of a narrow ring)
+              Geometry asks = f.viaClear() > f.clearance() ? v.shape.buffer(f.viaClear() - f.clearance()) : v.shape;
+              if (v.on(l) && !clear.ok(asks, v.netId, l)) {
                 bad = "its vias, set apart where it turns, come too near other copper";
               }
             }
@@ -1845,7 +1922,7 @@ public final class PairNets {
           if (WRAP) {
             // a side that passes the other net's via of this turn goes round it at the clearance
             // (from the via's shape, a 16-gon round its circle: Pad.circlePolygon)
-            double round = f.viaD() / 2.0 / Math.cos(Math.PI / 16.0) + f.width() / 2.0 + f.clearance() + 1e-4;
+            double round = f.viaD() / 2.0 / Math.cos(Math.PI / 16.0) + f.width() / 2.0 + f.viaClear() + 1e-4;
             for (int q = 0; q < chain.vias().size(); q++) {
               if (q == k - 1 || q == k) {
                 pLine = wrapped(pLine, nVia.get(q), round);
@@ -2359,7 +2436,7 @@ public final class PairNets {
     }
     for (Pad v : vias) {
       LineString other = v.netId == f.pair().p() ? n : p;
-      if (other.distance(v.shape) < f.width() / 2.0 + f.clearance() - 1e-6) {
+      if (other.distance(v.shape) < f.width() / 2.0 + f.viaClear() - 1e-6) {
         return NEAR_VIA + (Boolean.getBoolean("we.pairs.debug") ? " at " + v.centre()[0] + "," + v.centre()[1] + " line " + Geo.line(line) + " side " + other : "");
       }
     }

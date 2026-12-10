@@ -452,6 +452,7 @@ public final class Exits {
     Geometry edge = board.outline.getBoundary(); // (the edge and its cutouts)
     boolean[] legal = new boolean[edges.size() * SAMPLES];
     java.util.Arrays.fill(legal, true);
+    Map<Integer, Map<String, Integer>> shutBy = new LinkedHashMap<>(); // (-Dwe.pairs.debug: what shuts the ways out of a pair's end)
     for (int n = 0; n < edges.size(); n++) {
       int e = edges.get(n);
       Pad pad = pads.get(pmap.edgeOwner[e]);
@@ -474,6 +475,12 @@ public final class Exits {
           }
           if (line.distance(cu.shape()) < Drc.need(rules, stub[n], cu.side(), cu.own()) + half[n] - SLACK) {
             legal[i] = false;
+            if (pad.facing != null && Boolean.getBoolean("we.pairs.debug")) {
+              Pad by = cu.padId() >= 0 ? pads.get(cu.padId()) : null;
+              shutBy.computeIfAbsent(pad.padId, k -> new java.util.TreeMap<>())
+                  .merge((by == null ? "copper" : "pad '" + by.name + "'") + " of net " + cu.net() + " at " + cu.shape().getEnvelopeInternal() + " asking "
+                      + Drc.need(rules, stub[n], cu.side(), cu.own()) + " + " + half[n], 1, Integer::sum);
+            }
             break;
           }
         }
@@ -483,6 +490,9 @@ public final class Exits {
           legal[i] = false;
         }
       }
+    }
+    for (var sb : shutBy.entrySet()) {
+      System.out.println("pair end " + pads.get(sb.getKey()).name + " net " + pads.get(sb.getKey()).netId + " on layer " + layer + ": ways out shut by " + sb.getValue());
     }
     Map<Integer, double[]> windows = new LinkedHashMap<>();
     List<Integer> dead = new ArrayList<>();

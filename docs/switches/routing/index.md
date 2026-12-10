@@ -17,6 +17,7 @@ that a later change can be measured against them again.
 |---|---|---|---|
 | <a id="we-neg-stall"></a>`we.neg.stall` | 8 | default | The main negotiation stops after this many rounds without a better state. 40, with `t1.cap=1000`: PocketBeagle settled a quarter fewer open, the mainboard no gain and 2.5 to 4 times slower. `plan.Ripup`. |
 | <a id="we-neg-longfirst"></a>`we.neg.longFirst` | off | out | The main negotiation reroutes the longer connections first. PocketBeagle 172 open over three seeds against 153. |
+| `we.holesApart` | on | default | A via's hole keeps the hole-to-hole distance from the holes of other nets' vias, where their rings are so narrow that the copper's clearance does not ([see below](#we-holesapart)). |
 | <a id="we-t9-ownvias"></a>`we.t9.ownVias` | on | default | A plan's new vias keep the hole-to-hole distance between each other (a route went down and up again with its two vias 0.176 mm apart, the holes overlapping). `plan.Context`. |
 | `we.pairs` | off | candidate | Differential pairs are routed as pairs: each pair as one wide trace, laid afterwards as its two traces at the gap. See below. |
 | <a id="we-pairs-loose"></a>`we.pairs.loose` | off | knob | With `pairs`: a pair that cannot be routed as one (its pads not side by side at both ends) is routed as two nets by themselves instead of being left open. |
@@ -29,6 +30,7 @@ that a later change can be measured against them again.
 | `we.pairs.tune.round` | on | default | With `pairs.tune`: a meander's corners are quarter circles, its tops and turns half circles ([see below](#we-pairs-tune-round)); off: square bumps. |
 | `we.pairs.swap` | off | knob | With `pairs`: where it lets a pair's two ends face each other better, P and N change places at a connector's end (a part J, P, X, CN or CON and a number, its two pins near each other). The routing cannot change the netlist: P's trace ends on the connector's N pin, and the pair's report says to swap them there. |
 | `we.pairs.startTurn` | -0.5 | knob | With `pairs`: a route that leaves its end within this (a cosine; -0.5 is 120 degrees) of the end's facing and swings back behind the pads more than a pitch beyond them goes round the end, not across it ([see below](#we-pairs-startturn)). |
+| `we.pairs.wayOn` | on | default | With `pairs`: a fanned-in pair does not meet at a place shut in by gaps the pair cannot pass ([see below](#we-pairs-wayon)). |
 | `we.pairs.fanExit` | 1.0 | knob | With `pairs`: how far ahead of a fan-in place the way must be free for the wide trace, in its width (was 0.5; at 1.0 mainboard ETH_TRD0 no longer faces the 0.74 mm gap between two pins of the jack's next row). |
 | `we.pairs.check` | on | default | With `pairs`: a pair's copper as it will be drawn is measured against all other copper by the rules where it is (the custom rules, the classes) before the pair is kept; a pair that breaks one is left open and reported. |
 | `we.pairs.locals` | on | default | With `pairs`: the nets made for the routing of a pair (its wide net, the leads to its ports) are to the custom rules of the class and name of the net they stand for (mainboard: a pair's leads keep the pairs' 0.2 mm in the U1 escape area, where every other net may come to 0.15). |
@@ -161,6 +163,23 @@ at the end (the dear via: 14 of 40 and 1.10), every run complete; K = 4: 10 of 6
 lost its reason: the mainboard was undecided against the plain 46, Glasgow and blinkSP1 came out worse, and it
 was **taken out on 2026-12-08** (the user).
 
+## <a id="we-holesapart"></a>Holes apart where the rings are narrow: `holesApart`
+
+Two vias of different nets keep the clearance between their copper. With rings of ordinary width that
+keeps their holes apart as well. With narrow rings it does not: a via of 0.3 mm with a hole of 0.2 has a
+ring of 0.05, and two of them at a clearance of 0.1 stand with their holes 0.2 mm apart, where a
+hole-to-hole rule of 0.25 asks their centres 0.45 mm apart and not 0.4.
+
+With `holesApart` (on) a via may not stand where its hole would be nearer than the hole-to-hole rule to
+the hole of a via that is on the board already (a dog-bone's, a plane via, a routed one of another net).
+The rule is applied only between via sizes for which the holes ask more than the copper does; a board
+whose vias all have wider rings is routed exactly as before (the nine bench boards give the same result
+byte for byte).
+
+It was found on Glasgow routed with the via its designers used, 0.3 / 0.2 mm under a hole-to-hole rule of
+0.25: a routed via stood 0.443 mm from a plane via, their holes 0.243 apart. `-Dwe.holesApart=false`
+gives the old behaviour.
+
 ## <a id="we-pairs"></a>Differential pairs as pairs: `pairs`
 
 !w Off while it is being tried on more boards: without it each net of a pair is
@@ -258,6 +277,25 @@ starts there as the wide trace. That place must have the way free ahead of it, o
 to go. At half a width ahead (the first value), ETH_TRD0's place on the mainboard faced a pin of the
 Ethernet jack's next row 0.85 mm ahead and the route could not leave. At a whole width the place is chosen
 past the row.
+
+<a id="we-pairs-wayon"></a>**`pairs.wayOn` (on): a fan-in place must not be shut in.** `pairs.fanExit` looks one width ahead of the place
+where a fanned-in pair meets. Among the balls of an array that is not enough: a place between two columns of
+balls has the room for the pair to start and the width ahead of it free, and every gap round it may still be
+too narrow for the pair. On Glasgow (a ball grid of 0.8 mm with pads of 0.32 mm: 0.48 mm between two pads,
+where a pair of 0.09 mm traces with a gap of 0.1 and its clearance asks 0.483) the pair Z10 met at such a
+place, 4 mm inside the array, and stayed open: "no room in 7 gaps on its way". Its two lead-ins, laid along
+the array's edge to that place, also stood in front of two other pairs' ends, which then had no way out at
+all ("no trace can leave an end of it").
+
+With `pairs.wayOn` the room that all other copper leaves the pair's trace is worked out round the two pads
+(as far as the fan-in looks, and 3 mm more), and a place is taken only where the pair can get from it to
+the rim of that room. A place that is shut in is refused and the next best is taken; where none is left
+the end starts at a port, as an end deep in the array does. On a board smaller than that reach nothing is
+refused.
+
+On Glasgow's 29 pairs routed alone at the sizes its designers used, of the 16 pairs of the FPGA 12 were
+laid as pairs without it and 16 with it (15 of them whole, one with a lead-in to a ball left open). The
+mainboard's nine pairs alone are laid byte for byte as before.
 
 <a id="we-pairs-locals"></a>**`pairs.locals` (on): the custom rules for the nets a pair is made of.** For the routing a pair becomes a
 wide net, and an end at a port gets lead nets. Those nets did not exist when the board's custom rules were

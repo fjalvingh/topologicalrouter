@@ -99,7 +99,11 @@ signals and KiCad's count.
   class's via (0.45 / 0.3) and pair (0.2 wide, gap 0.25), the designers used 0.3 / 0.2 for 1500 of 1532 vias and
   pairs 0.09 wide (0.28 mm over all, which is what passes between two balls of U8). The baseline
   `glasgow-n5-v` and every pairs result on Glasgow are to be measured again with the designers' sizes before
-  anything is concluded from that board.
+  anything is concluded from that board. The copy with those sizes: `day10/glv` (`glpv` with the designers'
+  29 pairs locked); `boards-large/` is as it was. **Its 29 pairs alone at those sizes** (2026-12-10, four
+  mends: `11-pairs.md`): all 16 pairs of the FPGA laid as pairs (15 whole, Z6 a lead-in open), 197 of 206,
+  measured clean; 12 before the mends, 3 with the class's sizes. Left: Z6's lead-in, Vin of banks A and C
+  ("P and N would cross at an end").
 - **Pairs, the bar** (the user, 2026-12-10): the pairs phase is judged against the pairs laid by hand and
   locked with the rest routed, not against each net routed by itself (which no board with pairs can use).
   The mainboard with the designer's nine pairs locked: `day10/mbp/`, run `mb-n10-h0` (seed 0, started

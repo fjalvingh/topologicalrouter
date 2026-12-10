@@ -266,6 +266,40 @@ class PairRoutingTest {
     }
   }
 
+  /**
+   * The via's ring is narrower than the hole clearance less the clearance (ring 0.15, hole clearance
+   * 0.45, clearance 0.2: the via asks 0.3 of foreign copper): across the wall a side of the pair
+   * keeps that from the other side's via, not the pair's own clearance. (Glasgow with its designers'
+   * via of 0.3 / 0.2: a side passed the other side's via 6 um too near.)
+   */
+  @Test
+  void aPairsSideKeepsWhatTheOtherSidesViaAsks() {
+    Board board = pairBoard(false, true);
+    board.rules.holeClearance = 0.45;
+    board.rules.viaClearance = 0.45 - (board.rules.viaDiameter - board.rules.viaDrill) / 2.0;
+    PairNets.Joined j = PairNets.join(board);
+    assertEquals(1, j.fats().size());
+    PairNets.Fat f = j.fats().get(0);
+    assertEquals(0.3, f.viaClear(), 1e-9);
+    assertTrue(2.0 * f.viaHalf() >= f.viaD() + 0.3, () -> "the two vias " + 2.0 * f.viaHalf() + " apart");
+    RoutingResult r = route(board);
+    Pairs.Report rep = r.pairs.get(0);
+    assertTrue(rep.routed(), rep.how());
+    assertTrue(rep.p().vias() >= 2);
+    for (Pad v : r.vias) {
+      if (v.netId != 0 && v.netId != 1) {
+        continue;
+      }
+      for (var e : r.polylines.entrySet()) {
+        int net = r.wireNet.get(e.getKey());
+        if (net == 1 - v.netId) {
+          double gap = Geo.line(e.getValue()).distance(v.shape) - board.rules.width(net) / 2.0;
+          assertTrue(gap >= 0.3 - 1e-6, "net " + net + " comes " + gap + " from the other side's via");
+        }
+      }
+    }
+  }
+
   /** A pair whose pads are not side by side is not routed, and reported with why. */
   @Test
   void aPairThatCannotBeLaidAsOneIsLeftOutAndReported() {

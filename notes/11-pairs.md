@@ -1786,3 +1786,74 @@ rule the run would end here, naming the six.
 pair locked: the board's new baseline) and `glasgow-n10-hv` (`day10/glpv`: the designers' 29 pairs locked, by
 `pairs_fixed.py OUT glasgow REF NETS BASE`; 752 track pieces, 68 vias, the DSN's structure as `glv`'s). The
 board with the class's via and the pairs locked (`day10/glp`) is not run.
+
+### 2026-12-10, 18:25: the pairs that failed on Glasgow: four causes mended, 16 of 16 FPGA pairs laid
+
+The user (18:00): "The others probably need fixes, can we start on those while it's day?"
+
+**A correction of the entry above.** "Too short to be laid as a pair" was not why Z14 and Z11 failed: that
+line of `-Dwe.pairs.debug` is of one attempt that was refused (the other side for P), printed for pairs that
+were laid as well (Z3, Z1). Their ends at U8 had no way out, and the cause was Z10's (below). So the user's
+rule for a pair that is too short ("route them not as a pair, but still fail the routing, allowing the
+designer to check them, fix them, and re-route with them there", `decisions.md`) has no case on Glasgow; it
+is to be built with the early stop.
+
+Runs (`day10/glown/`, `glown.sh` and `glsome.sh NAME JAR NETS PROPS`, Glasgow at the designers' sizes
+`day10/glv`, the 58 pair nets alone or 12 of them (`gl-six.nets`: Z14, Z11, Z10, Z6, Z3, Z9), seed 0, 8
+variants, `pairs.loose`, `boneFirst`, `viaAhead=-0.5`; measured by `cli.Recheck`):
+
+| Run | Jar | Nets | Routed | LVDS as pairs, of 16 | Measure |
+|---|---|---|---|---|---|
+| `gb` | `rr-u` (962f0ce) | all | 189 / 205 | 12 | trace-pad 0.0940 (Z9_P at Z9_N's via) |
+| `gt` | `rr-u`, a property that does not exist | all | = `gb` byte for byte | | |
+| `gp` | `rr-u`, `-Dwe.padArcs=false` | all | 193 / 205 | 12, the same four failing | |
+| `s1` | `rr-v`: mend 1 | six pairs | 124 / 131 | 3 of 6 | OK (0.1003) |
+| `s3` | `rr-w`, `-Dwe.pairs.wayOn=false` | six pairs | as `s1` | | (for the debug line of mend 2) |
+| `s2` | `rr-w`: mends 1, 2 | six pairs | 129 / 132 | 6 of 6 (Z10, Z6 a lead open) | trace-pad 0.0950 (Z14_P at Z11_N's via) |
+| `gx` | `rr-x`: mends 1 to 3 | all | 197 / 206 | **16** (Z6 a lead open) | holes 0.2434 where 0.25 is asked |
+| `gy` | `rr-y`: mends 1 to 4 | all | 197 / 206 | **16** (Z6 a lead open) | **OK** (trace-pad 0.1001, holes 0.2620) |
+
+The pad shapes are not it (`gp`: `we.padArcs=false` leaves the same four).
+
+**1. A side of a pair and the other side's via** (`PairNets`: `Fat.viaClear`). The via of 0.3 / 0.2 has a
+ring of 0.05 and the board's hole clearance is 0.16: the via asks 0.11 of foreign copper
+(`Rules.viaClearance`), more than the clearance of 0.1. The pair's own geometry used the pair's clearance
+there: the distance of its two vias, the turn at them, the wrap of a side round the other side's via, the
+check of the laid sides. With the class's via (0.45 / 0.3, ring 0.075) the hole asks no more than the
+clearance, so no board showed it. Now `viaClear` = the larger of the two, in all four places.
+
+**2. A fan-in place shut in** (`PairNets.wayOn`, `-Dwe.pairs.wayOn`, on). Z10 (U8-N1 / U8-P2) met 4.4 mm inside
+the array, between its columns 1 and 2 at row G / H, facing a gap of 0.48 mm where the pair with its
+clearance asks 0.483 (0.09 + 0.101 + 0.09 and 0.101 each side: the margin of 1 um three times): "no room in
+7 gaps on its way". `pairs.fanExit` saw the width ahead free. And its two lead-ins ran to that place along
+the array's edge (x = 157.63 to 157.72) and between columns 2 and 3, the first of them in front of the ends
+of Z14 (U8-L1 / L2) and Z11 (U8-M1 / M2), which then had no edge a trace may leave by (`-Dwe.pairs.debug` now
+says so: "pair end U8-L1/U8-L2 on layer 0: ways out shut by {... pad 'U8-N1/U8-P2' of net 600 ... =462}"):
+"no trace can leave an end of it". With `wayOn` the place is refused ("shut in 1"), Z10 starts at a port,
+and all three are laid. **Not mended in itself: a lead-in laid in front of another end's way out** (the exit
+of `exitOf` is kept from plane vias, `pairs.keepExits`, not from later ends' lead-ins); no case of it is
+left on Glasgow or the mainboard.
+
+**3. Meanders and set-apart vias** (`PairTune.near`, `PairNets` at `SPREADS`): the copper a meander keeps
+from grew a via by the nets' clearance, not by what the via asks; the same for a pair's vias set apart at a
+turn. Z14_P's meander stood 0.095 from Z11_N's via.
+
+**4. Holes apart** (`Legal.holesApart`, `-Dwe.holesApart`, on; not of the pairs). Two vias of different nets
+were kept apart by their copper only; the hole-to-hole rule was kept within a net. Rings of 0.05 and a
+clearance of 0.1 give holes 0.2 apart where 0.25 is asked: a routed via of /ADC/A4_P 0.4434 mm from a plane
+via of GND. Now the region where a via may stand leaves out a disc round each via of the board, and a plan's
+new via is refused within that distance of a routed via, but only between via sizes for which the holes ask
+more than the copper at the board's clearance: with the class's via (0.55 by both) and on the mainboard
+(0.5 by the holes, 0.6 by the copper) nothing changes. **Every run of Glasgow with the small via before this
+jar can have this fault** (none was made on the whole board yet).
+
+What is left of the 29: Z6 laid with one lead-in to its ball open (U8-R1' to U8-R1, across its own P lead);
+Vin of banks A and C, "P and N would cross at an end"; the six that are no pairs by their shape, routed as
+two nets.
+
+**The mainboard's nine pairs alone** with `rr-x` (`day10/own2/x0`, `own2.sh JAR NAME SEED`): the session of
+`own/p0` byte for byte, 38 / 39, 9 of 9. **Tests**: 337 pass on the final tree (18:42, `day10/tests11.out`;
+new: `PairRoutingTest.aPairsSideKeepsWhatTheOtherSidesViaAsks`, `plan.PairFanInTest` (4),
+`plan.HolesApartTest` (3)). **Bench**: the nine bench boards with `rr-y` are `bench11`'s byte for byte
+(`day10/bench12.sh`, 18:34). The jar of the final tree is `day10/rr-z.jar`, which the night's Glasgow runs
+take (`night10.sh`, `fixed3.sh ... JAR`); the mainboard's keep `rr-t.jar`, as `mb-n10-h0`.

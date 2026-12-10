@@ -271,6 +271,17 @@ The known limitations:
   there what is not an edge, closer to their own pads than the edge clearance.
   Only the vias and traces that join pads to planes keep clear of them.
 
+!w The router takes the trace width, the via and the size of a differential pair
+!w from the **net class**, not from the sizes picked by hand in the editor. A board
+!w whose class says a via of 0.45 mm and whose designer laid nearly every via at
+!w 0.3 mm from the board's list of sizes is routed with the 0.45 mm via, and
+!w between the balls of a fine array that can be the difference between a board
+!w that routes and one that does not. The second line of the summary says what
+!w was taken ("rules: trace ..., clearance ..., via ..."), and the line on the
+!w pairs their gap and width: check them against what the board is meant to be
+!w made with, and set the class before the export. `--via DIAMETER DRILL` and
+!w `--trace-width MM` override the class for one run.
+
 The router keeps each net class's clearance (the larger of two
 where two classes meet, as KiCad checks it), and reads the custom design rules
 (`.kicad_dru`) beside the board: their clearance and track width rules, with

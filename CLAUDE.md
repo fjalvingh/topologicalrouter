@@ -57,7 +57,31 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-10, midday)
+## Now (2026-12-10, evening)
+
+**Where the work stands (2026-12-10 19:05).** Take this paragraph out when it is dealt with.
+
+- **Committed** (the commit after 962f0ce; the user: "Yes"): four mends found on Glasgow's pairs (`PairNets`
+  `Fat.viaClear`; `PairNets.wayOn`, the new switch `we.pairs.wayOn`; `PairTune.near`; `Legal.holesApart`, the
+  new switch `we.holesApart`, with `Context`), debug lines under `-Dwe.pairs.debug`, the tests, both switches'
+  documentation, a warning on `docs/using/` that the sizes come from the net class. 337 tests pass, the nine
+  bench boards are byte for byte the same, `tools/docs-check.sh` OK. The evidence: `notes/11-pairs.md`, the
+  entry of 18:25. `day10/rr-z.jar` is the jar of this tree. Not pushed: the user pushes.
+- **Running: `mb-n10-h0`** (the mainboard with the designer's nine pairs locked, seed 0, heat 4, `-Xmx8g`,
+  `rr-t.jar`; started 16:47:39, due about 20:30; it runs by itself, pid 1527402). When
+  `build/eval-2026-11-17/mb-n10-h0/fixed.end` is there: `cat build/eval-2026-11-17/day10/fixed-h0.out`,
+  `mb-n10-h0/kicad_check.out`, `python3 -I build/eval-2026-11-17/day9/kiopen.py mb-n10-h0`; write routed, KiCad's
+  open (signal / plane), the time into `notes/11-pairs.md` and `notes/state.md`, against the defaults (KiCad 18
+  open) and the pairs phase (about 20.4 open, 7 to 8 of 9 pairs).
+- **The night is not started and starts only on the user's word** (they said about 22:00); ask until what
+  time new runs may start. `build/eval-2026-11-17/day10/night10.sh [HHMM]` (default 0600), two runs at a time
+  at heat 8 under `-Xmx16g` (about 36 GB together: `date`, `free -g`, `pgrep java` first, and `mb-n10-h0` must
+  have ended): `mb-n10-o0` + `-o1` (the router's own pairs locked); `mb-n10-h1` + `glasgow-n10-hv`;
+  `mb-n10-o2` + `glasgow-n10-v`; then the mainboard's seeds 2 to 4 of both kinds. Its end file is
+  `day10/night10.end`.
+- **Next after the night's figures** (T8 in `notes/todo.md`): if the locked form holds, the two stages (pairs
+  first, the early stop with its message, then the rest). Open with the user: whether the corrected Glasgow
+  becomes the test board in `boards-large/`; the neck as a default.
 
 **Read `notes/state.md` first**: the baselines at today's defaults (the mainboard `mb-n7-d0`/`-d1`: 1224 / 1225 of
 1243, KiCad 18 / 16 open; Glasgow `glasgow-n5-v`: 1313 / 1334, KiCad 19; the perturbed bench `build/perturb/N-def`)
@@ -89,6 +113,20 @@ KiCad's check for it. **A locked trace now joins the pads it touches** (`Obstacl
 before, the router routed such a net a second time). `mb-n10-h0` (seed 0, heat 4) started 2026-12-10 16:47,
 about 3:45; its end file is `mb-n10-h0/fixed.end`. The night of 2026-12-10 starts when the user says (about
 22:00): more seeds of it (`notes/11-pairs.md`).
+
+**Glasgow was tested with the wrong sizes** (found 2026-12-10, `notes/11-pairs.md`): its net class says a via
+of 0.45 / 0.3 and pairs 0.2 wide with a gap of 0.25; its designers laid 1500 of 1532 vias at 0.3 / 0.2 and the
+pairs 0.09 wide with a gap of 0.1. `boards-large/glasgow.*` is as it was; the copy with the designers' sizes
+is `day10/glv/` (`glpv/` with their 29 pairs locked), and every Glasgow figure before that day is of the wrong
+sizes. With them and four mends of that day (a pair's side and the other side's via, `pairs.wayOn`, the
+meanders, `holesApart`) Glasgow's 29 pairs alone: all 16 of the FPGA laid as pairs, measured clean.
+
+**The pairs' design** (the user, 2026-12-10, `notes/decisions.md`, T8 in `notes/todo.md`): pairs first on the
+nearly empty board; a pair that cannot be laid ends the run with a message saying which, where and why (a
+switch turns that off); a laid pair is never left open. The locked form is measured first: the night's set is
+`day10/night10.sh [HHMM]` (the mainboard with the router's own pairs locked and with the designer's, five
+seeds; Glasgow at the designers' sizes plain and with their pairs locked, with `day10/rr-z.jar`). It starts
+on the user's word.
 
 **T10 is parked** (the user, 2026-12-10: "Park T10, without any more runs"; `notes/state.md`,
 `notes/14-own-vias.md`): the ceiling stands on two seeds, the trial `-Dwe.planes.stubs=true` stays in the tree,
@@ -130,7 +168,7 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (328 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (337 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example

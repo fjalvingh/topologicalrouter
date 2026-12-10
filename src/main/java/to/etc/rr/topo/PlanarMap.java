@@ -505,6 +505,14 @@ public final class PlanarMap {
       }
     }
     pmap.padAnchor = Exits.anchors(board, layer);
+    Map<Integer, Integer> hadEdges = new LinkedHashMap<>(); // (for -Dwe.pairs.debug: a faced pad's edges before any is walled)
+    if (Boolean.getBoolean("we.pairs.debug")) {
+      for (Pad p : board.padsOn(layer)) {
+        if (p.facing != null) {
+          hadEdges.put(p.padId, pmap.padEdges.getOrDefault(p.padId, List.of()).size());
+        }
+      }
+    }
     // A pad edge from which no trace can legally leave is a wall.
     Exits.Windows w = Exits.exitWindows(board, layer, pmap);
     if (!w.dead().isEmpty()) {
@@ -526,7 +534,9 @@ public final class PlanarMap {
       }
       double[] c = p.anchor != null ? p.anchor : p.centre();
       double tol = p.anchor != null ? -0.01 : 1e-9;
-      for (int e : new ArrayList<>(pmap.padEdges.getOrDefault(p.padId, List.of()))) {
+      int behind = 0;
+      List<Integer> live = new ArrayList<>(pmap.padEdges.getOrDefault(p.padId, List.of()));
+      for (int e : live) {
         double dx = pmap.edgeMid[2 * e] - c[0];
         double dy = pmap.edgeMid[2 * e + 1] - c[1];
         if (dx * p.facing[0] + dy * p.facing[1] <= tol) {
@@ -534,7 +544,16 @@ public final class PlanarMap {
           pmap.edgeOwner[e] = -1;
           pmap.edgeCap[e] = 0;
           faced = true;
+          behind++;
         }
+      }
+      if (hadEdges.containsKey(p.padId) && behind == live.size()) {
+        StringBuilder mids = new StringBuilder();
+        for (int e : live) {
+          mids.append(String.format(java.util.Locale.ROOT, " (%.3f, %.3f)", pmap.edgeMid[2 * e], pmap.edgeMid[2 * e + 1]));
+        }
+        System.out.println("pair end " + p.name + " on layer " + layer + " has no way out: " + hadEdges.get(p.padId) + " edges, "
+            + live.size() + " a trace may leave by, none in front of its anchor" + mids + "; shape " + p.shape.getEnvelopeInternal());
       }
     }
     if (faced) {

@@ -335,7 +335,8 @@ public final class PairTune {
     }
     for (Pad v : vias) {
       if (v.on(layer) && v.netId != net && env.intersects(v.shape.getEnvelopeInternal())) {
-        out.add(Geo.buffer(v.shape, rules.between(net, v.netId)));
+        // (what the via asks where its ring is narrow, the hole clearance: Rules.viaClearance)
+        out.add(Geo.buffer(v.shape, Math.max(rules.between(net, v.netId), rules.apart(v.netId, rules.viaClearance(v)))));
       }
     }
     for (Obstacle o : given.obstacles) {

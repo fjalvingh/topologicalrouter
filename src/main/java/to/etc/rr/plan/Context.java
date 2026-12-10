@@ -170,7 +170,7 @@ public final class Context {
   private static final class LegalHolder {
     private Legal legal;
 
-    /** (diameter, what it asks beyond the clearance) of a class's own via -> its region. */
+    /** (diameter, what it asks beyond the clearance, drill) of a class's own via -> its region. */
     private final Map<List<Double>, Legal> sized = new HashMap<>();
 
     synchronized Legal get(Context ctx) {
@@ -186,8 +186,8 @@ public final class Context {
         return get(ctx);
       }
       return sized.computeIfAbsent(
-          List.of(rules.viaDiameter(net), rules.viaClearance(net)),
-          k -> new Legal(ctx, k.get(0), k.get(1)));
+          List.of(rules.viaDiameter(net), rules.viaClearance(net), rules.viaDrill(net)),
+          k -> new Legal(ctx, k.get(0), k.get(1), k.get(2)));
     }
   }
 
@@ -1560,6 +1560,20 @@ public final class Context {
           }
           if (least < 0 || !legal(conn.netId).exactly(point[0], point[1])) {
             throw new Refused("no via there", new Refusal("no via may stand there", point, -1, -1, new int[0]));
+          }
+          // The search keeps a via's copper off the routed vias that stand; where the rings are
+          // narrow their holes ask more (Legal.holesApart; the board's own vias are out of the
+          // region already).
+          double dia = board.rules.viaDiameter(conn.netId);
+          double drl = board.rules.viaDrill(conn.netId);
+          for (Site s : layers.get(0).pmap.sites.values()) {
+            if (!s.active()) {
+              continue;
+            }
+            double apart = Legal.holesApart(board.rules, dia, drl, board.rules.viaDiameter(s.net), board.rules.viaDrill(s.net));
+            if (apart > 0.0 && Geo.hypot(point[0] - s.centre[0], point[1] - s.centre[1]) < apart - 1e-9) {
+              throw new Refused("a via's hole too near another's", new Refusal("its hole would be too near the hole of another via", point, -1, -1, new int[0]));
+            }
           }
           // The search keeps a via off those that stand, not off the plan's own other new vias: two
           // of them (down and up again) can stand with their holes too close, even overlapping.
