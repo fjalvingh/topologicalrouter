@@ -79,12 +79,12 @@ site is where the documentation is read.
   routing for pairs wider than the balls they start among stand apart), `--pair WIDTH GAP` in `Cli`,
   `plan/PairFitTest`, `docs/using/`, the notes. 341 tests pass; the nine bench boards and Glasgow's 29 pairs alone
   route as before byte for byte; `day10/rr-c2.jar` is the jar of this tree. Two trials for Glasgow's Z6 were taken out (`notes/tried.md`).
-- **Uncommitted (22:20): the trial `we.pairs.turn`** (off; `PairNets.turned`, `firstLegal`, `fanIn` with
+- **Committed (22:50): the trial `we.pairs.turn`** (off; `PairNets.turned`, `firstLegal`, `fanIn` with
   `turn`; documented with two pictures on `docs/switches/routing/`): a lead turned round the other's pad at a
   fanned-in end, the user's idea (21:20). Glasgow's pairs alone: Z6 and Z10 whole, Z11/Z9/Z8 then open
   (`notes/11-pairs.md` 22:20). With it off: Glasgow's 29 pairs alone and the nine bench boards byte for
   byte (`glown/goff`, `day10/bench14.sh`), 341 tests pass; a test of the turned lead added
-  (`PairFanInTest.aLeadTurnedRoundTheOtherPad`, passes: 342). Waits for the user's word to commit.
+  (`PairFanInTest.aLeadTurnedRoundTheOtherPad`, passes: 342).
 - **The night is not started and starts only on the user's word** (the user, 21:30: they need the machine
   until 0:00 and say when to start; "you can run until 9:00"): `build/eval-2026-11-17/day10/night10.sh HHMM`
   with HHMM the last start of a pair of runs so that it ends by 9:00 (a pair at heat 8 about 1:15, Glasgow
