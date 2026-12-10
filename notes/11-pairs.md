@@ -1687,3 +1687,102 @@ router's own traces only).
 
 **The run**: `day10/fixed.sh mb-n10-h0 0 4 8g` (the defaults, seed 0, `--heat 4`, `-Xmx8g`, `day10/rr-t.jar`),
 started 16:47; KiCad's check with the pairs put back after the session's import (`day10/check_fixed.sh`).
+
+### 2026-12-10, 17:15: the bench unchanged; the router's own pairs locked; Glasgow's board; the night's set
+
+**The bench with the kept traces' mend** (`day10/bench11.sh`, `day10/rr-t.jar` against `day9/bench10/s`): the
+nine boards' SES the same byte for byte (none has a kept trace). KiCad's session import keeps locked tracks
+(455 before, 455 after, `day10/import_fixed.py`): lock, route, import works as `docs/using/` says.
+
+**The user's design for pairs** (`decisions.md`, 2026-12-10): pairs first; a pair that cannot be laid on the
+nearly empty board ends the run early (a switch turns that off), with the pairs that were laid going back to
+KiCad; a pair once laid may be moved but never left unconnected. Measured first in its plain form, the pairs
+locked after their own stage, which needs no new code:
+
+- **The router's own pairs, laid alone, locked** (`day10/own/`): the 18 pair nets alone with `-Dwe.pairs=true
+  -Dwe.pairs.neck=true` (`p0` to `p4`, seeds 0 to 4, `rr-t.jar`, 136 s each): 38 / 39 and 9 of 9 routed as a
+  pair on every seed (`p0` is `day9/neck4/nk0` byte for byte). `own_fixed.py SES OUT` imports the session into
+  a copy of the test board, takes off what is not of a pair net (2413 tracks and vias: plane vias, the other
+  balls' dog-bones), locks the rest (1906 to 1943 track pieces, 6 vias; widths 0.205, and 0.1 in the necks)
+  and exports the DSN: `own/mb0` to `mb4`. The 18 nets whole by the pad census; the router reads them as
+  joined (`own/chk0`: 20 / 21 on the pair nets, the measure OK).
+- **Glasgow with the designers' 29 pairs locked** (`day10/glp/`, `pairs_fixed.py OUT glasgow REF NETS`, the 58
+  nets of `day10/glasgow-pairs.nets`): 752 track pieces and 68 vias on F.Cu, In2.Cu, In3.Cu, B.Cu; 1595 open
+  in 503 nets against 1681 in 561 (the 58 nets whole). The designers' pairs use a via of 0.3 / 0.2 mm, which
+  the export then names among the vias the router may use: the structure's via line is put back as the test
+  board's (the padstack stays for the kept vias). The LVDS corner's 55 nets on it (`day10/glchk`): 153 / 165,
+  no copper of a pair net in the session, the measure OK (the corner without pairs, each net by itself:
+  159 / 194).
+
+**The night's set** (`day10/night10.sh [HHMM]`, to start on the user's word; `fixed2.sh RUN SEED HEAT XMX
+BOARDDIR NAME`, `check_fixed2.sh`): `mb-n10-o0` to `-o4` (the router's own pairs), `mb-n10-h1` to `-h4` (the
+designer's; `-h0` is the day's run), `glasgow-n10-h`; heat 8, two at a time, about 1:55 a pair of runs, no new
+pair after HHMM.
+
+### 2026-12-10, 17:20: Glasgow was routed with a via and a pair the designers did not use
+
+The user, on the kept pairs' smaller via: "If the designers made it work with the smaller via, why is this not
+an option that worked?" Looked at (`ref/glasgow-designers.*`, `boards-large/glasgow.kicad_pro`):
+
+| | The project's net class (what the router takes) | What the designers' board has |
+|---|---|---|
+| via | 0.45 / 0.3 mm | 0.3 / 0.2 mm for 1500 of 1532 vias (22 of 0.45 / 0.3, 9 of 0.4 / 0.3, 1 of 0.6 / 0.4) |
+| a pair | 0.2 mm wide, gap 0.25: 0.65 mm over all | the LVDS pairs 0.09 mm wide over all their 474 mm; the project's list of pair sizes has 0.09 with gap 0.1: 0.28 mm over all |
+| the board's minimums | via 0.3, hole 0.2, track 0.09, clearance 0.09 | |
+
+The project's list of via sizes begins with 0.3 / 0.2: the designers picked it by hand and left the class as it
+was. U8 is a BGA-256 at 0.8 mm with pads of 0.32 mm: 0.48 mm between two pads, which is a pair of 0.28 mm with
+its clearance of 0.1 on each side, exactly; a pair of 0.65 mm cannot pass. On the copy only the class's track
+width was set to the designers' (0.09, `boards.md`); the via and the pair's size were not.
+
+**So every Glasgow figure so far** (the baseline `glasgow-n5-v`, KiCad 19 open; the pairs runs, "the pairs phase
+lays almost none", "a pair is 0.65 mm wide where Glasgow's trace is 0.09") **is of a board asked for with a via
+half again as large and pairs 2.3 times as wide as its designers'**. What I said of Glasgow's corner, that the
+router's way of laying a pair is the cause, does not stand: with those sizes no router lays them. The command
+line has `--via DIAMETER DRILL`; a pair's width and gap come from the class and the custom rules only.
+
+The user on the two open points: 1 (the locked form measured first, the rule that a moved pair must be laid
+again only if locked pairs cost connections): "Agree." 2 (the early stop on Glasgow): "Let's discuss."
+
+### 2026-12-10, 17:55: Glasgow's pairs alone at the designers' sizes: 12 of the 16 LVDS pairs laid
+
+The designers' LVDS pairs measured on their board: traces of 0.09 mm at 0.19 mm between centres (185 of 223 mm
+of P), a gap of 0.10. A scratch copy with the class set to it (`day10/glsrc`, the project file changed as
+JSON, reproduced byte for byte before the change: via 0.3 / 0.2, pair 0.09 with gap 0.1) and its DSN
+(`day10/glv`, `tools/export_dsn.py`): against `boards-large/glasgow.dsn` only the via differs.
+`boards-large/` is not changed.
+
+**The 58 pair nets alone on it, the pairs phase on** (`day10/glown.sh`, `rr-u.jar`, seed 0, 8 variants, 4 GB;
+`-Dwe.pairs.loose=true` in both):
+
+| Run | More switches | LVDS pairs whole, of 16 | Time |
+|---|---|---|---|
+| `ga` | none | 4 | 1609 s |
+| `gb` | `pairs.boneFirst`, `pairs.viaAhead=-0.5` | **12** | 393 s |
+
+With the class's sizes the corner had 3 of 16 (2026-12-07). `gb` by pair, of 29: 17 laid as pairs (12 LVDS,
+USB, ADC A2 and A3, Vin of banks B and D); 6 as two loose nets by `pairs.loose`, being no pair by their shape
+(ADC A1 and A4: the ends 9.9 mm apart; the four `raw`: three pads a net and no two ends); 6 not laid:
+
+- Z14, Z11: "too short to be laid as a pair: its ends, 9.70 (11.91) mm apart, leave no room between their
+  ways out", then "no trace can leave an end of it".
+- Z10: "no room in 7 gaps on its way (7 too narrow for its trace with nothing in it, the first on F.Cu
+  between pad U8-G2 and pad U8-G1)". Between two pads of U8 there is 0.48 mm and the pair with its clearance
+  asks 0.48: to look at, whether the pads' held arcs (grown by the chord's sag and 1 um, T18) make that gap a
+  hair too narrow.
+- Z6: its two ways in broke a rule beside Z3's pair (spacing 0.2734 where 0.2865 is asked; clearance 0.1075
+  where 0.146).
+- Vin of banks A and C: "P and N would cross at an end: left open".
+
+And the session does not measure clean (`cli.Recheck`): trace-pad 0.0940 where 0.1 is asked, between Z9_P and
+Z9_N on B.Cu at (155.926, -112.940), the pair's own two nets: at a gap equal to the clearance the laying of a
+pair is 6 um short somewhere.
+
+So with the sizes the board was designed for, the pairs phase lays three quarters of the LVDS pairs on the
+empty board, and what is left is a short list of the router's own limits, each with a place. By the user's
+rule the run would end here, naming the six.
+
+**Tonight's Glasgow runs are of the corrected board** (`night10.sh` changed): `glasgow-n10-v` (`day10/glv`, no
+pair locked: the board's new baseline) and `glasgow-n10-hv` (`day10/glpv`: the designers' 29 pairs locked, by
+`pairs_fixed.py OUT glasgow REF NETS BASE`; 752 track pieces, 68 vias, the DSN's structure as `glv`'s). The
+board with the class's via and the pairs locked (`day10/glp`) is not run.

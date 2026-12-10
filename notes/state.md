@@ -95,6 +95,11 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
+- **Glasgow's figures are of the wrong sizes** (found 2026-12-10, `11-pairs.md`): the router took the net
+  class's via (0.45 / 0.3) and pair (0.2 wide, gap 0.25), the designers used 0.3 / 0.2 for 1500 of 1532 vias and
+  pairs 0.09 wide (0.28 mm over all, which is what passes between two balls of U8). The baseline
+  `glasgow-n5-v` and every pairs result on Glasgow are to be measured again with the designers' sizes before
+  anything is concluded from that board.
 - **Pairs, the bar** (the user, 2026-12-10): the pairs phase is judged against the pairs laid by hand and
   locked with the rest routed, not against each net routed by itself (which no board with pairs can use).
   The mainboard with the designer's nine pairs locked: `day10/mbp/`, run `mb-n10-h0` (seed 0, started

@@ -71,6 +71,27 @@ class KeptWiringTest {
     assertEquals(3, result.stats.connections);
   }
 
+  @Test
+  void aPairThatIsOnTheBoardIsReportedAsKept() throws Exception {
+    Path dsn = tmp.resolve("pair.dsn");
+    String pair =
+        DSN.replace("(net A (pins P1-1 P2-1 P3-1))", "(net D_P (pins P1-1 P2-1)) (net D_N (pins R1-1 R2-1))")
+            .replace("(place Q1 3000 8000 front 0))", "(place Q1 3000 8000 front 0) (place R1 3000 3000 front 0) (place R2 15000 3000 front 0))")
+            .replace(
+                "(wiring)",
+                "(wiring (wire (path F.Cu 200 3000 5000 15000 5000)(net D_P)(type fix))"
+                    + "(wire (path F.Cu 200 3000 3000 15000 3000)(net D_N)(type fix)))");
+    Files.writeString(dsn, pair, StandardCharsets.UTF_8);
+    Design design = Dsn.readDsn(dsn.toString());
+    RoutingResult result = Router.routeBoard(design.board);
+    assertEquals(1, result.stats.connections); // (B's; the pair has none left)
+    assertTrue(result.unrouted.isEmpty());
+    assertEquals(1, result.pairs.size());
+    assertEquals(
+        "D: on the board already, its traces kept as they are (not measured)",
+        to.etc.rr.cli.Cli.pairNote(result.pairs.get(0), result.board));
+  }
+
   /** 30 x 10 mm, two layers; A: three pads on F.Cu at y 5; B: a pad on F.Cu and one on B.Cu at y 8. */
   private static final String DSN =
       """

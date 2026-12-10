@@ -152,3 +152,28 @@ the day has the reasons and the measurements.
   against each net routed by itself. The baseline runs: "You can start whatever fits in the daytime run. The
   night will start around 22:00."
 - **2026-12-10 (16:50):** the kept traces that join their pads, and the notes: "Commit the changes."
+- **2026-12-10 (17:00), how pairs are to be routed** (the user's words): "Pairs are hard to route, which means
+  we should probably do them first. And if a pair cannot be routed even when the board is mostly empty then we
+  should really not continue routing at all, because once all other traces are laid out that pair will be even
+  harder to route, so it is actually a failed result which takes a long time - for nothing. Once pairs are laid
+  out the router should be allowed to play with them but never in a way that makes them unconnected, for the
+  same reason. They do not need to be completely locked, but any routing change must fully reconnect them.
+  That might cause worse routing compared to a routing ignoring pairs but that is an invalid comparison:
+  obviously things are easier when you forget about the hard parts. I propose to let the router die early when
+  pairs cannot be routed. We can add an option to switch that off, but the idea would be for that case to drop
+  back into Kicad with the pairs that did work, let the user fix routing (which would often mean changing
+  placement, really) and then let the remainder be routed by rr." My proposal in answer, not yet confirmed:
+  measure the locked form first (the pairs laid alone, locked, the rest routed), build the two stages if it
+  holds, and the rule that a moved pair must be laid again only if locked pairs cost connections.
+- **2026-12-10 (17:20):** pairs: the locked form is measured first, and the rule that a moved pair must be laid
+  again is built only if locked pairs cost connections: "1. Agree." The early stop where the router is the
+  cause: "2. Let's discuss. If the designers made it work with the smaller via, why is this not an option that
+  worked?" (Glasgow's test copy has the class's via and pair size, not the designers': `11-pairs.md`.)
+- **2026-12-10 (17:30):** "The early stop, especially with a detailed message, is ok." So: a pair that cannot be
+  laid on the nearly empty board ends the run, on every board, and the message says which pair, where and why
+  (a pair asked for wider than the room between two balls, for one); a switch turns the stop off. Glasgow with
+  its designers' sizes, started before it was asked: "you already started what I wanted to ask next".
+- **2026-12-10 (18:00):** a pair too short to be laid as a pair (Glasgow's Z14, Z11): "route them not as a pair,
+  but still fail the routing, allowing the designer to check them, fix them, and re-route with them there." The
+  other pairs that failed on Glasgow at the designers' sizes "probably need fixes": started in the day. And:
+  "Commit those changes."

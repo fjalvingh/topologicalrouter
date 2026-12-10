@@ -1119,6 +1119,18 @@ public final class Cli {
   public static String pairNote(Pairs.Report r, Board board) {
     String[] sides = new String[2];
     Pairs.Half[] halves = {r.p(), r.n()};
+    if (r.routed() && r.p().length() + r.n().length() == 0) {
+      // nothing of it was routed and nothing is open: its traces were on the board and are kept
+      boolean p = false;
+      boolean n = false;
+      for (to.etc.rr.board.Obstacle o : board.obstacles) {
+        p |= o.wired && o.netId == r.p().net();
+        n |= o.wired && o.netId == r.n().net();
+      }
+      if (p && n) {
+        return r.pair().name() + ": on the board already, its traces kept as they are (not measured)";
+      }
+    }
     for (int i = 0; i < 2; i++) {
       Pairs.Half h = halves[i];
       List<String> on = new ArrayList<>();
