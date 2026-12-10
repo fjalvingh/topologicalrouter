@@ -68,8 +68,18 @@ whose names differ only in a trailing `_P`/`_N` or `+`/`-` are a pair. With the
 KiCad files beside the DSN, the pair's gap and width come from its net class
 (`diff_pair_gap`, `diff_pair_width` in the `.kicad_pro`), and from the custom
 rules the gap inside named rule areas (`diff_pair_gap`) and the skew limit
-(`skew` with `within_diff_pairs`). The line after the rules says how many pairs
-there are and what is asked of them. After the routing there is one line per
+(`skew` with `within_diff_pairs`). `--pair WIDTH GAP` gives every pair another
+width and gap for one run. The line after the rules says how many pairs
+there are and what is asked of them.
+
+Where pairs start among the balls of an array and are wider, with their
+clearance, than two balls stand apart, a warning follows that line, with the
+figures: "16 pairs start among the pads of U8, which stand 0.480 mm apart, and a
+pair with its clearance is 0.850 mm wide (traces of 0.2, a gap of 0.25, a
+clearance of 0.1 on each side): none passes between two of those pads". Such
+pairs leave the array only from its outer rows or through vias. Often the
+cause is the net class and not the board: a class that asks wider pairs than
+the board is meant to be made with. After the routing there is one line per
 pair: whether both nets are routed, the length of each net's traces, its layers
 and vias, the difference of the two lengths against the skew limit (0.13 mm
 where the board gives none, with a warning that the default is taken), and the
@@ -279,8 +289,8 @@ The known limitations:
 !w that routes and one that does not. The second line of the summary says what
 !w was taken ("rules: trace ..., clearance ..., via ..."), and the line on the
 !w pairs their gap and width: check them against what the board is meant to be
-!w made with, and set the class before the export. `--via DIAMETER DRILL` and
-!w `--trace-width MM` override the class for one run.
+!w made with, and set the class before the export. `--via DIAMETER DRILL`,
+!w `--trace-width MM` and `--pair WIDTH GAP` override the class for one run.
 
 The router keeps each net class's clearance (the larger of two
 where two classes meet, as KiCad checks it), and reads the custom design rules
@@ -376,6 +386,7 @@ have no way out, with the reason. `--no-escape` turns it off.
 | `--narrow-nets` | a net whose width cannot reach one of its pads is routed narrower all along (default: a trace is narrowed only where it ends; such a pad is left open) |
 | `--edge-clearance MM`, `--kicad-pro FILE` | the copper-to-edge clearance, or the KiCad project to take it from |
 | `--trace-width MM`, `--clearance MM`, `--via DIAMETER DRILL` | override the DSN's rules (`--clearance` sets one clearance for every net, its class's or not) |
+| `--pair WIDTH GAP` | the trace width and the gap of every differential pair, in place of the net class's (a gap that a custom rule sets inside a rule area stays) |
 | `--ignore-keepouts` | drop the DSN's keepout areas |
 | `--margin MM` | extra clearance routed with, so nothing sits on a limit (default 0.001) |
 | `--workers N` | threads (default: all cores; 1 = no parallelism). The routing is the same with any number: fewer workers take longer |

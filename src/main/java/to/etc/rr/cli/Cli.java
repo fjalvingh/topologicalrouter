@@ -212,6 +212,9 @@ public final class Cli {
     public Double traceWidth;
     public Double clearance;
     public double[] via;
+
+    /** {width, gap} of every differential pair, in place of what the input says; null: the input's. */
+    public double[] pair;
     public boolean ignoreKeepouts;
     public double margin = 0.001;
     public Integer workers;
@@ -241,6 +244,7 @@ public final class Cli {
           + "          [--dogbone-depth N] [--route-power-layers] [--no-narrowing]\n"
           + "          [--no-ses-teardrops] [--edge-clearance MM] [--kicad-pro FILE]\n"
           + "          [--trace-width MM] [--clearance MM] [--via DIAMETER DRILL]\n"
+          + "          [--pair WIDTH GAP]\n"
           + "          [--ignore-keepouts] [--margin MM] [--workers N] [--portfolio N]\n"
           + "          [--heat N] [--fast] [--quiet] [--seed SEED]\n"
           + "          dsn\n";
@@ -307,6 +311,8 @@ public final class Cli {
           + "  --trace-width MM      override the default class trace width from the DSN\n"
           + "  --clearance MM        override the clearance from the DSN\n"
           + "  --via DIAMETER DRILL  override the via size from the DSN (mm)\n"
+          + "  --pair WIDTH GAP      the trace width and the gap of every differential pair (mm), in\n"
+          + "                        place of the net class's\n"
           + "  --ignore-keepouts     drop the keepout areas of the DSN\n"
           + "  --margin MM           extra clearance to route with, so nothing sits exactly on a\n"
           + "                        limit (default 0.001)\n"
@@ -354,6 +360,7 @@ public final class Cli {
           "--trace-width",
           "--clearance",
           "--via",
+          "--pair",
           "--ignore-keepouts",
           "--margin",
           "--workers",
@@ -477,6 +484,19 @@ public final class Cli {
           a.via =
               new double[] {
                 floatArg("--via", argv.get(index[0] + 1)), floatArg("--via", argv.get(index[0] + 2))
+              };
+          index[0] += 2;
+        }
+        case "--pair" -> {
+          if (given != null
+              || index[0] + 2 >= argv.size()
+              || looksLikeOption(argv.get(index[0] + 1))
+              || looksLikeOption(argv.get(index[0] + 2))) {
+            throw error("argument --pair: expected 2 arguments");
+          }
+          a.pair =
+              new double[] {
+                floatArg("--pair", argv.get(index[0] + 1)), floatArg("--pair", argv.get(index[0] + 2))
               };
           index[0] += 2;
         }
@@ -628,6 +648,14 @@ public final class Cli {
       rules.viaDiameter = args.via[0];
       rules.viaDrill = args.via[1];
     }
+    if (args.pair != null) {
+      // (the size the pairs are to be made with, where the net class says another: a rule area's gap stays)
+      List<Pair> sized = new ArrayList<>();
+      for (Pair p : design.board.pairs) {
+        sized.add(new Pair(p.name(), p.p(), p.n(), args.pair[1], args.pair[0], p.skew(), p.areaGap()));
+      }
+      design.board.pairs = sized;
+    }
     Map<String, Boolean> given = new LinkedHashMap<>();
     given.put("trace_width", args.traceWidth != null && args.traceWidth != 0.0);
     given.put("clearance", args.clearance != null && args.clearance != 0.0);
@@ -666,6 +694,9 @@ public final class Cli {
     String paired = pairsNote(design.board.pairs);
     if (!paired.isEmpty()) {
       out.println(paired);
+    }
+    for (String tight : to.etc.rr.plan.PairFit.notes(design.board)) {
+      out.println(tight);
     }
     String pro =
         args.kicadPro != null && !args.kicadPro.isEmpty()

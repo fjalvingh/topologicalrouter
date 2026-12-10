@@ -106,10 +106,11 @@ signals and KiCad's count.
   ("P and N would cross at an end").
 - **Pairs, the bar** (the user, 2026-12-10): the pairs phase is judged against the pairs laid by hand and
   locked with the rest routed, not against each net routed by itself (which no board with pairs can use).
-  The mainboard with the designer's nine pairs locked: `day10/mbp/`, run `mb-n10-h0` (seed 0, started
-  2026-12-10 16:47; `11-pairs.md`). A kept trace joins its pads since that day (it was routed a second time
-  before). Owed: the result, more seeds, Glasgow's the same way; the report on the pairs for a pair that is
-  on the board ("coupled 0 %" now).
+  The mainboard with the designer's nine pairs locked (`day10/mbp/`), seed 0, `mb-n10-h0`: **1209 of 1226,
+  KiCad 16 open** (all in signal nets), the nine pairs as laid by hand, against 18 at the defaults with no
+  pair and 20.4 with the pairs phase (`11-pairs.md`, 2026-12-10 19:05; 2:17 at heat 4). A kept trace joins
+  its pads since that day (it was routed a second time before). Owed: more seeds, the router's own pairs
+  locked, Glasgow's the same way (the night of 2026-12-10, `day10/night10.sh`).
 - **T10 is parked** (the user, 2026-12-10: "Park T10, without any more runs"; `14-own-vias.md`). What is known:
   with no plane via on the board the mainboard's signals route far better (`--fanout-last`, two seeds: the best
   of 8 variants 2 and 4 open, the median 17 and 10, against 17 / 27 and 16 / 22 with the vias first), but 157 and

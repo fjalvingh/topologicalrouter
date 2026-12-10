@@ -119,7 +119,7 @@ was open before the drawing** (`repOld=skip`, 2026-12-01): PocketBeagle 122 agai
   calls in `Router` and `Ripup`) is in git before the commit that takes it out (5deaa20). The bench check of the
   removal (`night8/bench.sh`, 2026-12-08): the nine bench boards' SES the same byte for byte.
 
-## Differential pairs (2026-12-08 to 09)
+## Differential pairs (2026-12-08 to 10)
 
 - **`-Dwe.pairs.faceApart=K`** (of a pair's two ways, the one that turns no end towards another pair's end straight
   across goes first; made for J1603, where ETH_TRD1's end faced into the channel ETH_TRD3 needs; taken out
@@ -128,3 +128,14 @@ was open before the drawing** (`repOld=skip`, 2026-12-01): PocketBeagle 122 agai
   router took first anyway. ETH_TRD3 at J1603 is laid by `pairs.neck` instead. The code (`FACE_APART`, `Nominal`,
   `nominals`, `facingOthers`, the reordering in `PairNets.join`) and `PairFaceTest`: in git at 1eb2bb9 to 8002e55,
   and `night8/face-apart.patch` (applied, it puts them back). The removal leaves the code as before 1eb2bb9 there.
+
+- **`-Dwe.pairs.portUncrossed=true`** and **`-Dwe.pairs.portWay=true`** (two trials of 2026-12-10 for a port
+  whose lead-in stays open, made for Glasgow's Z6, a pair twisted between its ends; both taken out the same
+  evening). The first put a port's places whose two lead-ins, drawn straight from each pad to its port, do not
+  cross before the others; the second also put places to which a pad has no way on the port's layer last
+  (`wayIn`). On Glasgow's 29 pairs alone at the designers' sizes, seed 0 (`glown/gu` and `gw` against `gy`), both
+  the same: Z6 laid whole, Z10's port moved to a place its lead-in cannot reach; 21 of 29 as pairs and 197
+  routed in all three. Neither sign tells a working place beforehand (a ball with a dog-bone is reached from
+  its via, not along the layer). The patches: `day10/port-uncrossed.patch` (12 lines in `PairNets.portOn`) and
+  `day10/port-way.patch` (95 lines, `wayIn` too). What is left to try is by the outcome: a lead-in open after
+  the routing, then another place (`notes/11-pairs.md`, 2026-12-10 19:15).

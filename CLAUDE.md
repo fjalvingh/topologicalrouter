@@ -67,17 +67,21 @@ site is where the documentation is read.
   documentation, a warning on `docs/using/` that the sizes come from the net class. 337 tests pass, the nine
   bench boards are byte for byte the same, `tools/docs-check.sh` OK. The evidence: `notes/11-pairs.md`, the
   entry of 18:25. `day10/rr-z.jar` is the jar of this tree. Not pushed: the user pushes.
-- **Running: `mb-n10-h0`** (the mainboard with the designer's nine pairs locked, seed 0, heat 4, `-Xmx8g`,
-  `rr-t.jar`; started 16:47:39, due about 20:30; it runs by itself, pid 1527402). When
-  `build/eval-2026-11-17/mb-n10-h0/fixed.end` is there: `cat build/eval-2026-11-17/day10/fixed-h0.out`,
-  `mb-n10-h0/kicad_check.out`, `python3 -I build/eval-2026-11-17/day9/kiopen.py mb-n10-h0`; write routed, KiCad's
-  open (signal / plane), the time into `notes/11-pairs.md` and `notes/state.md`, against the defaults (KiCad 18
-  open) and the pairs phase (about 20.4 open, 7 to 8 of 9 pairs).
+- **`mb-n10-h0` ended 19:04** (the mainboard with the designer's nine pairs locked, seed 0, 2:17 at heat 4):
+  1209 of 1226, **KiCad 16 open**, all in signal nets, against 18 at the defaults and 20.4 with the pairs phase
+  (`notes/11-pairs.md`, the entry of 19:05; in `notes/state.md`). One seed.
+- **Running since 19:09: `mb-n10-o0`** (the mainboard with the router's own pairs of seed 0 locked, heat 4,
+  `-Xmx8g`, `rr-t.jar`; about 21:30; end file `build/eval-2026-11-17/mb-n10-o0/fixed.end`, output
+  `day10/fixed-o0.out`, then `python3 -I build/eval-2026-11-17/day9/kiopen.py mb-n10-o0`): the figure to set
+  beside `mb-n10-h0`'s 16, into `notes/11-pairs.md` and `notes/state.md`.
+- **Uncommitted** (the evening, `notes/11-pairs.md` 19:05 and 19:15): `plan/PairFit.java` (the warning before
+  routing for pairs wider than the balls they start among stand apart), `--pair WIDTH GAP` in `Cli`,
+  `plan/PairFitTest`, `docs/using/`, the notes. 341 tests pass; the nine bench boards and Glasgow's 29 pairs alone
+  route as before byte for byte; `day10/rr-c2.jar` is the jar of this tree. Two trials for Glasgow's Z6 were taken out (`notes/tried.md`).
 - **The night is not started and starts only on the user's word** (they said about 22:00); ask until what
   time new runs may start. `build/eval-2026-11-17/day10/night10.sh [HHMM]` (default 0600), two runs at a time
-  at heat 8 under `-Xmx16g` (about 36 GB together: `date`, `free -g`, `pgrep java` first, and `mb-n10-h0` must
-  have ended): `mb-n10-o0` + `-o1` (the router's own pairs locked); `mb-n10-h1` + `glasgow-n10-hv`;
-  `mb-n10-o2` + `glasgow-n10-v`; then the mainboard's seeds 2 to 4 of both kinds. Its end file is
+  at heat 8 under `-Xmx16g` (about 36 GB together: `date`, `free -g`, `pgrep java` first, and `mb-n10-o0` must have ended): `mb-n10-o1` + `-h1` (the router's own pairs locked,
+  the designer's); `glasgow-n10-hv` + `glasgow-n10-v`; then the mainboard's seeds 2 to 4 of both kinds. Its end file is
   `day10/night10.end`.
 - **Next after the night's figures** (T8 in `notes/todo.md`): if the locked form holds, the two stages (pairs
   first, the early stop with its message, then the rest). Open with the user: whether the corrected Glasgow
@@ -168,7 +172,7 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (337 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (341 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example

@@ -148,6 +148,7 @@ sections 4 to 8).
 | `Pairs` | the report on the board's differential pairs after the routing, which it leaves as it is: per pair (`Report`) and for each of its two nets (`Half`) whether it is routed in full, the length of its traces as drawn, its layers and its vias; `differ` and `over` hold the two lengths against the pair's skew limit |
 | `PairNets` | with `-Dwe.pairs`: `join` makes each pair one wide net (its ends direct, fanned in by a lead per net, or at a port in front of the part with the pads routed to it by lead nets of their own; the pairs that need no port first, the others with the room of those kept), `split` makes the routed wide net back into the pair's two traces and pairs of vias (their axis the bisector of the two pieces' normals, seen from along each piece; the side outside a turn bent round the other net's via, `wrapped`), reports why a pair is not laid, and has the skew tuned, the lengths as KiCad measures them (`CadLength`); a laid pair keeps no teardrops |
 | `PairTune` | the meander on a pair's shorter trace: square bumps outward, as many and as high as the skew asks and the room beside the trace allows, checked against all other copper |
+| `PairFit` | before the routing: the pairs that start among the pads of an array and are wider, with their clearance, than two of those pads stand apart (`tight`), and the warning that says it with the figures (`notes`) |
 | `Planes` | what the routing leaves of each plane net that has a pour, counted as KiCad will count it once the zones are filled: per pour the fill (the outline inside the edge clearance, less every other net's copper grown by the clearance the zone, the classes or a rule of the board ask (`Locals.ruled`), less what is narrower than the zone's least width; a keepout cuts no fill), the pads in it joined solid or by the thermal spokes that are left (`Pour.Fill`: clearance, least width, thermal gap and spoke, how pads are joined, read by `io.Kicad`), vias and traces of the net joining the pieces; `Count` per net: pads, groups, the largest, the pads alone, `groupOf`. `count` is the report (`RoutingResult.planes`, `-Dwe.planes.count=false` off) and what `Router.joinPlanes` works from |
 | `Options` | the feature switches (phases, vias, slide, smooth, untangle, rescue, narrow and narrowNets, planes, fanout and fanoutFirst, breakout and breakoutBack, ends, branches, giveBack, dogbone and dogboneDepth, escape, teardrops and their sizes, portfolio, raceAll, heat) |
 | `Events`, `Progress` | the sinks a routing reports into: snapshots of the routing as it stands, progress per phase |
@@ -182,8 +183,9 @@ sections 4 to 8).
   KiCad, rules, notes), `route`, the notes about narrowed nets, planes left
   and unreachable pads (`whyBuried`), and why each open connection or plane
   pad is open (`whyNote`), summed up by what is in the way (`whyNotes`); the
-  differential pairs with the rules (`pairsNote`) and one line for each after
-  the routing (`pairNote`).
+  differential pairs with the rules (`pairsNote`, and `plan.PairFit`'s warning
+  where they do not fit between the pads they start among) and one line for
+  each after the routing (`pairNote`).
 - `app`: the Swing desktop application. `App` (start, look, graphics card),
   `MainWindow` (tool bar, job, timer, dialogs), `RoutingPanel` (the numbers),
   `BoardView` (the board, zoom, pan, selection, live routing), `SettingsDialog`,

@@ -1857,3 +1857,88 @@ new: `PairRoutingTest.aPairsSideKeepsWhatTheOtherSidesViaAsks`, `plan.PairFanInT
 `plan.HolesApartTest` (3)). **Bench**: the nine bench boards with `rr-y` are `bench11`'s byte for byte
 (`day10/bench12.sh`, 18:34). The jar of the final tree is `day10/rr-z.jar`, which the night's Glasgow runs
 take (`night10.sh`, `fixed3.sh ... JAR`); the mainboard's keep `rr-t.jar`, as `mb-n10-h0`.
+
+### 2026-12-10, 19:05: the mainboard with the designer's nine pairs locked, seed 0: KiCad 16 open
+
+`mb-n10-h0` (`day10/mbp`, the defaults, seed 0, `--heat 4`, `-Xmx8g`, `rr-t.jar` = 83867b8; 16:47:39 to
+19:04:47, 2:17:07 where 3:45 was expected, 9.5 GB):
+
+| | Routed | KiCad, open | Pairs laid as pairs |
+|---|---|---|---|
+| `mb-n10-h0`, the designer's pairs locked | 1209 of 1226 | **16 in 14 nets** (all in signal nets, none in a plane net) | 9 of 9 (the designer's: coupled 91 % of the length, 7 of 9 at 80 % or more, skew at most 0.1) |
+| the defaults, seed 0 (`mb-n7-d0`) | 1224 of 1243 | 18 | none (each net by itself) |
+| the pairs phase, five seeds (`mb-n9-x0` to `-x4`) | 1221.4 | 20.4 | 7 to 8 of 9 |
+
+KiCad's import kept the locked tracks (455 before, 455 after, none put back); the session measures OK (0
+crossings, trace-trace 0.1500). The 17 fewer connections are the pairs' own, joined by their kept traces. The
+log's pairs lines say "P no trace; N no trace" for the nine: that is the jar of 83867b8; since 962f0ce the
+report says "on the board already".
+
+One seed: with the pairs laid first and kept, the rest routes no worse than without any pair (16 against 18),
+and better than with the pairs in the negotiation (20.4). The night's seeds say whether that holds.
+
+### 2026-12-10, 19:15: said before the routing: pairs wider than the balls stand apart; `--pair WIDTH GAP`
+
+Asked of the user at 19:08 (with the machine in use: one run and code work): `mb-n10-o0` started 19:09:47
+(the mainboard with the router's own pairs of seed 0 locked, `day10/own/mb0`, heat 4, `-Xmx8g`, `rr-t.jar`,
+`day10/fixed3.sh`; its end file `mb-n10-o0/fixed.end`, about 21:30) and taken out of `night10.sh`, whose
+order is now `-o1` + `-h1`, the two of Glasgow, then seeds 2 to 4 of both kinds.
+
+**`plan.PairFit`** (printed by `Cli.prepare` after the line of the pairs, pairs routed as pairs or not): for
+every pad of a pair that stands among the pads of an array (a part of 9 pads or more, the pad with 5 or more
+of them within 1.6 of its nearest one's distance: a ball not at a corner), the least distance to a pad of the
+part that is not the pair's, against what the pair takes with its clearance on both sides (its class's size,
+or a rule area's where a rule gives the pair another gap there and the pad lies in it). On the boards
+(`day10/tools` `cli.Said ARGS...`, what the router says before routing):
+
+- Glasgow with the class's sizes: "WARNING: 16 pairs start among the pads of U8, which stand 0.480 mm apart,
+  and a pair with its clearance is 0.850 mm wide (traces of 0.2, a gap of 0.25, a clearance of 0.1 on each
+  side): none passes between two of those pads. Such a pair leaves U8 only from its outer rows or through
+  vias, and may find no way at all. If the board is to be made with narrower pairs, give that size: the net
+  class's pair width and gap, or --pair WIDTH GAP".
+- Glasgow with the designers' sizes (`glv`, or `boards-large/glasgow.dsn --pair 0.09 0.1 --via 0.3 0.2`):
+  nothing. (0.48 by the input, 0.483 with the margin: the pads as the router has them measure a hair more
+  than 0.483 apart here, so the second form of the note, "with the margin ... it does not pass", does not
+  come; the map did refuse that gap. Not followed up: 3 um.)
+- The mainboard: nothing (its pairs are narrowed in the rule areas at its pins). ulx3s: a warning for 6
+  pairs at U1 (no size in its DSN: 0.2 / 0.2 / 0.2 against 0.4).
+
+**`--pair WIDTH GAP`** (`Cli`): every pair's width and gap in place of the input's; a rule area's gap stays.
+Tests: `plan.PairFitTest` (4). In `docs/using/`: the option's row, the warning, the callout on the sizes.
+
+**Tests:** 341 pass (`day10/tests12.out`, 19:23; the 337 and `PairFitTest`'s 4). **Glasgow's 29 pairs alone
+with this tree** (`glown/gz`, `rr-b2.jar`): `gy` byte for byte. **The bench** with `rr-c2.jar`, the jar of
+this tree without the trial below (`bench13.sh`, against `bench11`, ended 19:43): all nine boards the same byte
+for byte.
+
+**Z6: a trial, taken out the same evening** (`-Dwe.pairs.portUncrossed=true`; the patch is
+`day10/port-uncrossed.patch`, in `notes/tried.md`). Z6's port stands between the rows of its two balls with
+its two places in the other order than the balls (P1' at y = -113.106 below R1' at -112.915; the ball P1 at
+-112.61 above R1 at -113.41): at J6 P is the lower pin and the pair comes in from the right, so the pair is
+twisted between its ends, the port's two lead-ins must cross, and N's finds no way round P's. The designers
+laid it on the front with no via: P goes round N's ball, between the first and the second column, and comes
+out below it (11.0 mm against 9.7, not matched). The trial put the port's places whose two lead-ins, drawn
+straight, do not cross first. On the 29 pairs alone (`glown/gu` against `gy`, seed 0):
+
+| | routed | as a pair | Z6 | Z10 | check |
+|---|---|---|---|---|---|
+| `gy` | 197 / 206 | 21 of 29 | a port at U8, **N's lead-in open** | whole, 2 via pairs | OK |
+| `gu`, the trial | 197 / 207 | 21 of 29 | direct at U8, a port at J6, 2 via pairs, **whole** | its port elsewhere, **N's lead-in open** ("no way at all ... 4 gaps round what it reaches too narrow") | OK |
+
+| `gw`, the second trial | 197 / 207 | 21 of 29 | as `gu` | as `gu` | OK |
+
+The open lead-in moved from Z6 to Z10: no gain, one run each.
+
+**A second trial, 19:45, taken out too** (`-Dwe.pairs.portWay=true`, `day10/port-way.patch`, `rr-d2.jar`): the
+crossing as above, and a test that each pad has a way to its port on the port's layer (`wayIn`: the room all
+other copper, the port's rectangle and the other port leave the middle of a trace within 3 mm, one part of it
+touching both); places that fail come after all others. `gw`: the same as `gu`, pair for pair. The test passes
+Z10's bad place, because it sees a way on the front from the ball P2 through the channels of the grid, and the
+router does not come that way: P2 is a ball of the second row with a dog-bone (its stub to 158.68, -112.21 is
+in both results), so its lead-in comes from the dog-bone's via on another layer and must come up beside the
+port, which stands shut in between the ball N1, the other port and the rectangle (0.24 mm between N1 and the
+port N1', a trace asks 0.29). So neither of the two signs says beforehand which place works: drawn straight,
+Z10's working place has crossed lead-ins and Z6's failing place too. **Stopped here for today.** What would
+decide it is the outcome: a lead-in left open after the routing, then the next place for that port (or the
+other end's), which is the kind of second pass `pairs.again` makes; to design with the early stop, where such
+a pair is at least said. Vin of banks A and C ("P and N would cross at an end") are as they were in all three.

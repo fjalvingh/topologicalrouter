@@ -42,10 +42,14 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   cannot be laid ends the run with a message that says which, where and why (a switch turns that off), the
   pairs that worked going back to KiCad; a pair too short to be laid as one is routed as two nets and the run
   still fails; a laid pair may be moved but never left open. The locked form is measured first (the night of
-  2026-12-10). To build after it: the two stages, the stop and its message (among it: a pair asked for wider
-  than the room between two balls, before any routing), the pair's width and gap from the command line.
-  Known and open: a lead-in of a fanned-in end laid in front of another end's way out (Glasgow's Z10 before
-  `pairs.wayOn`); a port's lead-in left open across its own other lead (Glasgow's Z6).
+  2026-12-10). Built that evening: the warning before any routing for pairs wider than the balls they start
+  among stand apart (`plan.PairFit`), the pair's width and gap from the command line (`--pair WIDTH GAP`).
+  To build after the night: the two stages, the stop and its message. Known and open: a lead-in of a
+  fanned-in end laid in front of another end's way out (Glasgow's Z10 before `pairs.wayOn`); **a port's
+  place with no way for one of its lead-ins** (Glasgow's Z6, a pair twisted between its ends, whose port's
+  lead-ins must cross; two trials that ordered the places beforehand, by crossing and by a way in on the layer, moved the
+  open lead-in to Z10, `notes/tried.md`): to try by the outcome, another place for the port when a lead-in
+  stays open after the routing. Vin of Glasgow's banks A and C: "P and N would cross at an end".
 - **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
   640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
   `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends
