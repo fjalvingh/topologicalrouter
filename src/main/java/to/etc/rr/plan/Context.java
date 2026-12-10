@@ -19,6 +19,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.simplify.DouglasPeuckerSimplifier;
 import to.etc.rr.Parallel;
 import to.etc.rr.board.Board;
+import to.etc.rr.board.Obstacle;
 import to.etc.rr.board.Pad;
 import to.etc.rr.board.Rules;
 import to.etc.rr.geom.Geo;
@@ -620,6 +621,68 @@ public final class Context {
     return out;
   }
 
+  /**
+   * Index pairs of the pads that the board's kept traces and vias of their net join ({@link
+   * Obstacle#wired}): a pad and another are a pair when a chain of such copper, each piece meeting
+   * the next on a layer they share, runs from the one to the other. One pair for each pad of a
+   * group with the group's first. {@code stands} has, for each pad, the copper the trace would
+   * touch: the pad itself, or the ball a dog-bone's via stands for.
+   */
+  static List<int[]> wired(List<Pad> pads, List<Pad> stands, List<Obstacle> copper) {
+    int n = pads.size();
+    List<Geometry> shapes = new ArrayList<>();
+    for (int i = 0; i < n; i++) {
+      shapes.add(stands.get(i).shape);
+    }
+    for (Obstacle o : copper) {
+      shapes.add(o.shape);
+    }
+    int[] group = new int[shapes.size()];
+    for (int i = 0; i < group.length; i++) {
+      group[i] = i;
+    }
+    Spatial.Tree tree = new Spatial.Tree(shapes);
+    for (int i = n; i < shapes.size(); i++) { // (every piece of copper with what it meets)
+      Obstacle o = copper.get(i - n);
+      for (int j : tree.intersects(shapes.get(i))) {
+        if (j == i) {
+          continue;
+        }
+        boolean shared;
+        if (j < n) {
+          Pad p = stands.get(j);
+          shared = p.layers == null || o.layers == null;
+          if (!shared) {
+            for (int l : p.layers) {
+              shared |= o.layers.contains(l);
+            }
+          }
+        } else {
+          Obstacle q = copper.get(j - n);
+          shared = q.layers == null || o.layers == null;
+          if (!shared) {
+            for (int l : q.layers) {
+              shared |= o.layers.contains(l);
+            }
+          }
+        }
+        if (shared) {
+          group[root(group, i)] = root(group, j);
+        }
+      }
+    }
+    Map<Integer, Integer> first = new HashMap<>();
+    List<int[]> out = new ArrayList<>();
+    for (int i = 0; i < n; i++) {
+      int r = root(group, i);
+      Integer f = first.putIfAbsent(r, i);
+      if (f != null) {
+        out.add(new int[] {f, i});
+      }
+    }
+    return out;
+  }
+
   /** Those of a group (indices into {@code pads}) that are not hidden; all of it if all are. */
   private static IntList shown(IntList group, List<Integer> pads, Set<Integer> hidden) {
     IntList out = new IntList();
@@ -779,6 +842,12 @@ public final class Context {
     Set<Integer> direct = Set.copyOf(reachable); // (the pads a trace reaches by itself)
     Map<Integer, Integer> balls = null; // (made when a power net needs it)
     Map<Integer, Integer> shutPart = null; // (pad -> its part, for the parts of Board.shutParts)
+    Map<Integer, List<Obstacle>> wiredOf = new HashMap<>(); // (net -> the traces kept on the board)
+    for (Obstacle o : board.obstacles) {
+      if (o.wired && o.netId >= 0) {
+        wiredOf.computeIfAbsent(o.netId, k -> new ArrayList<>()).add(o);
+      }
+    }
     for (var e : new TreeMap<>(board.nets()).entrySet()) {
       int netId = e.getKey();
       // (a ball's dog-bone via stands for it, and the stub between them is neither)
@@ -795,6 +864,15 @@ public final class Context {
           ps.add(byId.get(p));
         }
         touching = touching(ps);
+        List<Obstacle> copper = wiredOf.get(netId);
+        if (copper != null) { // (traces kept on the board join pads too)
+          touching = new ArrayList<>(touching);
+          List<Pad> stands = new ArrayList<>();
+          for (Pad p : ps) {
+            stands.add(p.boneOf >= 0 && byId.containsKey(p.boneOf) ? byId.get(p.boneOf) : p);
+          }
+          touching.addAll(wired(ps, stands, copper));
+        }
       }
       // A pad no trace reaches is joined all the same if its copper meets a pad that one does.
       for (int round = 0; round < pads.size(); round++) {

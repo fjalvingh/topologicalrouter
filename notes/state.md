@@ -95,21 +95,23 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **T10** (started 2026-12-09, `14-own-vias.md`): **the ceiling is high, on two seeds.** The whole mainboard with
-  `--fanout-last` (`mb-n9-l0` / `-l1`, 8:45 and 9:55 at heat 4): the best of 8 variants leaves 2 and 4 signal
-  connections open, the median 17 and 10, against 17 / 27 and 16 / 22 with the vias first; but 157 and 161 plane
-  pads then find no room among the drawn traces (KiCad 116 and 103 open against 18 and 16). **A trial is in the
-  tree, off** (`-Dwe.planes.stubs=true` with `--fanout-last`; `plan.PlaneStubs`,
-  `Router.planeStubs`; `docs/switches/planes/`): when a variant has routed, each plane pad gets a stub with a
-  via laid in the maps, drawn with the board, and taken out where the drawing breaks a rule; the pads with no
-  room on the empty board get their trace as at the defaults. **On the whole mainboard** (`mb-n9-s0`, seed 0,
-  heat 8, 5:25) **the signals gain and the board loses**: KiCad 6 open in signal nets against 18, but 56 open in
-  plane nets (81 pads without a via) against none: 62 against 18 in all. km11g-small routes whole with it
-  (252 / 252); the seven bench boards without plane vias are the same byte for byte. Not right yet: a pad whose
-  surroundings the traces took finds no via point (101 pads in the kept variant) because a stub takes only what
-  is free; a violation between traces a stub pushed costs rounds and stubs (12 to 33 given up a variant); a
-  variant that hits the cap of rounds keeps no stub and is slow. **To ask:** whether to go on (a stub as a
-  connection of the negotiation is the next step).
+- **Pairs, the bar** (the user, 2026-12-10): the pairs phase is judged against the pairs laid by hand and
+  locked with the rest routed, not against each net routed by itself (which no board with pairs can use).
+  The mainboard with the designer's nine pairs locked: `day10/mbp/`, run `mb-n10-h0` (seed 0, started
+  2026-12-10 16:47; `11-pairs.md`). A kept trace joins its pads since that day (it was routed a second time
+  before). Owed: the result, more seeds, Glasgow's the same way; the report on the pairs for a pair that is
+  on the board ("coupled 0 %" now).
+- **T10 is parked** (the user, 2026-12-10: "Park T10, without any more runs"; `14-own-vias.md`). What is known:
+  with no plane via on the board the mainboard's signals route far better (`--fanout-last`, two seeds: the best
+  of 8 variants 2 and 4 open, the median 17 and 10, against 17 / 27 and 16 / 22 with the vias first), but 157 and
+  161 plane pads then find no room. The trial (`-Dwe.planes.stubs=true` with `--fanout-last`; `plan.PlaneStubs`,
+  `Router.planeStubs`; 7e699b3) lays each plane pad's via when a variant has routed: on the whole mainboard
+  (`mb-n9-s0`, one seed, 5:25) KiCad 6 open in signal nets against 18, but 56 in plane nets (81 pads) against
+  none. It stays in the tree, off. Why parked: a third of the pads left are at the FPGA and the MPU's
+  connectors, where the defaults lose their signals too; on a small part, the contested pads' vias placed first
+  moved the loss to other pads (3, 3, 2 left over three passes); and a default would be a week or more away,
+  for 8 to 10 connections at best and a run two to three times as long. A whole-board test of the contested
+  pads' vias first was prepared and not run (`day9/first.sh`, `day9/first/s0-left.txt`).
 - **The night of 2026-12-09 is read** (`day9/night9.out`): the baseline with the day's jar is `mb-n7-d0` /
   `-d1` byte for byte (`12-review-fixes.md`); the neck without `NECK_U1` over five seeds has the board counts
   of no neck and keeps ETH_TRD3 (above, `11-pairs.md`); `mb-n9-k0` is `mb-n8-k0`'s routing but for one tuned

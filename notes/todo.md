@@ -45,19 +45,13 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   of the repair making a loop (km11g-big wire 11083 at U3-5). 2026-12-09: an open connection whose
   trace broke a rule says where (the log's note, the JSON's `why[].at`): next, minute-sized subsets round those
   places on the baselines (20 of 58 causes over four runs).
-- **T10. The router's own vias give way** (plane vias, dog-bones): started 2026-12-09 (`notes/14-own-vias.md`).
-  **The ceiling is high** (`mb-n9-l0` / `-l1`, the whole mainboard with `--fanout-last`): with no plane via on the
-  board the best variant leaves 2 and 4 signal connections open, against 17 and 16 with the vias first; but 157
-  and 161 plane pads then find no room among the drawn traces and a run takes 9 hours. **The proof is done** (a
-  via with a stub is carried as a routed via is). **A trial is in the tree, off** (`-Dwe.planes.stubs=true` with
-  `--fanout-last`; `plan.PlaneStubs`, `Router.planeStubs`): each plane pad's via laid in the maps when a variant
-  has routed. **On the whole mainboard** (`mb-n9-s0`): KiCad 6 open in signal nets against 18, 56 in plane nets
-  against none, 5:25. Next, if the user wants it carried on, in this order: (1) a stub as a connection of the
-  negotiation, so that it can ask a trace to move (101 pads of the kept variant found nothing free); (2) the
-  cap's fall-back: keep the stubs that drew clean and place the rest the old way, not none (the variant that
-  hit it took 321 minutes); (3) the stub at fault for a violation between traces it pushed (12 to 33 given up
-  a variant); (4) the pads left given their via first in a second routing (`-Dwe.planes.stubs.first=FILE` does
-  it by hand); (5) the variant kept should weigh the plane pads left; (6) seeds and Glasgow.
+- **T10. The router's own vias give way** (plane vias, dog-bones): **parked** (the user, 2026-12-10;
+  `notes/14-own-vias.md`, `notes/state.md`). The ceiling is high (the whole mainboard with `--fanout-last`: the
+  best variant 2 and 4 signals open against 17 and 16, but 157 and 161 plane pads without room); the proof is
+  done; the trial `-Dwe.planes.stubs=true` stays in the tree, off (the whole mainboard: KiCad 6 open in signal
+  nets against 18, 56 in plane nets against none). If it is taken up again: first the whole-board test of the
+  contested pads' vias placed first (`day9/first.sh`, prepared, not run; the rule for reading it is in the
+  journal), then a stub as a connection of the negotiation.
 - **T11. Bus nets** with 10 to 30 traces across their only way (SB*, DBG*); the mainboard's long ways round
   (MEM-START-L, 597 mm for 183) are a matter of order: the question for the user on 2026-12-05 (`state.md`).
 - **T12. Later: a trace takes the long way round a pad beside its line** (the search costs gate middles).

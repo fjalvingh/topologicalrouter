@@ -141,3 +141,14 @@ the day has the reasons and the measurements.
   joins) may run past 09:00: "Let it run."
 - **2026-12-10 (11:30):** the night's work and the morning's: "Do commit, then let's discuss the remaining
   questions one by one."
+- **2026-12-10 (11:50):** T10. On a small test first: "make sure it is at least representative enough. So far it
+  looks like getting this to really work is costing a very large amount of time for unsure results." On the
+  whole-board test that would take a day: "How realistic is it that this would actually go somewhere?" (my
+  estimate: one in three that the test passes, one in five that it ends as a default). Then: "Agreed. Park T10,
+  without any more runs."
+- **2026-12-10 (12:10):** pairs. "A board that has pairs clearly needs them. Leaving pairs off just means they
+  will have to be done by hand, and that MUST be done before routing commences - which probably means a worse
+  result?" So the pairs phase is judged against the pairs laid by hand and locked with the rest routed, not
+  against each net routed by itself. The baseline runs: "You can start whatever fits in the daytime run. The
+  night will start around 22:00."
+- **2026-12-10 (16:50):** the kept traces that join their pads, and the notes: "Commit the changes."

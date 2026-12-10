@@ -81,12 +81,19 @@ build/eval-2026-11-17/day9/neckread.py`): over five seeds the board counts of no
 everywhere had 1219.2 and 23.0. To ask the user: whether the neck becomes a default with `NECK_U1` left out,
 and how that area is told from the others without naming it.
 
-**T10, the router's own vias give way** (`notes/14-own-vias.md`): the ceiling stands on two seeds (the whole
-mainboard with `--fanout-last`: the best variant 2 and 4 signals open against 17 and 16, but 157 and 161 plane
-pads without room, 9 hours). The trial `-Dwe.planes.stubs=true` (each plane pad's via laid in the maps when a
-variant has routed) on the whole mainboard, `mb-n9-s0`: KiCad 6 open in signal nets against 18, 56 in plane nets
-against none, 5:25. Not a gain as it stands; the next step would be a stub as a connection of the negotiation
-(`notes/todo.md`, T10). To ask the user: whether to carry it on.
+**Pairs are judged against the pairs laid by hand** (the user, 2026-12-10, `notes/decisions.md`): a board with
+pairs needs them, so the bar for the pairs phase is the board with its pairs locked and the rest routed, not
+each net routed by itself. `build/eval-2026-11-17/day10/` has it: `pairs_fixed.py` makes `mbp/` (the test
+board with the designer's nine pairs locked), `fixed.sh RUN SEED HEAT XMX` runs it, `check_fixed.sh RUNDIR` is
+KiCad's check for it. **A locked trace now joins the pads it touches** (`Obstacle.wired`, `Context.wired`;
+before, the router routed such a net a second time). `mb-n10-h0` (seed 0, heat 4) started 2026-12-10 16:47,
+about 3:45; its end file is `mb-n10-h0/fixed.end`. The night of 2026-12-10 starts when the user says (about
+22:00): more seeds of it (`notes/11-pairs.md`).
+
+**T10 is parked** (the user, 2026-12-10: "Park T10, without any more runs"; `notes/state.md`,
+`notes/14-own-vias.md`): the ceiling stands on two seeds, the trial `-Dwe.planes.stubs=true` stays in the tree,
+off (the whole mainboard: KiCad 6 open in signal nets against 18, 56 in plane nets against none). Start no run
+for it.
 
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
 comments do not refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history stays,
@@ -123,7 +130,7 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (324 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (328 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example

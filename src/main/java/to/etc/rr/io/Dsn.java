@@ -1173,7 +1173,13 @@ public final class Dsn {
           if (got != null) {
             Set<Integer> on = layerSet.of(List.of(got.layer()), false);
             if (on == null || !on.isEmpty()) {
+              int at = board.obstacles.size();
               addObstacle(board, got.geom(), netId, on, 0.0, false);
+              if (netId >= 0) { // (it joins the pads of its net that it touches)
+                for (Obstacle o : board.obstacles.subList(at, board.obstacles.size())) {
+                  o.wired = true;
+                }
+              }
             }
           }
         }
@@ -1199,7 +1205,9 @@ public final class Dsn {
                 Geo.union(parts),
                 Num.parse(v.get(2)) * scale,
                 Num.parse(v.get(3)) * scale);
-        board.obstacles.add(new Obstacle(polygonOrHull(shape), netId, null));
+        Obstacle o = new Obstacle(polygonOrHull(shape), netId, null);
+        o.wired = netId >= 0;
+        board.obstacles.add(o);
       }
     }
     return design;

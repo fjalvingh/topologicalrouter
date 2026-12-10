@@ -394,3 +394,24 @@ other pads); (3) the cap's fall-back should be the old placing with the stubs th
 wire rule and `Drc.crossingAt`: 324 tests, all passing (11:11). The nine bench boards at the defaults with the
 jar of 34a6330 (`day9/rr-h.jar`) and the tree's (`day9/rr-s.jar`), `day9/bench10.sh`: every SES the same byte
 for byte, every run measuring OK. `tools/docs-check.sh`: OK (11:05).
+
+## 2026-12-10, 11:50: T10 parked
+
+**A third pass on the nine pairs' part** (`stubs/w7`, `day9/rr-s.jar`, one variant, the five pads left by the
+two passes before given their via first, `stubs/first5.txt`): 111 / 117, 2 plane pads left (U8-25 again, which
+the switch does not reach, and J1603-1, a new one), 253 s. Over three passes 3, 3, 2 pads left, each time
+others: the part is too thin to judge by.
+
+**The test that was prepared and not run**: the whole mainboard, seed 0, with the 80 pads `mb-n9-s0` left
+(`day9/first/s0-left.txt`) given their via before the routing and the others after it (`day9/first.sh
+mb-n10-a0 0 LIST 4 8g`: about 5 hours at heat 4, 9.5 GB). The rule for reading it, by KiCad's count against the
+defaults' 18: 12 or fewer open in all, it works and what remains is the router finding the contested pads
+itself; the signals back at 15 or more, or 30 or more open in plane nets, park; in between, one more pass with
+both lists.
+
+**Parked** (the user: "Agreed. Park T10, without any more runs"). My estimate when asked: one in three that
+the test passes, one in five that T10 ends as a default that holds over seeds and Glasgow; a week or more of
+work past the test; at best 8 to 10 connections of the mainboard's 18, for a run two to three times as long.
+Against it: of the pads left, 18 are at U1 and 8 at J1603 / J1604, where the defaults lose signals too (U1 3,
+J1603 3 of `mb-n9-d0`'s 17); the passes on the small part move the loss and do not end it; one seed. The trial
+stays in the tree, off.

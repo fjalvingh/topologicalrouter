@@ -1655,3 +1655,35 @@ One seed set, five runs a side; the difference of 0.4 open a run to no neck is i
 every variant's open count and vias as `mb-n8-k0`'s, but the SES differs in one wire: a pair's tuned trace on
 B.Cu whose meander stands at another place along the same trace. The day's changes to the pairs' copper (X5)
 are in the jar; the routing is the same, so last night's controls stand.
+
+### 2026-12-10, 16:50: what the pairs phase is to be judged against: the pairs laid by hand and locked
+
+The user (`decisions.md`): a board that has pairs needs them; with the pairs phase off they are laid by hand
+before the routing, "which probably means a worse result?" So the columns "without pairs" of the tables above
+(each net of a pair routed by itself: KiCad finds those coupled over a median of 8 % of their length) are no
+result a board could be built from, and the pairs phase is to be measured against the board with its pairs
+laid by hand, locked, and the rest routed.
+
+**The board** (`day10/pairs_fixed.py OUT`, to `day10/mbp/`): a copy of the test board
+(`boards-large/omnibone-mainboard.*`) with the tracks of the 18 pair nets read from the designer's routed
+board (`ref/mainboard-designers.kicad_pcb`) and added, locked: 455 track pieces, all on F.Cu, no via; the 36
+pads of those nets stand where the designer's do. By the pad census the 18 nets are whole (2300 open in 694
+nets against 2318 in 712 without them). The DSN has them as 438 wires of `(type fix)`; but for its first line
+the rest of the DSN is the test board's.
+
+**A defect found on the way, mended: a kept trace joined nothing.** The router read a fixed trace as an
+obstacle of its net and made the net's connections all the same: on the nine pairs' nets alone
+(`day10/sub-pairs.log`) it routed 29 of 39 round the locked pairs, a second time. So a pair laid by hand and
+locked was routed again beside itself. Mended: an obstacle read from a DSN's fixed wire or via is `wired`
+(`board.Obstacle`), and `plan.Context.decompose` takes the pads such copper joins, through a chain of it and
+across layers by a kept via, as joined already (`Context.wired`; a ball's dog-bone via stands for the ball).
+The same nets with the mend (`day10/sub-pairs2.log`): 20 of 21, the 18 connections of the pairs gone (the one
+open is U10-5, which no trace reaches), no copper of a pair net in the session, the measure OK. Tests:
+`KeptWiringTest` (four: a kept trace, one not fixed, a chain through a kept via, two layers with no via); the
+suite 328, all passing (16:47). `docs/using/`: two places say it. A first baseline run without the mend
+(`mb-n10-h0`, started 16:31) was stopped after 4 minutes when the test on the pairs' nets showed the defect.
+Not mended: the report on the pairs says "coupled 0 %" for a pair that is on the board (it reads the
+router's own traces only).
+
+**The run**: `day10/fixed.sh mb-n10-h0 0 4 8g` (the defaults, seed 0, `--heat 4`, `-Xmx8g`, `day10/rr-t.jar`),
+started 16:47; KiCad's check with the pairs put back after the session's import (`day10/check_fixed.sh`).

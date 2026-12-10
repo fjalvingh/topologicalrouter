@@ -29,6 +29,14 @@ public final class Obstacle {
    */
   public boolean tracesOnly;
 
+  /**
+   * A trace or via of its net that was on the board and is kept (locked in KiCad, a DSN's wire or
+   * via of type fix or protect): the pads of its net that it touches, by itself or through others
+   * like it, are joined already, and no connection is made between them ({@code
+   * plan.Context#wired}).
+   */
+  public boolean wired;
+
   public Obstacle(Polygon shape) {
     this.shape = shape;
   }
@@ -46,6 +54,7 @@ public final class Obstacle {
     o.copper = copper;
     o.tied = tied;
     o.tracesOnly = tracesOnly;
+    o.wired = wired;
     return o;
   }
 

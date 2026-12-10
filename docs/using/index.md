@@ -147,7 +147,9 @@ router; `rr --help` lists them), and whether to fill the zones afterwards. It re
 3. runs the router, showing its report as it goes (**Stop** ends it, and nothing changes on the board);
 4. offers **Import the traces** when it is done, with the router's verdict: every connection routed, some
    open, or (**Import anyway**) a result that breaks a rule. The import replaces every track and via that
-   is not locked; locked ones stay, and the router routes round them.
+   is not locked; locked ones stay, and the router routes round them. The pads a locked track joins count
+   as joined: lay the traces you want by your own hand first (differential pairs, a clock), lock them, and
+   the router routes the rest and makes no second connection between those pads.
 
 **Watching it.** With **Watch the routing in the router's window** ticked, step 3 opens the router's own
 window on the board instead (see [The window with a session file](#the-window-with-a-session-file)). It asks
@@ -193,6 +195,11 @@ holds the last one brought back.
 3. **Export SES…** (the command line writes it at once).
 4. Back in KiCad: **File → Import → Specctra Session…**, refill the zones
    (**B**) and run the design rules check.
+
+**Tracks and vias that are on the board already.** Those that are locked are kept: the router routes round
+them, and the pads they join count as joined, so no connection is made between them a second time (a pair
+or a clock laid by hand first, then locked). Those that are not locked are left out and their connections
+routed afresh; the router says how many it left out.
 
 !w A KiCad file beside the DSN that is there and cannot be read is named in a line starting
 !w `WARNING:`, with what the board is then routed without. Such a routing is on other rules than
