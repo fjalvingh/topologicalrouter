@@ -26,7 +26,8 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   `endZone`, rows and end groups, `endsAlways`, `viaWideEnd`, `neckShut`). **Not built: a connection to one
   component necked along its way** where its class's width does not fit (0086's C1-1 -> U1-4, the mainboard's
   MPU_3V3). Next in the width family.
-- **T8. Differential pairs routed as pairs. The current phase (the user, 2026-12-03).** Recognised and reported
+- **T8. Differential pairs routed as pairs. The current phase (the user, 2026-12-03; the goal of the coming
+  period, 2026-12-10: pairs laid acceptably first, then T8b).** Recognised and reported
   (0946b42); measured against the designers' boards (ours 5 to 19 % at the gap, theirs 44 to 78 %); a first
   coupled stage not merged (`pairs2.patch`, stale: to be ported). Plan, test boards and questions:
   `11-pairs.md`. Done since: steps 1 to 5 (laid as one wide net, vias in pairs, fan-in, ports, the skew by
@@ -50,6 +51,9 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   the other's pad at a fanned-in end; Z6 and Z10 laid whole, but Z11, Z9, Z8 then open on the 29 pairs alone
   (`notes/11-pairs.md` 22:20); to judge with the pairs-first stage, and its join time to cut (687 s against
   324). Vin of Glasgow's banks A and C: "P and N would cross at an end".
+- **T8b. A negotiation in which a pair is changed only if it reconnects properly** (the user, 2026-12-10: after
+  T8 has the pairs at an acceptable state). In the routing of the rest a laid pair may be moved (ripped up and
+  laid again) only where it is whole and coupled again afterwards; otherwise it stays as it is.
 - **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
   640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
   `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends

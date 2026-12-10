@@ -2002,3 +2002,25 @@ boards the same byte for byte (`bench14.sh` against `bench11`), 341 tests pass. 
 `PairFanInTest.aLeadTurnedRoundTheOtherPad` (an end whose straight leads would cross: without the turn only
 places facing away, with it a place facing the other end and one lead round the other pad).
 
+### 2026-12-10, 23:10: what the kept pairs leave the rest, a quick measure (seed 0, the mainboard)
+
+The user agreed (23:05) to try a measure taken right after the pairs are laid, in seconds, in place of whole
+board runs: `day10/tools` `cli.PairBlock DSN` (scratch): for every other net with two pads or more (no plane net,
+no pair net) the straight lines of its minimum spanning tree over its pads' centres, counted where they cross a
+pair's kept copper on any layer, and where on a layer both end pads of the line are on (there it needs a via or
+a way round). Output `day10/pairblock-h0.txt`, `pairblock-o0.txt`.
+
+| The nine pairs kept | lines of the rest | crossing a pair | on a layer of both ends | the pairs' length (both nets) | KiCad open (nets) |
+|---|---|---|---|---|---|
+| the designer's (`mbp`, `mb-n10-h0`) | 1220 | 50 | 38 | 1168 mm | 16 (14) |
+| the router's of seed 0 (`own/mb0`, `mb-n10-o0`) | 1220 | 67 | 54 | 1198 mm | 23 (20) |
+
+Of the nets KiCad finds open, those with a line crossing a pair: with the designer's pairs 1 of 14 (MPU_3V3);
+with the router's **7 of 20** (LED_nACT, MPU_FPGA_INIT, MPU_PCIE_WAKE, MPU_SPI0_MOSI, FPGA_ALIVE,
+FPGA_MODE_SLAVE, MGTAVCC), all 7 among the nets open only with the router's pairs. Five of the seven cross
+ETH_TRD0, MPU_PCIE_RX or MPU_PCIE_CLK on a layer of both their ends; ETH_TRD0 alone is crossed by 27 lines (12
+with the designer's) and is 210 mm against 179. The open connections of the router's run lie mostly at J1603
+(the MPU module's connector, where the Ethernet pairs end). One seed: the measure and the open nets agree here;
+whether they do over seeds is for the night's runs to show. If they do, the measure can steer the pairs'
+placement (the variants of the pairs stage judged by it).
+

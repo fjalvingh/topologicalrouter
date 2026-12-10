@@ -91,6 +91,9 @@ site is where the documentation is read.
   longer: 0730 or earlier). Two runs at a time at heat 8 under `-Xmx16g` when 40 GB are free, else one after
   the other (`date`, `free -g`, `pgrep java` first): `mb-n10-o1` + `glasgow-n10-hv`; `glasgow-n10-v` +
   `mb-n10-o2`; `-h2` + `-o3`; `-h3` + `-o4`; `-h4`. Its end file is `day10/night10.end`.
+- **The goal of the coming period** (the user, 2026-12-10 23:00, `notes/decisions.md`): pairs routed properly
+  first (T8); when that is acceptable, a new negotiation in which a pair is changed only if it reconnects
+  properly (T8b in `notes/todo.md`).
 - **Next after the night's figures** (T8 in `notes/todo.md`): if the locked form holds, the two stages (pairs
   first, the early stop with its message, then the rest). Open with the user: whether the corrected Glasgow
   becomes the test board in `boards-large/`; the neck as a default.

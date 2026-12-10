@@ -177,3 +177,14 @@ the day has the reasons and the measurements.
   but still fail the routing, allowing the designer to check them, fix them, and re-route with them there." The
   other pairs that failed on Glasgow at the designers' sizes "probably need fixes": started in the day. And:
   "Commit those changes."
+- **2026-12-10 (23:00): the goal of the coming period.** "Goal for the coming period will be to get pairs routed
+  proper, initially. Once we have that at a state where it is acceptable we will go to the new routing
+  negotiation where a pair can only be changed if it reconnects proper." So first the pairs (T8) until they
+  are laid acceptably, and only then the negotiation in which a laid pair may be moved only if it is
+  connected properly again afterwards (with "a laid pair is never left open" of the same day).
+- **2026-12-10 (23:10): what "acceptable" is for the pairs.** Agreed: (1) every pair laid whole and clean, or
+  the run stops saying which, where and why; (3) coupling and skew as now. Not agreed: (2) the router's pairs
+  judged by the open count of the rest against the designer's pairs locked: "that is debatable. Single traces
+  are usually a lot more easy to route than pairs, and I really do not know what would be an alternative.
+  Idea's?"
+
