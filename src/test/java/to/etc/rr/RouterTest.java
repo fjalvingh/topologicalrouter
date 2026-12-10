@@ -2690,6 +2690,118 @@ class RouterTest {
   }
 
   /**
+   * T10's trial ({@code plan.PlaneStubs}): the board of {@link
+   * #aPlaneViaIsPlacedBeforeATraceTakesItsRoom} with a second pad of the plane net, routed with the
+   * vias last and the trial on. The second pad's via is laid in the maps, as a stub with a via of
+   * its own inside the plane, and is not placed again among the drawn traces; the drawing is
+   * clean, and the same twice.
+   */
+  @Test
+  void aPlaneViaIsLaidInTheMapsWhenTheSignalsAreRouted() {
+    Supplier<Board> make =
+        () -> {
+          Board board = Board.rectangle(30, 20, new Rules(0.25, 0.2), List.of("F.Cu", "B.Cu"));
+          Set<Integer> front = Set.of(0);
+          board.pads.add(Pad.rect(0, 1, 10, 1.0, 1.4, 0, 0, "", front));
+          board.pads.add(Pad.rect(1, 2.2, 2, 0.6, 0.6, 1, 0, "", front));
+          board.pads.add(Pad.rect(2, 2.2, 18, 0.6, 0.6, 1, 0, "", front));
+          board.pads.add(Pad.rect(3, 20, 10, 1.0, 1.4, 0, 0, "", front));
+          board.planeNets = new java.util.LinkedHashSet<>(Set.of(0));
+          board.pours = new ArrayList<>(List.of(new Pour(0, 1, Geo.box(1.5, 1, 29, 19))));
+          return board;
+        };
+    Options last = new Options();
+    last.fanoutFirst = false;
+    RoutingResult after = route(make.get(), last);
+    assertEquals(List.of(0), after.stats.planeLeft); // (as it stands: the pad at the edge is left)
+
+    boolean was = to.etc.rr.plan.PlaneStubs.on;
+    to.etc.rr.plan.PlaneStubs.on = true;
+    try {
+      Board board = make.get();
+      RoutingResult result = route(board, last);
+      assertTrue(result.unrouted.isEmpty(), () -> String.valueOf(result.unrouted));
+      // (the pad at the edge is still left: its one place is in a triangle the trace runs along,
+      // which has no room for a site, and a trace along an edge is not pushed off it)
+      assertEquals(List.of(0), result.stats.planeLeft);
+      assertEquals(0, result.stats.fanout); // (none placed among the drawn traces: pad 3 has its stub)
+      assertClean(board, result);
+      // each pad has a trace from it to a via of its net inside the plane
+      Geometry plane = Geo.box(1.5, 1, 29, 19);
+      for (int pad : List.of(3)) {
+        double[] from = board.pads.get(pad).centre();
+        boolean stub = false;
+        for (var e : result.polylines.entrySet()) {
+          if (result.wireNet.get(e.getKey()) != 0) {
+            continue;
+          }
+          List<double[]> line = e.getValue();
+          for (Pad via : result.vias) {
+            if (via.netId == 0 && plane.contains(Geo.point(via.centre()[0], via.centre()[1]))) {
+              stub |=
+                  (dist(line.get(0), from) < 1e-6 && dist(line.get(line.size() - 1), via.centre()) < 1e-6)
+                      || (dist(line.get(line.size() - 1), from) < 1e-6 && dist(line.get(0), via.centre()) < 1e-6);
+            }
+          }
+        }
+        assertTrue(stub, "pad " + pad + " has no stub to a via in its plane");
+      }
+      // the same routing twice
+      RoutingResult again = route(make.get(), last);
+      assertEquals(result.polylines.keySet(), again.polylines.keySet());
+      for (int w : result.polylines.keySet()) {
+        assertEquals(result.polylines.get(w).size(), again.polylines.get(w).size());
+      }
+    } finally {
+      to.etc.rr.plan.PlaneStubs.on = was;
+    }
+  }
+
+  /**
+   * T10's trial, {@code -Dwe.planes.stubs.first=FILE}: the pad at the edge, which the trial alone
+   * leaves (the trace runs where its via would stand), is named in the file and gets its via before
+   * the routing; the other pad gets its stub as before. No pad is left and the drawing is clean.
+   */
+  @Test
+  void aPlanePadNamedGetsItsViaBeforeTheRouting(@TempDir Path tmp) throws Exception {
+    Supplier<Board> make =
+        () -> {
+          Board board = Board.rectangle(30, 20, new Rules(0.25, 0.2), List.of("F.Cu", "B.Cu"));
+          Set<Integer> front = Set.of(0);
+          board.pads.add(Pad.rect(0, 1, 10, 1.0, 1.4, 0, 0, "E-1", front));
+          board.pads.add(Pad.rect(1, 2.2, 2, 0.6, 0.6, 1, 0, "", front));
+          board.pads.add(Pad.rect(2, 2.2, 18, 0.6, 0.6, 1, 0, "", front));
+          board.pads.add(Pad.rect(3, 20, 10, 1.0, 1.4, 0, 0, "M-1", front));
+          board.planeNets = new java.util.LinkedHashSet<>(Set.of(0));
+          board.pours = new ArrayList<>(List.of(new Pour(0, 1, Geo.box(1.5, 1, 29, 19))));
+          return board;
+        };
+    Path names = tmp.resolve("first.txt");
+    java.nio.file.Files.writeString(names, "# the pad at the edge\nE-1\n");
+    Options last = new Options();
+    last.fanoutFirst = false;
+    boolean was = to.etc.rr.plan.PlaneStubs.on;
+    String before = System.getProperty("we.planes.stubs.first");
+    to.etc.rr.plan.PlaneStubs.on = true;
+    System.setProperty("we.planes.stubs.first", names.toString());
+    try {
+      Board board = make.get();
+      RoutingResult result = route(board, last);
+      assertTrue(result.unrouted.isEmpty(), () -> String.valueOf(result.unrouted));
+      assertEquals(List.of(), result.stats.planeLeft);
+      assertEquals(1, result.stats.stubbed); // (the pad in the open)
+      assertClean(board, result);
+    } finally {
+      to.etc.rr.plan.PlaneStubs.on = was;
+      if (before == null) {
+        System.clearProperty("we.planes.stubs.first");
+      } else {
+        System.setProperty("we.planes.stubs.first", before);
+      }
+    }
+  }
+
+  /**
    * A pad of a wide plane net among the pins of a fine-pitch part: a stub of the net's width cannot
    * leave it between its neighbours. Where the board's minimum width is known the stub is as wide
    * as the pad is across, and is written and checked so; where it is not, the pad is left.

@@ -314,8 +314,9 @@ public final class Cli {
           + "                        The routing is the same with any number\n"
           + "  --portfolio N         routing variants raced per pass, best kept (default 8;\n"
           + "                        1 = off). The workers decide how many run at once\n"
-          + "  --heat N              variants raced at once (default 4); each holds a routing\n"
-          + "                        of the whole board, so more at once take more memory\n"
+          + "  --heat N              variants raced at once (default 4, never more than the\n"
+          + "                        workers); each holds a routing of the whole board, so\n"
+          + "                        more at once take more memory\n"
           + "  --fast                quicker and less thorough: what costs most time for what it\n"
           + "                        gains is left out (at most 2 variants raced unless\n"
           + "                        --portfolio says otherwise, a plainer repair), and more\n"
@@ -1290,6 +1291,9 @@ public final class Cli {
     }
     for (String line : escapeNotes(result)) {
       out.println("  " + line);
+    }
+    if (stats.stubbed != 0) {
+      out.println("  " + stats.stubbed + " pads joined to their net's plane by a via laid in the maps (-Dwe.planes.stubs)");
     }
     if (stats.fanout != 0) {
       out.println("  " + stats.fanout + " vias placed to join pads to their net's plane");

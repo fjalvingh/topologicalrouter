@@ -57,7 +57,7 @@ GitHub's (all of it: `~/git/fjalvingh.github.io/sitegenerator/README.md`, "Markd
 On GitHub (the README links into `docs/`) a callout shows as plain `!w` text and a diagram as its source; the
 site is where the documentation is read.
 
-## Now (2026-12-09, midday)
+## Now (2026-12-10, midday)
 
 **Read `notes/state.md` first**: the baselines at today's defaults (the mainboard `mb-n7-d0`/`-d1`: 1224 / 1225 of
 1243, KiCad 18 / 16 open; Glasgow `glasgow-n5-v`: 1313 / 1334, KiCad 19; the perturbed bench `build/perturb/N-def`)
@@ -67,28 +67,31 @@ bring the count most of the way back, but the mainboard lays 5 of 9 pairs (7 wit
 (with `we.pairs.loose` too: KiCad 30 open against 19). **`again` needs more heap**: the mainboard at heat 8 took
 22.6 GB under `-Xmx20g`.
 
-**`we.pairs.neck`** (`notes/11-pairs.md`; the report `python3 -I build/eval-2026-11-17/night8/read.py`) lays
-ETH_TRD3 at J1603 on every subset and whole run, but over five whole mainboard seeds (`mb-n8-p0`…`-p4` against
-`k0`, `f1`, `k2`, `f3`, `k4`) routes 2 fewer and leaves 2.2 more open by KiCad. **The loss is of plain nets at U1,
-not of the pairs** (2026-12-09, by cause): the next test is the neck in every area but `NECK_U1`, agreed for the
-night of 2026-12-09 (`mb-n9-x0` to `-x4`, a scratch jar; `notes/11-pairs.md`).
+**The night of 2026-12-09 and the morning after are committed** (the commit after 34a6330; the user: "Do
+commit"): T10's trial (`plan/PlaneStubs.java`, `Router.planeStubs`, the switches' documentation),
+`Drc.crossingAt`, the notes. The night's scratch is `build/eval-2026-11-17/day9/` (the jars
+`rr-h` = 34a6330 to `rr-r`; `variants.py RUN...`, `kiopen.py RUN...`, `neckread.py`, `stubs/sub.sh`).
 
-**2026-12-09, the day: the review's correctness findings** (`notes/12-review-fixes.md`, uncommitted until the
-user asks): T30 (latent), R4, I5, R2, I3 (the independent check measures vias against pads, keepouts and the edge,
-counts copper off the board, gives the place of a broken gap, and takes a trace's areas from its copper as KiCad
-does), N3, X5, I2, I4, G5, and T9's first step (an open connection whose trace broke a rule says where). Every
-stored session measures OK with the stronger check. Committed as 2af6767. **Afternoon (uncommitted):** a variant
-of the race that fails is left out with a `WARNING:` line (the user: "Drop and continue"); R3: the race takes 8
-variants on every machine, the workers decide only how many run at once ("R3: yes, do it"); T10 started
-(`notes/14-own-vias.md`): the proof is done, its gain counted small. **Tonight's runs are prepared, not started**
-(`build/eval-2026-11-17/day9/night9.sh`: the baseline with `day9/rr-h.jar`, then the neck without `NECK_U1`;
-`night9b.sh`, T10's ceiling by `--fanout-last`, not agreed): they wait for the user's word that the night has
-begun. Open questions for the user are in `state.md`. No runs are going.
+**The night's baseline** (`mb-n9-d0` / `-d1`, the jar of 34a6330) is `mb-n7-d0` / `-d1` byte for byte
+(`notes/12-review-fixes.md`).
+
+**`we.pairs.neck` without the FPGA's area** (`mb-n9-x0` to `-x4`, `notes/11-pairs.md`; the report `python3 -I
+build/eval-2026-11-17/day9/neckread.py`): over five seeds the board counts of no neck (routed 1221.4 against
+1221.2, KiCad 20.4 open against 20.8), ETH_TRD3 laid on 5 of 5 against 0, 38 pairs laid against 35. The neck
+everywhere had 1219.2 and 23.0. To ask the user: whether the neck becomes a default with `NECK_U1` left out,
+and how that area is told from the others without naming it.
+
+**T10, the router's own vias give way** (`notes/14-own-vias.md`): the ceiling stands on two seeds (the whole
+mainboard with `--fanout-last`: the best variant 2 and 4 signals open against 17 and 16, but 157 and 161 plane
+pads without room, 9 hours). The trial `-Dwe.planes.stubs=true` (each plane pad's via laid in the maps when a
+variant has routed) on the whole mainboard, `mb-n9-s0`: KiCad 6 open in signal nets against 18, 56 in plane nets
+against none, 5:25. Not a gain as it stands; the next step would be a stub as a connection of the negotiation
+(`notes/todo.md`, T10). To ask the user: whether to carry it on.
 
 **A waiter tests for a run by its pid or its end file, never by `pgrep -f` on a text.** **The documentation and the
 comments do not refer to the Python** (2035d67; the user, 2026-12-06: only the root page's line of history stays,
 "all documentation must stand by itself"); nor to other programs or toolkits (2026-12-07). The scratch tools of
-these days: `build/eval-2026-11-17/scratch-2026-12-06/` and `night7/` (`notes/boards.md`). The repository is to
+earlier days: `build/eval-2026-11-17/scratch-2026-12-06/` and `night7/` (`notes/boards.md`). The repository is to
 become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Working rules
@@ -99,8 +102,11 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
   speed gives byte-identical SES on every bench board. A change of the routing is judged over perturbed runs
   (`bench.Perturb`), never on one run; the mainboard over several seeds, variant by variant.
 - **Long runs:** estimate a run before starting it (time a small one when unsure: a subset's time is not its
-  net count); ask before anything that will run more than 30 minutes (the mainboard, perturbed sets). A run that
-  takes longer by accident is fine: never stop it, never cap it with `timeout` (the user, 2026-12-06).
+  net count); ask before anything that will run more than 30 minutes (the mainboard, perturbed sets). Never cap
+  a run with `timeout`. A run that is sound but takes longer than expected, past the agreed end time: leave it
+  and tell the user, who decides whether it may finish. A run that is going wrong or is no longer useful may be
+  stopped (say so, and note it in the journal): that gives the time to something else (the user, 2026-12-10,
+  replacing "never stop it" of 2026-12-06).
 - **Memory:** the machine has 60 GB; the IDE and browsers take 30 to 42 GB. **While the user works, all runs
   together "not more than about 16GB"**: two 6 GB runs, or PCBWorld at 4 jobs (`pw.sh JAR RUN 4`); no perturbed
   set, no mainboard, no `bench2.sh` (5 x 6 GB) without asking. Every run gets at most `-Xmx8g`, subset runs
@@ -117,7 +123,7 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (322 on 2026-12-09, all passing; about 6 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (324 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example
@@ -131,14 +137,15 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
        -o OUT/NAME.ses --workers 4 --portfolio 8 --quiet > OUT/NAME.log 2>&1
   ```
 
-- **Mainboard run** (`--heat 4` under `-Xmx8g` about 3:45; `--heat 8` under `-Xmx16g` about half that, the same
-  result on a board no variant completes; on a board the first heat completes a larger heat can change the result,
+- **Mainboard run** (`--heat 4` under `-Xmx8g` about 3:45; `--workers 8 --heat 8` under `-Xmx16g` about half that
+  (since R3, 34a6330, the workers cap how many of a heat run at once: `--workers 4 --heat 8` is no faster than
+  heat 4), the same result on a board no variant completes; on a board the first heat completes a larger heat can change the result,
   so bench comparisons keep the default):
 
   ```
   /usr/bin/time -v java -Dwe.check.local=true -Xmx8g -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=OUT -Xlog:gc:file=OUT/gc.log -cp JAR to.etc.rr.bench.DumpRoute \
        OUT/mainboard.json boards-large/omnibone-mainboard.dsn -o OUT/mainboard.ses \
-       --workers 4 --portfolio 8 [--heat 8] > OUT/mainboard.log 2>&1
+       --portfolio 8 --workers 4 [or: --workers 8 --heat 8] > OUT/mainboard.log 2>&1
   ```
 
   The last lines of the log give routed/open with causes, the dog-bones, the plane pads not reached, the plane

@@ -127,3 +127,17 @@ the day has the reasons and the measurements.
 - **2026-12-09 (14:25):** after both were explained once more: "Neck: yes to the night of runs. R3: yes, do it."
   The neck's test without `NECK_U1`: five whole mainboard seeds tonight. R3: the race takes 8 variants on every
   machine, the workers deciding only how many run at once.
+- **2026-12-09 (14:43):** the night begins "around 22:00, but it depends. I will tell you when you can start, as
+  usual." T10's ceiling runs: "Can we not start them now within the daytime memory limit?" (started, one at a
+  time under 8 GB). The afternoon's work: "Yes, commit" (34a6330).
+- **2026-12-09 (22:00):** "The machine is yours till 9:00 tomorrow": the night's runs started at 22:02
+  (`day9/night9.sh`).
+- **2026-12-10 (08:15):** three scratch runs of mine in a slow step, with the day's limit coming: "Yes, kill them."
+  And the rule on stopping runs, replacing "never stop it" of 2026-12-06: "You should not kill a run using a
+  timeout; if a run takes longer than expected, passing the agreed end time, leave it, and let me decide whether
+  it's ok to let it finish. But runs that are going wrong or are no longer useful you can kill, especially as it
+  gives more time to do something else."
+- **2026-12-10 (08:25):** `mb-n9-s0` (the whole mainboard with T10's trial, 18 GB, one variant slow in the plane
+  joins) may run past 09:00: "Let it run."
+- **2026-12-10 (11:30):** the night's work and the morning's: "Do commit, then let's discuss the remaining
+  questions one by one."

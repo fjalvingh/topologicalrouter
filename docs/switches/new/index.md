@@ -14,6 +14,18 @@ first commit that reads the switch (`git log -S`); this Java version began on 20
 
 A new switch gets its line here, under its day, as well as its row and explanation on its group's page.
 
+## 2026-12-10
+
+| Switch | Default | Status | What it does |
+|---|---|---|---|
+| [`we.planes.stubs`](../planes/index.md#we-planes-stubs) | off | candidate | A trial, with `--fanout-last`: the vias that join pads to their net's plane are laid in the routing when a variant has routed, each with a short trace from its pad. |
+| [`we.planes.stubs.debug`](../planes/index.md#we-planes-stubs-debug) | off | tool | With `planes.stubs`: each round's line as it happens, with the pads without a place counted by reason. |
+| [`we.planes.stubs.first`](../planes/index.md#we-planes-stubs-first) | off | tool | With `planes.stubs`: `=FILE` of pad names; those pads get their via before the routing. |
+| [`we.planes.stubs.near`](../planes/index.md#we-planes-stubs-near) | 1.0 | knob | With `planes.stubs`: mm by the round; a violation that names no stub is laid to every stub this near a trace it names. |
+| [`we.planes.stubs.reach`](../planes/index.md#we-planes-stubs-reach) | 3.0 | knob | With `planes.stubs`: mm from the pad within which a place for its via is looked for. |
+| [`we.planes.stubs.rounds`](../planes/index.md#we-planes-stubs-rounds) | 4 | knob | With `planes.stubs`: rounds in which a pad whose via broke a rule is tried at another place. |
+| [`we.planes.stubs.tries`](../planes/index.md#we-planes-stubs-tries) | 8 | knob | With `planes.stubs`: places tried for one pad in one round. |
+
 ## 2026-12-08
 
 | Switch | Default | Status | What it does |

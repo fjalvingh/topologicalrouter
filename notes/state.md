@@ -42,7 +42,11 @@ neck), mended (d4a894c): seeds 1 and 3 again (`mb-n8-f1`, `-f3`) lay ETH_TRD2, +
 each. **Five seeds with the mend:** 1219.2 routed, KiCad 23.0, 39 pairs laid, against 1221.2, 20.8, 35 without the
 neck: the gap is 2 connections and 2.2 open a seed. **The loss is of plain nets at U1, not of the pairs**
 (2026-12-09, by cause over the ten runs: pairs' connections open 6 against 10; plain connections with an end at
-U1 33 against 15, elsewhere none lost; the ways out laid before the routing the same). `PairTune.near` draws
+U1 33 against 15, elsewhere none lost; the ways out laid before the routing the same). **Without the neck in
+`NECK_U1` the loss is gone** (the night of 2026-12-09, five seeds, `mb-n9-x0`…`-x4`, a scratch jar with
+`-Dwe.x.neckNot=NECK_U1`; `11-pairs.md`): routed 1221.4, KiCad 20.4 open, 38 pairs laid, ETH_TRD3 in all five,
+against 1221.2, 20.8, 35 without any neck. The neck at the connectors is a gain by itself; what to make of it
+(the neck only where it helps a pair reach its pads, or `NECK_U1`'s made harmless) is open. `PairTune.near` draws
 another pair's wide net narrow in its neck too (T30, done; it was latent). `faceApart`
 (no effect on any test, the SES the same) was taken out on 2026-12-09 (the user; `tried.md`).
 
@@ -80,7 +84,7 @@ round pads turned, `cornerCut`, `grownBase`, `endsLeast`, `endsAlways`, `viaWide
 | `-Dwe.pairs.boneFirst` | with pairs: an end deep in a ball array starts at a port on a layer below, its balls get dog-bones | the corner with `again`, two seeds: 3 pairs laid against 1 to 2, never more open | as `again` |
 | `-Dwe.pairs.viaAhead=COS` | with pairs: no via point behind the pad (a turn sharper than COS) | the corner: time down 36 to 44 %, the result as before | as `again` |
 | `-Dwe.pairs.loose` (knob) | with pairs: a pair that cannot be routed as one is routed as two nets | Glasgow's ADC: 192 / 193 as without pairs (182 without it) | the whole Glasgow with the four switches: not a gain (KiCad 30 open against 19, 2026-12-08 night) |
-| `-Dwe.pairs.neck` | with pairs: inside a rule area whose rules give the pair a narrower width or gap (the mainboard's `NECK_*`), the wide net is routed narrow (0.301 against 0.614) in the area less a band, the sides move in at 45 degrees in the band and are drawn narrow inside the area | the J1604 subset: all 9 laid against 8, +2 routed a seed; the whole mainboard, five seeds: ETH_TRD3 laid in all, but 2 fewer routed and 2.2 more open by KiCad with the check mended (above) | T30; why the PCIe pairs are lost with it |
+| `-Dwe.pairs.neck` | with pairs: inside a rule area whose rules give the pair a narrower width or gap (the mainboard's `NECK_*`), the wide net is routed narrow (0.301 against 0.614) in the area less a band, the sides move in at 45 degrees in the band and are drawn narrow inside the area | the J1604 subset: all 9 laid against 8, +2 routed a seed; the whole mainboard, five seeds: ETH_TRD3 laid in all, but 2 fewer routed and 2.2 more open by KiCad with the check mended (above); without the neck in `NECK_U1` (a scratch property) the board counts are those of no neck and ETH_TRD3 stays laid | the neck taken only where it helps (not in the FPGA's area), as a feature; then five seeds again |
 | `-Dwe.pairs.first` | with pairs: a pair's connection placed before single nets | the whole mainboard, one run: 4 pairs laid, KiCad 33 (without: 7, 26) | more runs if it is to be judged |
 | `-Dwe.replan.more=N` | N more vias where each saves `replan.worth` (30) pitches | ALU 36 vias for 10 % less copper, omnibone-bareboard -8 vias for +31 %, km11g-big worse; the mainboard not worse | a knob, off (the user, 2026-12-08): no runs planned |
 | `-Dwe.wideNarrow=1` | a wide wire pays for gates that take only a base trace | PCBWorld 107 either way; bench neutral; mainboard no gain | a knob, off (the user, 2026-12-08): no runs planned |
@@ -91,26 +95,33 @@ signals and KiCad's count.
 
 ## Waiting for the user
 
-- **T10** (started 2026-12-09, `14-own-vias.md`): the proof is done (a via with a stub is carried as a routed via
-  is). Counted from the stored runs a plane via that moves opens by itself about 3 of 131 open connections on the
-  mainboard. Two questions: two more mainboard runs tonight with `--fanout-last` (`day9/night9b.sh`, about 1:40
-  each) to measure the most it could gain? And build it (plane vias as stub connections, a switch, every routing
-  changes) before or after that measure?
-- **Tonight** (the user, 2026-12-09: "Mainboard runs for the night", "Neck: yes to the night of runs"):
-  `build/eval-2026-11-17/day9/night9.sh`, two runs at a time when 40 GB are free (about 6 hours; one at a time
-  about 12): the baseline at the defaults, seeds 0 and 1 (`mb-n9-d0` / `-d1`, `day9/rr-h.jar`; the SES compared
-  with `mb-n7-d0` / `-d1`); the neck in every area but `NECK_U1`, seeds 0 to 4 (`mb-n9-x0` to `-x4`,
-  `day9/rr-neckx.jar`: `rr-h.jar` with the scratch property `-Dwe.x.neckNot`, `day9/neckx/`), against `mb-n8-p0`
-  to `-p4` (no neck) and `k0`, `f1`, `k2`, `f3`, `k4` (the neck everywhere); and `mb-n9-k0`, the neck everywhere
-  on seed 0 with the day's jar, which should give `mb-n8-k0`'s SES. **Not started: it waits for the user's word
-  that the night has begun.**
+- **T10** (started 2026-12-09, `14-own-vias.md`): **the ceiling is high, on two seeds.** The whole mainboard with
+  `--fanout-last` (`mb-n9-l0` / `-l1`, 8:45 and 9:55 at heat 4): the best of 8 variants leaves 2 and 4 signal
+  connections open, the median 17 and 10, against 17 / 27 and 16 / 22 with the vias first; but 157 and 161 plane
+  pads then find no room among the drawn traces (KiCad 116 and 103 open against 18 and 16). **A trial is in the
+  tree, off** (`-Dwe.planes.stubs=true` with `--fanout-last`; `plan.PlaneStubs`,
+  `Router.planeStubs`; `docs/switches/planes/`): when a variant has routed, each plane pad gets a stub with a
+  via laid in the maps, drawn with the board, and taken out where the drawing breaks a rule; the pads with no
+  room on the empty board get their trace as at the defaults. **On the whole mainboard** (`mb-n9-s0`, seed 0,
+  heat 8, 5:25) **the signals gain and the board loses**: KiCad 6 open in signal nets against 18, but 56 open in
+  plane nets (81 pads without a via) against none: 62 against 18 in all. km11g-small routes whole with it
+  (252 / 252); the seven bench boards without plane vias are the same byte for byte. Not right yet: a pad whose
+  surroundings the traces took finds no via point (101 pads in the kept variant) because a stub takes only what
+  is free; a violation between traces a stub pushed costs rounds and stubs (12 to 33 given up a variant); a
+  variant that hits the cap of rounds keeps no stub and is slow. **To ask:** whether to go on (a stub as a
+  connection of the negotiation is the next step).
+- **The night of 2026-12-09 is read** (`day9/night9.out`): the baseline with the day's jar is `mb-n7-d0` /
+  `-d1` byte for byte (`12-review-fixes.md`); the neck without `NECK_U1` over five seeds has the board counts
+  of no neck and keeps ETH_TRD3 (above, `11-pairs.md`); `mb-n9-k0` is `mb-n8-k0`'s routing but for one tuned
+  trace's meander.
 
 ## Owed, not urgent
 
-- From 2026-12-09 (`12-review-fixes.md`), to be read off the next whole runs, no run of their own: the list of
-  argument errors `commit` takes for a refused plan (printed at the end under `-Dwe.check.local=true`); with pairs,
-  the note "a pair routed as one would turn back at it" where the diagnosis said "there is room for it now", and
-  whether a pair's reported lengths move (now measured with the given board's pads).
+- From 2026-12-09 (`12-review-fixes.md`): the argument errors `commit` takes for a refused plan are one kind
+  on every whole run of the night ("no room for a via site at this point of the triangle", 6800 to 9300 a run):
+  T3's catch can be narrowed to it (make it a `Refused`; a speed-only change, the bench to compare). With pairs,
+  the note "a pair routed as one would turn back at it" was in none of the five neck runs: still unseen.
+  Whether a pair's reported lengths move (now measured with the given board's pads) is not looked at.
 - The router's own drawing check and an area's edge: the independent check now takes a trace's areas from its
   copper, as KiCad does (2026-12-09); whether the drawing check takes them by the centre line is not looked at (it
   matters only where an area asks more than elsewhere).

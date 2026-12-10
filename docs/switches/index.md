@@ -154,6 +154,13 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.planes.joinNear` | 3, 6, on | knob | [planes](planes/index.md#we-planes-joinnear) |
 | `we.planes.joinRounds` | 3, 6, on | knob | [planes](planes/index.md#we-planes-joinrounds) |
 | `we.planes.joinRescue` | 3, 6, on | knob | [planes](planes/index.md#we-planes-joinrescue) |
+| `we.planes.stubs` | off | candidate | [planes](planes/index.md#we-planes-stubs) |
+| `we.planes.stubs.debug` | off | tool | [planes](planes/index.md#we-planes-stubs-debug) |
+| `we.planes.stubs.first` | off | tool | [planes](planes/index.md#we-planes-stubs-first) |
+| `we.planes.stubs.near` | 1.0 | knob | [planes](planes/index.md#we-planes-stubs-near) |
+| `we.planes.stubs.reach` | 3.0 | knob | [planes](planes/index.md#we-planes-stubs-reach) |
+| `we.planes.stubs.rounds` | 4 | knob | [planes](planes/index.md#we-planes-stubs-rounds) |
+| `we.planes.stubs.tries` | 8 | knob | [planes](planes/index.md#we-planes-stubs-tries) |
 | `we.replan.more` | 0 | knob | [routing](routing/index.md#we-replan-more) |
 | `we.replan.worth` | 30 | knob | [routing](routing/index.md#we-replan-worth) |
 | `we.viaPitches` | 46 | default | [routing](routing/index.md#we-viapitches) |

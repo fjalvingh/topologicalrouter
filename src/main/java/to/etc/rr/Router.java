@@ -255,6 +255,8 @@ public final class Router {
     /** The joins of plane nets that are connections in it ({@code Context.joined}). */
     public List<Integer> joined = List.of();
 
+    /** T10's trial: the stubs of plane pads that are connections in it ({@code plan.PlaneStubs}). */
+    public List<Connection> stubs = List.of();
   }
 
   public static RoutingResult routeBoard(Board board) {
@@ -358,14 +360,35 @@ public final class Router {
     // the vias down to the planes, while the board is empty (plan.Fanout.before)
     Dogbone.Result planedFirst = new Dogbone.Result(board, List.of(), "");
     List<Diagnosis.Open> whyFirst = new ArrayList<>(); // (the plane pads with no place on the empty board)
+    Set<Integer> toHave = new HashSet<>();
     if (options.fanout && options.fanoutFirst && !board.pours.isEmpty()) {
       planedFirst = Fanout.before(board, whyFirst);
       board = planedFirst.board();
+    } else if (options.fanout && to.etc.rr.plan.PlaneStubs.on && !board.pours.isEmpty()) {
+      // T10's trial: no via is placed now, but a pad with no place for one on the empty board
+      // will have none later either, and gets its trace as it does with the vias first. A pad that
+      // has a place there stands for the via it is to get: a trace may end on it.
+      Set<String> first = to.etc.rr.plan.PlaneStubs.first();
+      if (!first.isEmpty()) { // (the pads named get their via now, as all do without the trial)
+        Set<Integer> skip = new HashSet<>();
+        for (Pad p : Fanout.lonely(board)) {
+          if (!first.contains(p.name)) {
+            skip.add(p.padId);
+          }
+        }
+        planedFirst = Fanout.before(board, null, skip);
+        board = planedFirst.board();
+      }
+      for (Dogbone.Bone bone : Fanout.before(board, whyFirst).bones()) {
+        if (bone.via() >= 0) {
+          toHave.add(bone.ball());
+        }
+      }
     }
     // the plane pads that got none: a trace each to a via of its net that stands in the plane
     List<Context.NetPair> branches = List.of();
     if (options.branches && !whyFirst.isEmpty()) {
-      Branched b = branches(board, whyFirst);
+      Branched b = branches(board, whyFirst, toHave);
       board = b.board();
       branches = b.pairs();
     }
@@ -529,6 +552,7 @@ public final class Router {
     for (Escape.Made m : escapes) {
       viaPads.remove(m.via()); // (where routing by hand starts, not a dead end)
     }
+    viaPads.removeAll(to.etc.rr.plan.PlaneStubs.vias(ctx)); // (T10's trial: a stub ends on its via, in the plane)
     List<Dogbone.Bone> stubs = new ArrayList<>(broken.bones());
     stubs.addAll(boned.bones());
     stubs.addAll(backed.bones());
@@ -811,7 +835,7 @@ public final class Router {
       }
       // (a pad with a branch is that connection's business: joined if it is routed, and listed
       // with what is open if not; it had no place for a via on the empty board, and has none now)
-      Set<Integer> joined = new HashSet<>();
+      Set<Integer> joined = new HashSet<>(to.etc.rr.plan.PlaneStubs.served(ctx)); // (T10's trial: they have their via)
       List<String> names = new ArrayList<>();
       for (Context.NetPair np : branches) {
         joined.add(np.a());
@@ -995,6 +1019,7 @@ public final class Router {
       first += p.isVia && p.fanout && p.boneOf >= 0 ? 1 : 0;
     }
     stats.fanout = planed.size() + first;
+    stats.stubbed = to.etc.rr.plan.PlaneStubs.served(ctx).size();
     stats.planeLeft = unplaned.stream().map(p -> p.padId).toList();
     stats.unreachable = unreachable;
     for (Layer l : ctx.layers) {
@@ -1299,6 +1324,11 @@ public final class Router {
    * nets as routed ({@code Board.branchNets}); the input is not changed.
    */
   public static Branched branches(Board board, List<Diagnosis.Open> left) {
+    return branches(board, left, Set.of());
+  }
+
+  /** As {@link #branches(Board, List)}; the pads {@code toHave} count as in their plane too (they are to get a via). */
+  static Branched branches(Board board, List<Diagnosis.Open> left, Set<Integer> toHave) {
     Rules rules = board.rules;
     Map<Integer, Pad> byId = new HashMap<>();
     Map<Integer, List<Pad>> standing = new LinkedHashMap<>();
@@ -1312,7 +1342,9 @@ public final class Router {
         continue;
       }
       // in its plane: a via the fanout placed or a dog-bone's, or a pad its plane reaches
-      if (p.isVia ? (p.fanout || p.boneOf >= 0) : (p.terminal() && !lonely.contains(p.padId))) {
+      if (p.isVia
+          ? (p.fanout || p.boneOf >= 0)
+          : (p.terminal() && (!lonely.contains(p.padId) || toHave.contains(p.padId)))) {
         standing.computeIfAbsent(p.netId, k -> new ArrayList<>()).add(p);
       }
     }
@@ -2214,6 +2246,13 @@ public final class Router {
     k.wireNet = Collections.unmodifiableMap(new LinkedHashMap<>(wireNet));
     k.maps = maps;
     k.joined = List.copyOf(ctx.joined);
+    List<Connection> stubs = new ArrayList<>();
+    for (Connection c : ctx.conns.values()) {
+      if (c.plane && c.parent == null) {
+        stubs.add(c.copy());
+      }
+    }
+    k.stubs = List.copyOf(stubs);
     return k;
   }
 
@@ -2224,6 +2263,10 @@ public final class Router {
   static void adopt(Context ctx, Kept kept) {
     for (int id : kept.joined) {
       ctx.activate(id); // (its wires are in the states that come back)
+    }
+    ctx.conns.values().removeIf(c -> c.plane && c.parent == null); // (this context's own stubs go with its states)
+    for (Connection c : kept.stubs) {
+      ctx.conns.put(c.wireId, c.copy()); // (as a join's: its wires are in the states that come back)
     }
     ctx.restore(kept.snapshot, kept.logs);
     for (int id : new ArrayList<>(ctx.joined)) {
@@ -2710,6 +2753,8 @@ public final class Router {
       Commit.commitAll(ctx, cands, selection);
       stage(ctx, "committed", null);
     } else {
+      // (T10's trial: the stubs of the plane pads are laid again when this pass has routed)
+      to.etc.rr.plan.PlaneStubs.clear(ctx);
       // what could not be done then may be possible now: try everything again
       for (Connection conn : ctx.conns.values()) {
         conn.fails = 0;
@@ -2744,7 +2789,147 @@ public final class Router {
       // negotiation and the settle in a fraction of the time; the SES may break rules)
       return now;
     }
-    return joinPlanes(ctx, afterDrawn(ctx, now, drcRounds, dropViolators));
+    return joinPlanes(ctx, planeStubs(ctx, afterDrawn(ctx, now, drcRounds, dropViolators)));
+  }
+
+  /** Rounds in which a plane pad whose stub drew badly gets another place ({@code -Dwe.planes.stubs.rounds}). */
+  static final int STUB_ROUNDS = Integer.getInteger("we.planes.stubs.rounds", 4);
+
+  /** mm by the round: how near a trace of a violation that names no stub a stub is laid to it ({@link #planeStubs}). */
+  static final double STUB_NEAR = Double.parseDouble(System.getProperty("we.planes.stubs.near", "1.0"));
+
+  /** Rounds after {@link #STUB_ROUNDS} before the stubs are given up altogether. */
+  static final int STUB_MORE = 8;
+
+  /**
+   * T10, a trial ({@code -Dwe.planes.stubs=true} with {@code --fanout-last}, off): when a variant
+   * has routed, every pad of a plane net its plane does not reach gets a stub to a via of its own,
+   * laid in the maps ({@code plan.PlaneStubs}), and the board is drawn with them. A stub the check
+   * names is taken out and laid at another place, {@link #STUB_ROUNDS} times; after that, or with
+   * no place left, its pad goes without (the vias placed among the drawn traces at the end, {@code
+   * plan.Fanout}, may still serve it). A violation that names no stub (traces a stub pushed) is
+   * laid to the stubs whose vias stand within {@link #STUB_NEAR} mm times the round of a trace
+   * the violation names, anywhere along it (to the stub nearest the place if there is none): in
+   * the first round they are tried at another place, from the second given up at once. Every round
+   * lays all of them again from the routing as it was, so what is kept is one laying with a clean
+   * drawing; after {@link #STUB_MORE} rounds more than {@link #STUB_ROUNDS} none is kept.
+   */
+  static Realized planeStubs(Context ctx, Realized now) {
+    if (!to.etc.rr.plan.PlaneStubs.on
+        || ctx.options.fanoutFirst
+        || !ctx.options.fanout
+        || !ctx.options.vias
+        || ctx.board.pours.isEmpty()
+        || !now.violations().isEmpty()) {
+      return now;
+    }
+    Map<Integer, List<double[]>> barred = new HashMap<>();
+    Set<Integer> skip = new HashSet<>();
+    for (int round = 1; ; round++) {
+      Context.Snapshot before = ctx.snapshot();
+      to.etc.rr.plan.PlaneStubs.Result r = to.etc.rr.plan.PlaneStubs.make(ctx, skip, barred);
+      if (r.made().isEmpty()) {
+        ctx.stages.add("  plane stubs " + round + ": none laid, " + r.left().size() + " pads without a place, " + skip.size() + " given up");
+        return now;
+      }
+      ctx.report("plane vias");
+      Realized with = realize(ctx);
+      Map<Integer, to.etc.rr.plan.PlaneStubs.Made> byWire = new HashMap<>();
+      Map<Integer, to.etc.rr.plan.PlaneStubs.Made> byVia = new HashMap<>();
+      for (to.etc.rr.plan.PlaneStubs.Made m : r.made()) {
+        byWire.put(m.wire(), m);
+        byVia.put(m.via(), m);
+      }
+      Map<Integer, double[]> named = new LinkedHashMap<>(); // pad -> where its via stood
+      Set<Integer> pushed = new HashSet<>(); // (named for being near, not for its own copper)
+      StringBuilder told = new StringBuilder();
+      for (Drc.Violation v : with.violations()) {
+        boolean one = false;
+        for (int w : v.wires) {
+          Connection c = ctx.conns.get(w);
+          to.etc.rr.plan.PlaneStubs.Made m = c == null ? null : byWire.get(c.whole());
+          if (m != null) {
+            named.put(m.pad(), m.at());
+            one = true;
+          }
+        }
+        if (v.pad != null && byVia.containsKey(v.pad.padId)) { // (a trace too near a stub's via)
+          to.etc.rr.plan.PlaneStubs.Made m = byVia.get(v.pad.padId);
+          named.put(m.pad(), m.at());
+          one = true;
+        }
+        int nearBy = 0;
+        if (!one) {
+          // Traces that a stub has pushed, and the stub is not said. A trace that goes round a
+          // new via lies differently all along, so the rule may break far from the via: it is the
+          // doing of the stubs whose vias stand beside the traces the violation names, anywhere
+          // along them, within a distance that grows by the round (or, if there is none, of the
+          // stub nearest the place). In the first round they are tried at another place; from
+          // the second they are given up at once: which of them it is would take a drawing each.
+          List<Geometry> pass = new ArrayList<>();
+          for (int w : v.wires) {
+            List<double[]> line = with.polylines().get(w);
+            if (line != null && line.size() > 1) {
+              pass.add(Geo.line(line));
+            }
+          }
+          to.etc.rr.plan.PlaneStubs.Made near = null;
+          double least = Double.POSITIVE_INFINITY;
+          for (to.etc.rr.plan.PlaneStubs.Made m : r.made()) {
+            double d = v.at == null ? 0.0 : Geo.hypot(m.at()[0] - v.at[0], m.at()[1] - v.at[1]);
+            if (d < least) {
+              least = d;
+              near = m;
+            }
+            Geometry at = Geo.point(m.at()[0], m.at()[1]);
+            for (Geometry line : pass) {
+              if (line.distance(at) <= STUB_NEAR * round) {
+                named.put(m.pad(), m.at());
+                if (round > 1) {
+                  pushed.add(m.pad());
+                }
+                nearBy++;
+                break;
+              }
+            }
+          }
+          if (nearBy == 0) {
+            named.put(near.pad(), near.at());
+            if (round > 1) {
+              pushed.add(near.pad());
+            }
+          }
+        }
+        if (told.length() < 2000) {
+          told.append("; ").append(v.kind).append(" on layer ").append(v.layer);
+          if (v.at != null) {
+            told.append(String.format(java.util.Locale.ROOT, " at %.3f %.3f", v.at[0], v.at[1]));
+          }
+          told.append(one ? ", a stub's own" : ", no stub's own (" + nearBy + " near)");
+        }
+      }
+      ctx.stages.add(
+          "  plane stubs " + round + ": " + r.made().size() + " laid, " + r.left().size() + " pads without a place, "
+              + skip.size() + " given up, " + with.violations().size() + " violations naming " + named.size());
+      if (Boolean.getBoolean("we.planes.stubs.debug")) {
+        System.err.println(ctx.stages.get(ctx.stages.size() - 1) + "; without a place: " + r.why() + told);
+      }
+      if (named.isEmpty()) {
+        stage(ctx, "stubbed", with);
+        return with;
+      }
+      to.etc.rr.plan.PlaneStubs.undo(ctx, before, r.made());
+      if (round >= STUB_ROUNDS + STUB_MORE) {
+        ctx.stages.add("  plane stubs: none kept, the drawing was not clean after " + round + " rounds");
+        return now;
+      }
+      for (var e : named.entrySet()) {
+        barred.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(e.getValue());
+        if (round >= STUB_ROUNDS || pushed.contains(e.getKey())) {
+          skip.add(e.getKey());
+        }
+      }
+    }
   }
 
   /**

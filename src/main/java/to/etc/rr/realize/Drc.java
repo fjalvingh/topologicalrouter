@@ -333,8 +333,7 @@ public final class Drc {
           continue; // one net: its traces may touch, overlap and share a trunk
         }
         if (a.line().crosses(b.line())) {
-          Point pt = Geo.intersection(a.line(), b.line()).getInteriorPoint();
-          out.add(new Violation("crossing", pair, 0.0, need, new double[] {pt.getX(), pt.getY()}, layer));
+          out.add(new Violation("crossing", pair, 0.0, need, crossingAt(a.line(), b.line()), layer));
         } else {
           double dist = a.line().distance(b.line());
           if (dist < need - slack) {
@@ -549,8 +548,7 @@ public final class Drc {
           continue;
         }
         if (a.line().crosses(b.line())) {
-          Point pt = Geo.intersection(a.line(), b.line()).getInteriorPoint();
-          out.add(new Violation("crossing", pair, 0.0, need, new double[] {pt.getX(), pt.getY()}, layer));
+          out.add(new Violation("crossing", pair, 0.0, need, crossingAt(a.line(), b.line()), layer));
         } else {
           double dist = a.line().distance(b.line());
           if (dist < need) {
@@ -560,6 +558,15 @@ public final class Drc {
       }
       return out;
     }
+  }
+
+  /**
+   * Where two lines that cross do so. The overlay can give nothing for two lines the predicate calls
+   * crossing (they meet in less than its snapping keeps): the place is then where they are nearest.
+   */
+  static double[] crossingAt(Geometry a, Geometry b) {
+    Point pt = Geo.intersection(a, b).getInteriorPoint();
+    return pt.isEmpty() ? closest(a, b) : new double[] {pt.getX(), pt.getY()};
   }
 
   /** The middle of the shortest line between a and b. */

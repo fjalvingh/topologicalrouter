@@ -180,7 +180,7 @@ public final class Escape {
     Set<Integer> done = new HashSet<>();
     for (int w : new TreeSet<>(ctx.unrouted)) {
       Connection c = ctx.conns.get(w);
-      if (c == null || c.parent != null || c.escapeOf != null) {
+      if (c == null || c.parent != null || c.escapeOf != null || c.plane) {
         continue;
       }
       for (int side = 0; side < 2; side++) {
@@ -479,12 +479,17 @@ public final class Escape {
 
   /** Whether a via at the place has room on the other layers traces run on as well. */
   private static boolean fits(Context ctx, int net, Place p) {
+    return fits(ctx, net, p.layer(), p.x(), p.y());
+  }
+
+  /** Whether a via at (x, y), reached on layer {@code on}, has room on the other layers traces run on. */
+  static boolean fits(Context ctx, int net, int on, double x, double y) {
     for (Layer layer : ctx.layers) {
-      if (layer.index == p.layer() || !ctx.board.traces(layer.index)) {
+      if (layer.index == on || !ctx.board.traces(layer.index)) {
         continue;
       }
       PlanarMap pmap = layer.pmap;
-      int t = Paths.locate(pmap, p.x(), p.y());
+      int t = Paths.locate(pmap, x, y);
       if (t < 0
           || !Kernel.rooms(
               pmap.triV,
@@ -495,8 +500,8 @@ public final class Escape {
               Sites.keepOff(ctx.board.rules, net),
               Sites.MIN_ROOM * Sites.SITE_RADIUS,
               new int[] {t},
-              new double[] {p.x()},
-              new double[] {p.y()})[0]) {
+              new double[] {x},
+              new double[] {y})[0]) {
         return false;
       }
     }

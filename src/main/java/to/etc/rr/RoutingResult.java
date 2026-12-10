@@ -142,6 +142,9 @@ public final class RoutingResult implements Ses.Routed {
     /** Vias placed to join pads to their net's plane ({@code plan.Fanout}). */
     public int fanout;
 
+    /** T10's trial: plane pads joined by a stub with a via laid in the maps ({@code plan.PlaneStubs}). */
+    public int stubbed;
+
     /** Pads of a plane net it does not reach, with no room for a via. */
     public List<Integer> planeLeft = List.of();
 

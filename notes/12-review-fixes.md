@@ -580,3 +580,57 @@ Test `RouterTest.theRaceIsTheSameWithAnyNumberOfWorkers` (8, 1, 2 and 3 workers:
 under `raceAll`, the same polylines with and without it; 2 variants with `fast` and one worker). The texts:
 `Options.portfolio`, the command line's help, the window's setting ("8 variants (2 when fast)"), `docs/using/`
 (the two rows), `docs/architecture/` (the rule of the workers).
+
+## 2026-12-09, 22:00: R3 and `--heat`: the workers cap a heat
+
+Seen when starting the night: since R3 a heat runs `min(heat, workers)` variants at once (before: the whole heat,
+whatever `--workers` said). The whole-board runs were always started with `--workers 4 --portfolio 8 --heat 8`;
+with the day's jar that would run a heat of 8 four at a time, about 3 hours a run and not 1:40. `night9.sh` now
+says `--workers 8 --heat 8` (the routing is the same with any number of workers; `mb-n9-d0` / `-d1` against
+`mb-n7-d0` / `-d1`, which had 4 workers, check that on the whole board too). Said in `docs/using/` (the row of
+`--heat`), the help text and `CLAUDE.md`'s mainboard command.
+
+## 2026-12-10, 03:50: the night's baseline with the day's jar (`mb-n9-d0` / `-d1`, `day9/night9.sh`)
+
+`day9/rr-h.jar` (2af6767 and the afternoon's: a failed variant left out, R3), the whole mainboard at the
+defaults, seeds 0 and 1, `--workers 8 --heat 8`, `-Xmx16g`, the state check on, two at a time from 22:02:
+
+| Run | Routed | KiCad | Time | Resident | Measure |
+|---|---|---|---|---|---|
+| `mb-n9-d0` | 1224 / 1243 | 18 open in 16 nets, skew 8 | 1:51:49 | 18.03 GB | OK |
+| `mb-n9-d1` | 1225 / 1243 | 16 open in 15 nets, skew 9 | 1:49:28 | 18.11 GB | OK |
+
+**Both SES files are those of `mb-n7-d0` / `-d1`, byte for byte.** So the day's correctness changes and R3 change
+no routing of the mainboard, and 8 workers at heat 8 give what 4 workers at heat 8 gave before R3. (The time:
+1:50 against 1:40 the night before, with a third run of 9.5 GB beside them.)
+
+**T3, the list asked for:** `commit` took one kind of argument error for a refused plan in every run of the
+night: "no room for a via site at this point of the triangle" (`Sites.createMap`), 9253 times in `-d0`, 9161 in
+`-d1`, 6846 to 7783 in the four neck runs. Nothing else is caught there, so the catch can be narrowed to that
+one refusal (to do: make it a `Refused`).
+
+**T9, the places:** an open connection whose trace broke a rule now says where, on a whole run. `-d0` has 2:
++1V8 C1512-1 to C1514-1, spacing 0.5662 mm where 0.601 is asked on B.Cu at (172.806, -127.768) with a trace of
+LED10; /mpu/ETH_TRD0_P J1601-11 to J1603-12, spacing 0.2536 where 0.406 on F.Cu at (56.438, -73.190) with
+ETH_TRD3_P. `-d1` has 6: MD-DIR-L Q401-6 to U401-21, a crossing on B.Cu at (175.737, -207.502) with /level/G-F4-2;
+INHIBIT J1-AP2 to U201-19, spacing 0.3014 where 0.351 on B.Cu at (221.819, -213.822) with DATA0-L; /mpu/MPU_3V3
+C1602-2 to J1603-78, clearance 0.1697 where 0.296 on F.Cu at (111.122, -99.380) with pad J1603-82; FPGA-STROBE
+U202-3 to U1-N22, clearance 0.2027 where 0.251 on B.Cu at (221.016, -191.377) with pad U202-2; /mpu/ETH_TRD2_N
+J1601-2 to J1603-9, spacing 0.2618 where 0.406 on B.Cu at (52.028, -78.740) with ETH_TRD3_P; /mpu/ETH_TRD1_P
+J1601-4 to J1603-4, spacing 0.2966 where 0.406 on B.Cu at (56.482, -78.102) with ETH_TRD1_N. Three of the
+eight are the Ethernet pairs at the jack J1601 (routed as single nets here), asked 0.406 mm apart.
+
+**N3:** no pair's plan refused for turning back ended as a diagnosis in the four neck runs read so far; the
+note is still unseen.
+
+## 2026-12-10, 11:05: a crossing with no place stopped a variant (`Drc.crossingAt`)
+
+In `mb-n9-s0` (T10's trial on the whole mainboard, `14-own-vias.md`) variant 1 of 8 ended in
+`IllegalStateException: getX called on empty Point` at `Drc$Live.check`, in the drawing after the negotiation.
+The check calls two pieces crossing by the predicate and takes the place from the overlay's intersection; for
+two lines that meet in less than the overlay's snapping keeps, the intersection is empty and its interior point
+has no coordinates. The line is as old as the check (both `Drc.check` and `Drc.Live.check`); the night's ten
+other whole runs did not meet it, and the race left the variant out with its `WARNING:` line. Mended: where the
+overlay gives nothing, the place is the middle of the shortest line between the two pieces
+(`Drc.crossingAt`, used by both checks). A run that does not meet the case is unchanged by it. No test: the
+case needs two lines the predicate and the overlay disagree on, which I could not construct by hand.

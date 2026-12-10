@@ -1607,3 +1607,51 @@ the neck, 33 with), and whether ETH_TRD3 is laid at J1603.
 So the jar is the day's jar where the property is not given (and neither R3 nor the variant left out moves a
 pairs subset), an area named has no neck, and with every area named the routing is the one without the switch.
 On both subsets the count is the same with and without `NECK_U1`'s neck.
+
+### 2026-12-09, 23:55, to 2026-12-10, 05:35: the neck in every area but `NECK_U1`, five whole mainboard seeds (`day9/night9.sh`)
+
+`day9/rr-neckx.jar`, `-Dwe.pairs=true -Dwe.pairs.debug=true -Dwe.pairs.neck=true -Dwe.x.neckNot=NECK_U1`, seeds 0
+to 4 (`mb-n9-x0` to `-x4`), `--workers 8 --heat 8`, `-Xmx16g`, the state check on, two at a time (1:43 to 1:54
+a run, 18.0 to 18.2 GB resident, every measure OK). Read by `python3 -I build/eval-2026-11-17/day9/neckread.py`,
+which counts every open connection that is not a pair's as plain (so its counts for last night's runs are 2 a
+run higher than the reading of 2026-12-09, 11:50, which left some out; the three sets here are counted alike).
+
+| Run | Routed | KiCad open | Pairs laid | Not laid | Plain open | ... at U1 |
+|---|---|---|---|---|---|---|
+| `mb-n9-x0` | 1223 / 1243 | 18 in 17 nets | 7 | PCIE_MPU_TX, PCIE_REFCLK | 16 | 6 |
+| `mb-n9-x1` | 1220 / 1243 | 22 in 20 nets | 8 | PCIE_REFCLK | 19 | 3 |
+| `mb-n9-x2` | 1223 / 1243 | 19 in 16 nets | 9 | none | 18 | 7 |
+| `mb-n9-x3` | 1221 / 1245 | 21 in 20 nets | 8 | ETH_TRD1 | 20 | 4 |
+| `mb-n9-x4` | 1220 / 1243 | 22 in 20 nets | 6 | MPU_PCIE_RX, PCIE_MPU_TX, PCIE_REFCLK | 18 | 8 |
+
+| Over five seeds | No neck (`mb-n8-p0`..`p4`) | Neck everywhere (`k0`, `f1`, `k2`, `f3`, `k4`) | Neck but `NECK_U1` (`mb-n9-x0`..`x4`) |
+|---|---|---|---|
+| Routed, a run | 1221.2 | 1219.2 | **1221.4** |
+| KiCad open, a run | 20.8 | 23.0 | **20.4** |
+| Pairs laid, of 45 | 35 | 39 | 38 |
+| ETH_TRD3 laid at J1603 | 0 of 5 | 5 of 5 | **5 of 5** |
+| Plain connections open | 93 | 103 | 91 |
+| ... with an end at U1 | 15 | 36 | 28 |
+| ... by cause | no room in a gap 47, broke a rule 19, across traces 12, via 8, fits 5, walled 2 | gap 56, via 20, across 13, rule 12, walled 2 | gap 49, via 14, rule 13, across 12, walled 3 |
+| Pairs' connections open | 0 | 2 | 5 |
+| Balls with no way out at the end | 6 | 15 | 10 |
+| Plane vias named in the way | 25 | 57 | 44 |
+
+**Reading.** Without the neck in `NECK_U1` the board counts are those of no neck (routed 1221.4 against 1221.2,
+KiCad 20.4 open against 20.8), and the neck's gain at the connectors stays: ETH_TRD3 is laid on all five seeds,
+38 pairs against 35. The loss of 2 routed and 2.2 open that the neck everywhere showed is gone. The plain
+connections open with an end at U1 are still more than without any neck (28 against 15) while the plain total
+is not (91 against 93): the opens moved towards U1, they did not grow. The PCIe pairs at U1 are what is lost
+now (PCIE_REFCLK 3 times, PCIE_MPU_TX 2, MPU_PCIE_RX 1; and ETH_TRD1 once, on seed 3), where the neck everywhere lost PCIE_REFCLK 3 times,
+PCIE_MPU_TX 2 and MPU_PCIE_RX 1 too: the neck inside `NECK_U1` did not lay them either.
+
+So the answer to the question of 2026-12-09 is yes: the neck's loss of plain nets comes with the pairs running
+narrow inside `NECK_U1`, and the neck in the other three areas is a gain by itself. What it means for the
+switch: `we.x.neckNot` is a scratch property in a scratch jar; the feature would be the neck taken only where it
+helps the pair reach its pads (an area at a connector), or `NECK_U1`'s neck made to cost the plain nets nothing.
+One seed set, five runs a side; the difference of 0.4 open a run to no neck is inside the noise.
+
+**The control** `mb-n9-k0` (the neck everywhere, seed 0, the day's jar): 1219 / 1243, KiCad 23 open in 22 nets,
+every variant's open count and vias as `mb-n8-k0`'s, but the SES differs in one wire: a pair's tuned trace on
+B.Cu whose meander stands at another place along the same trace. The day's changes to the pairs' copper (X5)
+are in the jar; the routing is the same, so last night's controls stand.

@@ -51,6 +51,12 @@ public final class Connection {
    */
   public Integer escapeOf;
 
+  /**
+   * A plane pad's stub ({@link PlaneStubs}): from the pad to a via of its own inside a plane of its
+   * net. It counts as none, as an escape does.
+   */
+  public boolean plane;
+
   public Connection(int wireId, int netId, int src, int dst) {
     this.wireId = wireId;
     this.netId = netId;
@@ -85,6 +91,7 @@ public final class Connection {
     c.sites = sites;
     c.parent = parent;
     c.escapeOf = escapeOf;
+    c.plane = plane;
     return c;
   }
 

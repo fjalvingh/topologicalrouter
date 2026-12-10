@@ -509,6 +509,11 @@ public final class Fanout {
    * board found none ({@link Diagnosis}): that is the board's doing, whatever is routed later.
    */
   public static Dogbone.Result before(Board board, List<Diagnosis.Open> why) {
+    return before(board, why, Set.of());
+  }
+
+  /** The same, but for the pads of {@code skip}: they are not looked at. */
+  public static Dogbone.Result before(Board board, List<Diagnosis.Open> why, Set<Integer> skip) {
     if (board.pours.isEmpty()) {
       return new Dogbone.Result(board, List.of(), "");
     }
@@ -516,7 +521,7 @@ public final class Fanout {
     for (int i = 0; i < board.layers.size(); i++) {
       anchors.add(Exits.anchors(board, i));
     }
-    Result f = fanout(board, Map.of(), Map.of(), Map.of(), pairExits(board), anchors);
+    Result f = fanout(board, Map.of(), Map.of(), Map.of(), pairExits(board), anchors, skip);
     if (why != null) {
       why.addAll(f.why());
     }
