@@ -45,11 +45,11 @@ T15 are in `notes/06-todo.md`, the plans behind T9 in `notes/02-plans.md`).
   2026-12-10). Built that evening: the warning before any routing for pairs wider than the balls they start
   among stand apart (`plan.PairFit`), the pair's width and gap from the command line (`--pair WIDTH GAP`).
   To build after the night: the two stages, the stop and its message. Known and open: a lead-in of a
-  fanned-in end laid in front of another end's way out (Glasgow's Z10 before `pairs.wayOn`); **a port's
-  place with no way for one of its lead-ins** (Glasgow's Z6, a pair twisted between its ends, whose port's
-  lead-ins must cross; two trials that ordered the places beforehand, by crossing and by a way in on the layer, moved the
-  open lead-in to Z10, `notes/tried.md`): to try by the outcome, another place for the port when a lead-in
-  stays open after the routing. Vin of Glasgow's banks A and C: "P and N would cross at an end".
+  fanned-in end laid in front of another end's way out (Glasgow's Z10 before `pairs.wayOn`); **a pair
+  twisted between its ends** (Glasgow's Z6): the trial `pairs.turn` (off, 2026-12-10) turns one lead round
+  the other's pad at a fanned-in end; Z6 and Z10 laid whole, but Z11, Z9, Z8 then open on the 29 pairs alone
+  (`notes/11-pairs.md` 22:20); to judge with the pairs-first stage, and its join time to cut (687 s against
+  324). Vin of Glasgow's banks A and C: "P and N would cross at an end".
 - **T9. The drawing.** On the mainboard the first drawing turns a settled state into 600 to 700 violations a run,
   640 of 683 not at U1, most with room (the drawing's fault). Done: the corridor cap, `penLoad`, 8 repair rounds,
   `repLegal=try`, `guardOnward`, the ends. Open: the "missing discs" (a wire not told what its row neighbour bends

@@ -1268,6 +1268,26 @@ public final class PairNets {
    */
   static Fanned fanIn(
       Board board, Pad p, Pad n, Set<Integer> layers, int sigma, boolean atB, double[] toward, double half, double width, double clearance, double leadWidth) {
+    Fanned fd = fanIn(board, p, n, layers, sigma, atB, toward, half, width, clearance, leadWidth, false);
+    if (TURN && (fd == null || away(fd, toward))) {
+      // (the pads in the other order than the pair asks here: with a lead turned round a pad)
+      Fanned t = fanIn(board, p, n, layers, sigma, atB, toward, half, width, clearance, leadWidth, true);
+      if (t != null && !away(t, toward)) {
+        return t;
+      }
+    }
+    return fd;
+  }
+
+  /** Whether a fanned end's way out faces away from the other end. */
+  private static boolean away(Fanned fd, double[] toward) {
+    double[] f = fd.end().facing();
+    return f[0] * toward[0] + f[1] * toward[1] <= 1e-9;
+  }
+
+  /** {@link #fanIn}; with {@code turn}, also with a lead turned round the other pad ({@link #TURN}). */
+  static Fanned fanIn(
+      Board board, Pad p, Pad n, Set<Integer> layers, int sigma, boolean atB, double[] toward, double half, double width, double clearance, double leadWidth, boolean turn) {
     double[] mid = middle(p, n);
     double[] pc = p.centre();
     double[] nc = n.centre();
@@ -1292,7 +1312,7 @@ public final class PairNets {
     }
     Fanned best = null;
     double bestCost = Double.POSITIVE_INFINITY;
-    int[] no = new int[7]; // (why places were refused, for -Dwe.pairs.debug)
+    int[] no = new int[9]; // (why places were refused, for -Dwe.pairs.debug; 7, 8: leads turned, turned and kept)
     Geometry[] open = null; // (where the pair's trace gets away from: made when a place is first asked)
     for (int k = 0; k < 16; k++) {
       double ang = Math.PI * 2.0 * k / 16.0;
@@ -1309,7 +1329,11 @@ public final class PairNets {
       // (the place past the front of both pads, by half a trace and the clearance: a trace must reach it)
       double from = Math.max(0.0, Math.ceil((front + width / 2.0 + clearance) / 0.25) * 0.25);
       for (double d = from; d <= from + FAN_REACH + 1e-9; d += 0.25) {
-        double[] spot = {mid[0] + f[0] * d, mid[1] + f[1] * d};
+        for (int side = 0; side < (turn ? 2 * TURN_SIDE + 1 : 1); side++) {
+        // (with turned leads also beside the line out of the middle: a pair turned round a ball starts
+        // beyond it, Glasgow's Z6 below R1)
+        double aside = side == 0 ? 0.0 : 0.25 * ((side + 1) / 2) * (side % 2 == 1 ? 1.0 : -1.0);
+        double[] spot = {mid[0] + f[0] * d + l[0] * aside, mid[1] + f[1] * d + l[1] * aside};
         double[] pt = {spot[0] + l[0] * s * half, spot[1] + l[1] * s * half};
         double[] nt = {spot[0] - l[0] * s * half, spot[1] - l[1] * s * half};
         // the pads must not lie ahead of their place (the leads would turn back)
@@ -1325,6 +1349,23 @@ public final class PairNets {
         }
         LineString pls = Geo.line(pl);
         LineString nls = Geo.line(nl);
+        if (pls.distance(nls) < tt && turn) {
+          // (the pads in the other order than their places: one lead round the other's pad)
+          List<double[]> pr = turned(board, pads, obstacles, p, pc, pt, f, l, n, layers, tp, inside, leadWidth, clearance);
+          no[7]++;
+          if (pr != null && Geo.line(pr).distance(nls) >= tt) {
+            no[8]++;
+            pl = pr;
+            pls = Geo.line(pl);
+          } else {
+            List<double[]> nr = turned(board, pads, obstacles, n, nc, nt, f, l, p, layers, tp, inside, leadWidth, clearance);
+            if (nr != null && Geo.line(nr).distance(pls) >= tt) {
+              no[8]++;
+              nl = nr;
+              nls = Geo.line(nl);
+            }
+          }
+        }
         if (pls.distance(nls) < tt) {
           no[2]++;
           continue;
@@ -1363,6 +1404,11 @@ public final class PairNets {
         double lp = pls.getLength();
         double ln = nls.getLength();
         double cost = lp + ln + Math.abs(lp - ln) + 2.0 * (1.0 - cosTo);
+        if (turn && cosTo <= 1e-9) {
+          // (a place facing away from the other end, after all others: the end's leads cost less
+          // there, a turned lead more, and the pair cannot be laid from it, its ways out not facing)
+          cost += 4.0 * FAN_REACH + 8.0;
+        }
         if (cost < bestCost - 1e-9 && WAY_ON) {
           if (open == null) {
             open = new Geometry[] {wayOn(board, pads, obstacles, p, n, layers, mid, half + width / 2.0, inside)};
@@ -1379,9 +1425,10 @@ public final class PairNets {
           best = new Fanned(e, poly);
         }
       }
+      }
     }
     if (Boolean.getBoolean("we.pairs.debug")) {
-      System.out.println("fan-in " + p.name + "/" + n.name + ": " + (best == null ? "none" : "found") + "; refused: P lead " + no[0] + ", N lead " + no[1] + ", leads near " + no[2] + ", edge " + no[4] + ", place taken " + no[5] + ", shut in " + no[6] + ", no way on " + no[3]);
+      System.out.println("fan-in " + p.name + "/" + n.name + ": " + (best == null ? "none" : "found") + "; refused: P lead " + no[0] + ", N lead " + no[1] + ", leads near " + no[2] + ", edge " + no[4] + ", place taken " + no[5] + ", shut in " + no[6] + ", no way on " + no[3] + (turn ? ", turned " + no[8] + " of " + no[7] : "") + (best == null ? "" : ", facing " + to.etc.rr.util.Num.fixed(best.end().facing()[0], 2) + " " + to.etc.rr.util.Num.fixed(best.end().facing()[1], 2)));
     }
     return best;
   }
@@ -1522,6 +1569,96 @@ public final class PairNets {
       double[] q2 = {q1[0] + f[0] * along, q1[1] + f[1] * along};
       ways.add(List.of(c, q1, q2, t));
     }
+    return firstLegal(board, pads, obstacles, own, c, other, layers, tp, inside, width, ways);
+  }
+
+  /**
+   * A trial ({@code -Dwe.pairs.turn=true}, off): where a fan-in's two leads would cross, its pads
+   * standing in the other order than their places in the pair, one lead goes round the other net's
+   * pad, behind it (on the side away from the way the pair leaves) and past its far side, to its
+   * place. On one layer that is the only way two traces change sides: a pair whose ends ask its two
+   * nets on other sides (Glasgow's Z6: P above N at the connector and below it at the FPGA, its
+   * designers' P round N's ball) is turned at an end. See {@link #turned}.
+   */
+  static final boolean TURN = Boolean.getBoolean("we.pairs.turn");
+
+  /** With {@link #TURN}, fan-in places up to this many steps of 0.25 mm to either side of the line out of the middle. */
+  static final int TURN_SIDE = Integer.getInteger("we.pairs.turnSide", 6);
+
+  /**
+   * A lead from {@code c}, the centre of the pad {@code own}, to its place {@code t} round the pad
+   * {@code other}: back behind {@code other} (against {@code f}), across past its far side, then on
+   * to the place (along {@code f} and across, or straight). Of the ways a clearance and up to 0.3 mm
+   * more from {@code other}, in steps of 0.05, the shortest that keeps its clearance as {@link #lead}
+   * asks; null where none does.
+   */
+  static List<double[]> turned(
+      Board board,
+      List<Pad> pads,
+      List<Obstacle> obstacles,
+      Pad own,
+      double[] c,
+      double[] t,
+      double[] f,
+      double[] l,
+      Pad other,
+      Set<Integer> layers,
+      double tp,
+      Geometry inside,
+      double width,
+      double clearance) {
+    double[] o = other.centre();
+    double uo = (o[0] - c[0]) * f[0] + (o[1] - c[1]) * f[1];
+    double vo = (o[0] - c[0]) * l[0] + (o[1] - c[1]) * l[1];
+    double ut = (t[0] - c[0]) * f[0] + (t[1] - c[1]) * f[1];
+    double vt = (t[0] - c[0]) * l[0] + (t[1] - c[1]) * l[1];
+    if (ut < -1e-9 || Math.abs(vo) < 1e-9) {
+      return null;
+    }
+    double sg = Math.signum(vo);
+    double back = 0.0;
+    double far = 0.0;
+    for (Coordinate q : other.shape.getCoordinates()) {
+      back = Math.max(back, -((q.x - o[0]) * f[0] + (q.y - o[1]) * f[1]));
+      far = Math.max(far, sg * ((q.x - o[0]) * l[0] + (q.y - o[1]) * l[1]));
+    }
+    double keep = tp + board.rules.margin + 1e-4;
+    List<List<double[]>> ways = new ArrayList<>();
+    for (int sum = 0; sum <= 12; sum++) {
+      for (int k = 0; k <= Math.min(sum, 6); k++) {
+        int j = sum - k;
+        if (j > 6) {
+          continue;
+        }
+        double u1 = uo - back - keep - 0.05 * k;
+        double v1 = vo + sg * (far + keep + 0.05 * j);
+        double[] a = at(c, f, l, u1, 0.0);
+        double[] b = at(c, f, l, u1, v1);
+        ways.add(List.of(c, a, b, at(c, f, l, ut, v1), t));
+        ways.add(List.of(c, a, b, t));
+      }
+    }
+    return firstLegal(board, pads, obstacles, own, c, other, layers, tp, inside, width, ways);
+  }
+
+  /** The point {@code u} along {@code f} and {@code v} across ({@code l}) from {@code c}. */
+  private static double[] at(double[] c, double[] f, double[] l, double u, double v) {
+    return new double[] {c[0] + f[0] * u + l[0] * v, c[1] + f[1] * u + l[1] * v};
+  }
+
+  /** Of the ways from {@code c}, the first whose copper keeps its clearance as {@link #lead} asks, or null. */
+  private static List<double[]> firstLegal(
+      Board board,
+      List<Pad> pads,
+      List<Obstacle> obstacles,
+      Pad own,
+      double[] c,
+      Pad other,
+      Set<Integer> layers,
+      double tp,
+      Geometry inside,
+      double width,
+      List<List<double[]>> ways) {
     Geometry ownPad = null;
     for (List<double[]> w : ways) {
       List<double[]> pts = new ArrayList<>();

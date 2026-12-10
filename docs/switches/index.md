@@ -133,6 +133,8 @@ change of the routing is judged over perturbed runs and several seeds of the lar
 | `we.pairs.check` | on | default | [routing](routing/index.md#we-pairs-check) |
 | `we.pairs.fanExit` | 1.0 | knob | [routing](routing/index.md#we-pairs-fanexit) |
 | `we.pairs.wayOn` | on | default | [routing](routing/index.md#we-pairs-wayon) |
+| `we.pairs.turn` | off | candidate | [routing](routing/index.md#we-pairs-turn) |
+| `we.pairs.turnSide` | 6 | knob | [routing](routing/index.md#we-pairs-turn) |
 | `we.pairs.locals` | on | default | [routing](routing/index.md#we-pairs-locals) |
 | `we.pairs.noTurnBack` | on | default | [routing](routing/index.md#we-pairs-noturnback) |
 | `we.pairs.again` | off | candidate | [routing](routing/index.md#we-pairs-again) |

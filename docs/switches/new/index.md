@@ -20,6 +20,8 @@ A new switch gets its line here, under its day, as well as its row and explanati
 |---|---|---|---|
 | [`we.holesApart`](../routing/index.md#we-holesapart) | on | default | A via's hole keeps the hole-to-hole distance from the holes of other nets' vias, where their rings are so narrow that the copper's clearance does not. |
 | [`we.pairs.wayOn`](../routing/index.md#we-pairs-wayon) | on | default | With `pairs`: a fanned-in pair does not meet at a place shut in by gaps the pair cannot pass. |
+| [`we.pairs.turn`](../routing/index.md#we-pairs-turn) | off | candidate | With `pairs`, a trial: where a fanned-in end's pads stand in the other order than the pair asks there, one lead goes round the other net's pad. |
+| [`we.pairs.turnSide`](../routing/index.md#we-pairs-turn) | 6 | knob | With `pairs.turn`: how far to either side the turned end's place is looked for, in steps of 0.25 mm. |
 | [`we.planes.stubs`](../planes/index.md#we-planes-stubs) | off | candidate | A trial, with `--fanout-last`: the vias that join pads to their net's plane are laid in the routing when a variant has routed, each with a short trace from its pad. |
 | [`we.planes.stubs.debug`](../planes/index.md#we-planes-stubs-debug) | off | tool | With `planes.stubs`: each round's line as it happens, with the pads without a place counted by reason. |
 | [`we.planes.stubs.first`](../planes/index.md#we-planes-stubs-first) | off | tool | With `planes.stubs`: `=FILE` of pad names; those pads get their via before the routing. |

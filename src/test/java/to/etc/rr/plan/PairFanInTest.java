@@ -79,4 +79,33 @@ class PairFanInTest {
     Geometry inside = small.outline.buffer(-0.2);
     assertNull(PairNets.wayOn(small, small.pads, small.obstacles, small.pads.get(0), small.pads.get(1), FRONT, new double[] {3, 3}, 0.3, inside));
   }
+
+  /**
+   * P's pad on the left of N's (x 14.6 and 15.4) and the other end below, where P is asked on the
+   * right ({@code sigma} 1 facing down): straight leads would cross. Without the turn the only places
+   * face up, away from the other end; with it the pair faces down and one lead goes round the other
+   * net's pad, behind it (above), keeping its clearance from it ({@link PairNets#turned}).
+   */
+  @Test
+  void aLeadTurnedRoundTheOtherPad() {
+    Board board = board(false, 0);
+    Pad p = board.pads.get(0);
+    Pad n = board.pads.get(1);
+    double[] down = {0, -1};
+    PairNets.Fanned plain = PairNets.fanIn(board, p, n, FRONT, 1, false, down, 0.2, 0.2, 0.2, 0.2, false);
+    assertTrue(plain == null || plain.end().facing()[1] >= 0.0, "without the turn no place faces the other end");
+    PairNets.Fanned turned = PairNets.fanIn(board, p, n, FRONT, 1, false, down, 0.2, 0.2, 0.2, 0.2, true);
+    assertNotNull(turned);
+    assertTrue(turned.end().facing()[1] < 0.0, "the turned end faces the other end");
+    boolean behind = false;
+    for (List<double[]> lead : List.of(turned.end().pLead(), turned.end().nLead())) {
+      for (double[] q : lead) {
+        behind |= q[1] > 10.0 + 0.15 + 0.2;
+      }
+      Geometry line = Geo.buffer(Geo.line(lead), 0.1);
+      Pad other = lead == turned.end().pLead() ? n : p;
+      assertTrue(line.distance(other.shape) >= 0.2 - 1e-6, "a lead keeps its clearance from the other pad");
+    }
+    assertTrue(behind, "one lead goes round behind the other pad");
+  }
 }

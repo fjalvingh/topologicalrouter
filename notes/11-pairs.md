@@ -1917,7 +1917,11 @@ its two places in the other order than the balls (P1' at y = -113.106 below R1' 
 -112.61 above R1 at -113.41): at J6 P is the lower pin and the pair comes in from the right, so the pair is
 twisted between its ends, the port's two lead-ins must cross, and N's finds no way round P's. The designers
 laid it on the front with no via: P goes round N's ball, between the first and the second column, and comes
-out below it (11.0 mm against 9.7, not matched). The trial put the port's places whose two lead-ins, drawn
+out below it (11.0 mm against 9.7, not matched). The picture: `day10/z6/z6-designers.png` (`dump.py` reads
+the area from a copy of their routed board, `draw.py` draws it): N leaves R1 straight down, P leaves P1
+inwards, runs down the channel between the first and second column and round R1's lower side, and the pair
+is a pair from right under R1, between R1 and T1, where the 0.48 mm takes both because one of the two is
+R1's own net. The trial put the port's places whose two lead-ins, drawn
 straight, do not cross first. On the 29 pairs alone (`glown/gu` against `gy`, seed 0):
 
 | | routed | as a pair | Z6 | Z10 | check |
@@ -1942,3 +1946,59 @@ Z10's working place has crossed lead-ins and Z6's failing place too. **Stopped h
 decide it is the outcome: a lead-in left open after the routing, then the next place for that port (or the
 other end's), which is the kind of second pass `pairs.again` makes; to design with the early stop, where such
 a pair is at least said. Vin of banks A and C ("P and N would cross at an end") are as they were in all three.
+
+### 2026-12-10, 21:50: the mainboard with the router's own pairs locked, seed 0
+
+`mb-n10-o0` (`day10/own/mb0`: the mainboard with the nine pairs the router laid on seed 0, `own/p0`, locked;
+seed 0, `--workers 4 --heat 4 -Xmx8g`, `rr-t.jar`, `fixed3.sh`; 19:09:47 to 21:42:47, 2:33, 9.5 GB):
+**1202 of 1227 routed, KiCad 23 open in 20 nets** (22 in signal nets, 1 in a plane net, MGTAVTT); locked
+tracks 1912 before and after the import; the pairs coupled 92 % of their length, same layers and vias in 9
+of 9, skew 0.
+
+| Mainboard, seed 0 | routed | KiCad open | of it in plane nets |
+|---|---|---|---|
+| the designer's nine pairs locked (`mb-n10-h0`) | 1209 / 1226 | 16 | 0 |
+| the router's own nine pairs locked (`mb-n10-o0`) | 1202 / 1227 | 23 | 1 |
+| defaults, no pair (`mb-n7-d0`) | 1224 / 1243 | 18 | 0 |
+| pairs phase, five seeds (`mb-n9-x*`) | 1221.4 | 20.4 | |
+
+One seed of each. Where the router's pairs lie leaves the rest seven connections worse than where the
+designer's lie; more seeds of both decide it (`mb-n10-h1` from 21:47 at heat 4, by the user's leave before
+0:00; the rest in the night, `night10.sh`, which no longer has `-h1`).
+
+### 2026-12-10, 22:20: a pair turned at an end (`-Dwe.pairs.turn=true`, a trial, off)
+
+The user, 21:20, on the designers' Z6 (`day10/z6/z6-designers.png`): "Is this caused by the pair routing as a
+single wide trace? Because the general solution for this kind of mismatch seems to be to turn one trace
+around the other." It is: the wide trace keeps P on one side from end to end; on one layer two traces change
+sides only where one goes round an end of the other, so the turn belongs at an end. What failed was the end:
+the fan-in's leads are straight or one bend, and a port's lead-ins are routed, the short one first.
+
+**The trial** (`PairNets`): where `fanIn` finds no place or only one facing away from the other end, it is
+called once more with `turn`: where the two leads would cross, one lead goes round the other net's pad
+(`turned`: back behind it, across past its far side, on to its place; a clearance and up to 0.3 mm more, in
+steps of 0.05), places also up to `pairs.turnSide` (6) steps of 0.25 mm to either side of the line out of
+the middle, places facing away after all others. `lead`'s test of a way is now `firstLegal`, shared.
+
+| Glasgow, pairs alone at the designers' sizes, seed 0 | routed | as a pair | open | time | check |
+|---|---|---|---|---|---|
+| `z6t`, Z6 alone, turned leads only (`rr-e2`) | 120 / 121 | Z6 at a port, as before (turned 0 of 134) | | 59 s | OK |
+| `z6w`, Z6 alone, with the places to the side (`rr-h2`) | 122 / 122 | **Z6 whole, fanned with a turned lead, no via** | | 80 s | OK |
+| `gy` (before, `rr-y`) | 197 / 206 | 21 of 29 | Z6's N lead-in | 324 s | OK |
+| `gt3`, all 29, every fan-in with the side places (`rr-h2`) | 191 / 205 | 21 of 29 | Z11, Z9, Z8 | 740 s | OK |
+| `gt4`, all 29, the turn only where the plain fan-in fails (`rr-i2`) | 191 / 205 | 21 of 29 | Z11, Z9, Z8 | 687 s | OK |
+
+In `gt4` Z6 and Z10 are laid whole with a turned lead and no vias (Z6 had a lead-in open, Z10 two via pairs);
+five ends of U8 used the turn (N1/P2, P1/R1, R2/T2 found; R4/T3, R5/T4 none). Z11, Z9 and Z8 are then open
+("no room in 4 gaps on its way, the first between pad J6-31 and pad J6-MP; traces of Z13 in the way"): with
+two more pairs on the front at the connector, three lose their way there. The picture of Z6 alone:
+`day10/z6/z6-router.png`. One seed. The turn does what it is for; the board then needs the room it takes,
+which is the pairs-first stage's to settle (a pair that cannot be laid stops the run). The trial stays in the
+tree, off; the time it costs (the join with side places) is to be cut before it could be a default.
+Documented on `docs/switches/routing/` with both pictures.
+
+With the switch off (`rr-j2.jar`, 22:45): Glasgow's 29 pairs alone `goff` = `gy` byte for byte, the nine bench
+boards the same byte for byte (`bench14.sh` against `bench11`), 341 tests pass. Test added:
+`PairFanInTest.aLeadTurnedRoundTheOtherPad` (an end whose straight leads would cross: without the turn only
+places facing away, with it a place facing the other end and one lead round the other pad).
+

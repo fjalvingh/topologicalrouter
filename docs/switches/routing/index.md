@@ -31,6 +31,8 @@ that a later change can be measured against them again.
 | `we.pairs.swap` | off | knob | With `pairs`: where it lets a pair's two ends face each other better, P and N change places at a connector's end (a part J, P, X, CN or CON and a number, its two pins near each other). The routing cannot change the netlist: P's trace ends on the connector's N pin, and the pair's report says to swap them there. |
 | `we.pairs.startTurn` | -0.5 | knob | With `pairs`: a route that leaves its end within this (a cosine; -0.5 is 120 degrees) of the end's facing and swings back behind the pads more than a pitch beyond them goes round the end, not across it ([see below](#we-pairs-startturn)). |
 | `we.pairs.wayOn` | on | default | With `pairs`: a fanned-in pair does not meet at a place shut in by gaps the pair cannot pass ([see below](#we-pairs-wayon)). |
+| `we.pairs.turn` | off | candidate | With `pairs`: a trial. Where a fanned-in end's pads stand in the other order than the pair asks there, one lead goes round the other net's pad ([see below](#we-pairs-turn)). |
+| `we.pairs.turnSide` | 6 | knob | With `pairs.turn`: how many steps of 0.25 mm to either side of the line out of the middle of the two pads the turned end's place is looked for. |
 | `we.pairs.fanExit` | 1.0 | knob | With `pairs`: how far ahead of a fan-in place the way must be free for the wide trace, in its width (was 0.5; at 1.0 mainboard ETH_TRD0 no longer faces the 0.74 mm gap between two pins of the jack's next row). |
 | `we.pairs.check` | on | default | With `pairs`: a pair's copper as it will be drawn is measured against all other copper by the rules where it is (the custom rules, the classes) before the pair is kept; a pair that breaks one is left open and reported. |
 | `we.pairs.locals` | on | default | With `pairs`: the nets made for the routing of a pair (its wide net, the leads to its ports) are to the custom rules of the class and name of the net they stand for (mainboard: a pair's leads keep the pairs' 0.2 mm in the U1 escape area, where every other net may come to 0.15). |
@@ -296,6 +298,37 @@ refused.
 On Glasgow's 29 pairs routed alone at the sizes its designers used, of the 16 pairs of the FPGA 12 were
 laid as pairs without it and 16 with it (15 of them whole, one with a lead-in to a ball left open). The
 mainboard's nine pairs alone are laid byte for byte as before.
+
+<a id="we-pairs-turn"></a>**`pairs.turn` (off, a trial): a pair turned at an end.** A pair is routed as one wide
+trace, and that trace keeps P on the same side from one end to the other. Where the pads of the two ends
+stand in the other order (P above N at one end, below it at the other, as seen along the way the pair
+runs), the pair must change sides somewhere. On one layer two traces can do that only where one of them
+goes round an end of the other: round the other net's pad. So the turn belongs at an end, and the wide
+trace can stay as it is.
+
+Without the switch the fan-in's two leads are straight or have one bend, and where the order is wrong they
+would cross: the end is then started at a place facing away from the other end (which the pair cannot be
+laid from) or at a port whose two lead-ins cross, one of them left open. On Glasgow the pair Z6 goes from
+two balls of the FPGA, P above N, to two pins of a connector where P is below; its designers laid P out of
+its ball, down the channel between the first and second column of balls and round the lower side of N's
+ball:
+
+![Glasgow's pair Z6 as its designers laid it: P (red) goes round N's ball at the FPGA.](pairs-turn-designers.png)
+
+With `pairs.turn`, where the fan-in finds no place, or only one facing away from the other end, it is tried
+once more: one lead may go round the other net's pad, behind it (on the side away from the way the pair
+leaves) and past its far side, keeping its clearance from it; and the place where the pair starts may
+also lie to one side of the line out of the middle of the two pads (`pairs.turnSide`), beyond the pad it
+goes round. Places facing away from the other end come after all others. A single lead passes between two
+balls where the pair cannot: on Glasgow 0.09 mm with 0.1 on each side is 0.29 mm, the gap 0.48.
+
+![Glasgow's pair Z6 laid by the router with pairs.turn, alone on the board: N (blue) goes round P's ball.](pairs-turn-router.png)
+
+!i On Glasgow's 29 pairs routed alone at the sizes its designers used (seed 0), Z6 and Z10 are laid whole
+!i as pairs with a turned lead and no vias, where without it Z6 had a lead-in left open and Z10 two pairs of
+!i vias. But Z11, Z9 and Z8 are then left open, their way to the connector taken: 191 of 205 connections
+!i routed against 197 of 206. With the switch off the routing is byte for byte as before. It stays a trial
+!i until the pairs are routed first on their own (T8), where a pair that cannot be laid stops the run.
 
 <a id="we-pairs-locals"></a>**`pairs.locals` (on): the custom rules for the nets a pair is made of.** For the routing a pair becomes a
 wide net, and an end at a port gets lead nets. Those nets did not exist when the board's custom rules were

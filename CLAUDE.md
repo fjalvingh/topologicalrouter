@@ -70,19 +70,27 @@ site is where the documentation is read.
 - **`mb-n10-h0` ended 19:04** (the mainboard with the designer's nine pairs locked, seed 0, 2:17 at heat 4):
   1209 of 1226, **KiCad 16 open**, all in signal nets, against 18 at the defaults and 20.4 with the pairs phase
   (`notes/11-pairs.md`, the entry of 19:05; in `notes/state.md`). One seed.
-- **Running since 19:09: `mb-n10-o0`** (the mainboard with the router's own pairs of seed 0 locked, heat 4,
-  `-Xmx8g`, `rr-t.jar`; about 21:30; end file `build/eval-2026-11-17/mb-n10-o0/fixed.end`, output
-  `day10/fixed-o0.out`, then `python3 -I build/eval-2026-11-17/day9/kiopen.py mb-n10-o0`): the figure to set
-  beside `mb-n10-h0`'s 16, into `notes/11-pairs.md` and `notes/state.md`.
-- **Uncommitted** (the evening, `notes/11-pairs.md` 19:05 and 19:15): `plan/PairFit.java` (the warning before
+- **`mb-n10-o0` ended 21:42** (the router's own pairs of seed 0 locked, heat 4, 2:33): 1202 of 1227, **KiCad 23
+  open** (22 signal, 1 plane), against `mb-n10-h0`'s 16 (`notes/11-pairs.md` 21:50, `notes/state.md`). One seed.
+- **Running since 21:47: `mb-n10-h1`** (the designer's pairs locked, seed 1, heat 4, `-Xmx8g`, `rr-t.jar`, about
+  2:20; the user agreed it before 0:00; end file `build/eval-2026-11-17/mb-n10-h1/fixed.end`, output
+  `day10/fixed-h1.out`, then `kiopen.py mb-n10-h1`); taken out of `night10.sh`.
+- **Committed as 5bcea82** (the evening, `notes/11-pairs.md` 19:05 and 19:15; not pushed): `plan/PairFit.java` (the warning before
   routing for pairs wider than the balls they start among stand apart), `--pair WIDTH GAP` in `Cli`,
   `plan/PairFitTest`, `docs/using/`, the notes. 341 tests pass; the nine bench boards and Glasgow's 29 pairs alone
   route as before byte for byte; `day10/rr-c2.jar` is the jar of this tree. Two trials for Glasgow's Z6 were taken out (`notes/tried.md`).
-- **The night is not started and starts only on the user's word** (they said about 22:00); ask until what
-  time new runs may start. `build/eval-2026-11-17/day10/night10.sh [HHMM]` (default 0600), two runs at a time
-  at heat 8 under `-Xmx16g` (about 36 GB together: `date`, `free -g`, `pgrep java` first, and `mb-n10-o0` must have ended): `mb-n10-o1` + `-h1` (the router's own pairs locked,
-  the designer's); `glasgow-n10-hv` + `glasgow-n10-v`; then the mainboard's seeds 2 to 4 of both kinds. Its end file is
-  `day10/night10.end`.
+- **Uncommitted (22:20): the trial `we.pairs.turn`** (off; `PairNets.turned`, `firstLegal`, `fanIn` with
+  `turn`; documented with two pictures on `docs/switches/routing/`): a lead turned round the other's pad at a
+  fanned-in end, the user's idea (21:20). Glasgow's pairs alone: Z6 and Z10 whole, Z11/Z9/Z8 then open
+  (`notes/11-pairs.md` 22:20). With it off: Glasgow's 29 pairs alone and the nine bench boards byte for
+  byte (`glown/goff`, `day10/bench14.sh`), 341 tests pass; a test of the turned lead added
+  (`PairFanInTest.aLeadTurnedRoundTheOtherPad`, passes: 342). Waits for the user's word to commit.
+- **The night is not started and starts only on the user's word** (the user, 21:30: they need the machine
+  until 0:00 and say when to start; "you can run until 9:00"): `build/eval-2026-11-17/day10/night10.sh HHMM`
+  with HHMM the last start of a pair of runs so that it ends by 9:00 (a pair at heat 8 about 1:15, Glasgow
+  longer: 0730 or earlier). Two runs at a time at heat 8 under `-Xmx16g` when 40 GB are free, else one after
+  the other (`date`, `free -g`, `pgrep java` first): `mb-n10-o1` + `glasgow-n10-hv`; `glasgow-n10-v` +
+  `mb-n10-o2`; `-h2` + `-o3`; `-h3` + `-o4`; `-h4`. Its end file is `day10/night10.end`.
 - **Next after the night's figures** (T8 in `notes/todo.md`): if the locked form holds, the two stages (pairs
   first, the early stop with its message, then the rest). Open with the user: whether the corrected Glasgow
   becomes the test board in `boards-large/`; the neck as a default.
@@ -172,7 +180,7 @@ become public (the user, 2026-12-03), so nothing secret goes into it.
 
 ## Build and check
 
-- `./gradlew -q test fatJar` runs the tests (341 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
+- `./gradlew -q test fatJar` runs the tests (342 on 2026-12-10, all passing; about 6 minutes) and builds the jar.
 - **Copy the jar before a long run**: a rebuild during the run would otherwise replace it.
 - **Scratch tools:** the `javac` on the PATH is Java 21, the jar is built for Java 25: compile with
   `~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2/bin/javac`. A tool that needs package-private API (for example
